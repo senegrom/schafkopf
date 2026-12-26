@@ -1,4 +1,4 @@
-/** One part of a sheet of pictures as the ground of an element. A box is [left, top, wide, high]. */
+/** One part of a sheet of pictures, shown at its place in a field. A box is [left, top, wide, high]. */
 
 /** @typedef {[number, number, number, number]} Box */
 
@@ -13,10 +13,6 @@ export function fit([x, y, width, height], wide, high, atTop = false) {
  * @param {import('./types.ts').Sheet} sheet @param {number} column @param {number} row @returns {Box} */
 export const pictureAt = ({ wide, high, gap }, column, row) => [column * (wide + 2 * gap) + gap, row * (high + 2 * gap) + gap, wide, high];
 
-/** The style of an element that stands at `place` in a field so wide and high, and shows this part of the sheet.
- * @param {{ url: string, size: [number, number] }} sheet @param {Box} part @param {Box} place @param {[number, number]} field */
-export function cut({ url, size }, [x, y, wide, high], [left, top, width, height], field) {
-  const share = (/** @type {number} */ some, /** @type {number} */ all) => `${+(100 * some / all).toFixed(3)}%`;
-  return `left:${share(left, field[0])};top:${share(top, field[1])};width:${share(width, field[0])};height:${share(height, field[1])};background-image:url("${url}");`
-    + `background-size:${share(size[0], wide)} ${share(size[1], high)};background-position:${share(x, size[0] - wide)} ${share(y, size[1] - high)}`;
-}
+/** The style of what lies in a box in a field so wide and high.
+ * @param {Box} box @param {[number, number]} field */
+export const at = (box, field) => ['left', 'top', 'width', 'height'].map((side, index) => `${side}:${+(100 * box[index] / field[index % 2]).toFixed(3)}%`).join(';');

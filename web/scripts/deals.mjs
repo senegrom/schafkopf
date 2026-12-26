@@ -13,7 +13,7 @@ import { ALL_TRICKS, SAID, SETTINGS } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, WEBKIT, WINDOWS } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
-import { look } from './look.mjs';
+import { look, lookAtPictures } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const out = fileURLToPath(new URL('../test-results/deals/', import.meta.url)), AGAIN = process.env.AGAIN === 'yes';
@@ -92,7 +92,7 @@ const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurr
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
-  const evening = eveningOf(DEALS[name]), set = SETS[(Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
+  const evening = eveningOf(DEALS[name]), set = SETS[moves ? 0 : (Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
   const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id }, font: FONT, moves };
   const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
@@ -125,7 +125,8 @@ async function photograph(table, kind) {
   table.rows ??= rows;
   if (rows.some((edge, at) => Math.abs(edge - table.rows[at]) > .5)) wrong.push(`${file}: the rows have moved from ${table.rows} to ${rows}`);
   for (const found of await page.evaluate(look, false)) wrong.push(`${file}: ${found}`);
-  await page.screenshot({ path: `${out}${file}.jpg`, type: 'jpeg', quality: 70 });
+  const shot = Buffer.from(await page.screenshot({ path: `${out}${file}.jpg`, type: 'jpeg', quality: 70 }));
+  for (const found of await page.evaluate(lookAtPictures, `data:image/jpeg;base64,${shot.toString('base64')}`)) wrong.push(`${file}: ${found}`);
 }
 
 /** The screen point for point, but for the line that runs down over a question. */

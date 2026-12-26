@@ -38,8 +38,8 @@ const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafk
 const choice = id => `.set:has(input[value="${id}"])`;
 /** Whether what each card of the hand shows has pictures in it, and that they have come. */
 const printed = page => page.$$eval('.hand .card', cards => cards.map(card => {
-  const pictures = [...card.querySelectorAll('i')].map(part => /url\("([^"]+)"\)/.exec(getComputedStyle(part).backgroundImage)?.[1]);
-  return pictures.length > 0 && pictures.every(url => performance.getEntriesByName(url).length > 0);
+  const pictures = [...card.querySelectorAll('img')];
+  return pictures.length > 0 && pictures.every(picture => picture.complete && picture.naturalWidth > 0);
 }));
 /** How many colours the hand has on the screen. A print has far more than a drawing. */
 async function colours(page) {

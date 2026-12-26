@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Pictures } from './types';
-  import { cut, fit, pictureAt } from './cut.js';
+  import Part from './Part.svelte';
+  import { fit, pictureAt, type Box } from './cut.js';
   import { RANKS } from './Signs.svelte';
 
   // A face from pictures, printed on the ground of the card. Where the card is wide enough it is the whole picture, with the letter on a tab in the
@@ -13,18 +14,17 @@
   let { whole, figures, signs, tab, strip } = $derived(pictures);
 
   // The whole card: its picture ends above the bar. A letter alone needs less of the corner than one on dark ground or two figures.
-  let wholeCard = $derived(cut(whole, pictureAt(whole, rank, suit), fit([2, 2, 96, trump ? 159 : 176], whole.wide, whole.high, true), CARD));
+  let wholeCard = $derived(fit([2, 2, 96, trump ? 159 : 176], whole.wide, whole.high, true));
   let corner = $derived(100 - tab[0] + (dark || rank === TEN ? 0 : 3));
 
   // The small one: how low it reaches, where its strip begins, and as much of the figure as there is room for.
   let foot = $derived(trump ? 161 : 178), top = $derived(rank === UNTER ? foot - strip : 3);
   let seen = $derived(Math.min(94 * figures.high / figures.wide, foot - strip - 3));
-  let upper = $derived.by(() => {
+  let upper = $derived.by((): Box => {
     const [x, y, wide] = pictureAt(figures, figure, suit);
-    return cut(figures, [x, y, wide, seen * wide / 94], [3, rank === UNTER ? 3 : 3 + strip, 94, seen], CARD);
+    return [x, y, wide, seen * wide / 94];
   });
-  let [, , wide, high] = $derived(signs.boxes[suit]);
-  let sign = $derived(cut(signs, signs.boxes[suit], fit(figure < 0 ? [14, 89, 72, foot - 92] : [49, top + 4, 46, strip - 8], wide, high), CARD));
+  let sign = $derived(signs.boxes[suit]);
 </script>
 
 <!-- What reaches the edge of the card ends within its dark line, corners too, so that no other colour shows around the card. -->
@@ -34,15 +34,15 @@
 {/snippet}
 
 <span class="printed" class:trump style:--letter={suit === HERZ ? pictures.red : null}>
-  <span class="paper whole"><i style={wholeCard}></i></span>
+  <span class="paper whole"><Part sheet={whole} part={pictureAt(whole, rank, suit)} place={wholeCard} field={CARD} /></span>
   <svg class="whole" viewBox="0 0 100 180" aria-hidden="true">
     <path class:dark class:ground={!dark} d="M{corner} 1V{tab[1] - 7}a7 7 0 0 0 7 7H99V11a10 10 0 0 0 -10 -10Z" />
     <use href="#rank-{rank}" class:light={dark} x={(corner + 98) / 2 - 11} y={tab[1] / 2 - 11} width="22" height="24" />
     {@render frame(1)}
   </svg>
   <span class="paper small">
-    {#if figure >= 0}<i style={upper}></i>{/if}
-    <i style={sign}></i>
+    {#if figure >= 0}<Part sheet={figures} part={upper} place={[3, rank === UNTER ? 3 : 3 + strip, 94, seen]} field={CARD} />{/if}
+    <Part sheet={signs} part={sign} place={fit(figure < 0 ? [14, 89, 72, foot - 92] : [49, top + 4, 46, strip - 8], sign[2], sign[3])} field={CARD} />
     {#if dark}<b style:top="{100 * top / 180}%" style:height="{100 * strip / 180}%"></b>{/if}
   </span>
   <svg class="small" viewBox="0 0 100 180" aria-hidden="true">
@@ -59,8 +59,8 @@
 <style>
   .printed { --ground: #fbf6e8; position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; color: var(--letter, #1d1a16); }
   .trump { --ground: #f3d58a; }
-  .paper { position: absolute; inset: 0; clip-path: inset(.6% 1% round 10% / 5.6%); background: var(--ground); }
-  i { position: absolute; background-color: var(--ground); background-repeat: no-repeat; background-blend-mode: multiply; }
+  .paper { position: absolute; inset: 0; isolation: isolate; clip-path: inset(.6% 1% round 10% / 5.6%); background: var(--ground); }
+  .paper :global(img) { mix-blend-mode: multiply; }
   b { position: absolute; left: 0; width: 47%; background: #23303f; }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #1d1a16; }
   .ground { fill: var(--ground); }

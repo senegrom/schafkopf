@@ -22,7 +22,7 @@ export function look(large) {
     if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !(element.matches('.content') && mayScroll)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
     // Down it may scroll, but at its side nothing may be lost, unless the page is enlarged as well.
     const mayBeCut = large && !(element.matches('.content') && innerWidth >= 320);
-    if (element.scrollWidth > element.clientWidth + 1 && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
+    if (element.scrollWidth > element.clientWidth + 1 && element.textContent.trim() && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
   }
 
   for (const button of over.querySelectorAll('button, a[href], label')) {
@@ -65,6 +65,25 @@ export function look(large) {
   }
   solid.remove();
   return [...wrong];
+}
+
+/** Which pictures on the cards are missing in a photograph of the screen, as sentences: a browser may leave one out until it has decoded it. The place of
+ * a picture has many colours, and an empty one has a single one. Runs in the page. */
+export async function lookAtPictures(shot) {
+  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), missing = new Set();
+  image.src = shot;
+  await image.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d'), scale = image.width / innerWidth;
+  context.drawImage(image, 0, 0);
+  for (const picture of over.querySelectorAll('.card img')) {
+    const { left, top, right, bottom } = picture.parentElement.getBoundingClientRect(), seen = picture.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    if (right - left < 4 || left < seen.left || right > seen.right || top < seen.top || bottom > seen.bottom) continue;
+    const [x, y] = [left, top].map(edge => Math.ceil(edge * scale) + 1), { data } = context.getImageData(x, y, Math.floor(right * scale) - x - 1, Math.floor(bottom * scale) - y - 1), points = [];
+    for (let at = 0; at < data.length; at += 4 * 7) points.push([data[at], data[at + 1], data[at + 2]]);
+    const middle = [0, 1, 2].map(part => points.map(point => point[part]).toSorted((a, b) => a - b)[points.length >> 1]);
+    if (points.filter(point => point.some((value, part) => Math.abs(value - middle[part]) > 24)).length < .1 * points.length) missing.add(`${picture.closest('[aria-label]')?.getAttribute('aria-label')} has no picture`);
+  }
+  return [...missing];
 }
 
 /** What is wrong with a row of cards of the gallery, as sentences, by a picture of it: a trump has a dark line over a lighter bar right across its foot,

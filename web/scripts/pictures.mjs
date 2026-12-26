@@ -11,7 +11,7 @@ import { createServer } from 'vite';
 import { pictures } from '../gallery/pictures.js';
 import { SETS } from '../src/cards/sets.js';
 import { atRest, FONT, openWindow, WEBKIT, WINDOWS, wordsContrast } from './browser-harness.mjs';
-import { look, lookAtCards } from './look.mjs';
+import { look, lookAtCards, lookAtPictures } from './look.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
 const chosen = process.argv.slice(2);
@@ -44,8 +44,8 @@ async function opened(size) {
 /** One picture, as it is and in large text: what is wrong with it. */
 async function photograph({ page, show, text }, name, cards, where) {
   await show(name, cards);
-  await page.screenshot({ path: `${out}${cards}/${name}-${where}.png` });
-  const found = await page.evaluate(look, false);
+  const shot = Buffer.from(await page.screenshot({ path: `${out}${cards}/${name}-${where}.png` }));
+  const found = [...await page.evaluate(look, false), ...await page.evaluate(lookAtPictures, `data:image/png;base64,${shot.toString('base64')}`)];
   // The colours are the same everywhere, so it is enough to read them in one engine.
   const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
   if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
