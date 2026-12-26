@@ -24,7 +24,7 @@
   let touch: Press = { lifted: null, down: null, x: 0, y: 0, turn: 0 };
   let raised = $state(0);
 
-  // New cards come as they are dealt, in no order, and a moment later sort themselves. Eleven times the number, of 32, is order enough of none.
+  // New cards come in no order, as cards do, and a moment later sort themselves. The order they come in is made up: nobody else tells it.
   const SORTING = 440;
   let mixed = $state.raw<number[] | null>(null);
   $effect.pre(() => {

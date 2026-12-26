@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
+import { browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
@@ -58,6 +58,9 @@ const seen = page => page.evaluate(() => [...document.querySelectorAll('main, di
   marks: [...part.querySelectorAll('.next, .outline, [data-ring], [data-lifted], [aria-disabled], [aria-pressed]')].map(element => element.className.toString().replace(/ ?svelte-\S+/g, '')),
 })));
 
+/** Waits until nothing moves any more but the line over a question. */
+const atRest = page => page.waitForFunction(() => document.getAnimations().every(motion => motion.playState !== 'running' || motion.effect.target.matches('.time')), { polling: 50, timeout: 10000 });
+
 const at = async (page, selector) => {
   const box = await page.$eval(selector, element => { const { x, y, width, height } = element.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; });
   return [box.x, box.y];
@@ -78,6 +81,7 @@ async function sameAfterLoading(page, what) {
   await page.reload();
   await page.waitForSelector('main');
   await asked(page);
+  await atRest(page);
   assert.deepEqual(await seen(page), before, `the page is another after loading it again (${what})`);
   assert.equal((await record(page)).moves.length, moves, `loading again has made a move (${what})`);
 }
@@ -125,8 +129,11 @@ try {
       if (await playDeal(page, { reload: bills === 0, picture: `deal-${deals + 1}` }) === 'thrown') continue;
       bills++;
       const { totals, deal } = await record(page);
+      await atRest(page);
       await tap(page, 'dialog[open] .buttons button:first-child');
-      await page.waitForSelector('dialog[open].tall');
+      await page.waitForSelector('dialog[open].tall', { timeout: 5000 });
+      await atRest(page);
+      await page.screenshot({ path: `${results}play-deal-${deals + 1}-tricks.png` });
       assert.equal(await page.$$eval('dialog[open] tbody tr', rows => rows.length), 8);
       await ownPress();
       await tap(page, 'dialog[open] .buttons button:last-child');
@@ -187,6 +194,7 @@ try {
     await first.page.waitForSelector('.notice');
     await first.page.screenshot({ path: `${results}play-two-windows.png` });
     const { moves } = await record(second.page);
+    await atRest(first.page);
     await tap(first.page, '.notice button');
     await first.page.waitForFunction(() => document.querySelector('main') && !document.querySelector('.notice'));
     assert.ok((await record(first.page)).moves.length >= moves.length, 'it goes on where the other stopped');

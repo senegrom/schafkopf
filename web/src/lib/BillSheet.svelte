@@ -8,9 +8,10 @@
   // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
   let { bill, game, totals, ontricks, onnext }: { bill: Bill; game: Game; totals: number[]; ontricks: () => void; onnext: () => void } = $props();
 
+  const PLACES: Place[] = [0, 1, 2, 3];
   let mine = $derived(bill.side.includes(0) ? 0 : 1);
-  let others = $derived(([0, 1, 2, 3] as Place[]).filter(place => !bill.side.includes(place)));
-  let sides = $derived(mine ? [others, bill.side] : [bill.side, others]);
+  // Your side is named first, and on it you.
+  let sides = $derived([true, false].map(yours => PLACES.filter(place => (bill.side.includes(place) === bill.side.includes(0)) === yours)));
   let counts = $derived(game.tout ? bill.tricks : bill.points);
   let whole = $derived(game.tout ? 8 : 120);
 </script>

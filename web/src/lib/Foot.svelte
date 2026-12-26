@@ -9,9 +9,10 @@
   let { left = null, right = null, wide = false, window: time = null, paused = false, you, onpress }:
     { left?: Choice | null; right?: Choice | null; wide?: boolean; window?: number | null; paused?: boolean; you: SeatView; onpress: (id: string) => void } = $props();
 
-  // New buttons take nothing at first: the second half of a double tap would answer a question nobody has read.
+  // New buttons take nothing at first: the second half of a double tap would answer a question nobody has read. One whose words change with the
+  // game you pick is not new.
   const SETTLING = 400;
-  let shown = $derived(JSON.stringify([left?.id, left?.words, right?.id, right?.words]));
+  let shown = $derived(`${left?.id} ${right?.id}`);
   let since = 0;
   $effect.pre(() => { void shown; since = performance.now(); });
   const chosen = (choice: Choice) => () => { if (performance.now() - since >= SETTLING) onpress(choice.id); };

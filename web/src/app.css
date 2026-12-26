@@ -79,7 +79,7 @@
     --above-hand: 11px;
     --lift: 8px;
     --button-high: 46px;
-    --buttons: 124px;
+    --buttons: min(max(124px, 7.75rem), 22vw);
     --size-bar: min(1rem, 2.5vw);
     --size-button: min(1rem, max(15px, 2.4vw));
     --size-small: min(.8125rem, max(13px, 2vw));

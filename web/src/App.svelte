@@ -41,12 +41,14 @@
     change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout });
   }
 
+  /** The last trick lies on the table again, and nobody plays on until it goes. */
+  function showLast(last: boolean) {
+    change({ last, why: null });
+    session?.hold('last', last);
+  }
+
   function press(id: string) {
-    if (id === 'last' || id === 'back') {
-      change({ last: id === 'last', why: null });
-      session?.hold('last', id === 'last');
-      return;
-    }
+    if (id === 'last' || id === 'back') return showLast(id === 'last');
     const move = now && moveOf(id, now, held);
     if (move !== null) session?.choose(move);
   }
@@ -86,7 +88,7 @@
     tout: (tout: boolean) => change({ tout }),
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
-    restart: () => { session?.restart(); openSheet(null); },
+    restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
   };

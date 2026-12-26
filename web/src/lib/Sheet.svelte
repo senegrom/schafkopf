@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import { cycleDialogFocus } from './dialog-focus.js';
+  import { onePress } from './press.js';
 
   // What comes over the table: from below on a phone, in the middle of a wide screen, over everything on a phone on its side. The game waits
   // meanwhile. The buttons stay in sight whatever the rest needs. A sheet without `onclose`, such as the bill, is only left by its buttons.
@@ -17,11 +18,13 @@
   });
   // A browser may close a dialog although the page said no to it, as Chrome does at a second Escape.
   const closed = () => { if (onclose) onclose(); else if (sheet.isConnected) sheet.showModal(); };
+  // The second half of a double tap on what opened the sheet lands beside it, and does not close it again.
+  const beside = onePress((event: MouseEvent) => { if (event.target === sheet) onclose?.(); });
 </script>
 
 <!-- A press beside the sheet closes it; for the keyboard Escape does. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog class:tall tabindex="-1" aria-label={title} bind:this={sheet} onkeydown={cycleDialogFocus} oncancel={event => { event.preventDefault(); onclose?.(); }} onclose={closed} onclick={event => { if (event.target === sheet) onclose?.(); }}>
+<dialog class:tall tabindex="-1" aria-label={title} bind:this={sheet} onkeydown={cycleDialogFocus} oncancel={event => { event.preventDefault(); onclose?.(); }} onclose={closed} onclick={beside}>
   <div class="sheet">
     <div class="content">{@render children()}</div>
     <div class="buttons">{@render buttons()}</div>
