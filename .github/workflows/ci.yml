@@ -183,7 +183,7 @@ jobs:
         working-directory: web
         env:
           WINDOW: ${{ matrix.window }}
-        run: node scripts/pictures.mjs
+        run: npm run pictures
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
