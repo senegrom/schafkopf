@@ -99,15 +99,15 @@ export class TableSession {
     this.#go();
   }
 
-  /** Nothing goes on while one of these holds the game.
+  /** Nothing goes on while one of these holds the game: a sheet, the last trick when it is looked at again, or that nobody is there.
    * @param {'sheet' | 'last' | 'away'} reason @param {boolean} on */
   hold(reason, on) {
     this.#stopTimer();
     if (on) this.#held.add(reason);
     else this.#held.delete(reason);
     this.#startTimer();
-    // The line that shows the time for Kontra stands still too, and then runs on from there.
-    if (this.#isWindow) this.#isStale = true;
+    // The line that shows the time for Kontra stands still too, and then runs on from there. Over the last trick you play nothing.
+    if (this.#isWindow || reason === 'last') this.#isStale = true;
     this.#go();
   }
 
@@ -354,9 +354,9 @@ export class TableSession {
       window: this.#isWindow ? Math.ceil(this.#timeLeft()) : null, anew: this.#isAnew };
   }
 
-  /** What you may do now: nothing while the cards are being dealt. */
+  /** What you may do now: nothing while the cards are being dealt, nor while the last trick lies in place of this one. */
   #open() {
-    return this.#stage === 'dealt' || this.#parts.players[0] ? [] : this.#choices();
+    return this.#stage === 'dealt' || this.#held.has('last') || this.#parts.players[0] ? [] : this.#choices();
   }
 
   /** @param {number} time */

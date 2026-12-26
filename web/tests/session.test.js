@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SAVE_KEY } from '../src/lib/store.js';
 import { clockFor, settled } from './fixtures/clock.js';
-import { CARDS, doubles, plain, record, sitDown } from './fixtures/evening.js';
+import { assertReloads, CARDS, doubles, plain, playOut, record, sitDown } from './fixtures/evening.js';
 import { MadeUpDeal } from './fixtures/made-up-deal.js';
 import { browser } from './fixtures/storage.js';
 
@@ -144,14 +144,30 @@ test('nothing goes on while the game is held, by whatever, and then what was lef
 test('what you do while the game is held is done, and the others wait', async t => {
   const clock = clockFor(t), page = await sitDown(clock);
   clock.pass(600);
-  page.session.hold('last', true);
+  page.session.hold('sheet', true);
   page.session.choose(WEITER);
   assert.deepEqual([words(page.state), clock.timers], [['0 weiter'], 0]);
   clock.pass(10_000);
   assert.deepEqual(words(page.state), ['0 weiter']);
-  page.session.hold('last', false);
+  page.session.hold('sheet', false);
   clock.pass(900);
   assert.deepEqual(words(page.state), ['0 weiter', '1 spiele']);
+  page.session.dispose();
+});
+
+test('while the last trick is looked at nobody plays, not even you', async t => {
+  const clock = clockFor(t), moves = [...YOU_LEAD.moves, NEIN, NEIN, NEIN, NEIN, 0, NEIN, NEIN, NEIN, NEIN, 8, 16, 24];
+  const page = await sitDown(clock, { saved: record({ ...YOU_LEAD, moves }) });
+  clock.pass(1400);
+  const { choices } = page.state;
+  assert.deepEqual([page.state.stage, choices.length], ['play', 7]);
+  page.session.hold('last', true);
+  page.session.choose(choices[0]);
+  assert.deepEqual([page.state.choices, page.saved.moves.length], [[], moves.length]);
+  page.session.hold('last', false);
+  assert.deepEqual(page.state.choices, choices);
+  page.session.choose(choices[0]);
+  assert.deepEqual(lying(page.state), [choices[0], null, null, null]);
   page.session.dispose();
 });
 
@@ -438,16 +454,6 @@ test('a page that is opened behind another window waits, and the time for Kontra
 
 // ---- From one deal to the next.
 
-/** Plays to the bill. You take `time` for everything you do. */
-function playOut(clock, page, time = 100) {
-  for (let ms = 0; page.state.stage !== 'bill' && ms < 400_000; ms += time) {
-    const { choices } = page.state;
-    clock.pass(time);
-    if (choices.length && page.state.choices.length) page.session.choose(page.state.choices.at(-1));
-  }
-  assert.equal(page.state.stage, 'bill');
-}
-
 test('the bill is added once, when the next deal begins, however often you press and load the page again', async t => {
   const clock = clockFor(t), site = browser();
   let page = await sitDown(clock, { site, saved: record() });
@@ -549,26 +555,10 @@ test('a deal that the engine cannot follow is dealt anew: the evening stays, and
   }
 });
 
-test('a page loaded again in any picture shows that picture, and the game goes on from it alike', async t => {
-  const clock = clockFor(t), seen = new Set(), players = [null, plain, doubles, plain];
-  const start = await sitDown(clock, { players });
-  for (let deal = 0; deal < 4; deal += 1) {
-    playOut(clock, start, 1700);
-    start.session.next();
-  }
-  const pictures = start.shown.map(({ state }) => state);
-  start.session.dispose();
-  for (const [at, state] of pictures.entries()) {
-    const page = await sitDown(clock, { saved: start.records[at], players });
-    assert.deepEqual([page.state.view, page.state.deal, page.state.totals], [state.view, state.deal, state.totals]);
-    const name = `${state.stage} -> ${page.state.stage}`;
-    seen.add(name);
-    // At most the last move is looked at once more before the same picture stands again.
-    for (let ms = 0; ms < 5000 && page.state.stage !== state.stage; ms += 100) clock.pass(100);
-    assert.deepEqual([page.state.stage, page.state.choices, page.state.window === null], [state.stage, state.choices, state.window === null], `${name}, picture ${at}`);
-    page.session.dispose();
-  }
-  assert.deepEqual([...seen].filter(name => name.split(' -> ')[0] !== name.split(' -> ')[1]).toSorted(), ['bill -> full', 'play -> full', 'play -> named', 'say -> dealt']);
+test('a page loaded again in any picture shows that picture', async t => {
+  const seen = await assertReloads(clockFor(t), { players: [null, plain, doubles, plain] });
+  // What was heard last is shown once more, for its time, where the page had already turned.
+  assert.deepEqual(seen, ['bill -> full', 'play -> full', 'play -> named', 'say -> dealt']);
 });
 
 test('the window that played last has the game, and the other one stops at once with nothing left running', async t => {

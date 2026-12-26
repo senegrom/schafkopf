@@ -1,5 +1,6 @@
 /** An evening for the tests of the session: a clock in the test's hands, a browser's storage, and the made-up deal unless another is given. */
 import assert from 'node:assert/strict';
+import { show } from '../../src/lib/screen.js';
 import { TableSession } from '../../src/lib/session.js';
 import { RULES } from '../../src/lib/settings.js';
 import { SAVE_KEY, Store } from '../../src/lib/store.js';
@@ -67,6 +68,39 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
   if (isHidden) page.session.hold('away', true);
   await settled();
   return page;
+}
+
+/** Plays to the bill. You take `time` for everything you do. */
+export function playOut(clock, page, time = 100) {
+  for (let ms = 0; page.state.stage !== 'bill' && ms < 400_000; ms += time) {
+    const { choices } = page.state;
+    clock.pass(time);
+    if (choices.length && page.state.choices.length) page.session.choose(page.state.choices.at(-1));
+  }
+  assert.equal(page.state.stage, 'bill');
+}
+
+/** What the page itself knows when nothing is open or picked. */
+export const HELD = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false };
+
+/** Plays some deals and then opens the page again from what was saved with each of their pictures: the same one stands there, at the latest once the last
+ * thing that was heard has had its time. Gives back where the page began with another one. */
+export async function assertReloads(clock, page) {
+  const start = await sitDown(clock, page), others = new Set();
+  for (let deal = 0; deal < 4; deal += 1) {
+    playOut(clock, start, 1700);
+    start.session.next();
+  }
+  start.session.dispose();
+  for (const [at, { state }] of start.shown.entries()) {
+    const again = await sitDown(clock, { ...page, saved: start.records[at] }), first = again.state.stage;
+    assert.deepEqual([again.state.view, again.state.deal, again.state.totals], [state.view, state.deal, state.totals]);
+    if (first !== state.stage) others.add(`${state.stage} -> ${first}`);
+    for (let ms = 0; ms < 5000 && again.state.stage !== state.stage; ms += 100) clock.pass(100);
+    assert.deepEqual([show(again.state, HELD), again.state.choices, again.state.window], [show(state, HELD), state.choices, state.window], `picture ${at}, ${first}`);
+    again.session.dispose();
+  }
+  return [...others].toSorted();
 }
 
 /** The record gives the very picture that is shown: whoever loads the page now sees the same. */

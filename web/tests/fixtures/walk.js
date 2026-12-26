@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { moveOf, show } from '../../src/lib/screen.js';
 import { settled } from './clock.js';
-import { assertSaved, chance, sitDown } from './evening.js';
+import { assertSaved, chance, HELD, sitDown } from './evening.js';
 import { browser } from './storage.js';
 
 const STEPS = 150, STEP = 50;
@@ -13,7 +13,6 @@ const FOLLOWS = {
   dealt: ['say', 'sie'], say: ['say', 'named', 'thrown'], named: ['named', 'play'], play: ['play', 'full', 'named'], full: ['play', 'bill'], sie: ['bill'],
   thrown: ['dealt'], bill: ['dealt'],
 };
-const HELD = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false };
 const isCard = move => move < 32;
 /** How much of a deal has been heard and seen. */
 const told = ({ view }) => view.said.length + 4 * view.won.reduce((sum, won) => sum + won, 0) + (view.trick?.cards.filter(card => card !== null).length ?? 0);
