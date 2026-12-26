@@ -28,7 +28,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .arena import ACTIONS, CARDS, ENGINE, LED, NAMES, NETWORK, ORACLE, PLAIN, PLANES, Arena
+from .arena import ACTIONS, CARDS, CAREFUL, ENGINE, LED, NAMES, NETWORK, ORACLE, PLAIN, PLANES, Arena
 from .card import RUNS, Guard, memory, only_one, too_little_memory, who_wants_the_card
 from .model import SHAPES, Combined, Shape, save
 from .recorded import Asked, Recorded
@@ -426,6 +426,7 @@ def main() -> None:
         with mean.worn():
             save(net, folder / "mean.pt", generation=generation)
             both["duel_mean"] = duel(decide, args.duel_deals, guard=guard)
+            both["duel_mean_careful"] = duel(decide, args.duel_deals, against=CAREFUL, guard=guard)
         return both | {"memory": {"card": round(torch.cuda.max_memory_reserved() / 2**30, 1), "free_and_reserved": [round(gb, 1) for gb in memory()]}}
 
     recorded = [round(size / 2**30, 2) for size in (asked, taught, torch.cuda.memory_reserved())]
