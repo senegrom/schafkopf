@@ -3,7 +3,7 @@
   import { at, type Box } from './cut.js';
 
   // One part of a sheet of pictures, in its place in a field so wide and high, printed on a ground or, without one, by itself. It is drawn here from the
-  // picture that is held, together with all else on the card: Safari loads a picture anew for each element that shows it, and until then leaves it out.
+  // picture that is held, together with all else on the card: an <img> or a background Safari now and then left empty for seconds, though it was loaded.
   let { url, part, place, field, ground = null }: { url: string; part: Box; place: Box; field: [number, number]; ground?: string | null } = $props();
   let canvas: HTMLCanvasElement;
 
