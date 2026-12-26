@@ -67,7 +67,11 @@ class Rollout:
 
 class Store:
     """Room on the card for the positions of a generation, the same for every generation: planes, what is hidden, the open moves, the move
-    played, how likely it was, and what every move was worth. Joining the pieces of a generation would need twice the room."""
+    played, how likely it was, and what every move was worth. Joining the pieces of a generation, or widening the room, would need it twice."""
+
+    #: More than a deal has on average, whatever is played: 28 cards that are not the last one of a hand, less those that were forced, and
+    #: what is said, with Kontra and Re asked for twice. Runs without Kontra came to 25.5, the first one with it to 26 and more.
+    A_DEAL = 32
 
     def __init__(self, positions: int) -> None:
         self.full, self.columns = 0, []
@@ -423,7 +427,7 @@ def main() -> None:
         parameter.grad = torch.zeros_like(parameter)
     teach = Recorded(lesson(net, args), blank_lesson(args.part), pool)
     taught = torch.cuda.memory_reserved()
-    store = Store(args.deals * 26)
+    store = Store(args.deals * Store.A_DEAL)
 
     def note(**line) -> None:
         print(json.dumps(line), file=log, flush=True)
