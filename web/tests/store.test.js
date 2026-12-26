@@ -155,8 +155,7 @@ test('a window writes only the settings it has changed, over those another windo
   const settings = readSettings(one);
   let mine = writeSettings(one, settings, null);
   assert.deepEqual(kept(), { pace: 'normal', twice: true });
-  let theirs = writeSettings(other, readSettings(other), null);
-  theirs = writeSettings(other, { ...settings, pace: 'flott' }, theirs);
+  writeSettings(other, { ...settings, pace: 'flott' }, writeSettings(other, readSettings(other), null));
   mine = writeSettings(one, { ...settings, twice: false }, mine);
   assert.deepEqual(kept(), { pace: 'flott', twice: false });
   assert.equal(writeSettings(one, { ...settings, twice: false }, mine), mine);
