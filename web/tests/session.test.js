@@ -440,16 +440,20 @@ test('a question that was open when a new evening began is gone with its time', 
 });
 
 test('a page that is opened behind another window waits, and the time for Kontra begins when it is looked at', async t => {
-  const clock = clockFor(t), page = await sitDown(clock, { saved: record(YOU_GIVE), isHidden: true });
-  clock.pass(60_000);
-  assert.deepEqual([page.state.stage, page.state.window, clock.timers], ['named', null, 0]);
-  page.session.hold('away', false);
-  assert.equal(page.state.window, 3000);
-  clock.pass(2999);
-  assert.equal(page.state.stage, 'named');
-  clock.pass(1);
-  assert.equal(page.state.stage, 'play');
-  page.session.dispose();
+  const clock = clockFor(t);
+  // As the game was named, and as the other three had given their answers already.
+  for (const answers of [[], [NEIN, NEIN, NEIN]]) {
+    const page = await sitDown(clock, { saved: record({ ...YOU_GIVE, moves: [...YOU_GIVE.moves, ...answers] }), isHidden: true });
+    clock.pass(60_000);
+    assert.deepEqual([page.state.stage, page.state.window, clock.timers], ['named', null, 0]);
+    page.session.hold('away', false);
+    assert.equal(page.state.window, 3000);
+    clock.pass(2999);
+    assert.equal(page.state.stage, 'named');
+    clock.pass(1);
+    assert.equal(page.state.stage, 'play');
+    page.session.dispose();
+  }
 });
 
 // ---- From one deal to the next.
