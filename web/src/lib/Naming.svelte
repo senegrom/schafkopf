@@ -38,7 +38,7 @@
 </div>
 
 <style>
-  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: 30px; --size-name: min(.875rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
+  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: 30px; --size-name: min(.9375rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
     margin-left: calc(min(100cqw - 2 * var(--side), 520px) / -2); padding: 8px; overflow: auto; border: 1px solid var(--gold); border-radius: 14px; background: var(--felt-deep); box-shadow: 0 4px 18px #0005; }
   @media (min-width: 360px) {
     .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: 32px; }

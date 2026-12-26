@@ -103,7 +103,7 @@ async function opened([width, height]) {
     await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
     await page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, FONT);
     // The line that runs down over a question stands still where it begins.
-    await page.evaluate(() => { for (const motion of document.getAnimations()) if (motion.playState === 'running') { motion.pause(); motion.currentTime = 0; } });
+    await page.evaluate(() => { for (const motion of document.querySelector('.time')?.getAnimations() ?? []) { motion.pause(); motion.currentTime = 0; } });
     await atRest(page);
   };
   return { browser, page, show, text };
@@ -123,24 +123,14 @@ async function photograph({ page, show, text }, name, where) {
   return found;
 }
 
-/** All pictures in one window. Chrome sometimes stops drawing on a busy machine; a new one then takes the picture again. */
+/** All pictures in one window. */
 async function photographAll(size) {
-  const where = size.join('x');
-  let shown = await opened(size);
-  for (const name of names) {
-    for (let again = 0; ; again++) {
-      try {
-        for (const what of await photograph(shown, name, where)) wrong.push(`${name} ${where}: ${what}`);
-        break;
-      } catch (error) {
-        await shown.browser.close();
-        if (again === 2) throw error;
-        console.log(`${name} ${where} is taken again: ${error.message}`);
-        shown = await opened(size);
-      }
-    }
+  const where = size.join('x'), shown = await opened(size);
+  try {
+    for (const name of names) for (const what of await photograph(shown, name, where)) wrong.push(`${name} ${where}: ${what}`);
+  } finally {
+    await shown.browser.close();
   }
-  await shown.browser.close();
 }
 
 try {
