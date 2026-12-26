@@ -13,6 +13,8 @@
 
   > This file has been identified as being free of known restrictions under copyright law, including all related and neighboring rights.
 
+- **The scans:** in Germany a reproduction of a picture in the public domain gets no right of its own
+  ([section 68 UrhG](https://www.gesetze-im-internet.de/urhg/__68.html)).
 - **What was changed:** cut out and straightened, the paper made white, the pictures made smaller. In `figures.webp` the sign beside a figure is
   painted over, and `signs.webp` has one sign of each suit, cut out along its outline.
 

@@ -78,10 +78,11 @@ export const ownPress = () => new Promise(done => setTimeout(done, 450));
 
 /** Waits until a page is at rest: four frames in a row in which nothing moves
  * but the line that runs down over a question. Counted in the page, for a slow
- * machine to come to the same moment as a fast one. */
+ * machine to come to the same moment as a fast one. A window that has just come
+ * to the front now and then draws no frame at all: a second counts as one. */
 export const atRest = page => page.evaluate(async () => {
   const moving = () => document.getAnimations().some(motion => motion.playState === 'running' && !motion.effect.target.matches('.time'));
-  for (let still = 0; still < 4; still = moving() ? 0 : still + 1) await new Promise(requestAnimationFrame);
+  for (let still = 0; still < 4; still = moving() ? 0 : still + 1) await new Promise(done => { requestAnimationFrame(done); setTimeout(done, 1000); });
 });
 
 /** How well the words of the elements matching `selector` can be read: their

@@ -3,7 +3,7 @@
   import { cut, fit, pictureAt } from './cut.js';
   import { RANKS } from './Signs.svelte';
 
-  // A face from pictures, printed on the ground of the card. Where the card is wide enough it is the whole old card, with its letter on a tab in the
+  // A face from pictures, printed on the ground of the card. Where the card is wide enough it is the whole picture, with the letter on a tab in the
   // corner. Where it is small, as in the hand on a phone, there is a strip with letter and sign over the upper part of the figure, on an Unter below
   // it, and from the 7 to the 10 a large number over the sign. The card's own width decides, and a browser that cannot ask for it shows the small
   // one. As on the drawn cards an O or U stands on dark ground, and a trump has gold ground and a bar along its foot.

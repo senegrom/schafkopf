@@ -66,7 +66,7 @@
   .sets { --small: 38px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
   .many { --small: 24px; }
   .set { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 3px; min-width: 0; min-height: var(--button-high); padding: 7px 5px 5px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
-    font-size: min(.9375rem, 4.4vw); font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    font-size: min(.9375rem, 4.4vw); font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .set:has(:focus-visible) { outline: 3px solid var(--gold-words); outline-offset: 2px; }
   .examples { display: grid; grid-template-columns: repeat(3, minmax(0, var(--small))); justify-content: center; gap: 4px; }
   .chosen { padding: 6px 4px 4px; border: 2px solid var(--gold-words); background: var(--words); color: var(--ink); }
