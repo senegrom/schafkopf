@@ -1,7 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own, so
- * GitHub runs it with Android's, and on a Mac with that of the iPhone (.github/workflows/pictures.yml). WINDOW=390x664 asks for one window alone:
+ * GitHub runs it with Android's, and on a Mac with that of the iPhone (.github/workflows/ci.yml). WINDOW=390x664 asks for one window alone:
  *   node scripts/pictures.mjs [picture ...] */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
