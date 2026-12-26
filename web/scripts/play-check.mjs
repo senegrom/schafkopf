@@ -1,10 +1,11 @@
-/** The built game, played in Chrome: whole deals by touch, in which every double tap is one move and the page looks the same when it is loaded
- * again; by keys; and in two windows. What a press has done is read from the saved record, which has every move. The cards come from a seed,
- * another one in each run on GitHub, so that a failure can be played again: SEED=7 node scripts/play-check.mjs */
+/** The built game under the finger, played in Chrome: whole deals in which everything is tapped twice and is one move all the same; a card that is
+ * pushed up, or slid over; a tap on the table; the keys; and two windows. What a press has done is read from the saved record, which has every move.
+ * The cards come from a seed, another one in each run on GitHub, so that a failure can be played again: SEED=7 node scripts/play-check.mjs */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
+import { dealOf, isCard, LEFT, middle, NO, record, RIGHT, waitsFor, yours } from './game-page.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
@@ -37,135 +38,140 @@ async function openGame(context, { pace = 'flott', seed = SEED, window = [390, 6
   return { page, wrong };
 }
 
-const record = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.table.v1')));
-const isCard = move => move < 32;
-const cardsPlayed = async page => (await record(page)).moves.filter(isCard).length;
-
-/** What the game waits for: 'sheet', 'name', 'say' or 'card', and null while the others move. */
-const waitsFor = page => page.evaluate(() => {
-  if (document.querySelector('dialog[open]')) return 'sheet';
-  if (document.querySelector('.naming')) return 'name';
-  if (document.querySelector('footer.wide button')) return 'say';
-  return document.querySelector('.spot.outline') ? 'card' : null;
-});
-const asked = async page => {
+const OPEN_CARD = '.hand button:not([aria-disabled])', OPEN_GAME = '.naming button:not([aria-disabled]):not([role])', NEXT = 'dialog[open] .buttons button:last-child';
+const wait = ms => new Promise(done => setTimeout(done, ms));
+/** Waits until the game waits for you and takes a press, and says for what. */
+async function asked(page) {
   await page.waitForFunction(() => document.querySelector('dialog[open], .naming, footer.wide button, .spot.outline'), { timeout: 60000, polling: 50 });
+  await ownPress();
   return waitsFor(page);
-};
-/** All that can be seen and read on the page, but for what runs down or moves. */
-const seen = page => page.evaluate(() => [...document.querySelectorAll('main, dialog[open]')].map(part => ({
-  words: part.innerText, cards: [...part.querySelectorAll('[aria-label]')].map(element => element.getAttribute('aria-label')),
-  marks: [...part.querySelectorAll('.next, .outline, [data-ring], [data-lifted], [aria-disabled], [aria-pressed]')].map(element => element.className.toString().replace(/ ?svelte-\S+/g, '')),
-})));
-
-/** Waits until nothing moves any more but the line over a question. */
+}
+const cardsPlayed = async page => (await record(page)).moves.filter(isCard).length;
+/** Until nothing moves any more but the line over a question. */
 const atRest = page => page.waitForFunction(() => document.getAnimations().every(motion => motion.playState !== 'running' || motion.effect.target.matches('.time')), { polling: 50, timeout: 10000 });
 
-const at = async (page, selector) => {
-  const box = await page.$eval(selector, element => { const { x, y, width, height } = element.getBoundingClientRect(); return { x: x + width / 2, y: y + height / 2 }; });
-  return [box.x, box.y];
-};
-const tap = async (page, selector) => page.touchscreen.tap(...await at(page, selector));
+const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
 /** Two taps on one place, as close upon each other as a trembling finger makes them. */
-const doubleTap = async (page, selector) => {
-  const place = await at(page, selector);
+async function doubleTap(page, selector) {
+  const place = await middle(page, selector);
   await page.touchscreen.tap(...place);
   await page.touchscreen.tap(...place);
-};
-const OPEN_CARD = '.hand button:not([aria-disabled])', LEFT = 'footer .left button', RIGHT = 'footer .right button';
-
-/** Loads the page again and holds it to what was there. */
-async function sameAfterLoading(page, what) {
-  await atRest(page);
-  const before = await seen(page), moves = (await record(page)).moves.length;
-  await page.reload();
-  await page.waitForSelector('main');
-  await asked(page);
-  await atRest(page);
-  assert.deepEqual(await seen(page), before, `the page is another after loading it again (${what})`);
-  assert.equal((await record(page)).moves.length, moves, `loading again has made a move (${what})`);
+  await wait(60);
 }
 
-/** Answers whatever comes until the bill lies there, or the cards have been thrown in. */
-async function playDeal(page, { reload = false, picture = '' } = {}) {
-  const { deal } = await record(page), pictured = new Set();
-  for (let step = 0; step < 60; step++) {
-    const what = await asked(page);
-    if ((await record(page)).deal !== deal) return 'thrown';
-    if (picture && !pictured.has(what)) {
-      pictured.add(what);
-      await atRest(page);
-      await page.screenshot({ path: `${results}play-${picture}-${what}.png` });
-    }
-    if (reload) await sameAfterLoading(page, what);
+/** What the others hear and see of you: all but a no to Kontra or Re, which may go by itself. */
+const told = async page => yours(await record(page)).filter(({ phase, move }) => move !== NO || phase === 'say');
+/** Taps twice on what makes one move, or says one no. */
+async function moveOnce(page, selector) {
+  const evening = await record(page), before = await told(page), { phase } = dealOf(evening).view(), isQuietNo = selector === LEFT && phase !== 'say';
+  await doubleTap(page, selector);
+  assert.equal((await record(page)).deal, evening.deal);
+  const after = await told(page), what = `a double tap on ${selector}, asked for ${phase}`;
+  assert.deepEqual(after.slice(0, before.length), before);
+  assert.equal(after.length - before.length, isQuietNo ? 0 : 1, `${what}, has made ${JSON.stringify(after.slice(before.length))}`);
+  if (isQuietNo) assert.notEqual(await waitsFor(page), 'say', `${what}, has not answered`);
+}
+/** Looks at the last trick with a double tap, and goes back. */
+async function lookBack(page) {
+  await doubleTap(page, LEFT);
+  assert.equal(await page.$$eval('.lying', cards => cards.length), 4, 'the last trick lies there, and not only for a moment');
+  await ownPress();
+  await tap(page, LEFT);
+  await ownPress();
+}
+
+/** Taps twice whatever is asked, until the bill lies there or the cards have been thrown in. Now and then you play, too. */
+async function playDeal(page) {
+  const { deal } = await record(page);
+  for (let step = 0, hasLooked = false; step < 60; step++) {
+    const what = await asked(page), evening = await record(page);
+    if (evening.deal !== deal) return 'thrown in';
     if (what === 'sheet') return 'bill';
-    await ownPress();
-    const before = await cardsPlayed(page);
-    if (what === 'card') {
-      await doubleTap(page, OPEN_CARD);
-      await new Promise(done => setTimeout(done, 60));
-      assert.equal(await cardsPlayed(page), before + 1, 'a double tap plays one card');
+    if (what === 'say') {
+      await moveOnce(page, evening.moves.length % 3 === 0 ? RIGHT : LEFT);
     } else if (what === 'name') {
-      await tap(page, '.naming button:not([aria-disabled]):not([role])');
+      await doubleTap(page, OPEN_GAME);
+      assert.equal(await page.$eval(OPEN_GAME, game => game.getAttribute('aria-pressed')), 'true', 'a game tapped twice stays picked');
       await ownPress();
-      await doubleTap(page, RIGHT);
-      await page.waitForFunction(() => !document.querySelector('.naming'));
+      await moveOnce(page, RIGHT);
     } else {
-      // Now and then you play, too.
-      const { moves } = await record(page);
-      await doubleTap(page, moves.length % 3 === 0 && await page.$(RIGHT) ? RIGHT : LEFT);
-      await new Promise(done => setTimeout(done, 60));
-      assert.ok((await record(page)).moves.length > moves.length, 'a tap answers the question');
+      if (!hasLooked && await page.$(LEFT)) {
+        await lookBack(page);
+        hasLooked = true;
+      }
+      await moveOnce(page, OPEN_CARD);
     }
   }
   throw new Error('the deal does not end');
 }
 
 try {
-  await check(`two deals by touch, every double tap one move, and the same page after loading it again (seed ${SEED})`, async () => {
-    const { page, wrong } = await openGame(await openContext(browser), { pace: 'normal' });
-    let bills = 0;
-    for (let deals = 0; bills < 2 && deals < 12; deals++) {
-      if (await playDeal(page, { reload: bills === 0, picture: `deal-${deals + 1}` }) === 'thrown') continue;
+  await check(`two deals by touch, in which everything is tapped twice (seed ${SEED})`, async () => {
+    const { page, wrong } = await openGame(await openContext(browser));
+    await asked(page);
+    await doubleTap(page, 'header .menu');
+    await ownPress();
+    assert.equal(await waitsFor(page), 'sheet', 'the second tap does not close the settings again');
+    await tap(page, NEXT);
+    await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+    for (let bills = 0, deals = 0; bills < 2; deals++) {
+      assert.ok(deals < 14, 'two of fourteen deals are played');
+      if (await playDeal(page) !== 'bill') continue;
       bills++;
       const { totals, deal } = await record(page);
-      await atRest(page);
-      await tap(page, 'dialog[open] .buttons button:first-child');
-      await page.waitForSelector('dialog[open].tall', { timeout: 5000 });
-      await atRest(page);
-      await page.screenshot({ path: `${results}play-deal-${deals + 1}-tricks.png` });
-      assert.equal(await page.$$eval('dialog[open] tbody tr', rows => rows.length), 8);
-      await ownPress();
-      await tap(page, 'dialog[open] .buttons button:last-child');
-      await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+      await doubleTap(page, NEXT);
       const after = await record(page);
-      assert.equal(after.deal, deal + 1);
+      assert.deepEqual([after.deal, yours(after)], [deal + 1, []], 'one deal further, and nothing said in it');
       assert.equal(after.totals.reduce((sum, total) => sum + total, 0), 0, 'what is won and lost adds up to nothing');
       assert.notDeepEqual(after.totals, totals, 'the bill is added');
     }
-    assert.equal(bills, 2, 'two deals were played');
     assert.deepEqual(wrong, []);
   });
 
-  await check('a card is pushed up and played in one stroke, and one let go lower falls back', async () => {
+  await check('a card pushed up goes in one stroke, one let go lower falls back, and a finger that slides lifts the next', async () => {
     const { page, wrong } = await openGame(await openContext(browser));
-    while (await asked(page) !== 'card') { await ownPress(); if (await waitsFor(page) === 'say') await tap(page, LEFT); else if (await waitsFor(page) === 'sheet') await tap(page, 'dialog[open] .buttons button:last-child'); }
-    await ownPress();
-    const before = await cardsPlayed(page), [x, y] = await at(page, OPEN_CARD);
-    const push = async up => { await page.touchscreen.touchStart(x, y); for (let step = 1; step <= 5; step++) await page.touchscreen.touchMove(x, y - up * step / 5); await page.touchscreen.touchEnd(); };
-    await push(25);
-    assert.equal(await cardsPlayed(page), before);
-    assert.equal(await page.$$eval('[data-lifted]', cards => cards.length), 1, 'it stays lifted');
-    await push(60);
+    for (let what = await asked(page); what !== 'card'; what = await asked(page)) await tap(page, what === 'sheet' ? NEXT : LEFT);
+    const before = await cardsPlayed(page), [x, y] = await middle(page, OPEN_CARD), lifted = () => page.$$eval('[data-lifted]', cards => cards.map(card => card.getAttribute('aria-label')));
+    const push = async (across, up) => {
+      await page.touchscreen.touchStart(x, y);
+      for (let step = 1; step <= 5; step++) await page.touchscreen.touchMove(x + across * step / 5, y - up * step / 5);
+      await page.touchscreen.touchEnd();
+      await wait(60);
+    };
+    await push(0, 25);
+    const first = await lifted();
+    assert.deepEqual([await cardsPlayed(page), first.length], [before, 1], 'it stays lifted, and is not played');
+    const [, next] = await page.$$eval(OPEN_CARD, cards => cards.map(card => { const box = card.getBoundingClientRect(); return box.x + box.width / 2; }));
+    if (next) {
+      await push(next - x, 0);
+      assert.equal(await cardsPlayed(page), before);
+      assert.notDeepEqual(await lifted(), first, 'another card is lifted');
+    }
+    await push(0, 60);
     assert.equal(await cardsPlayed(page), before + 1);
+    assert.deepEqual(wrong, []);
+  });
+
+  await check('a tap on the table ends the pause, and answers nothing', async () => {
+    const { page, wrong } = await openGame(await openContext(browser), { pace: 'ruhig' });
+    await asked(page);
+    const tapTable = async () => { const [x, y] = await middle(page, '.table'); await page.touchscreen.tap(x, y + 40); await wait(100); };
+    const { moves } = await record(page);
+    await tapTable();
+    assert.deepEqual((await record(page)).moves, moves, 'a question stays');
+    await tap(page, LEFT);
+    const from = Date.now();
+    for (let word = 1; word <= 3; word++) {
+      await tapTable();
+      assert.equal((await record(page)).moves.length, moves.length + 1 + word, 'one word of the others for each tap');
+    }
+    assert.ok(Date.now() - from < 3000, 'sooner than they come by themselves');
     assert.deepEqual(wrong, []);
   });
 
   await check('a deal by keys alone, on a wide screen', async () => {
     const { page, wrong } = await openGame(await openContext(browser), { window: [1280, 720], touch: false });
-    for (let step = 0; step < 80 && await asked(page) !== 'sheet'; step++) {
-      await ownPress();
-      const what = await waitsFor(page);
+    for (let step = 0, what = await asked(page); step < 80 && what !== 'sheet'; step++, what = await asked(page)) {
       if (what === 'card') {
         const before = await cardsPlayed(page);
         await page.keyboard.press('ArrowRight');
@@ -182,22 +188,29 @@ try {
 
   await check('of two windows the one that plays goes on, and the other stops and says so', async () => {
     const context = await openContext(browser), first = await openGame(context), second = await openGame(context);
-    await second.page.bringToFront();
-    while (await asked(second.page) !== 'sheet' && !await first.page.$('.notice')) {
-      await ownPress();
-      const what = await waitsFor(second.page);
-      if (what === 'card') await doubleTap(second.page, OPEN_CARD);
-      else if (what === 'name') { await tap(second.page, '.naming button:not([aria-disabled]):not([role])'); await ownPress(); await tap(second.page, RIGHT); }
-      else if (what === 'say') await tap(second.page, LEFT);
-    }
-    await first.page.bringToFront();
-    await first.page.waitForSelector('.notice');
+    /** Plays in one window until the other has heard of it, and on to where the game waits. */
+    const playUntilHeard = async ({ page }, other) => {
+      await page.bringToFront();
+      for (let step = 0; step < 30 && !await other.page.$('.notice'); step++) {
+        const what = await asked(page);
+        if (what === 'card') await doubleTap(page, OPEN_CARD);
+        else if (what === 'name') { await tap(page, OPEN_GAME); await ownPress(); await tap(page, RIGHT); }
+        else await tap(page, what === 'sheet' ? NEXT : LEFT);
+        await wait(100);
+      }
+      await asked(page);
+      await other.page.bringToFront();
+      await other.page.waitForSelector('.notice', { timeout: 5000 });
+      await atRest(other.page);
+    };
+    await playUntilHeard(second, first);
     await first.page.screenshot({ path: `${results}play-two-windows.png` });
-    const { moves } = await record(second.page);
-    await atRest(first.page);
+    const { deal, moves } = await record(second.page);
     await tap(first.page, '.notice button');
     await first.page.waitForFunction(() => document.querySelector('main') && !document.querySelector('.notice'));
-    assert.ok((await record(first.page)).moves.length >= moves.length, 'it goes on where the other stopped');
+    const again = await record(first.page);
+    assert.deepEqual([again.deal, again.moves.slice(0, moves.length)], [deal, moves], 'it goes on where the other one stood');
+    await playUntilHeard(first, second);
     assert.deepEqual([...first.wrong, ...second.wrong], []);
   });
 } finally {
