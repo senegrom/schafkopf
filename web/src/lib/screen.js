@@ -1,7 +1,7 @@
-/** What is drawn of the deal: one pure function from what the session shows and what the page itself knows to the words and cards of the screen. */
+/** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
 import {
-  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, plays, said, SIE, signed, tag, takes, THROWN, times, TOUT, wants, why, YOUR_GAME,
+  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -113,31 +113,38 @@ function onTable(place, state, held) {
   };
 }
 
-/** Somebody's last words. They stay while there is bidding, and go when you name your game or somebody has named his. Then it is only what is said about
- * that game: yours stands across the table already, and once a card lies there, a Kontra or a Re stands for as long as it is new.
+/** Somebody's last words, for as long as they stand there.
  * @param {number} place @param {State} state */
-function bubble(place, { stage, view, choices }) {
-  const { phase, trick } = view;
-  const isBidding = stage === 'thrown' || (stage === 'say' && !(phase === 'name' && choices.length));
-  if (!isBidding && stage !== 'named') return '';
-  const about = isBidding ? view.said : trick ? view.said.slice(-1) : place === 0 ? [] : view.said.slice(view.said.findIndex(({ word }) => word === 'game'));
-  const last = about.findLast(entry => entry.place === place);
+function bubble(place, state) {
+  const last = standing(state, place).findLast(entry => entry.place === place);
   return last ? said(last) : '';
 }
 
-/** The buttons: two over the whole foot where something is to be said, the harmless one left, or one to name the game; and at the side of your name the
- * one for the last trick, from the second trick on.
+/** All words stay while there is bidding, and go when you name your game or somebody has named his. From then on they are about that game: yours stands
+ * across the table already, and once a card lies there, a Kontra or a Re stands only while it is new.
+ * @param {State} state @param {number} place */
+function standing({ stage, view, choices }, place) {
+  const { phase, trick, said } = view;
+  if (stage === 'thrown' || (stage === 'say' && !(phase === 'name' && choices.length))) return said;
+  if (stage !== 'named') return [];
+  if (trick) return said.slice(-1);
+  return place === 0 ? [] : said.slice(said.findIndex(({ word }) => word === 'game'));
+}
+
+/** The buttons: over the whole foot where something is to be said, the harmless one left; else at the side of your name.
  * @param {State} state @param {Held} held @returns {Pick<Picture, 'left' | 'right' | 'wide'>} */
 function foot({ stage, view, choices }, held) {
   const { phase, yes, won } = view;
   if (held.last) return { left: button('back', BACK), right: null, wide: false };
-  if (stage === 'say' && phase === 'name' && choices.length) return { left: null, right: naming(choices, held), wide: true };
-  if (stage === 'say' && choices.length && yes) return { left: button('pass', said({ word: 'weiter', class: 0 })), right: button('yes', said(yes), small(yes)), wide: true };
-  if (choices.includes(KONTRA)) {
-    const word = phase === 're' ? 're' : 'kontra';
-    return { left: button('no', NO), right: button(word, said({ word, class: 0 })), wide: true };
+  if (stage === 'say' && choices.length) {
+    if (phase === 'name') return { left: null, right: naming(choices, held), wide: true };
+    if (yes) return { left: button('pass', said({ word: 'weiter' })), right: button('yes', said(yes), small(yes)), wide: true };
   }
-  if (phase === 'tout' && choices.length) return { left: button('no', NO), right: button('tout', TOUT), wide: true };
+  if (choices.length && (phase === 'tout' || choices.includes(KONTRA))) {
+    const word = phase === 'tout' || phase === 're' ? phase : 'kontra';
+    return { left: button('no', NO), right: button(word, said({ word })), wide: true };
+  }
+  // From the second trick on, and not yet while the first one lies there.
   const taken = won.reduce((sum, tricks) => sum + tricks, 0) - (stage === 'full' ? 1 : 0);
   return { left: taken > 0 && (stage === 'play' || stage === 'full') ? button('last', LAST_TRICK) : null, right: null, wide: false };
 }

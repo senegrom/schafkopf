@@ -6,6 +6,7 @@ import { FORMAT } from './store.js';
 /** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').View} View
  * @typedef {import('./types.ts').Player} Player
+ * @typedef {import('./types.ts').Bill} Bill
  * @typedef {typeof import('./types.ts').Deal} DealClass
  * The evening without the cards on the table.
  * @typedef {Pick<import('./types.ts').Saved, 'rules' | 'deal' | 'seat' | 'totals'>} Evening
@@ -31,12 +32,13 @@ export class TableSession {
 
   #Deal;
   #parts;
+  // What is on the table: the constructor lays it there (#lay).
   /** @type {Evening} */
-  #evening;
+  #evening = /** @type {any} */ (null);
   /** @type {import('./types.ts').Deal} */
-  #deal;
-  /** @type {View} the deal as it stands, which is on the screen as soon as something has to be waited for */
-  #view;
+  #deal = /** @type {any} */ (null);
+  /** The deal as it stands, which is on the screen as soon as something has to be waited for. @type {View} */
+  #view = /** @type {any} */ (null);
   /** @type {State['stage']} */
   #stage = 'dealt';
   /** Something has changed since the last picture. */
@@ -324,7 +326,7 @@ export class TableSession {
   /** @returns {State} */
   #picture() {
     const { deal, totals } = this.#evening, stage = this.#stage;
-    return { stage, view: this.#view, choices: this.#open(), bill: stage === 'bill' ? this.#deal.bill() : null, deal, totals,
+    return { stage, view: this.#view, choices: this.#open(), bill: stage === 'bill' ? inLines(this.#deal.bill()) : null, deal, totals,
       window: this.#isWindow ? Math.ceil(this.#timeLeft()) : null, anew: this.#isAnew };
   }
 
@@ -378,6 +380,19 @@ export class TableSession {
   #timeLeft() {
     return this.#timer === null ? this.#left : Math.max(0, this.#left - (performance.now() - this.#since));
   }
+}
+
+/** The bill as it is read: whoever is Schwarz is Schneider too, and a Re answers a Kontra, so each two are one line under the name of the second.
+ * @param {Bill | null} bill @returns {Bill | null} */
+function inLines(bill) {
+  /** @type {Bill['parts']} */
+  const lines = [];
+  for (const part of bill?.parts ?? []) {
+    const above = lines.at(-1), pair = `${above?.what} ${part.what}`, isSecond = above && (pair === 'schneider schwarz' || pair === 'kontra re');
+    if (isSecond) lines.pop();
+    lines.push(isSecond ? { ...part, value: above.value + part.value, times: above.times * part.times } : part);
+  }
+  return bill && { ...bill, parts: lines };
 }
 
 /** The picture that a move brings which was heard or seen.

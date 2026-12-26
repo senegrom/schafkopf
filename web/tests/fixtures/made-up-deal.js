@@ -20,7 +20,7 @@ export class MadeUpDeal {
 
   #seat; #cards; #hands; #moves = []; #isFreed = false;
   #phase = 'say'; #turn = 0; #said = []; #holder = null; #n = null; #declarer = null; #partner = null;
-  #kontra = null; #re = null; #isTout = false; #tricks = []; #table = [null, null, null, null]; #led = 0; #won = [0, 0, 0, 0]; #sie = null;
+  #kontra = null; #re = null; #tricks = []; #table = [null, null, null, null]; #led = 0; #won = [0, 0, 0, 0]; #sie = null;
 
   constructor(rules, seat, cards) {
     if (!rules || typeof rules.kontra !== 'boolean' || ![0, 1, 2, 3].includes(seat) || !isOnce(cards)) throw new Error('no such deal');
@@ -97,6 +97,13 @@ export class MadeUpDeal {
     return playsNext ? [...legal, ...this.#follows(this.#seat)] : legal;
   }
 
+  /** Without the planes, which only the engine can draw. */
+  question() {
+    this.#use();
+    const legal = this.#legal();
+    return { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(legal.includes(move))) };
+  }
+
   why(move) {
     this.#use();
     const open = this.choices();
@@ -122,7 +129,10 @@ export class MadeUpDeal {
       case 'kontra':
       case 're': return this.#answer(move === KONTRA, say);
       case 'tout':
-        if (move !== PASS) [this.#n, this.#isTout] = [move - NAME, say('tout', gameOf(move - NAME)) > 0];
+        if (move !== PASS) {
+          this.#n = move - NAME;
+          say('tout', gameOf(this.#n));
+        }
         [this.#phase, this.#turn] = ['play', 0];
         return undefined;
       default: return this.#lay(move);

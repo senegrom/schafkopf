@@ -5,6 +5,8 @@
 const STILL = 12;
 /** A card pushed up as far as this, and let go, is played. */
 const STROKE = 40;
+/** The card under a finger that has slid off the cards. */
+const NONE = -1;
 
 /** `again`: letting go of the card plays it, since it was lifted before the finger came or needs no second touch.
  * @typedef {import('./types.ts').Press & { again?: boolean }} Touch
@@ -24,29 +26,35 @@ const isClosed = (/** @type {Hand} */ hand, /** @type {number} */ card) => hand.
 export function press(now, event, hand) {
   switch (event.type) {
     case 'key': return pressKey(now, event, hand);
-    case 'down': return { now: touch({ ...now, down: null, turn: hand.turn }, event, hand, event.mouse || !hand.twice || event.card === now.lifted) };
+    case 'down': return { now: begin(now, event, hand) };
     case 'move': return { now: slides(now, event) ? touch(now, event, hand, false) : now };
     case 'up': return letGo(now, event, hand);
     default: return { now: { ...now, down: null } };
   }
 }
 
+/** A finger comes down. Beside the cards it is no touch of theirs.
+ * @param {Touch} now @param {Pressed} event @param {Hand} hand */
+function begin(now, event, hand) {
+  if (event.card === undefined) return { ...now, down: null };
+  return touch({ ...now, turn: hand.turn }, event, hand, event.mouse || !hand.twice || event.card === now.lifted);
+}
+
 /** The finger comes to a card. One that may not go is not lifted, and cannot be pushed up.
  * @param {Touch} now @param {Pressed} event @param {Hand} hand @param {boolean} again */
-function touch(now, { card, x, y }, hand, again) {
-  if (card === undefined) return now;
-  return isClosed(hand, card) ? { ...now, down: card, x, y: -Infinity, again } : { ...now, lifted: card, down: card, x, y, again };
+function touch(now, { card = NONE, x, y }, hand, again) {
+  return card === NONE || isClosed(hand, card) ? { ...now, down: card, x, y: -Infinity, again } : { ...now, lifted: card, down: card, x, y, again };
 }
 
 /** Whether the finger has come to another card. On its way up it stays with the one it pushes.
  * @param {Touch} now @param {Pressed} event */
-const slides = (now, { card, x, y }) => now.down !== null && card !== now.down && Math.abs(x - now.x) > STILL && now.y - y <= STILL;
+const slides = (now, { card = NONE, x, y }) => now.down !== null && card !== now.down && Math.abs(x - now.x) > STILL && now.y - y <= STILL;
 
 /** @param {Touch} now @param {Pressed} event @param {Hand} hand
  * @returns {ReturnType<typeof press>} */
 function letGo(now, event, hand) {
   const card = now.down, after = { ...now, down: null };
-  if (card === null || now.turn !== hand.turn || !hand.open.length) return { now: after };
+  if (card === null || card === NONE || now.turn !== hand.turn || !hand.open.length) return { now: after };
   if (isClosed(hand, card)) return { now: after, closed: card };
   const up = now.y - event.y, plays = up >= STROKE || (now.again && Math.abs(up) <= STILL);
   return plays ? { now: { ...after, lifted: null }, play: card } : { now: after };
@@ -60,7 +68,7 @@ function pressKey(now, { key = '', card }, hand) {
   const meant = key === 'Enter' ? card ?? now.lifted : hand.cards[Number(key) - 1];
   if (meant === undefined || meant === null) return { now };
   if (isClosed(hand, meant)) return { now, closed: meant };
-  const plays = hand.open.length > 0 && (meant === now.lifted || (card !== undefined && !hand.twice));
+  const plays = hand.open.length > 0 && (meant === now.lifted || (meant === card && !hand.twice));
   return plays ? { now: { ...now, lifted: null }, play: meant } : { now: { ...now, lifted: meant } };
 }
 

@@ -2,7 +2,7 @@
  * types.ts, and what hangs on the order of words is a function here. Games, words and prices that this table does not play have no words.
  *
  * @typedef {import('./types.ts').Game} Game
- * @typedef {{ word: import('./types.ts').Word, class: number, game?: Game | null }} Spoken */
+ * @typedef {{ word: import('./types.ts').Word, class?: number, game?: Game | null }} Spoken */
 
 /** What index.html and the manifest say (scripts/page-words.mjs puts it there), before the game runs and when it does not. */
 export const PAGE = {
@@ -86,11 +86,12 @@ export const MENU = waits => (waits ? 'Einstellungen, neue Version' : 'Einstellu
 /** @type {Record<number, string>} */
 const ONE = { 4: 'einen Wenz', 5: 'ein Solo', 8: 'einen Wenz-Tout', 9: 'ein Solo-Tout' };
 /** @param {Spoken} spoken @returns {string} */
-export const said = ({ word, class: level, game }) => {
+export const said = ({ word, class: level = 0, game }) => {
   if (word === 'game' && game) return called(game);
   /** @type {Partial<Record<import('./types.ts').Word, string>>} */
   const words = {
-    weiter: 'Weiter', spiele: 'Ich spiele', auch: 'Ich spiele auch', selbst: 'Ich spiele selbst', haette: `Ich hätte ${ONE[level]}`, tout: TOUT, kontra: 'Kontra', re: 'Re',
+    weiter: 'Weiter', spiele: 'Ich spiele', auch: 'Ich spiele auch', selbst: 'Ich spiele selbst', haette: `Ich hätte ${ONE[level]}`,
+    tout: TOUT, kontra: 'Kontra', re: 'Re',
   };
   return words[word] ?? '';
 };
@@ -100,7 +101,8 @@ export const YOUR_GAME = 'Ich spiele …';
 
 // The line over the hand.
 export const LINE = {
-  speak: 'Spielst du?', name: 'Was spielst du?', lead: 'Du kommst raus', follow: 'Du bist dran', tout: 'Doch Tout?', anew: 'Neu gegeben, der Stand bleibt',
+  speak: 'Spielst du?', name: 'Was spielst du?', lead: 'Du kommst raus', follow: 'Du bist dran', tout: 'Doch Tout?',
+  anew: 'Neu gegeben, der Stand bleibt',
 };
 /** @param {number} card */
 export const again = card => `Nochmal tippen: ${cardName(card)}`;
@@ -145,8 +147,8 @@ export const NEXT_DEAL = 'Nächstes Spiel';
 export const part = ({ what, count }, game) => {
   /** @type {Partial<Record<import('./types.ts').Part, string>>} */
   const parts = {
-    game: game.kind === 'sie' ? SOLO : gameName({ ...game, tout: false }), schneider: 'Schneider', schwarz: 'Schneider und Schwarz', laufende: `${count} Laufende`,
-    tout: TOUT, sie: 'Sie', kontra: 'Kontra', re: 'Kontra und Re',
+    game: game.kind === 'sie' ? SOLO : gameName({ ...game, tout: false }), schneider: 'Schneider', schwarz: 'Schneider und Schwarz',
+    laufende: `${count} Laufende`, tout: TOUT, sie: 'Sie', kontra: 'Kontra', re: 'Kontra und Re',
   };
   return parts[what] ?? '';
 };
