@@ -109,7 +109,7 @@ async function inWebKit(viewport, phone) {
 async function opened([width, height]) {
   const { browser, page, text } = await (WEBKIT ? inWebKit : inChrome)({ width, height }, width < 1000);
   page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
-  page.on('console', message => { if (/^warn|error/.test(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
+  page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
   const show = async name => {
     await page.goto(`${address}?picture=${name}`, { waitUntil: WEBKIT ? 'networkidle' : 'networkidle0' });
     await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);

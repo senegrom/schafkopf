@@ -98,7 +98,7 @@ test('no German stands outside words.de.js', () => {
   const found = files.flatMap(name => (name.endsWith('.svelte') ? ofComponent(read(name)) : strings(read(name), name).filter(isGerman)).map(text => `${name}: ${text}`));
   assert.deepEqual(found, []);
   // Before the game runs its words come from there too (scripts/page-words.mjs).
-  const html = readFileSync(new URL('../index.html', src), 'utf8').replace(/<!--.*?-->/gs, '').replace(/^\s*\/\/.*$/gm, '');
+  const html = readFileSync(new URL('../index.html', src), 'utf8').replace(/^\s*\/\/.*$/gm, '');
   assert.deepEqual(html.split(/[<>"']/).filter(isGerman), []);
 });
 

@@ -12,7 +12,7 @@ const Screen = await load('Screen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
 const drawn = ({ state, held, picture, hand, settings, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, saved, note, on } }).body;
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
-const plain = html => html.replace(/<!--.*?-->/gs, '').replace(/<[^>]+>/g, '');
+const plain = html => html.split(/<[^>]*>/).join('');
 
 test('every picture of the gallery is drawn, with its sentence, its words and its line', () => {
   for (const [name, shown] of Object.entries(pictures)) {

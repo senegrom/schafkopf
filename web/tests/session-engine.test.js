@@ -29,6 +29,9 @@ test('a page loaded again in any picture shows that picture', async t => {
   }
 });
 
-test('the rules of the page leave out what it has no words for', () => {
+test('the page plays by the engine\'s own rules, and they leave out what it has no words for', () => {
+  const [, written] = /impl Default for Rules \{\s*fn default\(\) -> Rules \{\s*Rules \{([^}]*)\}/.exec(readFileSync(new URL('../../engine/schafkopf-core/src/rules.rs', import.meta.url), 'utf8'));
+  const inWords = Object.entries(RULES).map(([name, value]) => `${name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)}: ${value}`);
+  assert.equal(inWords.join(', '), written.trim());
   assert.deepEqual([RULES.farbwenz, RULES.geier, RULES.klopfen], [false, false, false]);
 });
