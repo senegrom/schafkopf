@@ -67,16 +67,16 @@ export function look(large) {
   return [...wrong];
 }
 
-/** Which pictures on the cards are missing in a photograph of the screen, as sentences: a browser may leave one out until it has decoded it. The place of
+/** Which pictures on the cards are missing in a photograph of the screen, as sentences: a browser may leave one out until it has loaded it. The place of
  * a picture has many colours, and an empty one has a single one. Runs in the page. */
 export async function lookAtPictures(shot) {
   const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), missing = new Set();
   image.src = shot;
   await image.decode();
-  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d'), scale = image.width / innerWidth;
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
   context.drawImage(image, 0, 0);
-  for (const picture of over.querySelectorAll('.card img')) {
-    const { left, top, right, bottom } = picture.parentElement.getBoundingClientRect(), seen = picture.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  for (const picture of over.querySelectorAll('.card canvas')) {
+    const { left, top, right, bottom } = picture.getBoundingClientRect(), seen = picture.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     if (right - left < 4 || left < seen.left || right > seen.right || top < seen.top || bottom > seen.bottom) continue;
     const [x, y] = [left, top].map(edge => Math.ceil(edge * scale) + 1), { data } = context.getImageData(x, y, Math.floor(right * scale) - x - 1, Math.floor(bottom * scale) - y - 1), points = [];
     for (let at = 0; at < data.length; at += 4 * 7) points.push([data[at], data[at + 1], data[at + 2]]);
@@ -92,7 +92,7 @@ export async function lookAtCards(row, shot) {
   const image = new Image(), all = row.getBoundingClientRect(), wrong = [];
   image.src = `data:image/png;base64,${shot}`;
   await image.decode();
-  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d'), scale = image.width / all.width;
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d', { willReadFrequently: true }), scale = image.width / all.width;
   context.drawImage(image, 0, 0);
   const at = (x, y) => [...context.getImageData(Math.round((x - all.left) * scale), Math.round((y - all.top) * scale), 1, 1).data].slice(0, 3);
   const light = rgb => rgb.map(v => v / 255).map(v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);

@@ -17,8 +17,8 @@ export const shownSet = () => getContext(SHOWN) ?? (() => SETS[0]);
 export const ready = writable([]);
 /** @type {Map<Pictures, Promise<void>>} */
 const loading = new Map();
-/** The pictures themselves: what nobody holds, a browser may let go and decode again. @type {HTMLImageElement[]} */
-const held = [];
+/** The pictures themselves, by their addresses, for the cards to be drawn from. @type {Map<string, HTMLImageElement>} */
+export const held = new Map();
 
 /** Loads the pictures of a set. What did not come is asked for again the next time.
  * @param {CardSet} set @returns {Promise<void>} */
@@ -30,7 +30,7 @@ export function loadSet({ pictures }) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    held.push(image);
+    held.set(url, image);
   })).then(() => ready.update(all => [...all, pictures]), () => { loading.delete(pictures); });
   loading.set(pictures, come);
   return come;

@@ -13,7 +13,7 @@
 
 {#if signs}
   {@const part = withRim(signs.boxes[suit], signs.rim)}
-  <span><Part sheet={signs} {part} place={fit([4, 0, 92, 92], part[2], part[3])} field={FIELD} /></span>
+  <span><Part url={signs.url} {part} place={fit([4, 0, 92, 92], part[2], part[3])} field={FIELD} /></span>
 {:else}<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#sign-{suit}" /></svg>
 {/if}
 

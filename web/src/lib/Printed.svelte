@@ -11,7 +11,7 @@
   const UNTER = 3, OBER = 4, TEN = 6, HERZ = 2, FIGURES = [UNTER, OBER, 5, 7], CARD: [number, number] = [100, 180];
   let { card, trump = false, pictures }: { card: number; trump?: boolean; pictures: Pictures } = $props();
   let suit = $derived(card >> 3), rank = $derived(card & 7), dark = $derived(rank === UNTER || rank === OBER), figure = $derived(FIGURES.indexOf(rank));
-  let { whole, figures, signs, tab, strip } = $derived(pictures);
+  let { whole, figures, signs, tab, strip } = $derived(pictures), ground = $derived(trump ? '#f3d58a' : '#fbf6e8');
 
   // The whole card: its picture ends above the bar. A letter alone needs less of the corner than one on dark ground or two figures.
   let wholeCard = $derived(fit([2, 2, 96, trump ? 159 : 176], whole.wide, whole.high, true));
@@ -33,16 +33,16 @@
   <rect class="edge" x={half} y={half} width={100 - 2 * half} height={180 - 2 * half} rx={11 - half} stroke-width={2 * half} />
 {/snippet}
 
-<span class="printed" class:trump style:--letter={suit === HERZ ? pictures.red : null}>
-  <span class="paper whole"><Part sheet={whole} part={pictureAt(whole, rank, suit)} place={wholeCard} field={CARD} /></span>
+<span class="printed" style:--ground={ground} style:--letter={suit === HERZ ? pictures.red : null}>
+  <span class="paper whole"><Part url={whole.url} part={pictureAt(whole, rank, suit)} place={wholeCard} field={CARD} {ground} /></span>
   <svg class="whole" viewBox="0 0 100 180" aria-hidden="true">
     <path class:dark class:ground={!dark} d="M{corner} 1V{tab[1] - 7}a7 7 0 0 0 7 7H99V11a10 10 0 0 0 -10 -10Z" />
     <use href="#rank-{rank}" class:light={dark} x={(corner + 98) / 2 - 11} y={tab[1] / 2 - 11} width="22" height="24" />
     {@render frame(1)}
   </svg>
   <span class="paper small">
-    {#if figure >= 0}<Part sheet={figures} part={upper} place={[3, rank === UNTER ? 3 : 3 + strip, 94, seen]} field={CARD} />{/if}
-    <Part sheet={signs} part={sign} place={fit(figure < 0 ? [14, 89, 72, foot - 92] : [49, top + 4, 46, strip - 8], sign[2], sign[3])} field={CARD} />
+    {#if figure >= 0}<Part url={figures.url} part={upper} place={[3, rank === UNTER ? 3 : 3 + strip, 94, seen]} field={CARD} {ground} />{/if}
+    <Part url={signs.url} part={sign} place={fit(figure < 0 ? [14, 89, 72, foot - 92] : [49, top + 4, 46, strip - 8], sign[2], sign[3])} field={CARD} {ground} />
     {#if dark}<b style:top="{100 * top / 180}%" style:height="{100 * strip / 180}%"></b>{/if}
   </span>
   <svg class="small" viewBox="0 0 100 180" aria-hidden="true">
@@ -57,10 +57,8 @@
 </span>
 
 <style>
-  .printed { --ground: #fbf6e8; position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; color: var(--letter, #1d1a16); }
-  .trump { --ground: #f3d58a; }
-  .paper { position: absolute; inset: 0; isolation: isolate; clip-path: inset(.6% 1% round 10% / 5.6%); background: var(--ground); }
-  .paper :global(img) { mix-blend-mode: multiply; }
+  .printed { position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; color: var(--letter, #1d1a16); }
+  .paper { position: absolute; inset: 0; clip-path: inset(.6% 1% round 10% / 5.6%); background: var(--ground); }
   b { position: absolute; left: 0; width: 47%; background: #23303f; }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #1d1a16; }
   .ground { fill: var(--ground); }

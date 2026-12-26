@@ -36,11 +36,8 @@ const shown = page => page.$eval('main', main => main.dataset.cards ?? null);
 const chosen = page => page.$$eval('.set input', inputs => inputs.filter(input => input.checked).map(input => input.value));
 const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')));
 const choice = id => `.set:has(input[value="${id}"])`;
-/** Whether what each card of the hand shows has pictures in it, and that they have come. */
-const printed = page => page.$$eval('.hand .card', cards => cards.map(card => {
-  const pictures = [...card.querySelectorAll('img')];
-  return pictures.length > 0 && pictures.every(picture => picture.complete && picture.naturalWidth > 0);
-}));
+/** Which cards of the hand are drawn from pictures. */
+const printed = page => page.$$eval('.hand .card', cards => cards.map(card => card.querySelector('canvas') !== null));
 /** How many colours the hand has on the screen. A print has far more than a drawing. */
 async function colours(page) {
   const { x, y, width, height } = await (await page.$('.hand')).boundingBox();
