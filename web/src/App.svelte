@@ -91,6 +91,9 @@
     next: () => session?.next(),
   };
 
+  /** From the notice. A version that does not start is replaced by the one that waits, if there is one. */
+  const again = async () => { if (!await takeUpdate(() => location.reload())) location.reload(); };
+
   function stopHere() {
     session?.dispose();
     change({ sheet: null });
@@ -150,4 +153,4 @@
 <svelte:window onkeydown={key} />
 
 {#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} {saved} {note} {on} />{/if}
-{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={() => location.reload()} />{/if}
+{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

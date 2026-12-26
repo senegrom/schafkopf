@@ -9,13 +9,13 @@ const page = fillHtml(readFileSync(new URL('../index.html', import.meta.url), 'u
 const script = page.split('<script>')[1].split('</script>')[0];
 
 /** The shell's own script on a page as small as it needs, its clock moved by hand. */
-function shell({ registration = null, modules = true } = {}) {
+function shell({ registration = null, modules = true, workers = true } = {}) {
   const heard = {}, timers = [], app = { childNodes: [] }, words = { textContent: PAGE.loading }, button = { hidden: true };
   const boot = { getAttribute: name => new RegExp(` ${name}="([^"]*)"`).exec(page)?.[1] ?? null };
   const serviceWorker = { getRegistration: async () => registration, addEventListener: (type, body) => { heard[type] = body; } };
   let reloads = 0;
   const window = { addEventListener: (type, body) => { heard[type] = body; } };
-  vm.runInNewContext(script, { window, navigator: { serviceWorker }, location: { reload() { reloads++; } }, setTimeout: (body, ms) => timers.push([ms, body]),
+  vm.runInNewContext(script, { window, navigator: { serviceWorker: workers ? serviceWorker : undefined }, location: { reload() { reloads++; } }, setTimeout: (body, ms) => timers.push([ms, body]),
     MessageChannel: class { port1 = {}; port2 = { port1: this.port1 }; },
     document: { getElementById: id => ({ app, boot, 'boot-words': words, 'boot-reload': button })[id], createElement: () => (modules ? { noModule: false } : {}) } });
   return { app, words, button, heard, window, reloads: () => reloads, async pass(ms) { for (const [at, body] of timers.splice(0)) if (at <= ms) body(); else timers.push([at, body]); await new Promise(done => setImmediate(done)); } };
@@ -47,6 +47,7 @@ test('a version that does not start asks the one that waits to take over, once',
   assert.deepEqual(asked.map(([type]) => type), ['SCHAFKOPF_TAKE_OVER']);
   s.heard.controllerchange(); s.heard.controllerchange(); assert.equal(s.reloads(), 1);
   asked[0][1].port1.onmessage({ data: { value: false } }); assert.equal(s.words.textContent, PAGE.otherWindows);
+  await shell({ workers: false }).pass(15000);
   const none = shell({ registration: { waiting: null } }); await none.pass(15000); assert.equal(none.heard.controllerchange, undefined);
   const drawn = shell({ registration: { waiting } }); drawn.app.childNodes.push({}); await drawn.pass(15000); assert.equal(asked.length, 1);
 });

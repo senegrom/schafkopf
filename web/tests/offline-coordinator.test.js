@@ -10,7 +10,7 @@ const settle = async () => { for (let turn = 0; turn < 20; turn++) await setImme
 /** offline.js on a page with a service worker that keeps to the real one's
  * messages. `stored` says whether the game is on the device, `active` whether
  * a worker is there from an earlier visit. */
-function page({ stored = false, active = true, online = true, waiting = null, supported = true, dev = false } = {}) {
+function page({ stored = false, active = true, online = true, waiting = null, supported = true, dev = false, scope = base } = {}) {
   const calls = [], heard = new EventTarget(), seen = new EventTarget(), timers = new Map(), faults = { register: null, save: null, update: null, slow: null };
   let now = 0, last = 0, registered = active, registrations = 0, looks = 0, state;
   const device = { stored };
@@ -22,7 +22,7 @@ function page({ stored = false, active = true, online = true, waiting = null, su
   const own = state => worker(state, { SCHAFKOPF_SAVED: () => ({ value: device.stored }),
     SCHAFKOPF_SAVE: () => { if (faults.save) return faults.save; device.stored = true; return { value: true }; } });
   const next = takes => worker('installed', { SCHAFKOPF_TAKE_OVER: () => takes === undefined ? null : { value: takes } });
-  const registration = Object.assign(new EventTarget(), { scope: base, active: active ? own('activated') : null, installing: null, waiting: waiting && next(waiting.takes),
+  const registration = Object.assign(new EventTarget(), { scope, active: active ? own('activated') : null, installing: null, waiting: waiting && next(waiting.takes),
     async update() { looks++; await faults.slow; if (faults.update) throw faults.update; } });
   const move = (worker, state) => { worker.state = state; worker.dispatchEvent(new Event('statechange')); };
   const container = Object.assign(new EventTarget(), {
@@ -32,6 +32,7 @@ function page({ stored = false, active = true, online = true, waiting = null, su
       assert.deepEqual([address, { ...options }], [script, { scope: base, updateViaCache: 'none' }]);
       if (faults.register) throw faults.register;
       registered = true;
+      if (registration.scope !== base) Object.assign(registration, { scope: base, active: null });
       if (!registration.active) registration.installing ??= own('installing');
       return registration;
     },
@@ -146,6 +147,14 @@ test('storage that refuses the game is not tried again by itself, only when the 
   assert.deepEqual([repair.state().saved, repair.retries()], [false, []]);
 });
 
+test('another app\'s service worker at the same address is not taken for the game\'s', async () => {
+  const p = page({ stored: true, scope: 'https://test.invalid/' });
+  await p.start();
+  assert.deepEqual([p.registrations(), p.calls, p.state().saved], [1, [], false]);
+  await p.finishInstall();
+  assert.equal(p.state().saved, true);
+});
+
 test('files or data deleted while the page is open are noticed as the player comes back, and stored again by themselves', async () => {
   const p = page({ stored: true });
   await p.start();
@@ -243,6 +252,9 @@ test('nothing is stored by the development server or where the browser has no se
     await p.start(); await p.connected(true); await p.back();
     assert.deepEqual([p.registrations(), p.state()], [0, { saved: false, waits: false }]);
   }
+  const twice = page({ stored: true });
+  await twice.start(); await twice.start(); await twice.back();
+  assert.deepEqual(twice.calls, ['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVED'], 'started twice it looks once at every return');
   const p = page({ stored: true });
   p.stop();
   await p.start();
