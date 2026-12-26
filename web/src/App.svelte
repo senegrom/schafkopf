@@ -79,7 +79,7 @@
     lift: (lifted: number | null) => change({ lifted, why: null }),
     play: (card: number) => session?.choose(card),
     closed: explain,
-    tout: (tout: boolean) => change({ tout }),
+    tout: (tout: boolean) => change({ tout, why: null }),
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
