@@ -1,0 +1,72 @@
+<script lang="ts">
+  import { fly } from 'svelte/transition';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { Sign } from './faces.js';
+  import { onePress } from './press.js';
+  import { RUFSPIEL, SAUEN, SOLO, SUITS, TOUT, WENZ } from './words.de.js';
+
+  // The games you may name, the cheapest nearest the thumb. The numbers are the engine's: 0 to 2 a Rufspiel, 3 the Wenz, 9 to 12 a Solo, and ten
+  // more for its Tout. `open` holds those your hand and your promise allow; one that they do not says why when it is pressed, and so does the
+  // Tout while no game is picked that can be one (`onclosed` without a number).
+  const WENZ_GAME = 3, SOLO_GAMES = [9, 10, 11, 12], SUIT_OF_SAU = [0, 1, 3];
+  let { open, picked = null, tout = false, onpick, ontout, onclosed }:
+    { open: number[]; picked?: number | null; tout?: boolean; onpick: (game: number) => void; ontout: (on: boolean) => void; onclosed: (game: number | null) => void } = $props();
+
+  const asTout = (game: number | null) => (game !== null && game >= WENZ_GAME ? game + 10 : null);
+  const isOpen = (game: number | null) => game !== null && open.includes(game);
+  const may = (game: number) => isOpen(game) || isOpen(asTout(game));
+  // A Tout is said with a Wenz or a Solo. Whoever promised one has it on already, and cannot take it back.
+  let mayTout = $derived(isOpen(asTout(picked)));
+  let mustTout = $derived(mayTout && !isOpen(picked));
+  const pick = (game: number) => onePress(() => (may(game) ? onpick(game) : onclosed(game)));
+  const switchTout = onePress(() => { if (!mayTout) onclosed(asTout(picked)); else if (!mustTout) ontout(!tout); });
+</script>
+
+{#snippet choice(game: number, words: string, suit: number)}
+  <button class:faint={!may(game)} aria-disabled={!may(game) || undefined} aria-pressed={picked === game} onclick={pick(game)}><i><Sign {suit} /></i><span>{words}</span></button>
+{/snippet}
+
+<div class="naming" in:fly={{ y: 24, duration: prefersReducedMotion.current ? 0 : 200 }}>
+  <h2>{SOLO}</h2>
+  <div class="solo" role="group" aria-label={SOLO}>{#each SOLO_GAMES as game, suit (game)}{@render choice(game, SUITS[suit], suit)}{/each}</div>
+  <div class="wenz">
+    <button class:faint={!may(WENZ_GAME)} aria-disabled={!may(WENZ_GAME) || undefined} aria-pressed={picked === WENZ_GAME} onclick={pick(WENZ_GAME)}>{WENZ}</button>
+    <button class:faint={!mayTout} role="switch" aria-checked={tout && mayTout} aria-disabled={!mayTout || mustTout || undefined} onclick={switchTout}>{TOUT}</button>
+  </div>
+  <h2>{RUFSPIEL}</h2>
+  <div class="sauen" role="group" aria-label={RUFSPIEL}>{#each SAUEN as words, game (game)}{@render choice(game, words, SUIT_OF_SAU[game])}{/each}</div>
+</div>
+
+<style>
+  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: 30px; --size-name: min(.9375rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
+    margin-left: calc(min(100cqw - 2 * var(--side), 520px) / -2); padding: 8px; overflow: auto; border: 1px solid var(--gold); border-radius: 14px; background: var(--felt-deep); box-shadow: 0 4px 18px #0005; }
+  @media (min-width: 360px) {
+    .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: 32px; }
+  }
+  @media (min-width: 761px) and (min-height: 501px) {
+    .naming { --size-name: min(1rem, max(14px, 2.4vh)); }
+  }
+  h2 { margin: 0 2px -6px; color: var(--gold-words); font-size: var(--size-small); font-weight: 700; line-height: 16px; }
+  .solo, .wenz, .sauen { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  button { display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--row); padding: 2px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
+    font-size: var(--size-name); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  .wenz button { min-height: var(--middle); font-size: var(--size-game); }
+  .sauen button { min-height: var(--sau); }
+  i { width: var(--sign); height: var(--sign); }
+  .sauen i { width: calc(var(--sign) + 4px); height: calc(var(--sign) + 4px); }
+  button:is([aria-pressed='true'], [aria-checked='true']) { border: 2px solid var(--gold-words); background: var(--words); color: var(--ink); }
+  .faint { border-color: var(--edge-quiet); color: var(--faint); cursor: default; }
+  .faint i { opacity: .4; }
+
+  /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. */
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --size-name: var(--size-small); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
+    h2 { display: none; }
+    .solo, .wenz, .sauen { display: contents; }
+    .solo button { grid-row: 1; grid-column: span 4; }
+    .wenz button { grid-row: 1; grid-column: span 4; }
+    .wenz button + button { grid-row: 2; grid-column: 16 / -1; }
+    .sauen button { grid-row: 2; grid-column: span 5; }
+    .sauen i { width: var(--sign); height: var(--sign); }
+  }
+</style>

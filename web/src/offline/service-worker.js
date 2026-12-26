@@ -1,0 +1,135 @@
+/** Keeps the whole game on the device and serves it from there, so that it
+ * starts without a connection. The build puts the inventory of the site, each
+ * file with its SHA-256, in the place of null (scripts/offline-build.mjs). */
+const FILES = /* OFFLINE_SITE */ null;
+const scope = new URL(self.registration.scope);
+// GitHub Pages projects share an origin. Never touch another app's caches.
+const CACHE = `schafkopf-offline-v1:${scope.pathname}`;
+// Stored under the hash of its content, once that has been checked: a new
+// version fetches only the files that have changed.
+const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href;
+const entries = new Map(FILES.map(entry => [new URL(entry.url, scope).pathname, entry]));
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
+  ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
+
+/** Whether every file of this version is on the device. */
+async function saved() {
+  try {
+    const cache = await caches.open(CACHE);
+    for (const entry of FILES) if (!await cache.match(keyFor(entry))) return false;
+    return true;
+  } catch { return false; }
+}
+
+// No fixed cap on a file, which on a slow link would be lost whole at every
+// attempt: one that keeps arriving goes on, one silent for a minute has stalled.
+const IDLE_MS = 60000;
+/** The bytes of a file, only if they are this version's. */
+async function download(entry, options) {
+  const abort = new AbortController();
+  let timer;
+  const arriving = () => { clearTimeout(timer); timer = setTimeout(() => abort.abort(new Error('silent for a minute')), IDLE_MS); };
+  try {
+    arriving();
+    const response = await fetch(new URL(entry.url, scope), { ...options, signal: abort.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const bytes = new Uint8Array(entry.bytes), reader = response.body.getReader();
+    let seen = 0;
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      if (seen + part.value.length > bytes.length) throw new Error('too long');
+      bytes.set(part.value, seen);
+      seen += part.value.length;
+      arriving();
+    }
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    if (seen < bytes.length || Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== entry.hash) throw new Error('another version, or incomplete');
+    return bytes;
+  } catch (error) {
+    throw new Error(`${entry.url} was not loaded: ${error.message}`, { cause: error });
+  } finally { clearTimeout(timer); abort.abort(); }
+}
+const refused = cause => Object.assign(new Error(`The browser's storage refused the game: ${cause.message}`), { storage: true });
+/** A file out of the browser's own cache, where a page that has just loaded
+ * left most of the game, or from the server past that cache; then stored. */
+async function fetched(entry, cache) {
+  const bytes = await download(entry, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => download(entry, { cache: 'no-store' }));
+  const type = TYPES[entry.url.split('.').pop()] ?? 'application/octet-stream';
+  const response = new Response(bytes, { headers: { 'Content-Type': type, 'Content-Length': String(entry.bytes), 'X-Content-Type-Options': 'nosniff' } });
+  try { await cache.put(keyFor(entry), response.clone()); return { response }; } catch (error) { return { response, refusal: refused(error) }; }
+}
+const downloads = new Map();
+/** A file of this version. The page gets it also where storage refuses it;
+ * `durable` asks that it be stored. */
+async function ensure(entry, durable) {
+  let cache, hit;
+  try { cache = await caches.open(CACHE); hit = await cache.match(keyFor(entry)); } catch (error) { if (durable) throw refused(error); }
+  if (hit) return hit;
+  if (!downloads.has(entry.hash)) downloads.set(entry.hash, fetched(entry, cache).finally(() => downloads.delete(entry.hash)));
+  const { response, refusal } = await downloads.get(entry.hash);
+  if (durable && refusal) throw refusal;
+  return response.clone();
+}
+let preparing = null;
+/** Stores what is missing, four files at a time. A lane that fails stops and
+ * the others go on, so that the next attempt fetches only the rest. */
+function prepare() {
+  preparing ??= (async () => {
+    const files = [...new Map(FILES.map(entry => [entry.hash, entry])).values()];
+    const lanes = await Promise.allSettled(Array.from({ length: 4 }, async () => { while (files.length) await ensure(files.shift(), true); }));
+    const failed = lanes.find(lane => lane.status === 'rejected');
+    if (failed) throw failed.reason;
+  })().finally(() => { preparing = null; });
+  return preparing;
+}
+
+/** This installation's windows, controlled or not; other projects' pages on
+ * the same origin are none of them. */
+const windows = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(client => client.url.startsWith(scope.href));
+/** The player's word that this version replace the one that runs. Refused
+ * while another window is open: the files it was built with would go. */
+async function takeOver(asking) {
+  if ((await windows()).some(client => client.id !== asking?.id)) return false;
+  void self.skipWaiting();
+  return true;
+}
+/** Lets go of the files of earlier versions, but while a newer one arrives or
+ * waits: it has counted its files as stored, and never looks again. */
+async function prune() {
+  const cache = await caches.open(CACHE), keep = new Set(FILES.map(keyFor));
+  for (const request of await cache.keys()) {
+    if (self.registration.installing || self.registration.waiting) return;
+    if (!keep.has(request.url)) await cache.delete(request);
+  }
+}
+
+self.addEventListener('install', event => {
+  // The page is told why before this worker is gone: storage that refused the
+  // game refuses it again, and is not asked every few minutes (offline.js).
+  event.waitUntil(prepare().catch(async error => {
+    for (const client of await windows()) client.postMessage({ type: 'SCHAFKOPF_INSTALL_FAILED', storage: Boolean(error.storage) });
+    throw error;
+  }));
+});
+self.addEventListener('activate', event => { event.waitUntil(prune().finally(() => self.clients.claim())); });
+const QUESTIONS = ['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVE', 'SCHAFKOPF_TAKE_OVER'];
+/** What a page is answered (offline.js). */
+async function answer(question, asking) {
+  if (question === 'SCHAFKOPF_SAVE') await prepare();
+  return question === 'SCHAFKOPF_TAKE_OVER' ? takeOver(asking) : saved();
+}
+self.addEventListener('message', event => {
+  const question = event.data?.type, port = event.ports[0];
+  if (event.origin !== scope.origin || !port || !QUESTIONS.includes(question)) return;
+  event.waitUntil(answer(question, event.source).then(value => port.postMessage({ value }), error => port.postMessage({ error: error.message, storage: Boolean(error.storage) })));
+});
+self.addEventListener('fetch', event => {
+  const request = event.request, url = new URL(request.url);
+  if (!['GET', 'HEAD'].includes(request.method) || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  const entry = entries.get(url.pathname === scope.pathname ? new URL('index.html', scope).pathname : url.pathname);
+  if (!entry) return; // Unknown addresses never receive HTML disguised as something else.
+  event.respondWith(ensure(entry, false).then(response => (request.method === 'HEAD' ? new Response(null, { headers: response.headers }) : response))
+    // A page whose stored copy is lost once a newer version is published is
+    // that version's, whose files are all at the server.
+    .catch(error => { if (request.mode !== 'navigate') throw error; return fetch(request); })
+    .catch(() => new Response(null, { status: 503 })));
+});

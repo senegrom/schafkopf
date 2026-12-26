@@ -34,3 +34,16 @@ test('started through a link to its folder too, the script cuts the engine there
     assert.deepEqual([...readFileSync(join(web, 'src/wasm/schafkopf_bg.wasm'))], [...module()], `started from ${from}`);
   }
 });
+
+test('the built engine without its names keeps its exports and its own account of what it needs', () => {
+  const built = readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url));
+  const [whole, cut] = [built, withoutNames(built)].map(bytes => new WebAssembly.Module(bytes));
+  assert.deepEqual(WebAssembly.Module.exports(cut), WebAssembly.Module.exports(whole));
+  assert.deepEqual(WebAssembly.Module.imports(cut), WebAssembly.Module.imports(whole));
+  const has = (module, title) => WebAssembly.Module.customSections(module, title).length;
+  assert.deepEqual(['name', 'producers', 'target_features'].map(title => has(cut, title)), [0, 1, 1]);
+  // wasm-pack run by hand leaves them in. The engine CI reads here is the one it publishes.
+  if (process.env.CI) assert.equal(has(whole, 'name'), 0, 'the engine to be published has its functions\' names still in it');
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.match(scripts.wasm, /^wasm-pack build .* && node scripts\/drop-engine-names\.mjs$/, 'every build of the engine ends so');
+});

@@ -1,7 +1,90 @@
+/* Felt under everything, ivory for the cards and the words, gold for what is marked, blue for the card under the finger, and red for the one
+   button that costs something. By day and by night the table is the same. */
 :root {
   --felt: #24583f;
+  --felt-light: #286045;
+  --felt-dark: #1f4d37;
   --felt-deep: #1b4230;
+  --sheet: #163627;
+  --button: #1f4c37;
+  --edge: #7a9385;
+  --edge-quiet: #4d6b5b;
   --words: #f7f2e4;
+  /* Words of what cannot be pressed now: still 4.5 to 1 on a button. */
+  --faint: #a4baad;
+  --gold: #e0a526;
+  --gold-words: #f0c869;
+  --red: #a52b17;
+  --blue: #6db3ff;
+  --ink: #1d1a16;
+
+  /* The window without what a phone's own edges cover, and never wider than a table can be looked over. */
+  --wide: min(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px), 860px);
+  --high: 100vh;
+
+  /* The measures of the five rows, for a phone under 360 wide. */
+  --side: 4px;
+  --gap: 2px;
+  --group: 5px;
+  --above-hand: 13px;
+  --lift: 12px;
+  --button-high: 48px;
+  --foot-high: 60px;
+  --card: min((var(--wide) - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .12 * var(--high), 96px);
+
+  /* Words grow with the size set in the browser, as far as the longest of them still fit the width; what they take, the table gives. */
+  --size-bar: min(1.0625rem, 4.4vw);
+  --size-line: min(1.125rem, 5.6vw);
+  --size-button: min(1.0625rem, 5vw);
+  --size-small: min(.8125rem, 4.1vw);
+  color-scheme: dark;
+}
+
+@supports (height: 100dvh) {
+  :root { --high: 100dvh; }
+}
+
+@media (min-width: 360px) {
+  :root {
+    --side: 6px;
+    --gap: 3px;
+    --group: 6px;
+    --above-hand: 15px;
+    --button-high: 52px;
+    --foot-high: 68px;
+  }
+}
+
+@media (min-width: 761px) and (min-height: 501px) {
+  :root {
+    --gap: 7px;
+    --group: 12px;
+    --above-hand: 18px;
+    --button-high: 56px;
+    --foot-high: 72px;
+    --size-bar: min(1.125rem, max(16px, 2.6vh));
+    --size-line: min(1.25rem, max(17px, 2.9vh));
+    --size-button: min(1.125rem, max(16px, 2.6vh));
+    --size-small: min(.9375rem, max(14px, 2.1vh));
+  }
+}
+
+/* A phone on its side: the hand is measured by the height, and leaves a column for the buttons. */
+@media (max-height: 500.98px) and (orientation: landscape) {
+  :root {
+    --wide: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    --side: 6px;
+    --gap: 4px;
+    --group: 6px;
+    --above-hand: 11px;
+    --lift: 8px;
+    --button-high: 46px;
+    --buttons: min(max(124px, 7.75rem), 22vw);
+    --size-bar: min(1rem, 2.5vw);
+    --size-button: min(1rem, max(15px, 2.4vw));
+    --size-small: min(.8125rem, max(13px, 2vw));
+    --card: min((var(--wide) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high));
+  }
 }
 
 * {
@@ -14,9 +97,82 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Nothing of the page scrolls, and pulling at it neither moves it nor loads it again. */
+html,
 body {
+  height: 100%;
   margin: 0;
-  background: var(--felt);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--felt-deep);
   color: var(--words);
-  font-family: 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h2,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  list-style: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold-words);
+  outline-offset: 2px;
+}
+
+/* Where focus is only put so that it is not lost, no ring says otherwise. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* No transition at all, not even a very short one: Safari would hand a new colour down from one element to the next, each after its own. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    transition: none !important;
+  }
+}
+
+/* Windows' high contrast draws no shadow and no background of the page's: the cards keep theirs, with their rings and veils, as do the bars that
+   show a time or a share, and what is chosen gets an outline. */
+@media (forced-colors: active) {
+  .card, .spot, .time, .scale { forced-color-adjust: none; }
+  :is([aria-pressed='true'], [aria-checked='true']):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
+}
+
+/* Heard, never seen, and taking no room: a screen reader listens only to a line that is there before its words. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

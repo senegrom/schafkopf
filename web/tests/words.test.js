@@ -58,7 +58,7 @@ test('the sentences are those of the table', () => {
 
 // ---- No German anywhere else. A string or a text of the page is German if it has an umlaut or one of the page's own words that begins with a capital, or
 // if it is as a whole something the page says and no code. A component writes no letters of its own at all.
-const ENGLISH_TOO = ['Browser', 'Version', 'Die', 'Was'];
+const ENGLISH_TOO = ['Browser', 'Version', 'Die', 'Was', 'Schafkopf'];
 const page = new Set([...SAID, ...constants]);
 const CAPITALS = new Set([...page].flatMap(said => said.match(/\p{Lu}\p{L}+/gu) ?? []).filter(word => !ENGLISH_TOO.includes(word)));
 const CODES = new Set([...types.matchAll(/'(\w+)'/g)].map(([, code]) => code));

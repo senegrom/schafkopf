@@ -150,7 +150,7 @@ test('a Chrome that fails to start twice fails the launch', async t => {
 test('every browser check finds, launches and reports through the shared harness', async () => {
   const folder = new URL('../scripts/', import.meta.url);
   const scripts = (await readdir(folder)).filter(name => name.endsWith('-check.mjs'));
-  assert.ok(scripts.length >= 1);
+  assert.ok(scripts.length >= 3);
   for (const name of scripts) {
     const source = await readFile(new URL(name, folder), 'utf8');
     assert.match(source, /from '\.\/browser-harness\.mjs'/, name);

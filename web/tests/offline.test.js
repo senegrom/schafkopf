@@ -1,0 +1,273 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { createHash, webcrypto } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import vm from 'node:vm';
+import { buildOffline } from '../scripts/offline-build.mjs';
+import { cacheStorage } from './fixtures/cache-storage.js';
+
+// The service worker as the build writes it, run in Node with a browser's
+// names stood in for.
+const template = await readFile(new URL('../src/offline/service-worker.js', import.meta.url), 'utf8');
+const sha = body => createHash('sha256').update(body).digest('hex');
+const base = 'https://test.invalid/schafkopf/', CACHE = 'schafkopf-offline-v1:/schafkopf/';
+const bodies = { 'index.html': '<html>Game</html>', 'app.js': 'game', 'engine.wasm': 'the rules of the game' };
+const inventory = files => Object.entries(files).map(([url, body]) => ({ url, hash: sha(body), bytes: Buffer.byteLength(body) }));
+const address = body => `${base}__offline_content__/${sha(body)}`;
+
+/** Time that passes only when a test moves it, for every timer of the worker. */
+function testClock() {
+  let now = 0, last = 0;
+  const timers = new Map();
+  const setTimeout = (fn, ms = 0) => { timers.set(++last, { at: now + ms, fn }); return last; };
+  return { setTimeout, clearTimeout: id => { timers.delete(id); }, now: () => now,
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const [id, due] = [...timers].filter(([, timer]) => timer.at <= end).sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
+        if (!due) break;
+        timers.delete(id); now = due.at; due.fn();
+      }
+      now = end;
+    } };
+}
+/** Settles work while the clock moves on a second at a time, for as long as it
+ * takes, and says how it settled. */
+async function overTime(clock, work, seconds = 600) {
+  let outcome;
+  work.then(value => { outcome = { value }; }, error => { outcome = { error }; });
+  for (let second = 0; second < seconds && !outcome; second++) {
+    for (let turn = 0; turn < 10 && !outcome; turn++) await setImmediate();
+    if (!outcome) clock.advance(1000);
+  }
+  assert.ok(outcome, `still running after ${seconds} s`);
+  return outcome;
+}
+/** A body that arrives a byte at a time, one every `every` ms of the clock,
+ * and fails, as a real one does, when its request is aborted. */
+function trickle(body, clock, signal, every = 10000) {
+  const bytes = new TextEncoder().encode(body);
+  let sent = 0;
+  return new Response(new ReadableStream({
+    start(controller) { signal.addEventListener('abort', () => { try { controller.error(signal.reason); } catch { /* Closed. */ } }); },
+    pull(controller) {
+      return new Promise(resolve => clock.setTimeout(() => {
+        try {
+          controller.enqueue(bytes.slice(sent, ++sent));
+          if (sent === bytes.length) controller.close();
+        } catch { /* Aborted meanwhile. */ }
+        resolve();
+      }, every));
+    },
+  }));
+}
+/** SHA-256 worked out at once: WebCrypto's own settles on the thread pool, in
+ * real time, while the test's clock moves on. */
+const crypto = { getRandomValues: array => webcrypto.getRandomValues(array), subtle: { async digest(algorithm, bytes) {
+  assert.equal(algorithm, 'SHA-256');
+  const hash = createHash('sha256').update(bytes).digest();
+  return hash.buffer.slice(hash.byteOffset, hash.byteOffset + hash.byteLength);
+} } };
+
+/** `browser` is what the browser's own cache holds, by name: a request for that
+ * cache alone is answered from it, or fails as fetch does, and is none the
+ * server sees (`counts`). */
+function worker({ files = bodies, caches = cacheStorage(), network, clock, windows = [], browser = {}, installing = null } = {}) {
+  const events = {}, counts = new Map(), told = [], state = { claimed: 0, skipped: 0 };
+  const client = ({ id = 'page', url = base } = {}) => ({ id, url, postMessage: data => told.push([url, { ...data }]) });
+  const self = { registration: { scope: base, installing, waiting: null }, addEventListener: (type, fn) => { events[type] = fn; },
+    async skipWaiting() { state.skipped++; },
+    clients: { async claim() { state.claimed++; }, async matchAll(options) {
+      assert.deepEqual({ ...options }, { type: 'window', includeUncontrolled: true });
+      return windows.map(client);
+    } } };
+  vm.runInNewContext(template.replace('/* OFFLINE_SITE */ null', JSON.stringify(inventory(files))), {
+    self, URL, Request, Response, Map, Set, caches, crypto, AbortController, setTimeout: clock?.setTimeout ?? setTimeout, clearTimeout: clock?.clearTimeout ?? clearTimeout,
+    fetch: async (url, init) => {
+      const name = new URL(url.url ?? url).pathname.slice('/schafkopf/'.length);
+      if (init?.cache === 'only-if-cached') {
+        assert.equal(init.mode, 'same-origin', 'fetch refuses any other');
+        if (!(name in browser)) throw new TypeError('Failed to fetch');
+        return new Response(browser[name]);
+      }
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      return network ? network(name, init) : new Response(files[name], { status: name in files ? 200 : 404 });
+    },
+  });
+  const extended = async (type, event = {}) => { let work; events[type]({ ...event, waitUntil(p) { work = p; } }); await work; };
+  const answered = request => { let response; events.fetch({ request, respondWith(p) { response = p; } }); return response; };
+  return { caches, counts, events, told, state, windows,
+    install: () => extended('install'),
+    activate: () => extended('activate'),
+    async message(type, source) {
+      let reply;
+      await extended('message', { origin: new URL(base).origin, source, data: { type }, ports: [{ postMessage(data) { reply = { ...data }; } }] });
+      return reply;
+    },
+    get: (path, method = 'GET') => answered(new Request(new URL(path, base), { method })),
+    /** The page itself loading: a Request that navigates only a browser can make. */
+    navigate: path => answered({ method: 'GET', mode: 'navigate', url: new URL(path, base).href }),
+  };
+}
+const saved = async w => (await w.message('SCHAFKOPF_SAVED')).value;
+
+test('an install stores the whole site, and the page then starts without any network, whatever its address asks', async () => {
+  const w = worker(); await w.install();
+  assert.deepEqual(Object.fromEntries(w.counts), { 'index.html': 1, 'app.js': 1, 'engine.wasm': 1 });
+  assert.equal(await saved(w), true);
+  const cold = worker({ caches: w.caches, network() { throw new TypeError('Failed to fetch'); } });
+  assert.equal(await saved(cold), true);
+  for (const [path, body] of Object.entries(bodies)) assert.equal(await (await cold.get(path)).text(), body);
+  for (const path of ['', '?from=home-screen']) assert.equal(await (await cold.navigate(path)).text(), bodies['index.html']);
+  assert.equal((await cold.get('engine.wasm')).headers.get('Content-Type'), 'application/wasm', 'or the browser compiles it slowly');
+  assert.equal(await (await cold.get('engine.wasm', 'HEAD')).text(), '');
+  assert.equal(cold.counts.size, 0);
+});
+
+test('an install takes what the page has just loaded from the browser\'s own cache, and asks the server past it for the rest and for what is another version\'s', async () => {
+  const w = worker({ browser: { 'app.js': bodies['app.js'], 'index.html': '<html>Older game</html>' },
+    network(name, init) { assert.equal(init.cache, 'no-store'); return new Response(bodies[name]); } });
+  await w.install();
+  assert.deepEqual(Object.fromEntries(w.counts), { 'index.html': 1, 'engine.wasm': 1 });
+  for (const [name, body] of Object.entries(bodies)) assert.equal(await (await w.get(name)).text(), body);
+});
+
+test('a file cut short, too long or another\'s is not stored, costs the attempt no other file, and the next attempt fetches it alone', async () => {
+  for (const bad of ['', 'the rules', 'the rules of another!', `${bodies['engine.wasm']} and more`]) {
+    let broken = true;
+    const w = worker({ network: name => new Response(broken && name === 'engine.wasm' ? bad : bodies[name]) });
+    await assert.rejects(w.install(), /engine\.wasm was not loaded/, bad);
+    assert.equal(await saved(w), false);
+    broken = false;
+    await w.install();
+    assert.equal(await saved(w), true);
+    assert.deepEqual(Object.fromEntries(w.counts), { 'index.html': 1, 'app.js': 1, 'engine.wasm': 2 });
+  }
+});
+
+test('a file that keeps arriving is stored however long it takes; one that stops for a minute ends', async () => {
+  const clock = testClock(), slow = 'engine.wasm';
+  const w = worker({ clock, network: (name, init) => (name === slow ? trickle(bodies[name], clock, init.signal) : new Response(bodies[name])) });
+  assert.equal((await overTime(clock, w.install())).error, undefined);
+  assert.ok(clock.now() >= 200000);
+  assert.equal(await (await w.get(slow)).text(), bodies[slow]);
+  const stalls = testClock();
+  const stalled = worker({ clock: stalls, network: (name, init) => (name !== slow ? new Response(bodies[name]) : new Response(new ReadableStream({ start(controller) {
+    controller.enqueue(new TextEncoder().encode('the '));
+    init.signal.addEventListener('abort', () => controller.error(init.signal.reason));
+  } }))) });
+  assert.match((await overTime(stalls, stalled.install())).error?.message ?? '', /engine\.wasm was not loaded: silent for a minute/);
+  assert.ok(stalls.now() >= 60000 && stalls.now() <= 62000, `ended at ${stalls.now()} ms`);
+});
+
+test('a page gets a file that is not stored yet from the network, once for all who ask, and it is stored then', async () => {
+  const w = worker();
+  const answers = await Promise.all([w.get('engine.wasm'), w.get('engine.wasm'), w.get('engine.wasm')]);
+  for (const answer of answers) assert.equal(await answer.text(), bodies['engine.wasm']);
+  assert.equal(w.counts.get('engine.wasm'), 1);
+  assert.deepEqual(w.caches.held(CACHE), [address(bodies['engine.wasm'])]);
+});
+
+test('a new version fetches only what has changed, leaves the running one its files, and lets go of them once it takes over', async () => {
+  const old = worker(); await old.install();
+  const files = { ...bodies, 'app.js': 'new game' };
+  const next = worker({ files, caches: old.caches }); await next.install();
+  assert.deepEqual(Object.fromEntries(next.counts), { 'app.js': 1 });
+  assert.equal(await (await old.get('app.js')).text(), bodies['app.js']);
+  await next.activate();
+  assert.deepEqual(next.caches.held(CACHE).sort(), Object.values(files).map(address).sort());
+  assert.equal(next.state.claimed, 1);
+  assert.equal(await saved(next), true);
+});
+
+test('a version that takes over while a newer one arrives lets go of nothing: the newer has counted its files', async () => {
+  const old = worker(); await old.install();
+  const next = worker({ files: { ...bodies, 'app.js': 'new game' }, caches: old.caches, installing: {} });
+  await next.install(); await next.activate();
+  assert.equal(next.caches.held(CACHE).length, 4);
+});
+
+test('files the browser has let go of are noticed and stored again, and nothing of another app or an unknown address is touched', async () => {
+  const w = worker(); await w.install();
+  const other = await w.caches.open('mahjong-offline-v1:/mahjong/'); await other.put(`${base}sentinel`, new Response('keep'));
+  await (await w.caches.open(CACHE)).delete(address(bodies['app.js']));
+  assert.equal(await saved(w), false);
+  assert.deepEqual(await w.message('SCHAFKOPF_SAVE'), { value: true });
+  assert.deepEqual(Object.fromEntries(w.counts), { 'index.html': 1, 'app.js': 2, 'engine.wasm': 1 });
+  await w.activate();
+  assert.equal(await (await other.match(`${base}sentinel`)).text(), 'keep');
+  assert.equal(w.get('../mahjong/'), undefined);
+  assert.equal(w.get('missing.wasm'), undefined);
+  assert.equal(w.get('app.js', 'POST'), undefined);
+});
+
+test('a page whose stored copy is lost is the one the server holds, a newer version\'s too; no other file is', async () => {
+  let site = bodies;
+  const w = worker({ network(name) { if (!site) throw new TypeError('Failed to fetch'); return new Response(site[name || 'index.html'], { status: (name || 'index.html') in site ? 200 : 404 }); } });
+  await w.install();
+  site = { 'index.html': '<html>Newer game</html>', 'app.js': 'another' };
+  assert.equal(await (await w.navigate('')).text(), bodies['index.html'], 'stored, it is this version\'s');
+  const cache = await w.caches.open(CACHE);
+  await cache.delete(address(bodies['index.html'])); await cache.delete(address(bodies['app.js']));
+  for (const path of ['', '?from=home-screen', 'index.html']) assert.equal(await (await w.navigate(path)).text(), site['index.html'], path);
+  assert.equal((await w.get('app.js')).status, 503, 'a file of this version is never another\'s');
+  site = null;
+  assert.equal((await w.navigate('')).status, 503);
+});
+
+test('storage that refuses the game is not taken for a download that failed: the site\'s own pages are told which it was, and still get their files', async () => {
+  const windows = [{}, { url: `${base}?from=home-screen` }, { url: 'https://test.invalid/mahjong/' }];
+  const full = worker({ caches: cacheStorage({ room: 10 }), windows });
+  await assert.rejects(full.install(), /storage refused the game: Quota exceeded/);
+  assert.deepEqual(full.told, [[base, { type: 'SCHAFKOPF_INSTALL_FAILED', storage: true }], [`${base}?from=home-screen`, { type: 'SCHAFKOPF_INSTALL_FAILED', storage: true }]]);
+  assert.equal(await saved(full), false);
+  assert.equal((await full.message('SCHAFKOPF_SAVE')).storage, true);
+  assert.equal(await (await full.get('engine.wasm')).text(), bodies['engine.wasm']);
+  // A browser told to keep nothing for the site refuses to open the cache at all.
+  const denied = worker({ caches: { async open() { throw new DOMException('Denied.', 'SecurityError'); } } });
+  await assert.rejects(denied.install(), /storage refused the game: Denied/);
+  assert.equal(await (await denied.get('app.js')).text(), bodies['app.js']);
+  const cut = worker({ windows: [{}], network(name) { if (name === 'app.js') throw new TypeError('Failed to fetch'); return new Response(bodies[name]); } });
+  await assert.rejects(cut.install(), /app\.js was not loaded: Failed to fetch/);
+  assert.deepEqual(cut.told, [[base, { type: 'SCHAFKOPF_INSTALL_FAILED', storage: false }]]);
+  const fine = worker({ windows }); await fine.install();
+  assert.deepEqual(fine.told, []);
+});
+
+test('a version that waits takes over only for a page that is the game\'s one window, and never by itself', async () => {
+  const mine = { id: 'mine', url: base }, w = worker({ windows: [mine, { id: 'second', url: `${base}?from=home-screen` }] });
+  await w.install();
+  assert.deepEqual(await w.message('SCHAFKOPF_TAKE_OVER', mine), { value: false });
+  assert.equal(w.state.skipped, 0);
+  // Another project's page on the same origin is no window of this one.
+  w.windows.splice(1, 1, { id: 'elsewhere', url: 'https://test.invalid/mahjong/' });
+  assert.deepEqual(await w.message('SCHAFKOPF_TAKE_OVER', mine), { value: true });
+  assert.equal(w.state.skipped, 1);
+});
+
+test('a message from elsewhere, of another kind or without a way to answer changes nothing', async () => {
+  const w = worker(), answers = [];
+  const event = { origin: new URL(base).origin, data: { type: 'SCHAFKOPF_SAVE' }, ports: [{ postMessage: data => answers.push(data) }], waitUntil: work => answers.push(work) };
+  for (const change of [{ origin: 'https://elsewhere.invalid' }, { data: { type: 'toString' } }, { data: null }, { ports: [] }]) w.events.message({ ...event, ...change });
+  await setImmediate();
+  assert.deepEqual([answers, w.counts.size], [[], 0]);
+});
+
+test('the build writes every file it made into the worker, by its content, and refuses a site without its page or its engine', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schafkopf-offline-build-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const files = { 'index.html': 'game', 'assets/index-hash.js': 'script', 'assets/schafkopf_bg-hash.wasm': 'engine', 'LICENSE.txt': 'licence', 'icons/schafkopf-192.png': 'acorn' };
+  for (const [path, body] of Object.entries(files)) { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), body); }
+  const first = await buildOffline(root), sorted = entries => entries.toSorted((a, b) => (a.url < b.url ? -1 : 1));
+  assert.deepEqual(first, sorted(inventory(files)));
+  assert.deepEqual(await buildOffline(root), first, 'its own worker is not on the list');
+  assert.ok((await readFile(join(root, 'sw.js'), 'utf8')).includes(`const FILES = ${JSON.stringify(first)};`));
+  for (const [lost, said] of [['assets/schafkopf_bg-hash.wasm', /has no file .*wasm/], ['index.html', /has no file .*index/]]) {
+    await rm(join(root, lost));
+    await assert.rejects(buildOffline(root), said);
+    await writeFile(join(root, lost), files[lost]);
+  }
+});

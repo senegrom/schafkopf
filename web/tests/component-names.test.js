@@ -18,7 +18,7 @@ const components = readdirSync(src, { recursive: true }).map(name => name.replac
 const read = name => readFileSync(new URL(name, src), 'utf8');
 
 test('no component uses a name it neither defines nor imports', () => {
-  assert.ok(components.length >= 1, `${components.length} components`);
+  assert.ok(components.length >= 20, `${components.length} components`);
   assert.deepEqual(components.flatMap(name => unknown(read(name), name).map(message => `${name}: ${message}`)), []);
   // The control: a press whose function was never imported.
   const forgotten = '<script>import { ask } from "./ui.js";</script><button onclick={() => load(ask())}>Load</button>';
