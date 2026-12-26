@@ -29,6 +29,7 @@ try {
     }
     await context.close();
   }
+  if (process.platform === 'darwin') throw new Error('the gallery alone');
   const site = await serveSite();
   const context = await browser.newContext({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), page = await context.newPage();
   page.on('pageerror', error => wrong.push(`the game: ${error.message}`));

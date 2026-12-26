@@ -84,7 +84,7 @@
       {#if cards.includes(card)}
         {@const closed = open.length > 0 && !open.includes(card)}
         <button style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={cardName(card, trumps.includes(card))}
-          onclick={clicked(card)} in:fly|global={{ y: -90, duration: prefersReducedMotion.current ? 0 : 200, delay: index < 4 ? 0 : 140 }}>
+          onclick={clicked(card)} in:fly|global={{ y: -90, duration: prefersReducedMotion.current ? 0 : 200, delay: index < 4 || prefersReducedMotion.current ? 0 : 140 }}>
           <Card number={card} trump={trumps.includes(card)} veiled={closed} ring={card === marked ? 'lifted' : null} />
         </button>
       {/if}

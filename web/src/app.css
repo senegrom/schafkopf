@@ -149,12 +149,13 @@ dd {
   outline: none;
 }
 
+/* No transition at all, not even a very short one: Safari would hand a new colour down from one element to the next, each after its own. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: .01ms !important;
-    transition-duration: .01ms !important;
+    transition: none !important;
   }
 }
 

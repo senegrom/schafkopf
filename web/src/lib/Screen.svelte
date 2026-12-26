@@ -55,7 +55,7 @@
 
 <Shapes />
 <main class="screen" bind:this={screen}>
-  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => on.sheet('said')} onmenu={() => on.sheet('settings')} />
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
