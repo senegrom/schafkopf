@@ -24,8 +24,7 @@
 
   const NAME_A_GAME = 34;
   let view = $derived(now.view);
-  // While the last trick lies there again, nobody plays on.
-  let mine = $derived(held.last ? [] : now.choices.filter(move => move < 32));
+  let mine = $derived(now.choices.filter(move => move < 32));
   let games = $derived(view.phase === 'name' && view.turn === 0 ? now.choices.filter(move => move >= NAME_A_GAME).map(move => move - NAME_A_GAME) : null);
   let played = $derived((now.stage === 'full' ? view.last : view.trick)?.cards[0] ?? null);
   // Another number with every deal, every card of yours and every turn.

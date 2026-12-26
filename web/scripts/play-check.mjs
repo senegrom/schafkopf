@@ -81,6 +81,7 @@ async function sameAfterLoading(page, what) {
   await page.reload();
   await page.waitForSelector('main');
   await asked(page);
+  await atRest(page);
   assert.deepEqual(await seen(page), before, `the page is another after loading it again (${what})`);
   assert.equal((await record(page)).moves.length, moves, `loading again has made a move (${what})`);
 }
