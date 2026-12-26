@@ -1,9 +1,12 @@
 /** The built game under the finger, played in Chrome: whole deals in which everything is tapped twice and is one move all the same; a card that is
- * pushed up, or slid over; a tap on the table; the keys; and two windows. What a press has done is read from the saved record, which has every move.
- * The cards come from a seed, another one in each run on GitHub, so that a failure can be played again: SEED=7 node scripts/play-check.mjs */
+ * pushed up, or slid over; a tap on the table; the keys; two windows; and a browser that has kept the evening badly or not at all. What a press has
+ * done is read from the saved record, which has every move. The cards come from a seed, another one in each run on GitHub, so that a failure can be
+ * played again: SEED=7 node scripts/play-check.mjs */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { RULES } from '../src/lib/settings.js';
+import { LINE, LOAD_UPDATE, MENU, NOT_SAVED } from '../src/lib/words.de.js';
 import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
 import { dealOf, isCard, LEFT, middle, NO, record, RIGHT, waitsFor, yours } from './game-page.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -14,13 +17,14 @@ const { check, openContext, report } = browserChecks();
 await mkdir(results, { recursive: true });
 const site = await serveSite(), browser = await launchChrome();
 
-/** A page of the game in a phone's window, with dice of its own and at this pace. */
-async function openGame(context, { pace = 'flott', seed = SEED, window = [390, 664], touch = true } = {}) {
+/** A page of the game in a phone's window, with dice of its own and at this pace; at first with what is `kept` in the browser's storage, and where that
+ * `refuses`, with none. */
+async function openGame(context, { pace = 'flott', seed = SEED, window = [390, 664], touch = true, kept = null, refuses = false } = {}) {
   const page = await context.newPage(), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (message.type() === 'error') wrong.push(message.text()); });
   await page.setViewport({ width: window[0], height: window[1], deviceScaleFactor: 2, isMobile: touch, hasTouch: touch });
-  await page.evaluateOnNewDocument((seed, pace) => {
+  await page.evaluateOnNewDocument((seed, pace, kept, refuses) => {
     // Every time the page is loaded the dice are others, and in every run the same.
     const loads = Number(sessionStorage.getItem('loads') ?? 0) + 1;
     sessionStorage.setItem('loads', loads);
@@ -31,8 +35,10 @@ async function openGame(context, { pace = 'flott', seed = SEED, window = [390, 6
       t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    if (!localStorage.getItem('schafkopf.settings.v1')) localStorage.setItem('schafkopf.settings.v1', JSON.stringify({ pace }));
-  }, seed, pace);
+    if (loads === 1) localStorage.setItem('schafkopf.settings.v1', JSON.stringify({ pace }));
+    if (loads === 1 && kept) localStorage.setItem('schafkopf.table.v1', JSON.stringify(kept));
+    if (refuses) Object.defineProperty(globalThis, 'localStorage', { get() { throw new DOMException('refused', 'SecurityError'); } });
+  }, seed, pace, kept, refuses);
   await page.goto(site.url);
   await page.waitForSelector('main');
   return { page, wrong };
@@ -210,6 +216,46 @@ try {
     assert.deepEqual([again.deal, again.moves.slice(0, moves.length)], [deal, moves], 'it goes on where the other one stood');
     await playUntilHeard(first, second);
     assert.deepEqual([...first.wrong, ...second.wrong], []);
+  });
+
+  const EVENING = { format: 1, rules: RULES, deal: 12, seat: 0, totals: [-80, 120, -220, 180], cards: Array.from({ length: 32 }, (_, card) => card), moves: [] };
+  const line = page => page.$eval('main > .line', line => line.textContent), sheet = page => page.$eval('dialog[open]', dialog => dialog.innerText);
+  const openSettings = async page => { await tap(page, 'header .menu'); await page.waitForSelector('dialog[open]'); await atRest(page); };
+
+  await check('an evening whose moves cannot be read is dealt anew, and keeps its points', async () => {
+    const { page, wrong } = await openGame(await openContext(browser), { kept: { ...EVENING, moves: [99] } });
+    assert.equal(await asked(page), 'say');
+    assert.equal(await line(page), LINE.anew);
+    await page.screenshot({ path: `${results}play-dealt-anew.png` });
+    const { deal, totals, moves, cards } = await record(page);
+    assert.deepEqual([deal, totals, moves], [EVENING.deal, EVENING.totals, []]);
+    assert.notDeepEqual(cards, EVENING.cards);
+    await tap(page, LEFT);
+    assert.notEqual(await line(page), LINE.anew, 'once you have spoken it is said no more');
+    assert.deepEqual(wrong, []);
+  });
+
+  await check('what a newer version has kept stays as it is, and the page asks for that version', async () => {
+    const kept = { ...EVENING, format: 2, cards: 'in another way' }, { page, wrong } = await openGame(await openContext(browser), { kept });
+    await asked(page);
+    await tap(page, LEFT);
+    assert.equal(await page.$eval('header .menu', menu => menu.getAttribute('aria-label')), MENU(true));
+    await openSettings(page);
+    await page.screenshot({ path: `${results}play-newer.png` });
+    for (const words of [LOAD_UPDATE, NOT_SAVED]) assert.ok((await sheet(page)).includes(words), words);
+    assert.deepEqual(await record(page), kept);
+    assert.deepEqual(wrong, []);
+  });
+
+  await check('a browser that keeps nothing is played in all the same, and the settings say so', async () => {
+    const { page, wrong } = await openGame(await openContext(browser), { refuses: true });
+    assert.equal(await asked(page), 'say');
+    await tap(page, LEFT);
+    await page.waitForSelector('[data-place="1"] .bubble', { timeout: 5000 });
+    await openSettings(page);
+    await page.screenshot({ path: `${results}play-unsaved.png` });
+    assert.ok((await sheet(page)).includes(NOT_SAVED));
+    assert.deepEqual(wrong, []);
   });
 } finally {
   await browser.close();
