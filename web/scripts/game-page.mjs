@@ -40,8 +40,9 @@ export function gameButton(n) {
   return plain === 3 ? '.naming .wenz button:first-child' : `.naming .solo button:nth-child(${plain - 8})`;
 }
 
-/** The middle of what a selector finds. */
+/** The middle of what a selector finds, which is brought into sight where a sheet scrolls. */
 export const middle = (page, selector) => page.$eval(selector, element => {
+  if (element.closest('.content')) element.scrollIntoView({ block: 'nearest' });
   const { x, y, width, height } = element.getBoundingClientRect();
   return [x + width / 2, y + height / 2];
 });

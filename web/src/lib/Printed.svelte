@@ -6,7 +6,7 @@
   // A face from pictures, printed on the ground of the card. Where the card is wide enough it is the whole old card, with its letter on a tab in the
   // corner. Where it is small, as in the hand on a phone, there is a strip with letter and sign over the upper part of the figure, on an Unter below
   // it, and from the 7 to the 10 a large number over the sign. The card's own width decides, and a browser that cannot ask for it shows the small
-  // one. A trump has gold ground and a bar along its foot, and as with the drawn cards the half beside an O or U is dark.
+  // one. As on the drawn cards an O or U stands on dark ground, and a trump has gold ground and a bar along its foot.
   const UNTER = 3, OBER = 4, TEN = 6, HERZ = 2, FIGURES = [UNTER, OBER, 5, 7], CARD: [number, number] = [100, 180];
   let { card, trump = false, pictures }: { card: number; trump?: boolean; pictures: Pictures } = $props();
   let suit = $derived(card >> 3), rank = $derived(card & 7), dark = $derived(rank === UNTER || rank === OBER), figure = $derived(FIGURES.indexOf(rank));
@@ -32,7 +32,7 @@
   <rect class="edge" x={line / 2} y={line / 2} width={100 - line} height={180 - line} rx={11 - line / 2} stroke-width={line} />
 {/snippet}
 
-<span class="printed" class:trump style:--red={suit === HERZ ? pictures.red : null}>
+<span class="printed" class:trump style:--letter={suit === HERZ ? pictures.red : null}>
   <span class="whole">
     <i style={wholeCard}></i>
     <svg viewBox="0 0 100 180" aria-hidden="true">
@@ -58,7 +58,7 @@
 </span>
 
 <style>
-  .printed { --ground: #fbf6e8; position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; overflow: hidden; border-radius: inherit; background: #1d1a16; color: var(--red, #1d1a16); }
+  .printed { --ground: #fbf6e8; position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; overflow: hidden; border-radius: inherit; background: #1d1a16; color: var(--letter, #1d1a16); }
   .trump { --ground: #f3d58a; }
   /* The paper lies a little inside the dark edge, which is drawn over it, so that nothing light shows around the card. */
   .printed::before { content: ''; position: absolute; inset: .8% 1.4%; border-radius: 10% / 5.6%; background: var(--ground); }

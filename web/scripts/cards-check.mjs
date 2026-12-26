@@ -54,11 +54,12 @@ async function colours(page) {
     return new Set(new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer)).size;
   }, shot);
 }
-/** The hand is drawn with this set, and looks like it. */
+/** The hand is drawn with this set, and looks like it where nothing lies over it. */
 async function hasOnTable(page, set) {
   await page.waitForSelector(`main[data-cards="${set.id}"]`, { timeout: 20000 });
   await atRest(page);
   assert.deepEqual(await printed(page), Array(8).fill(Boolean(set.pictures)), set.id);
+  if (await page.$('dialog[open]')) return;
   const count = await colours(page);
   assert.ok(set.pictures ? count > 8000 : count < 8000, `${set.id}: ${count} colours`);
 }

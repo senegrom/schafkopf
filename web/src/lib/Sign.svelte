@@ -2,14 +2,15 @@
   import { cut, fit } from './cut.js';
   import { ready, shownSet } from './sets.js';
 
-  // The sign of a suit by itself, Eichel, Gras, Herz, Schellen from 0: that of the set on the screen, cut out with a rim of its paper.
+  // The sign of a suit by itself, Eichel, Gras, Herz, Schellen from 0: that of the set on the screen, cut out with a rim of its paper, which keeps
+  // clear of the words below it.
   let { suit }: { suit: number } = $props();
   const shown = shownSet(), FIELD: [number, number] = [100, 100];
   let signs = $derived($ready.includes(shown().pictures) ? shown().pictures?.signs : null);
   let style = $derived.by(() => {
     if (!signs) return '';
     const [x, y, wide, high] = signs.boxes[suit], { rim } = signs, all: [number, number, number, number] = [x - rim, y - rim, wide + 2 * rim, high + 2 * rim];
-    return cut(signs, all, fit([0, 0, ...FIELD], all[2], all[3]), FIELD);
+    return cut(signs, all, fit([4, 0, 92, 92], all[2], all[3]), FIELD);
   });
 </script>
 

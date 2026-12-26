@@ -62,15 +62,15 @@
   p { margin-bottom: 6px; }
   .halves { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d1a16' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.5 8 15 16.5 5'/%3E%3C/svg%3E"); }
 
-  /* The sets stand side by side, four of them in two rows on a phone. The chosen one is light, like every button that is on, and has a tick at its corner. */
+  /* The sets stand side by side, two in a row. The chosen one is light, like every button that is on, and has a tick at its corner. */
   .sets { --small: 38px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
   .many { --small: 24px; }
-  .set { position: relative; display: grid; align-content: center; gap: 3px; min-width: 0; min-height: var(--button-high); padding: 7px 5px 5px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
+  .set { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 3px; min-width: 0; min-height: var(--button-high); padding: 7px 5px 5px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
     font-size: min(.9375rem, 4.4vw); font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .set:has(:focus-visible) { outline: 3px solid var(--gold-words); outline-offset: 2px; }
   .examples { display: grid; grid-template-columns: repeat(3, minmax(0, var(--small))); justify-content: center; gap: 4px; }
   .chosen { padding: 6px 4px 4px; border: 2px solid var(--gold-words); background: var(--words); color: var(--ink); }
-  .chosen::after { content: ''; position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border: 2px solid var(--sheet); border-radius: 50%; background: var(--gold-words) var(--tick) center / 14px no-repeat; }
+  .chosen::after { content: ''; position: absolute; top: -9px; right: -9px; width: 24px; height: 24px; border: 2px solid var(--sheet); border-radius: 50%; background: var(--gold-words) var(--tick) center / 14px no-repeat; }
   /* All of these lines take the same place, so that nothing moves as another set is chosen. */
   .by { display: grid; margin-bottom: 10px; font-size: .9375em; }
   .by span { grid-area: 1 / 1; }
@@ -87,14 +87,12 @@
     .sets { --small: 42px; }
     .many { --small: 30px; }
   }
-  @media (min-width: 761px) and (min-height: 501px) {
-    .many { grid-template-columns: repeat(4, 1fr); }
-  }
   /* On its side the cards stand beside the rest. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     h2 { margin-bottom: 2px; }
     p { margin-bottom: 4px; }
     .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .set { font-size: min(.9375rem, 2.6vw); }
     .twice { margin-block: 4px; }
     .halves :global(.button) { --button-inner: 2px; }
   }
