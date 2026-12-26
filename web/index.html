@@ -3,12 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="{{about}}" />
     <meta name="theme-color" content="#1b4230" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="{{name}}" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <link rel="icon" href="%BASE_URL%favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="%BASE_URL%favicon-16x16.png" type="image/png" sizes="16x16" />
+    <link rel="icon" href="%BASE_URL%favicon-32x32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <title>{{name}}</title>
+    <style>
+      /* Until the game draws itself, over whatever is there of its style. */
+      #boot { position: fixed; top: 0; right: 0; bottom: 0; left: 0; padding: 30vh 24px 0; background: #1b4230; color: #f7f2e4; text-align: center; font: 1rem/1.5 system-ui, sans-serif; }
+      #boot button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #f7f2e4; color: #1b4230; font: inherit; }
+      #app:not(:empty) ~ #boot { display: none; }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="boot" data-failed="{{failed}}" data-unable="{{unable}}" data-other-windows="{{otherWindows}}">
+      <p id="boot-words" role="status">{{loading}}</p><button id="boot-reload" type="button" hidden>{{reload}}</button>
+    </div>
+    <script>
+      // For a game that does not start: its script is lost on the way, or this
+      // browser cannot read it. In old syntax, for browsers that stumble over new.
+      (function () {
+        var boot = document.getElementById('boot'), words = document.getElementById('boot-words'), button = document.getElementById('boot-reload');
+        function drawn() { return document.getElementById('app').childNodes.length > 0; }
+        function say(name) { if (drawn()) return; if (name) words.textContent = boot.getAttribute(name); button.hidden = false; }
+        button.onclick = function () { location.reload(); };
+        window.addEventListener('error', function (event) {
+          if (event.target === window) say('data-unable');
+          else if (event.target.tagName === 'SCRIPT') say('data-failed');
+        }, true);
+        if (!('noModule' in document.createElement('script'))) say('data-unable');
+        setTimeout(function () { say(''); }, 10000);
+        // A repaired version waits for the game's own script to ask it in
+        // (offline.js), which here is the script that does not run.
+        setTimeout(function () {
+          if (drawn() || !navigator.serviceWorker) return;
+          navigator.serviceWorker.getRegistration().then(function (registration) {
+            if (!registration || !registration.waiting || drawn()) return;
+            var channel = new MessageChannel(), taken = false;
+            navigator.serviceWorker.addEventListener('controllerchange', function () { if (!taken) { taken = true; location.reload(); } });
+            channel.port1.onmessage = function (event) { if (event.data && event.data.value === false) say('data-other-windows'); };
+            registration.waiting.postMessage({ type: 'SCHAFKOPF_TAKE_OVER' }, [channel.port2]);
+          });
+        }, 15000);
+      }());
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -112,6 +112,10 @@ jobs:
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         working-directory: web
         run: npm run test:unit
+      - name: Icons
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        working-directory: web
+        run: npm run check:icons
       - name: Browser checks
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         working-directory: web
