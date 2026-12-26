@@ -128,7 +128,8 @@
     .next::before { content: ''; position: absolute; inset: 1px -4px auto; height: calc(var(--seat) - 3px); border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
     .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 2px; }
     .place[data-place] .bubble { inset: calc(var(--seat) + 2px) 0 auto; width: auto; max-width: none; padding-inline: 4px; transform: none; }
-    .shows .place > :global(:not(.seat)), .covered .places { visibility: hidden; }
+    .shows :is(.spot, .bubble), .shows .place :global(:is(.tag, .tricks)), .covered .places { display: none; }
+    b { left: -5px; }
     .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }
     .large.alone { inset: auto 6px 6px; }

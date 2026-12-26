@@ -33,14 +33,14 @@
     animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
   dialog::backdrop { background: #0a1a1299; animation: dim .22s ease-out; }
   .sheet { display: flex; flex-direction: column; max-height: inherit; padding-bottom: env(safe-area-inset-bottom, 0px); border: 1px solid var(--gold); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sheet); box-shadow: 0 -8px 40px #0006; }
-  .content { flex: 1 1 auto; min-height: 0; padding: 14px 14px 4px; overflow: auto; overscroll-behavior: contain; }
-  .buttons { flex: none; display: flex; gap: 10px; padding: 8px 14px 12px; }
+  .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain; }
+  .buttons { flex: none; display: flex; gap: 10px; padding: 8px 16px 14px; }
   .buttons > :global(*) { flex: 1; }
   .tall { width: min(100vw, 560px); }
   .tall .sheet { height: calc(var(--high) - max(44px, var(--size-bar) * 2.4) - env(safe-area-inset-top, 0px)); border: 0; border-radius: 0; }
   .tall .content { padding: 0 8px; }
   @media (min-width: 761px) and (min-height: 501px) {
-    dialog:not(.tall) { inset: 0; height: fit-content; margin: auto; }
+    dialog:not(.tall) { inset: 0; width: min(100vw, 520px); height: fit-content; margin: auto; font-size: 1.125rem; }
     dialog:not(.tall) .sheet { border-bottom: 1px solid var(--gold); border-radius: 18px; }
     .tall .sheet { height: calc(var(--high) - max(48px, var(--size-bar) * 2.4)); }
   }

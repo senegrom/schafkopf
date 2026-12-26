@@ -51,7 +51,8 @@ function look(large) {
 
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    const parent = text.parentElement, holder = parent.closest('button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
+    const parent = text.parentElement, held = parent.closest('button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
+    const holder = getComputedStyle(held).display === 'contents' ? held.parentElement : held;
     if (!text.textContent.trim() || !shown(parent) || large && !parent.closest('button, a, label')) continue;
     const range = document.createRange(), content = parent.closest('.content')?.getBoundingClientRect();
     range.selectNodeContents(text);
@@ -83,12 +84,14 @@ const address = `http://127.0.0.1:5199/gallery.html`;
 
 /** A page of a browser of its own that shows one picture after another, at rest. */
 async function opened([width, height]) {
-  const browser = await launchChrome(), page = await browser.newPage(), phone = width < 761;
+  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), phone = width < 761;
   page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
   page.on('console', message => { if (['warn', 'error'].includes(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
   await page.setViewport({ width, height, deviceScaleFactor: phone ? 2 : 1.5, isMobile: phone, hasTouch: phone });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const client = await page.createCDPSession(), text = pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } });
   const show = async name => {
+    await text(16);
     await page.goto(`${address}?picture=${name}`, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
     await page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, FONT);
@@ -96,33 +99,45 @@ async function opened([width, height]) {
     await page.evaluate(() => { for (const motion of document.getAnimations()) if (motion.playState === 'running') { motion.pause(); motion.currentTime = 0; } });
     await atRest(page);
   };
-  return { browser, page, show };
+  return { browser, page, show, text };
 }
 
-async function photograph(size) {
-  const where = size.join('x'), { browser, page, show } = await opened(size), client = await page.createCDPSession();
-  const text = pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } });
-  const note = (name, found, how = '') => { for (const what of found) wrong.push(`${name} ${where}${how}: ${what}`); };
-  try {
-    for (const name of names) {
-      await show(name);
-      await page.screenshot({ path: `${out}${name}-${where}.png` });
-      note(name, await page.evaluate(look, false));
-      const words = await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
-      if (words.ratio < 4.5) note(name, [`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`]);
-      await text(32);
-      await atRest(page);
-      note(name, await page.evaluate(look, true), ' with large text');
-      await page.screenshot({ path: `${out}${name}-${where}-large.png` });
-      await text(16);
+/** One picture, as it is and in large text: what is wrong with it. */
+async function photograph({ page, show, text }, name, where) {
+  await show(name);
+  await page.screenshot({ path: `${out}${name}-${where}.png` });
+  const found = await page.evaluate(look, false);
+  const words = await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
+  if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
+  await text(32);
+  await atRest(page);
+  found.push(...(await page.evaluate(look, true)).map(what => `in large text ${what}`));
+  await page.screenshot({ path: `${out}${name}-${where}-large.png` });
+  return found;
+}
+
+/** All pictures in one window. Chrome sometimes stops drawing while several of them run; a new one then takes the picture again. */
+async function photographAll(size) {
+  const where = size.join('x');
+  let shown = await opened(size);
+  for (const name of names) {
+    for (let again = 0; ; again++) {
+      try {
+        for (const what of await photograph(shown, name, where)) wrong.push(`${name} ${where}: ${what}`);
+        break;
+      } catch (error) {
+        await shown.browser.close();
+        if (again === 2) throw error;
+        console.log(`${name} ${where} is taken again: ${error.message}`);
+        shown = await opened(size);
+      }
     }
-  } finally {
-    await browser.close();
   }
+  await shown.browser.close();
 }
 
 try {
-  const done = await Promise.allSettled(WINDOWS.map(photograph));
+  const done = await Promise.allSettled(WINDOWS.map(photographAll));
   for (const { reason } of done) if (reason) wrong.push(reason.stack ?? String(reason));
   if (!chosen.length || chosen.includes('cards')) {
     const { browser, page, show } = await opened([1280, 720]);

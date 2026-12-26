@@ -37,19 +37,19 @@
 </Sheet>
 
 <style>
-  h2 { display: flex; align-items: baseline; justify-content: space-between; font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
-  h2 span + span { font-size: 1.75rem; }
+  h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; font-size: 1.5em; font-weight: 700; line-height: 1.3; }
+  h2 span + span { font-size: 1.17em; }
   .plus { color: var(--gold-words); }
-  .sides { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: min(.9375rem, 4.3vw); }
+  .sides { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: min(.9375em, 4.3vw); }
   .scale { position: relative; height: 12px; margin: 8px 0 12px; border-radius: 6px; background: #5b7565; }
   .scale i { display: block; height: 100%; border-radius: 6px; background: var(--gold-words); }
   .scale::after { content: ''; position: absolute; top: -4px; left: calc(50% - 1px); width: 2px; height: 20px; border-radius: 1px; background: var(--words); }
   .tout::after { left: auto; right: 0; }
-  dl { font-size: 1rem; line-height: 1.5; }
+  dl { line-height: 1.5; }
   dl div { display: flex; justify-content: space-between; gap: 12px; }
   dd { font-variant-numeric: tabular-nums; }
   .sum { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-weight: 700; }
-  ul { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(.9375rem, 4.3vw); font-variant-numeric: tabular-nums; }
+  ul { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(.9375em, 4.3vw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.4; }
   strong { font-size: 1.125em; }
   /* On its side the price and the four who pay it stand beside each other. */
@@ -57,7 +57,7 @@
     .sums { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
     .scale { margin: 6px 0 8px; }
     dl { line-height: 1.4; }
-    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1rem; }
+    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; align-items: baseline; text-align: right; line-height: 1.5; }
     li span:first-child { text-align: left; }
   }

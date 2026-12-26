@@ -24,7 +24,7 @@
   @media (max-height: 500.98px) and (orientation: landscape) {
     .seat { display: contents; }
     strong, .total { grid-row: 1; align-self: center; font-size: var(--size-seat); }
-    .total { font-size: calc(var(--size-seat) * .94); }
+    .total { justify-self: start; font-size: calc(var(--size-seat) * .94); }
     .tag { grid-area: 2 / 2; min-height: 0; margin-top: 4px; line-height: 1.2; white-space: normal; }
     .seat > :global(.tricks) { grid-area: 3 / 2; justify-self: start; margin-top: 4px; }
   }

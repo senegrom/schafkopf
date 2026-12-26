@@ -55,7 +55,10 @@
   .paused { animation-play-state: paused; }
   @keyframes run { from { transform: scaleX(var(--share)); } to { transform: scaleX(0); } }
   @media (min-width: 360px) { footer { --side-button: 96px; } }
-  @media (min-width: 761px) and (min-height: 501px) { footer { --side-button: 120px; } }
+  @media (min-width: 761px) and (min-height: 501px) {
+    footer { --side-button: 130px; --size-tag: min(1rem, max(14px, 2.3vh)); }
+    footer:not(.wide) { --size-button: min(1.0625rem, max(15px, 2.4vh)); --button-inner: 6px; font-size: min(1.125rem, max(16px, 2.6vh)); }
+  }
 
   /* On its side: one button under the other in a column of its own, and you stand among the four at the table. */
   @media (max-height: 500.98px) and (orientation: landscape) {

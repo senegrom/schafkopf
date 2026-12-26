@@ -87,7 +87,7 @@
   .slot { display: grid; flex: 0 1 calc(var(--card) * 1.4); justify-content: center; min-width: 0; }
   .split { margin-left: var(--group); }
   button { width: var(--card); height: calc(var(--card) * 1.8); border-radius: calc(var(--card) * .11); touch-action: none; transition: transform .12s ease-out; }
-  button[data-lifted] { transform: translateY(calc(-12px - var(--raised, 0px))); }
+  button[data-lifted] { transform: translateY(calc(-1 * var(--lift) - var(--raised, 0px))); }
   @media (min-width: 761px) and (min-height: 501px) {
     .slot { flex-basis: calc(var(--card) + var(--gap)); }
   }

@@ -36,7 +36,7 @@
 </Sheet>
 
 <style>
-  h2 { margin-bottom: 8px; font-size: 1.25rem; font-weight: 700; }
+  h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   p { margin-bottom: 6px; }
   .paces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   label { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }

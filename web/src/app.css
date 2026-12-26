@@ -27,6 +27,7 @@
   --gap: 2px;
   --group: 5px;
   --above-hand: 13px;
+  --lift: 12px;
   --button-high: 48px;
   --foot-high: 60px;
   --card: min((var(--wide) - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .12 * var(--high), 96px);
@@ -75,7 +76,8 @@
     --side: 6px;
     --gap: 4px;
     --group: 6px;
-    --above-hand: 10px;
+    --above-hand: 11px;
+    --lift: 8px;
     --button-high: 46px;
     --buttons: 124px;
     --size-bar: min(1rem, 2.5vw);

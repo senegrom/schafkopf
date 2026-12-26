@@ -5,13 +5,16 @@
   import Sheet from './Sheet.svelte';
   import { ALL_TRICKS, BACK, cardName, NAMES, NEXT_DEAL, POINTS } from './words.de.js';
 
-  // The eight tricks of the deal, a column for each player; a gold ring is on the card that took the trick.
+  // The eight tricks of the deal, a column for each player; a gold ring is on the card that took the trick. On a phone on its side they stand
+  // four beside four, and the names over both.
   let { tricks, trumps, onback, onnext }: { tricks: Bill['all']; trumps: number[]; onback: () => void; onnext: () => void } = $props();
 </script>
 
+{#snippet names()}<td></td>{#each NAMES as name (name)}<th scope="col">{name}</th>{/each}<th class="points" scope="col">{POINTS}</th>{/snippet}
+
 <Sheet title={ALL_TRICKS} tall onclose={onback}>
   <table>
-    <thead><tr><td></td>{#each NAMES as name (name)}<th scope="col">{name}</th>{/each}<th scope="col">{POINTS}</th></tr></thead>
+    <thead><tr>{@render names()}</tr><tr aria-hidden="true">{@render names()}</tr></thead>
     <tbody>
       {#each tricks as trick, index (index)}
         <tr>
@@ -32,21 +35,22 @@
 
 <style>
   /* Laid out as a grid, so that the rows share the height there is and the cards take their size from it. */
-  table { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
-  thead tr, tbody tr { display: grid; grid-template-columns: 1.4em repeat(4, 1fr) 3.2em; align-items: center; }
-  thead { font-size: min(.875rem, 4.2vw); line-height: 1.6; }
-  th { padding: 0; font-weight: 400; }
-  thead th:last-child, .points { text-align: right; }
+  table { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; font-size: min(1rem, 4.6vw); }
+  tr { display: grid; grid-template-columns: 1.4em repeat(4, 1fr) 3.2em; align-items: center; }
+  tr + tr[aria-hidden] { display: none; }
+  thead th { font-size: .9em; font-weight: 400; line-height: 1.7; text-align: center; }
   tbody { container-type: size; display: grid; grid-auto-rows: 1fr; }
-  tbody th, .points { padding: 0; font-size: min(1rem, 4.6vw); font-weight: 700; font-variant-numeric: tabular-nums; }
-  tbody th { text-align: left; }
-  td { padding: 0; }
+  th, td { padding: 0; }
+  tbody :is(th, .points) { font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; }
+  tr .points { text-align: right; }
   div { width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
   @media (max-height: 500.98px) and (orientation: landscape) {
-    table { grid-template-rows: minmax(0, 1fr); }
+    table { font-size: min(1rem, max(13px, 2.3vw)); }
+    thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
+    thead .points { visibility: hidden; }
+    tr + tr[aria-hidden] { display: grid; }
+    tr { grid-template-columns: 1.2em repeat(4, 1fr) 1.6em; }
     tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 22px; }
-    tbody tr { grid-template-columns: 1.2em repeat(4, 1fr) 2em; }
-    thead { display: none; }
     div { width: min(48px, (100cqh / 4 - 8px) / 1.8); }
   }
 </style>

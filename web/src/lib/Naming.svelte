@@ -37,19 +37,19 @@
 </div>
 
 <style>
-  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: 30px; position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
+  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: 30px; --size-name: min(.875rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
     margin-left: calc(min(100cqw - 2 * var(--side), 520px) / -2); padding: 8px; overflow: auto; border: 1px solid var(--gold); border-radius: 14px; background: var(--felt-deep); box-shadow: 0 4px 18px #0005; }
   @media (min-width: 360px) {
     .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: 32px; }
   }
   @media (min-width: 761px) and (min-height: 501px) {
-    button { font-size: min(1rem, max(14px, 2.3vh)); }
+    .naming { --size-name: min(1rem, max(14px, 2.4vh)); }
   }
   h2 { margin: 0 2px -6px; color: var(--gold-words); font-size: var(--size-small); font-weight: 700; line-height: 16px; }
   .solo, .wenz, .sauen { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
   button { display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--row); padding: 2px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
-    font-size: min(.875rem, 4.1vw); font-weight: 700; line-height: 1.2; white-space: nowrap; }
-  .wenz button { min-height: var(--middle); font-size: var(--size-button); }
+    font-size: var(--size-name); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  .wenz button { min-height: var(--middle); font-size: var(--size-game); }
   .sauen button { min-height: var(--sau); }
   i { width: var(--sign); height: var(--sign); }
   .sauen i { width: calc(var(--sign) + 4px); height: calc(var(--sign) + 4px); }
@@ -59,11 +59,10 @@
 
   /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; grid-template-columns: repeat(20, 1fr); gap: 6px; }
+    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --size-name: var(--size-small); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
     h2 { display: none; }
     .solo, .wenz, .sauen { display: contents; }
     .solo button { grid-row: 1; grid-column: span 4; }
-    button, .wenz button { font-size: var(--size-small); }
     .wenz button { grid-row: 1; grid-column: span 4; }
     .wenz button + button { grid-row: 2; grid-column: 16 / -1; }
     .sauen button { grid-row: 2; grid-column: span 5; }
