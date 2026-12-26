@@ -16,8 +16,9 @@
     sheet.focus({ preventScroll: true });
     return () => sheet.close();
   });
-  // A browser may close a dialog although the page said no to it, as Chrome does at a second Escape.
-  const closed = () => { if (onclose) onclose(); else if (sheet.isConnected) sheet.showModal(); };
+  // A browser may close a dialog although the page said no to it, as Chrome does at a second Escape. The word that it is closed comes late: a
+  // sheet that the page has taken away by then says nothing.
+  const closed = () => { if (!sheet?.isConnected) return; if (onclose) onclose(); else sheet.showModal(); };
   // The second half of a double tap on what opened the sheet lands beside it, and does not close it again.
   const beside = onePress((event: MouseEvent) => { if (event.target === sheet) onclose?.(); });
 </script>
