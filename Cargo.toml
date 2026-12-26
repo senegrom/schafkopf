@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["engine/schafkopf-core", "engine/schafkopf-ffi"]
+members = ["engine/schafkopf-core", "engine/schafkopf-ffi", "engine/schafkopf-wasm"]
 [profile.release]
 opt-level = 3
 lto = true
