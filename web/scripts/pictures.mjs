@@ -1,0 +1,142 @@
+/** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
+ * test-results/pictures. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
+ * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own,
+ * so all this is asked in two, a narrower and a wider one, where the machine has them. It runs on GitHub (.github/workflows/pictures.yml):
+ *   node scripts/pictures.mjs [picture ...] */
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import { pictures } from '../gallery/pictures.js';
+import { atRest, launchChrome, wordsContrast } from './browser-harness.mjs';
+
+const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
+const WINDOWS = [[320, 568], [390, 664], [1280, 720], [568, 268]];
+const FONTS = ['Roboto', 'Inter'];
+const chosen = process.argv.slice(2);
+const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
+
+/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons are asked about. */
+function look(large) {
+  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, side = innerHeight < 501 && innerWidth > innerHeight;
+  const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
+  const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.className || element.tagName).slice(0, 40)}"`;
+  const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
+  const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
+  const free = (element, box, points) => points.every(([x, y]) => {
+    const hit = document.elementFromPoint(box.left + x * box.width, box.top + y * box.height);
+    return hit && (element.contains(hit) || hit.contains(element));
+  });
+  // What lets a press through is seen all the same, so for this look everything takes one.
+  const solid = document.head.appendChild(document.createElement('style'));
+  solid.textContent = '* { pointer-events: auto !important } .hurry, .visually-hidden { pointer-events: none !important }';
+
+  const page = document.scrollingElement;
+  if (page.scrollWidth > innerWidth || page.scrollHeight > innerHeight) wrong.add(`the page is ${page.scrollWidth} x ${page.scrollHeight} and scrolls`);
+  for (const element of over.querySelectorAll('*')) {
+    const { overflowX, overflowY } = getComputedStyle(element);
+    if (element instanceof SVGElement || !shown(element)) continue;
+    // Only a sheet on a phone on its side may scroll, and one in large text.
+    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !(element.matches('.content') && (side || large))) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
+    if (element.scrollWidth > element.clientWidth + 1 && overflowX !== 'visible' && !large) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
+  }
+
+  for (const button of over.querySelectorAll('button, a[href], label')) {
+    if (!shown(button)) continue;
+    const box = button.getBoundingClientRect(), card = button.closest('.hand');
+    if (button.closest('.content') && !within(box, button.closest('.content').getBoundingClientRect(), 1)) continue;
+    if (!within(box, all, .5)) wrong.add(`the button ${called(button)} leaves the window`);
+    if (!free(button, box, [[.5, .5], [.12, .15], [.88, .15], [.12, .85], [.88, .85]])) wrong.add(`the button ${called(button)} is covered`);
+    if (!card && Math.min(box.width, box.height) < 43.9) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
+  }
+
+  const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const parent = text.parentElement, holder = parent.closest('button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
+    if (!text.textContent.trim() || !shown(parent) || large && !parent.closest('button, a, label')) continue;
+    const range = document.createRange(), content = parent.closest('.content')?.getBoundingClientRect();
+    range.selectNodeContents(text);
+    for (const box of range.getClientRects()) {
+      if (content && side && !within(box, content, 1)) continue;
+      const words = `"${text.textContent.trim().slice(0, 40)}"`;
+      if (!within(box, all, .5)) wrong.add(`${words} leaves the window`);
+      if (!within(box, holder.getBoundingClientRect(), .5, 3)) wrong.add(`${words} is wider or higher than what holds it`);
+      if (!free(parent, box, [[.03, .5], [.5, .5], [.97, .5]])) wrong.add(`${words} is covered`);
+    }
+  }
+
+  if (!large) for (const card of over.querySelectorAll('.card')) {
+    if (!shown(card)) continue;
+    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0;
+    if (!within({ left: box.left - ring, right: box.right + ring, top: box.top - ring, bottom: box.bottom + ring }, all, .5)) wrong.add(`a card leaves the window at ${box.left.toFixed()} ${box.top.toFixed()}`);
+    if (!free(card.closest('.lying, button') ?? card, box, [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]])) wrong.add(`a card is covered at ${box.left.toFixed()} ${box.top.toFixed()}`);
+  }
+  solid.remove();
+  return [...wrong];
+}
+
+const wrong = [];
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+const server = await createServer({ root: web, logLevel: 'warn', server: { host: '127.0.0.1', port: 5199, strictPort: true, hmr: false } });
+await server.listen();
+const address = `http://127.0.0.1:5199/gallery.html`;
+
+/** A page of a browser of its own that shows one picture after another, at rest. */
+async function opened([width, height]) {
+  const browser = await launchChrome(), page = await browser.newPage(), phone = width < 761;
+  page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
+  page.on('console', message => { if (['warn', 'error'].includes(message.type())) wrong.push(`${width}x${height}: ${message.text()}`); });
+  await page.setViewport({ width, height, deviceScaleFactor: phone ? 2 : 1.5, isMobile: phone, hasTouch: phone });
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const type = font => page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, font);
+  const show = async name => {
+    await page.goto(`${address}?picture=${name}`, { waitUntil: 'networkidle0' });
+    await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
+    await type(FONTS[0]);
+    // The line that runs down over a question stands still where it begins.
+    await page.evaluate(() => { for (const motion of document.getAnimations()) if (motion.playState === 'running') { motion.pause(); motion.currentTime = 0; } });
+    await atRest(page);
+  };
+  return { browser, page, show, type };
+}
+
+async function photograph(size) {
+  const where = size.join('x'), { browser, page, show, type } = await opened(size), client = await page.createCDPSession();
+  const text = pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } });
+  const note = (name, found, how = '') => { for (const what of found) wrong.push(`${name} ${where}${how}: ${what}`); };
+  try {
+    for (const name of names) {
+      await show(name);
+      await page.screenshot({ path: `${out}${name}-${where}.png` });
+      note(name, await page.evaluate(look, false));
+      const words = await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
+      if (words.ratio < 4.5) note(name, [`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`]);
+      await type(FONTS[1]);
+      note(name, await page.evaluate(look, false), ` in ${FONTS[1]}`);
+      await type(FONTS[0]);
+      await text(32);
+      await atRest(page);
+      note(name, await page.evaluate(look, true), ' with large text');
+      await page.screenshot({ path: `${out}${name}-${where}-large.png` });
+      await text(16);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  const done = await Promise.allSettled(WINDOWS.map(photograph));
+  for (const { reason } of done) if (reason) wrong.push(reason.stack ?? String(reason));
+  if (!chosen.length || chosen.includes('cards')) {
+    const { browser, page, show } = await opened([1280, 720]);
+    await show('cards');
+    await page.screenshot({ path: `${out}cards.png`, fullPage: true });
+    await browser.close();
+  }
+} finally {
+  await server.close();
+}
+await writeFile(`${out}report.json`, JSON.stringify(wrong, null, 2));
+console.log(wrong.length ? `${wrong.length} to look at:\n${wrong.join('\n')}` : `${names.length} pictures in ${WINDOWS.length} windows: nothing scrolls, leaves the window, is covered, cut or hard to read`);
+if (wrong.length) process.exitCode = 1;
