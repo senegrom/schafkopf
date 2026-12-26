@@ -73,7 +73,7 @@ try {
     const { browser, page, show } = await opened([1900, 720]);
     for (const { id } of SETS) {
       await show('cards', id);
-      await page.screenshot({ path: `${out}${id}/cards.png`, fullPage: true });
+      await page.screenshot({ path: `${out}${id}/cards.jpg`, type: 'jpeg', quality: 90, fullPage: true });
       // A small card and a large one: as in a Rufspiel, and the same veiled.
       for (const size of [36, 96]) {
         const rows = [];

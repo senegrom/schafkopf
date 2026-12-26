@@ -98,7 +98,15 @@ try {
     await page.focus('.set input:checked');
     await page.keyboard.press('ArrowRight');
     await hasOnTable(page, SETS[1]);
-    assert.deepEqual([await chosen(page), await page.evaluate(() => document.activeElement.value)], [[SETS[1].id], SETS[1].id]);
+    const focused = () => page.evaluate(() => document.activeElement.value || document.activeElement.textContent.trim());
+    assert.deepEqual([await chosen(page), await focused()], [[SETS[1].id], SETS[1].id]);
+    // The sheet keeps the focus: before the choice comes the last button, and after that the choice again.
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('Tab');
+    await page.keyboard.up('Shift');
+    assert.equal(await focused(), DONE);
+    await page.keyboard.press('Tab');
+    assert.equal(await focused(), SETS[1].id);
     await page.keyboard.press('ArrowLeft');
     await hasOnTable(page, SETS[0]);
     assert.deepEqual(wrong, []);
