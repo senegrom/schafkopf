@@ -149,43 +149,6 @@ jobs:
           retention-days: 14
           compression-level: 0
 
-  # For one look, not to stay: the service worker in Safari's engine.
-  webkit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: 1.98.1
-          targets: wasm32-unknown-unknown
-      - name: Install pinned wasm-pack
-        run: cargo install wasm-pack --version 0.15.0 --locked
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 22
-      - name: Build
-        working-directory: web
-        run: |
-          npm ci --no-audit
-          npm run wasm
-          npm run build
-          npm install --no-save --no-audit playwright
-          npx playwright install --with-deps webkit
-      - name: Look
-        working-directory: web
-        run: node scripts/offline-webkit.mjs
-      - name: Upload
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: offline-webkit
-          path: web/test-results/webkit
-          if-no-files-found: ignore
-          retention-days: 3
-
   # Every state of the game as a picture, checked for what is cut, covered or
   # hard to read (web/scripts/pictures.mjs), in the fonts of both kinds of
   # phone. It needs neither the engine nor the site.
