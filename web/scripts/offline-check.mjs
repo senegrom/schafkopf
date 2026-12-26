@@ -52,7 +52,7 @@ async function open(browser, { offline = false, browserCache = false } = {}) {
   await started(page);
   return page;
 }
-const started = page => page.waitForFunction(() => document.getElementById('app').childNodes.length > 0, { timeout: 60000 });
+const started = page => page.waitForSelector('[data-ready=true]', { timeout: 60000 });
 const stored = page => page.waitForFunction(async hashes => {
   if (!(await navigator.serviceWorker.getRegistration())?.active) return false;
   const cache = await caches.open('schafkopf-offline-v1:/schafkopf/');
@@ -105,21 +105,25 @@ try {
     await stored(page);
     publishNext();
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-    await page.waitForSelector('[data-update]', { timeout: 60000 });
+    await page.waitForSelector('.menu i', { timeout: 60000 });
     await page.screenshot({ path: join(pictures, 'offline-update.png') });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await started(page);
     assert.equal(await page.title(), old, 'loading again brings nothing new by itself');
     const other = await open(browser);
     await page.bringToFront();
-    await (await page.waitForSelector('[data-update]', { timeout: 60000 })).click();
-    await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent, { timeout: 60000 });
+    // The menu has a dot, and behind it stands the button.
+    const button = 'dialog[open] .buttons .main';
+    await page.waitForSelector('.menu i', { timeout: 60000 });
+    await page.click('.menu');
+    await (await page.waitForSelector(button)).click();
+    await page.waitForSelector('dialog[open] .note', { timeout: 60000 });
     assert.deepEqual([await page.title(), await other.title()], [old, old]);
     await other.close();
-    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click('[data-update]')]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click(button)]);
     await started(page);
     assert.equal(await page.title(), `${old} 2`);
-    await page.waitForFunction(() => !document.querySelector('[data-update]'), { timeout: 60000 });
+    await page.waitForFunction(() => !document.querySelector('.menu i'), { timeout: 60000 });
     assert.deepEqual([page.errors, other.errors], [[], []]);
   });
 } finally {

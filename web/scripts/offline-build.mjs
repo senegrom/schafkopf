@@ -7,7 +7,7 @@ import { copyRuntimeAssets } from './runtime-assets.mjs';
 export async function buildOffline(root) {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(entry => !entry.isDirectory())
     .map(entry => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).filter(url => url !== 'sw.js').sort();
-  if (!files.includes('index.html')) throw new Error('Offline build is missing index.html');
+  for (const needed of [/^index\.html$/, /^assets\/schafkopf_bg-[^/]+\.wasm$/]) if (!files.some(url => needed.test(url))) throw new Error(`Offline build has no file ${needed}`);
   const entries = await Promise.all(files.map(async url => {
     const data = await readFile(join(root, url));
     return { url, hash: createHash('sha256').update(data).digest('hex'), bytes: data.length };

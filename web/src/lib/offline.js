@@ -84,15 +84,26 @@ async function keep() {
 // files it finished. Storage that refused the game would only have it
 // downloaded for nothing: that is tried again when the player comes back.
 const FIRST_WAIT = 5000, LONGEST_WAIT = 5 * MINUTE;
-let wait = FIRST_WAIT, retry = null, refused = false, running = null;
-function look() {
+let wait = FIRST_WAIT, retry = null, refused = false, asked = false, running = false;
+async function look() {
   clearTimeout(retry);
   refused = false;
-  running ??= keep().then(() => { wait = FIRST_WAIT; }, error => {
-    if (error.storage || refused) return;
-    retry = setTimeout(() => { if (navigator.onLine) look(); }, wait);
-    wait = Math.min(2 * wait, LONGEST_WAIT);
-  }).finally(() => { running = null; });
+  asked = true;
+  if (running) return;
+  running = true;
+  // Asked while it was looking, it looks once more: what it saw may be past.
+  while (asked) {
+    asked = false;
+    try {
+      await keep();
+      wait = FIRST_WAIT;
+    } catch (error) {
+      if (error.storage || refused || asked) continue;
+      retry = setTimeout(() => { if (navigator.onLine) look(); }, wait);
+      wait = Math.min(2 * wait, LONGEST_WAIT);
+    }
+  }
+  running = false;
 }
 
 /** Stores the game now, and looks again whenever the player or the connection
