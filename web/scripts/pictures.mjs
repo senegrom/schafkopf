@@ -1,7 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own, so
- * GitHub runs it with Android's, and on a Mac with that of the iPhone (.github/workflows/pictures.yml). WINDOW=390x664 asks for one window alone:
+ * GitHub runs it with Android's, and on a Mac with that of the iPhone (.github/workflows/pictures.yml). WINDOW=390x664 asks for one window, any:
  *   node scripts/pictures.mjs [picture ...] */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { pictures } from '../gallery/pictures.js';
 import { atRest, launchChrome, wordsContrast } from './browser-harness.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
-const WINDOWS = [[320, 568], [390, 664], [1280, 720], [568, 268]].filter(([width, height]) => [undefined, '', `${width}x${height}`].includes(process.env.WINDOW));
+const WINDOWS = (process.env.WINDOW || '320x568 390x664 1280x720 568x268').split(' ').map(window => window.split('x').map(Number));
 const FONT = process.platform === 'darwin' ? 'system-ui' : 'Roboto';
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
@@ -91,7 +91,7 @@ const address = `http://127.0.0.1:5199/gallery.html`;
 
 /** A page of a browser of its own that shows one picture after another, at rest. */
 async function opened([width, height]) {
-  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), phone = width < 761;
+  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), phone = width < 1000;
   page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
   page.on('console', message => { if (['warn', 'error'].includes(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
   await page.setViewport({ width, height, deviceScaleFactor: phone ? 2 : 1.5, isMobile: phone, hasTouch: phone });

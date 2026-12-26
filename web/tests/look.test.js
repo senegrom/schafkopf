@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { render } from 'svelte/server';
+import { pictures } from '../gallery/pictures.js';
+import { cardName } from '../src/lib/words.de.js';
+import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
+
+// The faces of the cards are drawings alone, so any other pack may stand in for them.
+const face = await svelteModule('<script>let { card = null, trump = false } = $props();</script><u data-card={card} data-trump={trump}></u>');
+const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign } from ${JSON.stringify(face)};`) });
+const Screen = await load('Screen.svelte');
+const on = new Proxy({}, { get: () => () => {} });
+const drawn = ({ state, held, picture, hand, settings, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, saved, note, on } }).body;
+const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
+const plain = html => html.replace(/<!--.*?-->/gs, '').replace(/<[^>]+>/g, '');
+
+test('every picture of the gallery is drawn, with its sentence, its words and its line', () => {
+  for (const [name, shown] of Object.entries(pictures)) {
+    const html = drawn(shown), text = plain(html), { bar, line, large, seats, left, right } = shown.picture;
+    for (const words of [bar, line, large, ...seats.flatMap(seat => [seat.total, seat.tag, seat.words]), left?.words, right?.words]) if (words) assert.ok(text.includes(words), `${name}: ${words}`);
+  }
+});
+
+test('your cards are buttons that are read out by name, and one that may not go says so', () => {
+  const html = drawn(pictures.turn), hand = html.slice(html.indexOf('class="hand'));
+  const cards = each(hand, /<button([^>]*aria-label="[^"]*"[^>]*)>/g).filter(button => /-(Ober|Unter|Zehn|Acht|Neun)/.test(button));
+  const { hand: held, trumps } = pictures.turn.hand;
+  assert.deepEqual(cards.map(button => /aria-label="([^"]*)"/.exec(button)[1]), held.map(card => cardName(card, trumps.includes(card))));
+  assert.deepEqual(cards.map(button => button.includes('aria-disabled="true"')), held.map(card => !pictures.turn.state.choices.includes(card)));
+});
+
+test('the place of the card you have played stays empty until the trick is gone', () => {
+  const slots = shown => (drawn(shown).match(/class="slot/g) ?? []).length;
+  assert.deepEqual([slots(pictures.turn), slots(pictures.full), slots(pictures.last)], [6, 6, 4]);
+});
+
+test('a tap on the table is for the finger alone, and the menu is read with what its dot says', () => {
+  assert.match(drawn(pictures.turn), /<button class="hurry[^"]*" tabindex="-1" aria-hidden="true">/);
+  const menu = shown => /class="menu[^"]*" aria-label="([^"]*)"/.exec(drawn(shown))[1];
+  assert.notEqual(menu(pictures.turn), menu(pictures['longest-say']));
+});
