@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { fly } from 'svelte/transition';
   import { prefersReducedMotion } from 'svelte/motion';
@@ -11,9 +11,10 @@
 
   // Your cards. What a touch, a click or a key on them means is press.js's to say; here is only where the finger is and which card is under it.
   // `open` holds the cards that may be played now, none while it is not your turn; `turn` changes with every turn and every card, so that a
-  // touch from before it plays nothing; `played` is your card on the table, whose place stays empty. `asleep` while a sheet lies over them.
-  let { cards, gap, trumps, open, lifted, played = null, twice = true, turn = 0, asleep = false, onlift, onplay, onclosed }:
-    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; twice?: boolean; turn?: number; asleep?: boolean;
+  // touch from before it plays nothing; `played` is your card on the table, whose place stays empty. `deal` counts the deals, and `dealt` says
+  // that this one has just been dealt. `asleep` while a sheet lies over the cards.
+  let { cards, gap, trumps, open, lifted, played = null, twice = true, turn = 0, deal = 0, dealt = false, asleep = false, onlift, onplay, onclosed }:
+    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; twice?: boolean; turn?: number; deal?: number; dealt?: boolean; asleep?: boolean;
       onlift: (card: number | null) => void; onplay: (card: number) => void; onclosed: (card: number) => void } = $props();
 
   type Touch = { type: 'down' | 'move' | 'up' | 'cancel' | 'key'; card?: number; x: number; y: number; mouse: boolean; key?: string };
@@ -22,7 +23,18 @@
   let row: HTMLElement;
   let touch: Press = { lifted: null, down: null, x: 0, y: 0, turn: 0 };
   let raised = $state(0);
-  let laid = $derived(places(cards, gap, trumps, played));
+
+  // New cards come as they are dealt, in no order, and a moment later sort themselves. Eleven times the number, of 32, is order enough of none.
+  const SORTING = 440;
+  let mixed = $state.raw<number[] | null>(null);
+  $effect.pre(() => {
+    void deal;
+    if (!untrack(() => dealt) || prefersReducedMotion.current) return;
+    mixed = untrack(() => cards).toSorted((a, b) => a * 11 % 32 - b * 11 % 32);
+    const sorting = setTimeout(() => { mixed = null; }, SORTING);
+    return () => { clearTimeout(sorting); mixed = null; };
+  });
+  let laid = $derived(mixed ? { slots: mixed, gap: 0 } : places(cards, gap, trumps, played));
   let marked = $derived(lifted !== null && cards.includes(lifted) ? lifted : null);
 
   function under(x: number) {
@@ -67,17 +79,17 @@
 <svelte:window onkeydown={key} />
 
 <div class="hand" role="group" aria-label={YOUR_CARDS} tabindex="-1" bind:this={row} onpointerdown={pointer('down')} onpointermove={pointer('move')} onpointerup={pointer('up')} onpointercancel={pointer('cancel')}>
-  {#each laid.slots as card, index (card)}
+  {#key deal}{#each laid.slots as card, index (card)}
     <div class="slot" class:split={index === laid.gap && index > 0} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
       {#if cards.includes(card)}
         {@const closed = open.length > 0 && !open.includes(card)}
         <button style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={cardName(card, trumps.includes(card))}
-          onclick={clicked(card)} in:fly|global={{ x: 60, y: 40, duration: prefersReducedMotion.current ? 0 : 260, delay: index < 4 ? 0 : 140 }}>
+          onclick={clicked(card)} in:fly|global={{ y: -90, duration: prefersReducedMotion.current ? 0 : 200, delay: index < 4 ? 0 : 140 }}>
           <Card number={card} trump={trumps.includes(card)} veiled={closed} ring={card === marked ? 'lifted' : null} />
         </button>
       {/if}
     </div>
-  {/each}
+  {/each}{/key}
 </div>
 
 <style>

@@ -15,8 +15,8 @@
 {#if name === 'cards'}
   <Cards />
 {:else if shown}
-  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={shown.settings} saved={shown.saved} {on} />
-  {#if shown.notice}<Notice {...shown.notice} />{/if}
+  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={shown.settings} saved={shown.saved} note={shown.note} {on} />
+  {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>
     <li><a href="?picture=cards">cards</a></li>

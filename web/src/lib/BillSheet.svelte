@@ -58,7 +58,7 @@
     .scale { margin: 6px 0 8px; }
     dl { line-height: 1.4; }
     ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
-    li { grid-template-columns: 1fr 1.2fr 1.2fr; align-items: baseline; text-align: right; line-height: 1.5; }
+    li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
     li span:first-child { text-align: left; }
   }
 </style>

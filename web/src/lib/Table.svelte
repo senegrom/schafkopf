@@ -46,7 +46,7 @@
   <div class="places">
     {#each [1, 2, 3, 0] as place (place)}
       {@const seat = seats[place]}
-      <div class="place" class:next={seat.next} data-place={place}>
+      <div class="place" class:next={seat.next} class:says={Boolean(seat.words)} data-place={place}>
         <Seat {seat} />
         <div class="spot" class:outline={outline && place === 0 && seat.card === null}>
           {#each seat.card === null ? [] : [seat.card] as number (number)}
@@ -101,12 +101,15 @@
   .spot { position: relative; justify-self: center; width: calc(var(--trick) / 1.8); height: var(--trick); border-radius: 8px; }
   .outline { box-shadow: 0 0 0 1.5px var(--gold-words); }
   .lying { position: absolute; inset: 0; }
-  b { position: absolute; top: -6px; left: -7px; padding: 0 .35em; border: 1px solid var(--gold-words); border-radius: 6px; background: var(--felt-deep); font-size: var(--size-tag); line-height: 1.3; }
+  b { position: absolute; top: -7px; left: -7px; padding: 1px .4em; border: 1px solid var(--gold-words); border-radius: 6px; background: var(--felt-deep); font-size: var(--size-tag); line-height: 1.3; }
 
   .bubble { position: absolute; z-index: 1; top: calc(var(--seat) + 6px); left: 0; right: 0; display: grid; place-items: center; min-height: calc(var(--size-bubble) * 1.3 + 14px); padding: 7px 4px; border-radius: 12px;
     background: var(--words); color: var(--ink); font-size: var(--size-bubble); font-weight: 700; line-height: 1.3; text-align: center; box-shadow: 0 2px 6px #0004; animation: appear .16s ease-out; }
+  /* A point shows whose words these are. */
+  .bubble::before { content: ''; position: absolute; bottom: 100%; left: calc(50% - 7px); border: 7px solid transparent; border-top-width: 0; border-bottom: 6px solid var(--words); }
   /* What you said stands where your card will lie. */
   .place[data-place='0'] .bubble { top: auto; bottom: 0; left: 50%; right: auto; width: max-content; max-width: calc(100cqw - 16px); padding-inline: 14px; transform: translateX(-50%); }
+  .place[data-place='0'] .bubble::before { bottom: auto; top: 100%; transform: scaleY(-1); }
 
   .large { position: absolute; z-index: 1; inset: auto 8px 6px; display: grid; justify-items: center; gap: 10px; text-align: center; animation: appear .2s ease-out; }
   .large p { font-size: min(1.375rem, 6.8vw); font-weight: 700; line-height: 1.2; }
@@ -128,13 +131,15 @@
     .next::before { content: ''; position: absolute; inset: 1px -4px auto; height: calc(var(--seat) - 3px); border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
     .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 2px; }
     .place[data-place] .bubble { inset: calc(var(--seat) + 2px) 0 auto; width: auto; max-width: none; padding-inline: 4px; transform: none; }
-    .shows :is(.spot, .bubble), .shows .place :global(:is(.tag, .tricks)), .covered .places { display: none; }
+    .place[data-place] .bubble::before { inset: auto auto 100% calc(50% - 7px); border-bottom-width: 4px; transform: none; }
+    .shows :is(.spot, .bubble), :is(.shows .place, .says) :global(:is(.tag, .tricks)), .covered .places { display: none; }
     b { left: -5px; }
     .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }
     .large.alone { inset: auto 6px 6px; }
     .large.alone p { font-size: min(1.375rem, 16cqh); transform: none; }
     .large.sie { inset: 0 6px 4px; grid-auto-flow: row; align-content: end; gap: 4px; }
+    .large.sie p { font-size: min(1.375rem, 16cqh); }
   }
 
   @keyframes appear { from { opacity: 0; } }

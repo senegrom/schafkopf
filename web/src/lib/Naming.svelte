@@ -6,10 +6,11 @@
   import { RUFSPIEL, SAUEN, SOLO, SUITS, TOUT, WENZ } from './words.de.js';
 
   // The games you may name, the cheapest nearest the thumb. The numbers are the engine's: 0 to 2 a Rufspiel, 3 the Wenz, 9 to 12 a Solo, and ten
-  // more for its Tout. `open` holds those your hand and your promise allow; one that they do not says why when it is pressed.
+  // more for its Tout. `open` holds those your hand and your promise allow; one that they do not says why when it is pressed, and so does the
+  // Tout while no game is picked that can be one (`onclosed` without a number).
   const WENZ_GAME = 3, SOLO_GAMES = [9, 10, 11, 12], SUIT_OF_SAU = [0, 1, 3];
   let { open, picked = null, tout = false, onpick, ontout, onclosed }:
-    { open: number[]; picked?: number | null; tout?: boolean; onpick: (game: number) => void; ontout: (on: boolean) => void; onclosed: (game: number) => void } = $props();
+    { open: number[]; picked?: number | null; tout?: boolean; onpick: (game: number) => void; ontout: (on: boolean) => void; onclosed: (game: number | null) => void } = $props();
 
   const asTout = (game: number | null) => (game !== null && game >= WENZ_GAME ? game + 10 : null);
   const isOpen = (game: number | null) => game !== null && open.includes(game);
@@ -18,7 +19,7 @@
   let mayTout = $derived(isOpen(asTout(picked)));
   let mustTout = $derived(mayTout && !isOpen(picked));
   const pick = (game: number) => onePress(() => (may(game) ? onpick(game) : onclosed(game)));
-  const switchTout = onePress(() => { if (!mayTout) onclosed(asTout(picked) ?? asTout(WENZ_GAME)!); else if (!mustTout) ontout(!tout); });
+  const switchTout = onePress(() => { if (!mayTout) onclosed(asTout(picked)); else if (!mustTout) ontout(!tout); });
 </script>
 
 {#snippet choice(game: number, words: string, suit: number)}

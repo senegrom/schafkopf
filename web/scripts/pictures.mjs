@@ -1,7 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own, so
- * GitHub runs it twice, with Android's and on a Mac with that of the iPhone (.github/workflows/pictures.yml):
+ * GitHub runs it with Android's, and on a Mac with that of the iPhone (.github/workflows/pictures.yml). WINDOW=390x664 asks for one window alone:
  *   node scripts/pictures.mjs [picture ...] */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { pictures } from '../gallery/pictures.js';
 import { atRest, launchChrome, wordsContrast } from './browser-harness.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
-const WINDOWS = [[320, 568], [390, 664], [1280, 720], [568, 268]];
+const WINDOWS = [[320, 568], [390, 664], [1280, 720], [568, 268]].filter(([width, height]) => [undefined, '', `${width}x${height}`].includes(process.env.WINDOW));
 const FONT = process.platform === 'darwin' ? 'system-ui' : 'Roboto';
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
@@ -116,7 +116,7 @@ async function photograph({ page, show, text }, name, where) {
   return found;
 }
 
-/** All pictures in one window. Chrome sometimes stops drawing while several of them run; a new one then takes the picture again. */
+/** All pictures in one window. Chrome sometimes stops drawing on a busy machine; a new one then takes the picture again. */
 async function photographAll(size) {
   const where = size.join('x');
   let shown = await opened(size);
@@ -137,9 +137,8 @@ async function photographAll(size) {
 }
 
 try {
-  const done = await Promise.allSettled(WINDOWS.map(photographAll));
-  for (const { reason } of done) if (reason) wrong.push(reason.stack ?? String(reason));
-  if (!chosen.length || chosen.includes('cards')) {
+  for (const size of WINDOWS) await photographAll(size).catch(error => wrong.push(error.stack));
+  if (WINDOWS.some(([width]) => width === 1280) && (!chosen.length || chosen.includes('cards'))) {
     const { browser, page, show } = await opened([1280, 720]);
     await show('cards');
     await page.screenshot({ path: `${out}cards.png`, fullPage: true });

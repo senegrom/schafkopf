@@ -35,7 +35,7 @@
 
 <style>
   /* Laid out as a grid, so that the rows share the height there is and the cards take their size from it. */
-  table { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; font-size: min(1rem, 4.6vw); }
+  table { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; font-size: var(--size-tricks, min(1rem, 4.6vw)); }
   tr { display: grid; grid-template-columns: 1.4em repeat(4, 1fr) 3.2em; align-items: center; }
   tr + tr[aria-hidden] { display: none; }
   thead th { font-size: .9em; font-weight: 400; line-height: 1.7; text-align: center; }
@@ -45,7 +45,7 @@
   tr .points { text-align: right; }
   div { width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
   @media (max-height: 500.98px) and (orientation: landscape) {
-    table { font-size: min(1rem, max(13px, 2.3vw)); }
+    table { --size-tricks: min(1rem, max(13px, 2.3vw)); }
     thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
     thead .points { visibility: hidden; }
     tr + tr[aria-hidden] { display: grid; }

@@ -38,15 +38,15 @@
 </footer>
 
 <style>
-  footer { --side-button: 88px; --size-tag: min(.8125rem, 4vw); position: relative; display: grid; grid-template-columns: var(--side-button) minmax(0, 1fr) var(--side-button); align-items: center;
+  footer { --side-button: 88px; --size-you: min(1rem, 4.8vw); --size-tag: min(.8125rem, 4vw); position: relative; display: grid; grid-template-columns: var(--side-button) minmax(0, 1fr) var(--side-button); align-items: center;
     min-height: calc(max(var(--foot-high), var(--size-button) * 3.75) + env(safe-area-inset-bottom, 0px)); padding: 6px max(8px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
   /* At the side a button's two words stand one over the other. */
-  footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; font-size: min(1rem, 4.8vw); }
+  footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; }
   .wide { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
   .left { grid-column: 1; }
   .right { grid-column: 3; }
   .wide > div { grid-column: auto; }
-  .you { grid-column: 2; min-width: 0; text-align: center; line-height: 1.25; }
+  .you { grid-column: 2; min-width: 0; font-size: var(--size-you); text-align: center; line-height: 1.25; }
   .you p { font-weight: 700; font-variant-numeric: tabular-nums; }
   .more { display: flex; align-items: center; justify-content: center; gap: 8px; }
   b { color: var(--gold-words); font-size: var(--size-tag); }
@@ -56,8 +56,8 @@
   @keyframes run { from { transform: scaleX(var(--share)); } to { transform: scaleX(0); } }
   @media (min-width: 360px) { footer { --side-button: 96px; } }
   @media (min-width: 761px) and (min-height: 501px) {
-    footer { --side-button: 130px; --size-tag: min(1rem, max(14px, 2.3vh)); }
-    footer:not(.wide) { --size-button: min(1.0625rem, max(15px, 2.4vh)); --button-inner: 6px; font-size: min(1.125rem, max(16px, 2.6vh)); }
+    footer { --side-button: 130px; --size-you: min(1.125rem, max(16px, 2.6vh)); --size-tag: min(1rem, max(14px, 2.3vh)); }
+    footer:not(.wide) { --size-button: min(1.0625rem, max(15px, 2.4vh)); --button-inner: 6px; }
   }
 
   /* On its side: one button under the other in a column of its own, and you stand among the four at the table. */

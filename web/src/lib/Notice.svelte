@@ -1,17 +1,23 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Button from './Button.svelte';
 
-  // A sentence over the table where the game cannot go on by itself, and the one thing to do about it.
-  let { words, button = '', onpress = () => {} }: { words: string; button?: string; onpress?: () => void } = $props();
+  // A sentence over everything where the game cannot go on by itself, and the one thing to do about it. Nothing under it can be pressed.
+  let { words, button, onpress }: { words: string; button: string; onpress: () => void } = $props();
+
+  let notice: HTMLDialogElement;
+  const show = () => { if (notice.isConnected && !notice.open) notice.showModal(); };
+  onMount(show);
 </script>
 
-<div class="notice" role="alert">
-  <p>{words}</p>
-  {#if button}<Button words={button} main {onpress} />{/if}
-</div>
+<dialog class="notice" aria-labelledby="notice" bind:this={notice} oncancel={event => event.preventDefault()} onclose={show}>
+  <p id="notice">{words}</p>
+  <div><Button words={button} main {onpress} /></div>
+</dialog>
 
 <style>
-  .notice { position: fixed; z-index: 3; inset: 0; display: grid; align-content: center; justify-items: center; gap: 20px; padding: 24px; background: #0a1a12cc; text-align: center; font-size: 1.25rem; font-weight: 700; }
-  p { max-width: 20em; }
-  .notice :global(.button) { width: auto; min-width: 180px; padding-inline: 20px; }
+  dialog { width: min(100vw - 32px, 420px); padding: 24px 20px; border: 1px solid var(--gold); border-radius: 18px; background: var(--sheet); color: inherit; text-align: center; box-shadow: 0 8px 40px #0008; }
+  dialog::backdrop { background: #0a1a12b3; }
+  p { font-size: 1.1875rem; font-weight: 700; text-wrap: balance; }
+  div { width: min(100%, 220px); margin: 20px auto 0; }
 </style>
