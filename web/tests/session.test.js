@@ -399,6 +399,11 @@ test('a tap on the table does not answer for you, and an open sheet stops the ti
   assert.deepEqual([page.state.window, page.state.stage, clock.timers], [2000, 'named', 0]);
   page.session.hold('sheet', false);
   assert.equal(page.state.window, 2000);
+  // Over the last trick there is nothing to answer, and no time for it either.
+  page.session.hold('last', true);
+  assert.deepEqual([page.state.window, page.state.choices], [null, []]);
+  page.session.hold('last', false);
+  assert.deepEqual([page.state.window, page.state.choices], [2000, [NEIN, KONTRA]]);
   clock.pass(1999);
   assert.equal(page.state.stage, 'named');
   clock.pass(1);

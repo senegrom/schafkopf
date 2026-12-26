@@ -90,7 +90,8 @@ export async function walk(clock, evening, seen, Deal) {
     const place = said ? said.place : trick.cards.findIndex((card, at) => card !== null && before[at] === null);
     if (said) count(said.word);
     if (place === 0) {
-      const isForced = !said && last.state.view.hand.length === 1;
+      // Your last card goes by itself, and so does "Weiter" once somebody has promised a Solo-Tout: nobody can go higher.
+      const isForced = said ? said.word === 'weiter' && last.state.view.promised === 9 : last.state.view.hand.length === 1;
       if (!isForced) assert.ok(page.chosen !== null, 'nobody speaks or plays for you');
       if (!isForced && !said) assert.equal(trick.cards[0], page.chosen);
       page.chosen = null;

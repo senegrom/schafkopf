@@ -349,9 +349,9 @@ export class TableSession {
 
   /** @returns {State} */
   #picture() {
-    const { deal, totals } = this.#evening, stage = this.#stage;
-    return { stage, view: this.#view, choices: this.#open(), bill: stage === 'bill' ? inLines(this.#deal.bill()) : null, deal, totals,
-      window: this.#isWindow ? Math.ceil(this.#timeLeft()) : null, anew: this.#isAnew };
+    const { deal, totals } = this.#evening, stage = this.#stage, choices = this.#open();
+    return { stage, view: this.#view, choices, bill: stage === 'bill' ? inLines(this.#deal.bill()) : null, deal, totals,
+      window: this.#isWindow && choices.length ? Math.ceil(this.#timeLeft()) : null, anew: this.#isAnew };
   }
 
   /** What you may do now: nothing while the cards are being dealt, nor while the last trick lies in place of this one. */
