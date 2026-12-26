@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import init, { Deal } from '../src/wasm/schafkopf.js';
+
+await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
+
+const RULES = { farbwenz: false, geier: false, kontra: true, partnerRe: true, klopfen: false, ruf: 20, solo: 50, extra: 10 };
+const NO = 32, YES = 33, RUF_GRAS = 35, KONTRA = 57;
+
+/** One deal by hand. The person deals, the one on the left calls the Gras-Sau, the one opposite has it, and the person says Kontra. */
+const CARDS = [
+  12, 9, 18, 19, 3, 28, 6, 0,
+  16, 15, 21, 29, 7, 8, 1, 24,
+  23, 10, 30, 25, 2, 5, 31, 13,
+  4, 14, 20, 26, 17, 27, 22, 11,
+];
+const AUCTION = [YES, NO, NO, NO, RUF_GRAS, NO, NO, NO, NO];
+const KONTRA_ON_THE_LEAD = [12, NO, NO, NO, KONTRA, NO, NO, NO, NO];
+const PLAYED = [16, 23, 4, 14, 9, 15, 10, 21, 30, 20, 18, 26, 19, 29, 25, 3, 7, 2, 17, 28, 8, 5, 27, 6, 1, 31, 22, 11, 0, 24, 13];
+const MOVES = [...AUCTION, ...KONTRA_ON_THE_LEAD, ...PLAYED];
+
+test('the person sees the deal from their own place', () => {
+  const said = (place, word, more) => ({ place, word, class: 0, game: null, ...more });
+  const game = { kind: 'ruf', suit: 1, tout: false };
+  const deal = Deal.restore(RULES, 3, CARDS, MOVES.slice(0, 27));
+  assert.deepEqual(deal.view(), {
+    phase: 'play', dealer: 0, turn: 0, hand: [20, 11, 27, 22, 17, 26], gap: 5, hidden: 0,
+    trumps: [4, 12, 20, 28, 3, 11, 19, 27, 23, 22, 21, 18, 17, 16],
+    said: [said(1, 'spiele', { class: 1 }), said(2, 'weiter'), said(3, 'weiter'), said(0, 'weiter'), said(1, 'game', { class: 1, game }), said(0, 'kontra')],
+    holder: 1, promised: 1, yes: null, game, declarer: 1, partner: 2, stake: 2,
+    trick: { cards: [null, null, 21, 30], led: 2, best: 2 }, last: { cards: [14, 9, 15, 10], led: 0, best: 2 }, won: [1, 0, 1, 0], sie: null,
+  });
+  assert.deepEqual(deal.choices(), [20, 11, 27, 22, 17]);
+  assert.deepEqual([deal.why(26), deal.why(20), deal.bill()], [{ reason: 'trump', suit: null }, null, null]);
+
+  for (const move of MOVES.slice(27)) deal.play(move);
+  assert.deepEqual(deal.bill(), {
+    side: [1, 2], won: false, points: [49, 71], tricks: [4, 4],
+    parts: [{ what: 'game', count: 1, value: 20, times: 1 }, { what: 'kontra', count: 1, value: 0, times: 2 }], value: 40, paid: [40, -40, -40, 40],
+    all: [
+      { cards: [4, 12, 16, 23], led: 1, best: 0, points: 17 }, { cards: [14, 9, 15, 10], led: 0, best: 2, points: 21 },
+      { cards: [20, 18, 21, 30], led: 2, best: 0, points: 17 }, { cards: [26, 19, 29, 25], led: 0, best: 1, points: 6 },
+      { cards: [17, 3, 7, 2], led: 1, best: 1, points: 13 }, { cards: [27, 28, 8, 5], led: 1, best: 1, points: 9 },
+      { cards: [22, 6, 1, 31], led: 1, best: 0, points: 31 }, { cards: [11, 0, 24, 13], led: 0, best: 0, points: 6 },
+    ],
+  });
+  assert.deepEqual([deal.turn(), deal.choices(), deal.record().moves], [-1, [], MOVES]);
+  deal.free();
+});
+
+test('asked for Kontra, whoever plays the next card may pick it, and nobody sees who is asked', () => {
+  const asked = [...AUCTION, 12, NO];
+  const partner = Deal.restore(RULES, 1, CARDS, asked), opponent = Deal.restore(RULES, 3, CARDS, asked);
+  assert.deepEqual(partner.choices(), [NO, 21, 16], 'the partner cannot say it, and has to follow the trump');
+  assert.deepEqual(partner.why(15), { reason: 'trump', suit: null });
+  assert.deepEqual([opponent.choices(), opponent.turn(), opponent.view().turn], [[], 2, 2]);
+  partner.play(NO);
+  assert.deepEqual([partner.turn(), partner.view().turn, partner.choices()], [1, 0, []], 'still the next to play, and not asked any more');
+  partner.free(); opponent.free();
+});
+
+let state = 1;
+const random = () => (state = Math.imul(state, 1664525) + 1013904223 >>> 0);
+
+/** The plain player's move. It never doubles, so what is asked around the first card is left to chance. */
+function next(deal, phase) {
+  if (['say', 'name', 'play'].includes(phase)) return deal.plain(random());
+  const { mask } = deal.question(), open = [...mask.keys()].filter(move => mask[move]);
+  return open[(random() >>> 16) % open.length];
+}
+
+/** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
+function complaints(lines) {
+  const file = fileURLToPath(new URL('../src/lib/engine-values.ts', import.meta.url)).replaceAll('\\', '/');
+  const source = ['import type { Bill, Deal, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
+  const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler };
+  const host = ts.createCompilerHost(options), read = host.getSourceFile;
+  host.getSourceFile = (name, ...more) => name === file ? ts.createSourceFile(name, source, options.target) : read(name, ...more);
+  return ts.getPreEmitDiagnostics(ts.createProgram([file], options, host)).map(found => ts.flattenDiagnosticMessageText(found.messageText, '\n'));
+}
+
+test('everything the engine says of whole deals is as types.ts describes it', () => {
+  const values = [];
+  const keep = (type, value) => values.push(`export const value${values.length}: ${type} = ${JSON.stringify(value)};`);
+  const look = deal => {
+    keep('View', deal.view());
+    keep('number[]', deal.choices());
+    keep('Bill | null', deal.bill());
+    for (let move = 0; move <= 58; move++) if (deal.why(move)) keep('Why', deal.why(move));
+  };
+  for (let seat = 0; seat < 8; seat++) {
+    const rules = seat < 4 ? RULES : { ...RULES, klopfen: true, farbwenz: true, geier: true };
+    const deal = Deal.fresh(rules, seat % 4, random(), random());
+    for (let game = 0; game < 23; game++) keep('ReturnType<Deal[\'sorted\']>', deal.sorted(game));
+    for (look(deal); deal.turn() >= 0; look(deal)) deal.play(next(deal, deal.view().phase));
+    const record = deal.record(), again = Deal.restore(rules, seat % 4, record.cards, record.moves);
+    keep('ReturnType<Deal[\'record\']>', record);
+    assert.deepEqual([again.view(), again.bill()], [deal.view(), deal.bill()]);
+    deal.free(); again.free();
+  }
+  const others = Array.from({ length: 32 }, (_, card) => card).filter(card => ![3, 4].includes(card % 8));
+  const sie = Deal.restore(RULES, 2, [4, 12, 20, 28, 3, 11, 19, 27, ...others], []);
+  assert.deepEqual(sie.view().sie, [4, 12, 20, 28, 3, 11, 19, 27]);
+  look(sie);
+  assert.deepEqual(complaints([...values, 'export const made: [typeof Deal.fresh, typeof Deal.restore] = [Built.fresh, Built.restore];',
+    'export const deal = (built: Built): Deal => built;']), []);
+
+  // A word that is not in the type, a key too many and one too few.
+  const view = sie.view(), { sie: _, ...less } = view;
+  const wrong = [{ ...view, phase: 'done' }, { ...view, points: 1 }, less].map((value, at) => `export const wrong${at}: View = ${JSON.stringify(value)};`);
+  assert.equal(complaints(wrong).length, 3, 'it does complain');
+  sie.free();
+});
+
+test('what cannot be is an Error, and the engine plays on', () => {
+  const deal = Deal.fresh(RULES, 0, 1, 2), before = deal.view(), { cards } = deal.record();
+  for (const attempt of [
+    () => Deal.fresh(undefined, 0, 1, 2), () => Deal.fresh({ ...RULES, kontra: undefined }, 0, 1, 2), () => Deal.fresh({ ...RULES, ruf: -20 }, 0, 1, 2),
+    () => Deal.fresh(RULES, 4, 1, 2), () => Deal.fresh(RULES, undefined, 1, 2), () => Deal.fresh(RULES, 0, Math.PI / 4, 2), () => Deal.fresh(RULES, 0, 1, 2 ** 32),
+    () => Deal.restore(RULES, 0, cards.slice(1), []), () => Deal.restore(RULES, 0, [...cards.slice(1), 32], []), () => Deal.restore(RULES, 0, null, []),
+    () => Deal.restore(RULES, 0, cards, [99]), () => Deal.restore(RULES, 0, cards, [null]), () => Deal.restore(RULES, 0, cards, [YES, 1.5]),
+    () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23),
+  ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
+  assert.deepEqual(deal.view(), before);
+  deal.play(YES);
+  assert.equal(deal.view().holder, 0);
+  deal.free();
+});
+
+test('the network is asked with the cards and the open moves of whoever is next', () => {
+  const deal = Deal.restore(RULES, 3, CARDS, MOVES.slice(0, 27)), { planes, mask } = deal.question();
+  assert.ok(planes instanceof Uint8Array && mask instanceof Uint8Array && planes.length % 32 === 0);
+  const set = bytes => [...bytes.keys()].filter(at => bytes[at]);
+  assert.deepEqual([set(planes.subarray(0, 32)), set(mask), mask.length], [[11, 17, 20, 22, 26, 27], [11, 17, 20, 22, 27], 59]);
+  deal.free();
+});
