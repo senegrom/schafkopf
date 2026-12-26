@@ -15,6 +15,7 @@ import { look } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const out = fileURLToPath(new URL('../test-results/deals/', import.meta.url)), AGAIN = process.env.AGAIN === 'yes';
+const wait = ms => new Promise(done => setTimeout(done, ms));
 /** Said in place of a move: nothing, until the time is over. */
 const SILENCE = -1;
 
@@ -266,12 +267,14 @@ async function playStill(table) {
  * table; or change its size. */
 async function playMoving(table) {
   const { page, where, wrong } = table;
-  const photographs = async many => { for (; many > 0; many--) await page.screenshot({ path: `${out}${where}-moving-${String(++table.number).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 }); };
-  await photographs(16);
+  const photographs = async ms => {
+    for (const end = performance.now() + ms; performance.now() < end; await wait(60)) await page.screenshot({ path: `${out}${where}-moving-${String(++table.number).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 });
+  };
+  await photographs(1500);
   for (let asked = null, tricks = 0; asked !== 'sheet'; asked = await waitsFor(page)) {
     if (asked) await answer(table, asked, null);
-    if (asked === 'card' && ++tricks === 1) await photographs(48);
-    await new Promise(done => setTimeout(done, 50));
+    if (asked === 'card' && ++tricks === 1) await photographs(5500);
+    await wait(50);
   }
   const film = (await page.evaluate(() => window.film)).map(({ stand, ...frame }) => ({ ...frame, stand: new Map(stand) }));
   film.forEach(({ now, stand, lies }, at) => {
