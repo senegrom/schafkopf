@@ -1,5 +1,5 @@
 import { mount } from 'svelte';
-import { loadSets } from '../src/lib/sets.js';
+import { loadSets } from '../src/lib/card-pictures.js';
 import Gallery from './Gallery.svelte';
 import '../src/app.css';
 

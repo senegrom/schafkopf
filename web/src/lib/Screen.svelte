@@ -13,7 +13,7 @@
   import { setOf } from '../cards/sets.js';
   import { heard } from './heard.js';
   import { Shapes } from './faces.js';
-  import { ready, showSet } from './sets.js';
+  import { ready, showSet } from './card-pictures.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
   // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say; `on` holds what every

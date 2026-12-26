@@ -8,7 +8,7 @@
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
-  import { loadSet, loadSets } from './lib/sets.js';
+  import { loadSet, loadSets } from './lib/card-pictures.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';

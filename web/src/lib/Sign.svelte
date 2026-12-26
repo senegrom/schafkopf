@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cut, fit } from './cut.js';
-  import { ready, shownSet } from './sets.js';
+  import { ready, shownSet } from './card-pictures.js';
 
   // The sign of a suit by itself, Eichel, Gras, Herz, Schellen from 0: that of the set on the screen, cut out with a rim of its paper, which keeps
   // clear of the words below it.

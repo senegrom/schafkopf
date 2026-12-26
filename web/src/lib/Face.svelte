@@ -2,7 +2,7 @@
   import type { CardSet } from './types';
   import Drawn from './Drawn.svelte';
   import Printed from './Printed.svelte';
-  import { ready, shownSet } from './sets.js';
+  import { ready, shownSet } from './card-pictures.js';
 
   // The face of a card, from the set on the screen or from one that is named. The drawn one stands in as long as the pictures are not there.
   let { card, trump = false, set = null }: { card: number; trump?: boolean; set?: CardSet | null } = $props();

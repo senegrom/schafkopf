@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import { get } from 'svelte/store';
 import { SETS, setOf } from '../src/cards/sets.js';
 import { cut, fit, pictureAt } from '../src/lib/cut.js';
-import { loadSet, loadSets, ready } from '../src/lib/sets.js';
+import { loadSet, loadSets, ready } from '../src/lib/card-pictures.js';
 import { componentLoader } from './fixtures/load-component.js';
 
 const PRINTED = SETS.filter(set => set.pictures), sheets = ({ pictures: { whole, figures, signs } }) => [whole, figures, signs];
