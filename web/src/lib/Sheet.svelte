@@ -1,0 +1,52 @@
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte';
+  import { cycleDialogFocus } from './dialog-focus.js';
+
+  // What comes over the table: from below on a phone, in the middle of a wide screen, over everything on a phone on its side. The game waits
+  // meanwhile. The buttons stay in sight whatever the rest needs. A sheet without `onclose`, such as the bill, is only left by its buttons.
+  // `tall` is for one that needs all the room under the bar.
+  let { title, tall = false, onclose = null, children, buttons }:
+    { title: string; tall?: boolean; onclose?: (() => void) | null; children: Snippet; buttons: Snippet } = $props();
+
+  let sheet: HTMLDialogElement;
+  onMount(() => {
+    sheet.showModal();
+    return () => sheet.close();
+  });
+  // A browser may close a dialog although the page said no to it, as Chrome does at a second Escape.
+  const closed = () => { if (onclose) onclose(); else if (sheet.isConnected) sheet.showModal(); };
+</script>
+
+<!-- A press beside the sheet closes it; for the keyboard Escape does. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog class:tall aria-label={title} bind:this={sheet} onkeydown={cycleDialogFocus} oncancel={event => { event.preventDefault(); onclose?.(); }} onclose={closed} onclick={event => { if (event.target === sheet) onclose?.(); }}>
+  <div class="sheet">
+    <div class="content">{@render children()}</div>
+    <div class="buttons">{@render buttons()}</div>
+  </div>
+</dialog>
+
+<style>
+  dialog { inset: auto 0 0; width: min(100vw, 460px); max-width: none; max-height: calc(var(--high) - env(safe-area-inset-top, 0px) - 8px); margin: 0 auto; padding: 0; overflow: visible; border: 0; background: none; color: inherit;
+    animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
+  dialog::backdrop { background: #0a1a1299; animation: dim .22s ease-out; }
+  .sheet { display: flex; flex-direction: column; max-height: inherit; padding-bottom: env(safe-area-inset-bottom, 0px); border: 1px solid var(--gold); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sheet); box-shadow: 0 -8px 40px #0006; }
+  .content { flex: 1 1 auto; min-height: 0; padding: 14px 14px 4px; overflow: auto; overscroll-behavior: contain; }
+  .buttons { flex: none; display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 14px 12px; }
+  .tall { width: min(100vw, 560px); }
+  .tall .sheet { height: calc(var(--high) - max(44px, var(--size-bar) * 2.4) - env(safe-area-inset-top, 0px)); border: 0; border-radius: 0; }
+  .tall .content { padding: 0 8px; }
+  @media (min-width: 761px) and (min-height: 501px) {
+    dialog:not(.tall) { inset: 0; height: fit-content; margin: auto; }
+    dialog:not(.tall) .sheet { border-bottom: 1px solid var(--gold); border-radius: 18px; }
+    .tall .sheet { height: calc(var(--high) - max(48px, var(--size-bar) * 2.4)); }
+  }
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    dialog, .tall { width: 100vw; max-height: none; }
+    .sheet, .tall .sheet { flex-direction: row; height: var(--high); border: 0; border-radius: 0; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+    .content { flex: 1; padding: 8px 14px; }
+    .buttons { flex-direction: column; flex-wrap: nowrap; width: calc(var(--column) + 16px); padding: 8px; gap: 6px; }
+  }
+  @keyframes rise { from { transform: translateY(48px); opacity: 0; } }
+  @keyframes dim { from { opacity: 0; } }
+</style>

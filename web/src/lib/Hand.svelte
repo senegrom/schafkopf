@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import { fly } from 'svelte/transition';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import type { Press } from './types';
+  import Card from './Card.svelte';
+  import { places } from './hand.js';
+  import { digitOf, press } from './press.js';
+  import { cardName, YOUR_CARDS } from './words.de.js';
+
+  // Your cards. What a touch, a click or a key on them means is press.js's to say; here is only where the finger is and which card is under it.
+  // `open` holds the cards that may be played now, none while it is not your turn; `turn` changes with every turn and every card, so that a
+  // touch from before it plays nothing; `played` is your card on the table, whose place stays empty. `asleep` while a sheet lies over them.
+  let { cards, gap, trumps, open, lifted, played = null, twice = true, turn = 0, asleep = false, onlift, onplay, onclosed }:
+    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; twice?: boolean; turn?: number; asleep?: boolean;
+      onlift: (card: number | null) => void; onplay: (card: number) => void; onclosed: (card: number) => void } = $props();
+
+  // A finger a little beside the outer cards still means them.
+  const BESIDE = 12;
+  let row: HTMLElement;
+  let touch: Press = { lifted: null, down: null, x: 0, y: 0, turn: 0 };
+  let raised = $state(0);
+  let laid = $derived(places(cards, gap, trumps, played));
+  let marked = $derived(lifted !== null && cards.includes(lifted) ? lifted : null);
+
+  function under(x: number) {
+    const slots = [...row.children].map(slot => slot.getBoundingClientRect());
+    const at = slots.findIndex((slot, index) => x >= slot.left - (index ? 0 : BESIDE) && x < slot.right + (index < slots.length - 1 ? 0 : BESIDE));
+    return cards.includes(laid.slots[at]) ? laid.slots[at] : undefined;
+  }
+
+  function means(event: Parameters<typeof press>[1]) {
+    const { now, play, closed } = press({ ...touch, lifted: marked }, event, { cards, open, twice, turn });
+    touch = now;
+    raised = now.down === null ? 0 : Math.max(0, Math.min(56, now.y - event.y));
+    if (now.lifted !== marked) onlift(now.lifted);
+    if (closed !== undefined) onclosed(closed);
+    if (play !== undefined) onplay(play);
+  }
+
+  const pointer = (type: 'down' | 'move' | 'up' | 'cancel') => (event: PointerEvent) => {
+    if (!event.isPrimary || event.button > 0) return;
+    if (type === 'down') row.setPointerCapture(event.pointerId);
+    else if (touch.down === null) return;
+    means({ type, card: under(event.clientX), x: event.clientX, y: event.clientY, mouse: event.pointerType === 'mouse' });
+  };
+
+  // A screen reader, and Enter on the card that has focus, press it with no pointer at all.
+  const clicked = (card: number) => (event: MouseEvent) => {
+    if (!event.detail) means({ type: 'key', key: 'Enter', card, x: 0, y: 0, mouse: false });
+  };
+
+  async function key(event: KeyboardEvent) {
+    if (asleep || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.repeat && event.key === 'Enter') return;
+    const on = event.target instanceof Element ? event.target.closest('button, a, input') : null;
+    const name = digitOf(event) ?? event.key;
+    if (!/^([1-8]|ArrowLeft|ArrowRight|Enter)$/.test(name) || name === 'Enter' && on) return;
+    event.preventDefault();
+    means({ type: 'key', key: name, x: 0, y: 0, mouse: false });
+    await tick();
+    row.querySelector<HTMLElement>('[data-lifted]')?.focus({ preventScroll: true });
+  }
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="hand" role="group" aria-label={YOUR_CARDS} tabindex="-1" bind:this={row} onpointerdown={pointer('down')} onpointermove={pointer('move')} onpointerup={pointer('up')} onpointercancel={pointer('cancel')}>
+  {#each laid.slots as card, index (card)}
+    <div class="slot" class:split={index === laid.gap && index > 0} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
+      {#if cards.includes(card)}
+        {@const closed = open.length > 0 && !open.includes(card)}
+        <button style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={cardName(card, trumps.includes(card))}
+          onclick={clicked(card)} in:fly|global={{ x: 60, y: 40, duration: prefersReducedMotion.current ? 0 : 260, delay: index < 4 ? 0 : 140 }}>
+          <Card number={card} trump={trumps.includes(card)} veiled={closed} ring={card === marked ? 'lifted' : null} />
+        </button>
+      {/if}
+    </div>
+  {/each}
+</div>
+
+<style>
+  .hand { display: flex; justify-content: center; width: min(100%, var(--wide)); height: calc(var(--above-hand) + var(--card) * 1.8 + 6px); margin-inline: auto; padding: var(--above-hand) calc(var(--side) - var(--gap) / 2) 0;
+    touch-action: none; }
+  /* A card's share of the row takes the finger, not the card alone. */
+  .slot { display: grid; flex: 0 1 calc(var(--card) * 1.4); justify-content: center; min-width: 0; }
+  .split { margin-left: var(--group); }
+  button { width: var(--card); height: calc(var(--card) * 1.8); border-radius: calc(var(--card) * .11); touch-action: none; transition: transform .12s ease-out; }
+  button[data-lifted] { transform: translateY(calc(-12px - var(--raised, 0px))); }
+  @media (min-width: 761px) and (min-height: 501px) {
+    .slot { flex-basis: calc(var(--card) + var(--gap)); }
+  }
+</style>

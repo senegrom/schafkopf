@@ -1,0 +1,60 @@
+<script lang="ts">
+  import type { Button as Choice, SeatView } from './types';
+  import Button from './Button.svelte';
+  import Tricks from './Tricks.svelte';
+
+  // Under the hand: the buttons when something is to be said, the harmless one left and the costly one right and red, and else you, between
+  // the buttons of the play. A gold line over them runs down while a question waits only `window` milliseconds; it stands while the game does.
+  let { left = null, right = null, wide = false, window: time = null, paused = false, you, onpress }:
+    { left?: Choice | null; right?: Choice | null; wide?: boolean; window?: number | null; paused?: boolean; you: SeatView; onpress: (id: string) => void } = $props();
+
+  // New buttons take nothing at first: the second half of a double tap would answer a question nobody has read.
+  const SETTLING = 400;
+  let shown = $derived(JSON.stringify([left?.id, left?.words, right?.id, right?.words]));
+  let since = 0;
+  $effect.pre(() => { void shown; since = performance.now(); });
+  const chosen = (choice: Choice) => () => { if (performance.now() - since >= SETTLING) onpress(choice.id); };
+
+  // The whole of the time is what was left when the question came.
+  let whole = $state(0);
+  $effect.pre(() => { whole = time === null ? 0 : Math.max(whole, time); });
+</script>
+
+<footer class:wide>
+  {#if time !== null}{#key time}<i class="time" class:paused style:--left="{time}ms" style:--share={whole ? time / whole : 1}></i>{/key}{/if}
+  {#if left}<div class="left"><Button words={left.words} small={left.small} faint={left.faint} onpress={chosen(left)} /></div>{/if}
+  {#if !wide}
+    <section class="you" aria-label={you.name}>
+      <p>{you.name} <span>{you.total}</span></p>
+      {#if you.tag || you.won}<p class="more">{#if you.tag}<b>{you.tag}</b>{/if}<Tricks won={you.won} /></p>{/if}
+    </section>
+  {/if}
+  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} main={wide} onpress={chosen(right)} /></div>{/if}
+</footer>
+
+<style>
+  footer { --side-button: 88px; --size-tag: min(.8125rem, 4vw); position: relative; display: grid; grid-template-columns: var(--side-button) minmax(0, 1fr) var(--side-button); align-items: center;
+    min-height: calc(max(var(--foot-high), var(--size-button) * 3.75) + env(safe-area-inset-bottom, 0px)); padding: 6px max(8px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
+  footer:not(.wide) { font-size: min(.9375rem, 4.6vw); --size-button: min(.9375rem, 4.6vw); }
+  .wide { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+  .left { grid-column: 1; }
+  .right { grid-column: 3; }
+  .wide > div { grid-column: auto; }
+  .you { grid-column: 2; min-width: 0; text-align: center; line-height: 1.25; }
+  .you p { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .more { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  b { color: var(--gold-words); font-size: var(--size-tag); }
+  .time { position: absolute; top: 1px; left: max(8px, (100% - 560px) / 2); right: max(8px, (100% - 560px) / 2); height: 3px; border-radius: 2px; background: var(--gold-words); transform-origin: left;
+    animation: run var(--left) linear forwards; animation-duration: var(--left) !important; }
+  .paused { animation-play-state: paused; }
+  @keyframes run { from { transform: scaleX(var(--share)); } to { transform: scaleX(0); } }
+  @media (min-width: 360px) { footer { --side-button: 96px; } }
+  @media (min-width: 761px) and (min-height: 501px) { footer { --side-button: 120px; } }
+
+  /* On its side: one button under the other in a column of its own, and you stand among the four at the table. */
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    footer, .wide { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; width: calc(var(--column) + 16px); padding: 6px 8px; background: none; }
+    .you { display: none; }
+    .time { top: 1px; left: 8px; right: 8px; }
+  }
+</style>

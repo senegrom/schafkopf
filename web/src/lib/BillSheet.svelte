@@ -1,0 +1,58 @@
+<script lang="ts">
+  import type { Bill, Game } from './types';
+  import Button from './Button.svelte';
+  import Sheet from './Sheet.svelte';
+  import { ALL_TRICKS, amount, LOST, NAMES, NEXT_DEAL, names, number, part, POINTS, signed, SUM, TRICKS_WORD, WON } from './words.de.js';
+
+  // What the deal has brought: both sides over a bar, yours in gold, with a mark where the game is won; what the price is made of; and what
+  // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
+  let { bill, game, totals, ontricks, onnext }: { bill: Bill; game: Game; totals: number[]; ontricks: () => void; onnext: () => void } = $props();
+
+  let mine = $derived(bill.side.includes(0) ? 0 : 1);
+  let others = $derived([0, 1, 2, 3].filter(place => !bill.side.includes(place)));
+  let sides = $derived(mine ? [others, bill.side] : [bill.side, others]);
+  let counts = $derived(game.tout ? bill.tricks : bill.points);
+  let whole = $derived(game.tout ? 8 : 120);
+</script>
+
+<Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
+  <h2><span>{bill.paid[0] > 0 ? WON : LOST}</span> <span class:plus={bill.paid[0] > 0}>{signed(bill.paid[0])}</span></h2>
+  {#if game.kind !== 'sie'}
+    <p class="sides"><span>{names(sides[0])} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1])}</span></p>
+    <div class="scale" class:tout={game.tout} aria-hidden="true"><i style:width="{100 * counts[mine] / whole}%"></i></div>
+  {/if}
+  <dl>
+    {#each bill.parts as entry, index (index)}<div><dt>{part(entry, game)}</dt><dd>{amount(entry)}</dd></div>{/each}
+    <div class="sum"><dt>{SUM}</dt><dd>{number(bill.value)}</dd></div>
+  </dl>
+  <ul>
+    {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span>{signed(totals[place] + bill.paid[place])}</span></li>{/each}
+  </ul>
+  {#snippet buttons()}
+    {#if bill.all.length}<div class="less"><Button words={ALL_TRICKS} onpress={ontricks} /></div>{/if}
+    <div class="more"><Button words={NEXT_DEAL} main onpress={onnext} /></div>
+  {/snippet}
+</Sheet>
+
+<style>
+  h2 { display: flex; align-items: baseline; justify-content: space-between; font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
+  h2 span + span { font-size: 1.75rem; }
+  .plus { color: var(--gold-words); }
+  .sides { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: min(.9375rem, 4.3vw); }
+  .scale { position: relative; height: 12px; margin: 8px 0 12px; border-radius: 6px; background: #5b7565; }
+  .scale i { display: block; height: 100%; border-radius: 6px; background: var(--gold-words); }
+  .scale::after { content: ''; position: absolute; top: -4px; left: calc(50% - 1px); width: 2px; height: 20px; border-radius: 1px; background: var(--words); }
+  .tout::after { left: auto; right: 0; }
+  dl { font-size: 1rem; line-height: 1.5; }
+  dl div { display: flex; justify-content: space-between; gap: 12px; }
+  dd { font-variant-numeric: tabular-nums; }
+  .sum { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-weight: 700; }
+  ul { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(.9375rem, 4.3vw); font-variant-numeric: tabular-nums; }
+  li { display: grid; line-height: 1.4; }
+  strong { font-size: 1.125em; }
+  .less { flex: 42 1 0; }
+  .more { flex: 58 1 0; }
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    .less, .more { flex: none; }
+  }
+</style>

@@ -1,0 +1,52 @@
+<script lang="ts">
+  import type { Bill } from './types';
+  import Button from './Button.svelte';
+  import Card from './Card.svelte';
+  import Sheet from './Sheet.svelte';
+  import { ALL_TRICKS, BACK, cardName, NAMES, NEXT_DEAL, POINTS } from './words.de.js';
+
+  // The eight tricks of the deal, a column for each player; a gold ring is on the card that took the trick.
+  let { tricks, trumps, onback, onnext }: { tricks: Bill['all']; trumps: number[]; onback: () => void; onnext: () => void } = $props();
+</script>
+
+<Sheet title={ALL_TRICKS} tall onclose={onback}>
+  <table>
+    <thead><tr><td></td>{#each NAMES as name (name)}<th scope="col">{name}</th>{/each}<th scope="col">{POINTS}</th></tr></thead>
+    <tbody>
+      {#each tricks as trick, index (index)}
+        <tr>
+          <th scope="row">{index + 1}</th>
+          {#each trick.cards as card, place (place)}
+            <td>{#if card !== null}<div role="img" aria-label={cardName(card, trumps.includes(card))}><Card number={card} trump={trumps.includes(card)} ring={trick.best === place ? 'takes' : null} /></div>{/if}</td>
+          {/each}
+          <td class="points">{trick.points}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  {#snippet buttons()}
+    <div><Button words={BACK} onpress={onback} /></div>
+    <div><Button words={NEXT_DEAL} main onpress={onnext} /></div>
+  {/snippet}
+</Sheet>
+
+<style>
+  /* Laid out as a grid, so that the rows share the height there is and the cards take their size from it. */
+  table { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  thead tr, tbody tr { display: grid; grid-template-columns: 1.4em repeat(4, 1fr) 3.2em; align-items: center; }
+  thead { font-size: min(.875rem, 4.2vw); line-height: 1.6; }
+  th { padding: 0; font-weight: 400; }
+  thead th:last-child, .points { text-align: right; }
+  tbody { container-type: size; display: grid; grid-auto-rows: 1fr; }
+  tbody th, .points { padding: 0; font-size: min(1rem, 4.6vw); font-weight: 700; font-variant-numeric: tabular-nums; }
+  tbody th { text-align: left; }
+  td { padding: 0; }
+  td div { width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
+  div { flex: 1; }
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 14px; }
+    thead { display: none; }
+    td div { width: min(48px, (100cqh / 4 - 8px) / 1.8); }
+    div { flex: none; }
+  }
+</style>
