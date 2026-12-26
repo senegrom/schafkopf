@@ -1,0 +1,298 @@
+/** Plays whole deals in the built game, by touch or on a wide screen with a mouse, in the windows and engines that browser-harness.mjs opens. The game is
+ * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
+ * covered or has moved. With AGAIN=yes one of each kind has to come again when the page is loaded again, the same in every point, and once more with the
+ * cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau. At last one deal is played as it moves.
+ *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
+import assert from 'node:assert/strict';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { RULES } from '../src/lib/settings.js';
+import { ALL_TRICKS, SAID, SETTINGS } from '../src/lib/words.de.js';
+import { cards } from '../tests/fixtures/cards.js';
+import { atRest, browserChecks, FONT, openWindow, ownPress, WINDOWS } from './browser-harness.mjs';
+import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
+import { look } from './look.mjs';
+import { serveSite } from './static-fixture-server.mjs';
+
+const out = fileURLToPath(new URL('../test-results/deals/', import.meta.url)), AGAIN = process.env.AGAIN === 'yes';
+/** Said in place of a move: nothing, until the time is over. */
+const SILENCE = -1;
+
+// The hands by seat, from the one who speaks first, and your seat among them. You play as the engine's own player would, but for `says`, by what is
+// asked. The others say no Kontra of their own, so in two deals one of them has said it before the page is opened.
+const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
+const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
+const DEALS = {
+  mine: MY_RUFSPIEL,
+  // Resi plays, and Sepp has the called Sau. You let the first question pass, and say Kontra once a card lies.
+  theirs: { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK SK', 'EA G7 G10 HK EU E10 H7 H10', 'S7 S9 SO S10 G8 G9 GK H9'], says: { kontra: view => (view.trick ? KONTRA : SILENCE) } },
+  // Sepp plays, and you have the called Sau.
+  called: { seat: 0, hands: ['E8 G8 GA H10 G9 S7 S9 S10', 'E7 GK H7 H8 E9 EK GU H9', 'G7 HK SO SK EO EA HO SA', 'GO G10 HU SU EU E10 HA S8'] },
+  // You and Toni both want to play, and you go up to a Solo.
+  'my-solo': MY_SOLO,
+  solo: { seat: 2, hands: ['E10 G7 G8 HK EA G10 S7 SA', 'GU GA H7 H9 H8 HU SU SO', 'E9 EU HO S10 EK HA S8 S9', 'E7 G9 GO GK E8 EO H10 SK'], says: { kontra: () => KONTRA } },
+  wenz: { seat: 1, hands: ['E10 GO GA S7 H7 HO SO SA', 'EO EK H9 S10 E7 E8 G7 SK', 'G8 G10 HK S9 EA G9 GK HU', 'EU H8 H10 HA E9 GU S8 SU'] },
+  thrown: { seat: 1, hands: ['E9 GO H9 S7 E7 EA GU H7', 'G9 GA S8 S10 EO G7 HO HA', 'EU G8 HU SA E10 G10 H8 HK', 'GK S9 SU SK E8 EK H10 SO'] },
+  sie: { seat: 0, hands: ['HA H10 EA E9 GK G7 SA S8', 'EO GO HO SO EU GU HU SU', 'E10 EK E8 E7 GA G10 G9 G8', 'HK H9 H8 H7 S10 SK S9 S7'] },
+  re: { ...MY_RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA], says: { re: () => KONTRA } },
+  tout: { ...MY_SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA], says: { re: () => NO, tout: (_, choices) => choices.find(move => move >= NAME) } },
+};
+/** What the game itself shows, one picture after another; the deals together have to bring them all. */
+const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie'];
+
+const chosen = process.argv.slice(2), names = Object.keys(DEALS).filter(name => !chosen.length || chosen.includes(name));
+const eveningOf = ({ seat, hands, moves = [] }) => ({ format: 1, rules: RULES, deal: 12, seat, totals: [-80, 120, -220, 180], cards: cards(hands.join(' ')), moves });
+
+/** Runs in the page ahead of the game. It puts the evening where the game looks for it, once, and holds the game at every picture that comes until
+ * goOn() asks for the next one; or, where the game `moves`, only notes in every frame where the cards of the hand stand. */
+function prepare({ evening, settings, font, moves }) {
+  if (!sessionStorage.getItem('begun')) {
+    sessionStorage.setItem('begun', 'yes');
+    localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening));
+    localStorage.setItem('schafkopf.settings.v1', JSON.stringify(settings));
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    document.head.append(Object.assign(document.createElement('style'), { textContent: `body { font-family: ${font}, sans-serif } .still .time { visibility: hidden }` }));
+  });
+  if (moves) {
+    window.film = [];
+    const note = now => {
+      const stand = [...document.querySelectorAll('.hand button')].map(card => [card.getAttribute('aria-label').split(',')[0], card.getBoundingClientRect().x]);
+      window.film.push({ now, stand, lies: document.querySelector('[data-place="0"] .lying') !== null });
+      requestAnimationFrame(note);
+    };
+    return requestAnimationFrame(note);
+  }
+
+  window.seen = () => JSON.stringify([...document.querySelectorAll('main, dialog[open]')].map(part => [part.innerText,
+    [...part.querySelectorAll('[aria-label], [data-ring], .next, .outline')].map(element => [element.getAttribute('aria-label'), element.dataset.ring, element.className])]));
+  let isHeld = true, before = '', come = null;
+  Object.defineProperty(document, 'hidden', { get: () => isHeld });
+  const hold = on => { isHeld = on; document.dispatchEvent(new Event('visibilitychange')); };
+  new MutationObserver(() => {
+    if (!come || window.seen() === before) return;
+    hold(true);
+    come();
+    come = null;
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  window.goOn = () => new Promise((resolve, reject) => {
+    [before, come] = [window.seen(), resolve];
+    setTimeout(() => reject(new Error('the game stands still')), 10000);
+    hold(false);
+    // No pause has to be waited for.
+    document.querySelector('.hurry').click();
+  });
+}
+const goOn = page => page.evaluate(() => window.goOn());
+
+/** One window with one deal in it. */
+async function sitDown(size, name, { moves = false } = {}) {
+  const evening = eveningOf(DEALS[name]), given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true }, font: FONT, moves };
+  const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
+  page.on('pageerror', error => wrong.push(error.message));
+  page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
+  await page.goto(site.url);
+  await page.waitForSelector('main');
+  const press = async selector => { await ownPress(); await tap(...await middle(page, selector)); };
+  return { browser, page, phone, press, wrong, evening, says: DEALS[name].says ?? {}, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
+}
+
+/** What kind of picture is on the screen. */
+async function kindOf(page) {
+  const asked = await waitsFor(page), { phase, game, sie, said } = dealOf(await record(page)).view();
+  if (asked === 'sheet') return { [SAID]: 'said', [SETTINGS]: 'settings', [ALL_TRICKS]: 'tricks' }[await page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label'))] ?? 'bill';
+  if (asked) return asked === 'card' ? asked : phase;
+  const [isLarge, lying] = await page.evaluate(() => [document.querySelector('.large') !== null, document.querySelectorAll('.lying').length]);
+  if (isLarge) return sie ? 'sie' : game ? 'named' : 'thrown';
+  if (lying) return lying === 4 ? 'full' : 'play';
+  return game && !sie ? 'table' : said.length ? 'words' : 'dealt';
+}
+
+/** Photographs what is on the screen and looks it over. The five rows stand where they stood from the first picture on. */
+async function photograph(table, kind) {
+  const { page, wrong } = table, file = `${table.where}-${String(++table.number).padStart(2, '0')}-${kind}`;
+  await atRest(page);
+  const rows = await page.evaluate(() => JSON.stringify([...document.querySelectorAll('header, .table, main > .line, .hand, footer')].map(row => row.getBoundingClientRect())));
+  table.rows ??= rows;
+  if (rows !== table.rows) wrong.push(`${file}: the rows have moved from ${table.rows} to ${rows}`);
+  for (const found of await page.evaluate(look, false)) wrong.push(`${file}: ${found}`);
+  await page.screenshot({ path: `${out}${file}.jpg`, type: 'jpeg', quality: 70 });
+}
+
+/** The screen point for point, but for the line that runs down over a question. */
+async function points(page) {
+  await page.evaluate(() => document.documentElement.classList.add('still'));
+  await atRest(page);
+  const shot = Buffer.from(await page.screenshot({ type: 'png' }));
+  await page.evaluate(() => document.documentElement.classList.remove('still'));
+  return shot;
+}
+
+/** Loads the page again with this evening in its store. What stands on the screen now has to come again, at the latest once the last thing that was
+ * heard has had its time. */
+async function comesAgain(table, evening, how) {
+  const { page, wrong } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
+  const words = await seen(), before = await points(page);
+  await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
+  await page.reload();
+  await page.waitForSelector('main');
+  for (let step = 0; step < 3 && await seen() !== words; step++) await goOn(page);
+  assert.deepEqual((await record(page)).moves, evening.moves, `${file}: ${how} makes no move`);
+  const after = await points(page);
+  if (after.equals(before)) return;
+  wrong.push(`${file}: ${how} brings another picture, ${await seen()} for ${words}`);
+  await writeFile(`${out}${file}-before.png`, before);
+  await writeFile(`${out}${file}-after.png`, after);
+}
+
+/** The same evening as far as you can know it: the cards that you have not seen dealt anew among the other three, and a called Sau that is still hidden
+ * with another of them. Null if the moves so far leave no other way. */
+function otherwise(evening) {
+  const { seat, cards: dealt, moves } = evening, { game, partner, sie } = dealOf(evening).view();
+  const hidden = [...dealt.keys()].filter(at => at >> 3 !== seat && !moves.includes(dealt[at]));
+  const sau = game?.kind === 'ruf' && partner === null ? game.suit * 8 + 7 : null, holder = all => all.indexOf(sau) >> 3;
+  for (let tries = 1; tries < 500 && !sie && hidden.length; tries++) {
+    const all = [...dealt], left = hidden.map(at => dealt[at]);
+    for (const at of hidden) all[at] = left.splice(tries * 31 % left.length, 1)[0];
+    if (sau !== null && holder(all) === holder(dealt)) continue;
+    try {
+      dealOf({ ...evening, cards: all });
+      return { ...evening, cards: all };
+    } catch { /* With these cards somebody could not have done what he did. */ }
+  }
+  return null;
+}
+
+/** Makes the move that the game waits for. `show` photographs what comes up on the way. */
+async function answer(table, asked, show) {
+  const { page, phone, press } = table, deal = dealOf(await record(page)), view = deal.view(), choices = deal.choices();
+  const move = table.says[view.phase]?.(view, choices) ?? deal.plain(.5);
+  if (move === SILENCE) return goOn(page);
+  if (asked === 'name') {
+    if (show) await pressAllGames(table, show);
+    await press(gameButton(move - NAME));
+    return press(RIGHT);
+  }
+  if (!isCard(move)) return press(move === NO ? LEFT : RIGHT);
+  if (show) await pressClosed(table, view.hand.filter(card => !choices.includes(card)), deal, show);
+  if (phone && await page.$eval(cardButton(move), card => card.dataset.lifted === undefined)) {
+    await press(cardButton(move));
+    await show?.('lifted');
+  }
+  await press(cardButton(move));
+}
+
+/** Presses a card for each reason why one may not go. */
+async function pressClosed({ press, kinds }, closed, deal, show) {
+  for (const card of closed) {
+    const kind = `closed-${deal.why(card).reason}`;
+    if (kinds.has(kind)) continue;
+    await press(cardButton(card));
+    await show(kind);
+  }
+}
+
+/** Presses every game of the panel once, open or closed, and the Tout before and after. */
+async function pressAllGames({ page, press }, show) {
+  await press(TOUT);
+  await show('closed-tout');
+  for (const game of [0, 1, 2, 3, 9, 10, 11, 12]) {
+    await press(gameButton(game));
+    await show(await page.$eval(gameButton(game), button => button.getAttribute('aria-pressed') === 'true') ? 'picked' : 'closed-game');
+  }
+  await press(TOUT);
+  await show('picked-tout');
+  await press(TOUT);
+}
+
+/** Opens and closes on your turn what lies over the table. Then all is as it was. */
+async function lookAround({ page, press, wrong, where }, show) {
+  const before = await points(page);
+  await press(LEFT);
+  await show('last');
+  await press(LEFT);
+  await press('header .said');
+  await show('said');
+  await press('.buttons button');
+  await press('header .menu');
+  await show('settings');
+  await press('.pair button');
+  await show('settings-restart');
+  await press('.pair button');
+  await press('.buttons button');
+  if (!before.equals(await points(page))) wrong.push(`${where}: the table is another after a look around`);
+}
+
+/** From the bill over all tricks to the next deal. */
+async function settle({ page, press, evening }, show) {
+  const { paid, all } = dealOf(await record(page)).bill();
+  if (all.length) {
+    await press('.buttons button:first-child');
+    await show('tricks');
+    await press('.buttons button:first-child');
+  }
+  await press('.buttons button:last-child');
+  await show('dealt');
+  const { deal, totals } = await record(page);
+  assert.deepEqual([deal, totals], [evening.deal + 1, evening.totals.map((total, place) => total + paid[place])], 'the bill is added to the totals, once');
+}
+
+/** Plays a deal picture by picture. */
+async function playStill(table) {
+  const { page, kinds } = table, show = async kind => { kinds.add(kind); await photograph(table, kind); };
+  for (let step = 0; step < 100; step++) {
+    const kind = await kindOf(page), isNew = !kinds.has(kind), asked = await waitsFor(page), evening = await record(page);
+    await show(kind);
+    if (evening.deal !== table.evening.deal) return;
+    if (AGAIN && isNew) {
+      const other = kind !== 'bill' && otherwise(evening);
+      if (other) await comesAgain(table, other, 'another deal of the hidden cards');
+      await comesAgain(table, evening, 'loading again');
+    }
+    if (kind === 'bill') return settle(table, show);
+    if (kind === 'card' && kinds.has('full') && !kinds.has('last')) await lookAround(table, show);
+    if (asked) await answer(table, asked, show);
+    else await goOn(page);
+  }
+  throw new Error('the deal does not end');
+}
+
+/** Plays a deal as it moves, with photographs in its first seconds, and says which card of the hand has jumped: it stood still, and in the next frame,
+ * which came in time, stands still in another place; or it moved at all while your card lay on the table. */
+async function playMoving(table) {
+  const { page, where, wrong } = table;
+  for (let number = 1; number <= 24; number++) await page.screenshot({ path: `${out}${where}-moving-${String(number).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 });
+  for (let asked = null; asked !== 'sheet'; asked = await waitsFor(page)) {
+    if (asked) await answer(table, asked, null);
+    await new Promise(done => setTimeout(done, 50));
+  }
+  const film = (await page.evaluate(() => window.film)).map(({ stand, ...frame }) => ({ ...frame, stand: new Map(stand) }));
+  film.forEach(({ now, stand, lies }, at) => {
+    for (const [card, x] of stand) {
+      const [first, before, after] = [at - 2, at - 1, at + 1].map(other => film[other]?.stand.get(card)), way = Math.abs(x - before);
+      if (way > 8 && first === before && x === after && now - film[at - 1].now < 100) wrong.push(`${where}: ${card} jumps by ${way.toFixed(1)} in frame ${at} of ${film.length}`);
+      if (way > .5 && lies && film[at - 1].lies) wrong.push(`${where}: ${card} moves by ${way.toFixed(1)} in frame ${at} while your card lies on the table`);
+    }
+  });
+}
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+const site = await serveSite(), { check, report } = browserChecks(), kinds = new Set();
+/** A case of its own for a deal in a window, which passes if nothing was wrong with any picture. */
+const play = (size, name, how, options) => check(`${name} in ${size.join(' x ')}${options ? ', as it moves' : ''}`, async () => {
+  const table = await sitDown(size, name, options);
+  try { await how(table); } finally { await table.browser.close(); }
+  for (const kind of table.kinds) kinds.add(kind);
+  assert.deepEqual(table.wrong, []);
+});
+try {
+  for (const size of WINDOWS) {
+    for (const name of names) await play(size, name, playStill);
+    if (!chosen.length) await play(size, 'called', playMoving, { moves: true });
+  }
+  if (!chosen.length) await check('the deals together bring every picture', async () => assert.deepEqual(KINDS.filter(kind => !kinds.has(kind)), []));
+} finally {
+  await site.close();
+  await report('deals', `${out}report.json`);
+}
