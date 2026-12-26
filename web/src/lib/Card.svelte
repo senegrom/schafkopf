@@ -1,14 +1,15 @@
 <script lang="ts">
+  import type { CardSet } from './types';
   import { Back, Face } from './faces.js';
 
   // One card as wide as the box around it; without a number, its back. A veil lies over a card that may not be played, and a ring marks the one
-  // under the finger or the one that takes the trick.
-  let { number = null, trump = false, veiled = false, ring = null }:
-    { number?: number | null; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' | null } = $props();
+  // under the finger or the one that takes the trick. It is from the set on the screen, unless `set` names another.
+  let { number = null, trump = false, veiled = false, ring = null, set = null }:
+    { number?: number | null; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' | null; set?: CardSet | null } = $props();
 </script>
 
 <span class="card" class:veiled data-ring={ring}>
-  {#if number === null}<Back />{:else}<Face card={number} {trump} />{/if}
+  {#if number === null}<Back />{:else}<Face card={number} {trump} {set} />{/if}
 </span>
 
 <style>

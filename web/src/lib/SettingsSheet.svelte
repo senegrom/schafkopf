@@ -1,33 +1,55 @@
 <script lang="ts">
-  import type { Settings } from './types';
+  import { SETS } from '../cards/sets.js';
+  import type { CardSet, Settings } from './types';
   import Button from './Button.svelte';
+  import Card from './Card.svelte';
   import Sheet from './Sheet.svelte';
-  import { CANCEL, DONE, LICENCE, LOAD_UPDATE, NOT_SAVED, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, TWICE } from './words.de.js';
+  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NOT_SAVED, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, TWICE } from './words.de.js';
 
-  // How fast the three play and how a card is played, and what else belongs to the page. Starting anew asks first, in the same place.
-  // `saved` says whether the browser keeps the game, `waits` whether there is a new version, and `note` why it could not be loaded.
-  let { settings, saved = true, waits = false, note = '', onpace, ontwice, onrestart, onupdate, onclose }:
-    { settings: Pick<Settings, 'pace' | 'twice'>; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
-      onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
+  // Which cards lie on the table, how fast the three play and how a card is played, and what else belongs to the page. Starting anew asks first, in
+  // the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new version, and `note` why it could not be loaded.
+  let { settings, sets = SETS, saved = true, waits = false, note = '', onpace, ontwice, oncards, onrestart, onupdate, onclose }:
+    { settings: Omit<Settings, 'rules'>; sets?: CardSet[]; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
+      oncards: (id: string) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
   let asking = $state(false);
+
+  // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau.
+  const EXAMPLES = [4, 11, 23];
 </script>
 
 <Sheet title={SETTINGS} {onclose}>
   <h2>{SETTINGS}</h2>
-  <p id="pace">{PACE}</p>
-  <div class="paces" role="group" aria-labelledby="pace">
-    {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
-  </div>
-  <label><input type="checkbox" checked={settings.twice} onchange={event => ontwice(event.currentTarget.checked)} /><span>{TWICE}</span></label>
-  {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if note}<p class="note" role="alert">{note}</p>{:else if !saved}<p class="note">{NOT_SAVED}</p>{/if}
-  <div class="pair">
-    {#if asking}
-      <Button words={CANCEL} onpress={() => asking = false} />
-      <Button words={RESTART} main onpress={onrestart} />
-    {:else}
-      <Button words={RESTART} onpress={() => asking = true} />
-      <a href="LICENSE.txt" target="_blank" rel="noopener">{LICENCE}</a>
-    {/if}
+  <div class="halves">
+    <section>
+      <p id="cards">{CARDS}</p>
+      <div class="sets" class:many={sets.length > 2} role="radiogroup" aria-labelledby="cards">
+        {#each sets as set (set.id)}
+          <label class="set" class:chosen={set.id === settings.cards}>
+            <input class="visually-hidden" type="radio" name="cards" value={set.id} checked={set.id === settings.cards} aria-describedby="by-{set.id}" onchange={() => oncards(set.id)} />
+            <span class="examples" aria-hidden="true">{#each EXAMPLES as number (number)}<Card {number} {set} />{/each}</span>
+            <span>{set.name}</span>
+          </label>
+        {/each}
+      </div>
+      <p class="by">{#each sets as set (set.id)}<span id="by-{set.id}" class:hidden={set.id !== settings.cards}>{set.by}</span>{/each}</p>
+    </section>
+    <section>
+      <p id="pace">{PACE}</p>
+      <div class="paces" role="group" aria-labelledby="pace">
+        {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
+      </div>
+      <label class="twice"><input type="checkbox" checked={settings.twice} onchange={event => ontwice(event.currentTarget.checked)} /><span>{TWICE}</span></label>
+      {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if note}<p class="note" role="alert">{note}</p>{:else if !saved}<p class="note">{NOT_SAVED}</p>{/if}
+      <div class="pair">
+        {#if asking}
+          <Button words={CANCEL} onpress={() => asking = false} />
+          <Button words={RESTART} main onpress={onrestart} />
+        {:else}
+          <Button words={RESTART} onpress={() => asking = true} />
+          <a href="LICENSE.txt" target="_blank" rel="noopener">{LICENCE}</a>
+        {/if}
+      </div>
+    </section>
   </div>
   {#snippet buttons()}
     {#if waits}<Button words={LOAD_UPDATE} main onpress={onupdate} />{/if}
@@ -38,17 +60,43 @@
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   p { margin-bottom: 6px; }
+  .halves { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d1a16' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.5 8 15 16.5 5'/%3E%3C/svg%3E"); }
+
+  /* The sets stand side by side, four of them in two rows on a phone. The chosen one is light, like every button that is on, and has a tick at its corner. */
+  .sets { --small: 38px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+  .many { --small: 24px; }
+  .set { position: relative; display: grid; align-content: center; gap: 3px; min-width: 0; min-height: var(--button-high); padding: 7px 5px 5px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
+    font-size: min(.9375rem, 4.4vw); font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .set:has(:focus-visible) { outline: 3px solid var(--gold-words); outline-offset: 2px; }
+  .examples { display: grid; grid-template-columns: repeat(3, minmax(0, var(--small))); justify-content: center; gap: 4px; }
+  .chosen { padding: 6px 4px 4px; border: 2px solid var(--gold-words); background: var(--words); color: var(--ink); }
+  .chosen::after { content: ''; position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border: 2px solid var(--sheet); border-radius: 50%; background: var(--gold-words) var(--tick) center / 14px no-repeat; }
+  /* All of these lines take the same place, so that nothing moves as another set is chosen. */
+  .by { display: grid; margin-bottom: 10px; font-size: .9375em; }
+  .by span { grid-area: 1 / 1; }
+  .hidden { visibility: hidden; }
+
   .paces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  label { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
-  input:checked { border-color: var(--gold-words); background-color: var(--gold-words);
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d1a16' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.5 8 15 16.5 5'/%3E%3C/svg%3E"); }
+  .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .twice input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
+  .twice input:checked { border-color: var(--gold-words); background-color: var(--gold-words); background-image: var(--tick); }
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (min-width: 360px) {
+    .sets { --small: 42px; }
+    .many { --small: 30px; }
+  }
+  @media (min-width: 761px) and (min-height: 501px) {
+    .many { grid-template-columns: repeat(4, 1fr); }
+  }
+  /* On its side the cards stand beside the rest. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     h2 { margin-bottom: 2px; }
-    label { margin-block: 4px; }
+    p { margin-bottom: 4px; }
+    .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .twice { margin-block: 4px; }
+    .halves :global(.button) { --button-inner: 2px; }
   }
   a { display: grid; place-items: center; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); color: inherit; font-size: var(--size-button); font-weight: 700; text-decoration: none; }
 </style>

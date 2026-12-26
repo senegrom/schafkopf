@@ -10,17 +10,22 @@
   import SettingsSheet from './SettingsSheet.svelte';
   import Table from './Table.svelte';
   import TricksSheet from './TricksSheet.svelte';
+  import { setOf } from '../cards/sets.js';
   import { heard } from './heard.js';
   import { Shapes } from './faces.js';
+  import { ready, showSet } from './sets.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
   // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say; `on` holds what every
   // press leads to, with the engine's numbers for cards and games.
   let { state: now, held, picture, hand, settings, saved = true, note = '', on }: {
-    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Pick<Settings, 'pace' | 'twice'>; saved?: boolean; note?: string;
+    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
-      pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; restart(): void; update(): void; next(): void };
+      pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; restart(): void; update(): void; next(): void };
   } = $props();
+
+  let cards = $derived(setOf(settings.cards));
+  showSet(() => cards);
 
   const NAME_A_GAME = 34;
   let view = $derived(now.view);
@@ -54,7 +59,7 @@
 {#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
-<main class="screen" bind:this={screen}>
+<main class="screen" data-cards={!cards.pictures || $ready.includes(cards) ? cards.id : null} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>
@@ -66,7 +71,7 @@
 {#if held.sheet === 'said'}<SaidSheet said={view.said} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} totals={now.totals} ontricks={() => on.sheet('tricks')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
-{#if held.sheet === 'settings'}<SettingsSheet {settings} {saved} {note} waits={held.waits} onpace={on.pace} ontwice={on.twice} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'settings'}<SettingsSheet {settings} {saved} {note} waits={held.waits} onpace={on.pace} ontwice={on.twice} oncards={on.cards} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
 
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */

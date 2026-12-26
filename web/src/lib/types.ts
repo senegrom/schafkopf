@@ -90,7 +90,17 @@ export declare class Deal {
 }
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
-export interface Settings { pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; rules: Rules }
+/** `cards` is the id of a set of cards. */
+export interface Settings { pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; rules: Rules }
+
+/** Pictures of one size in columns and rows; `size` is that of the whole sheet. */
+export interface Sheet { url: string; size: [number, number]; wide: number; high: number; gap: number }
+/** What cards/sets.js says of the pictures of a set. */
+export interface Pictures {
+  whole: Sheet; figures: Sheet; signs: { url: string; size: [number, number]; rim: number; boxes: [number, number, number, number][] };
+  tab: [number, number]; strip: number; red: string;
+}
+export interface CardSet { id: string; name: string; by: string; pictures: Pictures | null }
 
 /** What the session shows. `window`: the milliseconds left for Kontra; `anew`: dealt again, because the saved deal could not be read. */
 export interface State {

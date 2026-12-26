@@ -1,3 +1,4 @@
+import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { again, OTHER_WINDOW, PAGE, PLAY_HERE } from '../src/lib/words.de.js';
 
@@ -32,7 +33,7 @@ function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = 
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
   const all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...held }, picture = { ...show(state, all), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
-  return { state, held: all, hand: hand ?? state.view, picture, settings: { pace: 'normal', twice: true }, saved: true, note: '', ...rest };
+  return { state, held: all, hand: hand ?? state.view, picture, settings: { pace: 'normal', twice: true, cards: SETS[0].id }, saved: true, note: '', ...rest };
 }
 
 const called = { phase: 'kontra', trumps: RUF, game: GRAS, declarer: 1, holder: 1, promised: 1, turn: 1, said: said(RESI, ...PASSED, CALLED) };

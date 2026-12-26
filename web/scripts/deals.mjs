@@ -2,15 +2,16 @@
  * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
  * covered or has moved. With AGAIN=yes one of each kind in every deal, and in one deal every picture, has to come again when the page is loaded again, the
  * same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau. At last
- * one deal is played as it moves.
+ * one deal is played as it moves. The deals are played with one set of cards after another.
  *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { SETS } from '../src/cards/sets.js';
 import { RULES } from '../src/lib/settings.js';
 import { ALL_TRICKS, SAID, SETTINGS } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
-import { atRest, browserChecks, FONT, openWindow, ownPress, WINDOWS } from './browser-harness.mjs';
+import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, WINDOWS } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
 import { look } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -91,12 +92,13 @@ const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurr
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
-  const evening = eveningOf(DEALS[name]), given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true }, font: FONT, moves };
+  const evening = eveningOf(DEALS[name]), set = SETS[Object.keys(DEALS).indexOf(name) % SETS.length];
+  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id }, font: FONT, moves };
   const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
   await page.goto(site.url);
-  await page.waitForSelector('main');
+  await page.waitForSelector(CARDS_THERE);
   const press = async (selector, times = 1) => { await ownPress(); const spot = await middle(page, selector); for (; times > 0; times--) await tap(...spot); };
   // What a move brings at once, as every no of the others, is over before the game is held again.
   const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
@@ -142,7 +144,7 @@ async function comesAgain(table, evening, how) {
   const words = await seen(), before = await points(page);
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
-  await page.waitForSelector('main');
+  await page.waitForSelector(CARDS_THERE);
   for (let step = 0; step < 3 && await seen() !== words; step++) await goOn(page);
   assert.deepEqual((await record(page)).moves, evening.moves, `${file}: ${how} makes no move`);
   const after = await points(page);

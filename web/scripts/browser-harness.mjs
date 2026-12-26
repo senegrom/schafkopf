@@ -69,6 +69,9 @@ async function inWebKit({ width, height, ...device }, reducedMotion, before, giv
   return { browser, page, text: pixels => page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, pixels) };
 }
 
+/** The game once it draws the chosen cards: until their pictures are there, the drawn ones stand in. */
+export const CARDS_THERE = 'main[data-cards]';
+
 /** Waits until a press is one of its own: new buttons in the foot take none for
  * 0.4 s, so that a double tap answers no second question. */
 export const ownPress = () => new Promise(done => setTimeout(done, 450));
