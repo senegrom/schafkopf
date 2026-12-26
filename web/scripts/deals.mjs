@@ -250,6 +250,7 @@ async function playStill(table) {
     if (AGAIN && isNew) {
       const other = kind !== 'bill' && otherwise(evening);
       if (other) await comesAgain(table, other, 'another deal of the hidden cards');
+      if (other) others++;
       await comesAgain(table, evening, 'loading again');
     }
     if (kind === 'bill') return settle(table, show);
@@ -286,6 +287,8 @@ async function playMoving(table) {
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 const site = await serveSite(), { check, report } = browserChecks(), kinds = new Set();
+/** How often the hidden cards could lie otherwise. */
+let others = 0;
 /** A case of its own for a deal in a window, which passes if nothing was wrong with any picture. */
 const play = (size, name, how, options) => check(`${name} in ${size.join(' x ')}${options ? ', as it moves' : ''}`, async () => {
   const table = await sitDown(size, name, options);
@@ -298,7 +301,10 @@ try {
     for (const name of names) await play(size, name, playStill);
     if (!chosen.length) await play(size, 'called', playMoving, { moves: true });
   }
-  if (!chosen.length) await check('the deals together bring every picture', async () => assert.deepEqual(KINDS.filter(kind => !kinds.has(kind)), []));
+  if (!chosen.length) await check(`the deals together bring every picture${AGAIN ? `, ${others} of them also with other hidden cards` : ''}`, async () => {
+    assert.deepEqual(KINDS.filter(kind => !kinds.has(kind)), []);
+    assert.ok(!AGAIN || others > 50 * WINDOWS.length);
+  });
 } finally {
   await site.close();
   await report('deals', `${out}report.json`);
