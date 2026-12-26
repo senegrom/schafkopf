@@ -6,11 +6,15 @@
   let { words, button, onpress }: { words: string; button: string; onpress: () => void } = $props();
 
   let notice: HTMLDialogElement;
-  const show = () => { if (notice.isConnected && !notice.open) notice.showModal(); };
+  const show = () => {
+    if (!notice.isConnected || notice.open) return;
+    notice.showModal();
+    notice.focus();
+  };
   onMount(show);
 </script>
 
-<dialog class="notice" aria-labelledby="notice" bind:this={notice} oncancel={event => event.preventDefault()} onclose={show}>
+<dialog class="notice" tabindex="-1" aria-labelledby="notice" bind:this={notice} oncancel={event => event.preventDefault()} onclose={show}>
   <p id="notice">{words}</p>
   <div><Button words={button} main {onpress} /></div>
 </dialog>
