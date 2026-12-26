@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import init, { Deal } from './wasm/schafkopf.js';
+  import { setOf } from './cards/sets.js';
   import { deadline } from './lib/awake.js';
+  import { loadSet, loadSets } from './lib/card-pictures.js';
   import { startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { plain } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
@@ -82,6 +84,7 @@
     tout: (tout: boolean) => change({ tout, why: null }),
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
+    cards: (cards: string) => { set({ cards }); loadSet(setOf(cards)); },
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
@@ -109,8 +112,17 @@
   onMount(() => {
     let left = false;
     const failed = () => { if (!left) trouble = { words: globalThis.WebAssembly ? PAGE.failed : PAGE.unable, button: PAGE.reload }; };
-    const late = deadline(PATIENCE, () => { failed(); startOffline(); });
-    init().then(() => { if (!left) begin(); }).catch(failed).finally(() => { clearInterval(late); startOffline(); });
+    let late = deadline(PATIENCE, () => { failed(); startOffline(); });
+    // The cards that are chosen come beside the engine, and the others after it. The game is stored for later once all of them are there, and so is
+    // asked of the server only once; or where they take too long, without them.
+    loadSet(setOf(settings.cards));
+    init().then(() => { if (!left) begin(); }).catch(failed).finally(async () => {
+      clearInterval(late);
+      late = deadline(PATIENCE, startOffline);
+      await loadSets();
+      clearInterval(late);
+      startOffline();
+    });
 
     const unwatch = watchOffline(({ waits }: { waits: boolean }) => change({ waits: waits || Boolean(store?.newer) }));
     const away = () => session?.hold('away', document.hidden);
@@ -125,6 +137,7 @@
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', back);
     window.addEventListener('storage', changed);
+    window.addEventListener('online', loadSets);
     return () => {
       leave();
       clearInterval(late);
@@ -134,6 +147,7 @@
       window.removeEventListener('pagehide', leave);
       window.removeEventListener('pageshow', back);
       window.removeEventListener('storage', changed);
+      window.removeEventListener('online', loadSets);
     };
   });
 

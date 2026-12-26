@@ -1,4 +1,4 @@
-<!-- The shapes of the drawn cards, once for the whole page: four signs in a field of 100 by 100, told apart by outline and inside and not only
+<!-- The shapes the page draws, once for the whole of it: four signs in a field of 100 by 100, told apart by outline and inside and not only
      by colour, and eight ranks as strokes, 66 high, in the colour of the words around them. Each has its own strokes, because <use> takes none
      from here. -->
 <svg class="shapes" aria-hidden="true">

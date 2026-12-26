@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOAD_UPDATE, MENU, PAGE } from '../src/lib/words.de.js';
-import { browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
+import { browserChecks, CARDS_THERE, launchChrome, ownPress } from './browser-harness.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), pictures = join(web, 'test-results');
@@ -73,6 +73,7 @@ try {
     away = true; count.clear();
     const cold = await open(await launch(folder), { offline: true });
     assert.deepEqual(await evening(cold), before, 'the same cards');
+    await cold.waitForSelector(CARDS_THERE);
     await cold.waitForSelector('footer.wide .left button', { timeout: 60000 });
     await ownPress();
     await cold.click('footer.wide .left button');

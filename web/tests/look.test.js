@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { pictures } from '../gallery/pictures.js';
+import { SETS } from '../src/cards/sets.js';
 import { cardName } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
@@ -32,6 +33,17 @@ test('your cards are buttons that are read out by name, and one that may not go 
 test('the place of the card you have played stays empty until the trick is gone', () => {
   const slots = shown => (drawn(shown).match(/class="slot/g) ?? []).length;
   assert.deepEqual([slots(pictures.turn), slots(pictures.full), slots(pictures.last)], [6, 6, 4]);
+});
+
+test('the settings show every set of cards by its name, one of them chosen, and say who drew it', () => {
+  for (const { id, by } of SETS) {
+    const html = drawn({ ...pictures.settings, settings: { ...pictures.settings.settings, cards: id } }), sets = html.slice(html.indexOf('role="radiogroup"'));
+    const choices = each(sets, /(<input[^>]*type="radio"[^>]*>)/g), value = input => /value="([^"]*)"/.exec(input)[1];
+    assert.deepEqual(choices.map(value), SETS.map(set => set.id));
+    assert.deepEqual(choices.filter(input => / checked/.test(input)).map(value), [id]);
+    for (const set of SETS) assert.ok(plain(sets).includes(set.name), set.name);
+    assert.deepEqual(each(sets, /<span id="by-[^"]*"(?: class="(?:s(?:velte)?-\w+)?\s*")?>([^<]*)<\/span>/g), [by], 'only that of the chosen one is seen');
+  }
 });
 
 test('a tap on the table is for the finger alone, and the menu is read with what its dot says', () => {

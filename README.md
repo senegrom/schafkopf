@@ -10,7 +10,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
   [the riichi mahjong player](https://github.com/senegrom/mahjong), which joins the network of [Mortal](https://github.com/Equim-chan/Mortal)
   with one of its own; the way it learns is PPO with the measure of a move from [arXiv 2605.19235](https://arxiv.org/abs/2605.19235).
-- `web`: the app, in Svelte. Its words are all in `web/src/lib/words.de.js`.
+- `web`: the app, in Svelte. Its words are all in `web/src/lib/words.de.js`. One plays with the cards one likes, from
+  the list in `web/src/cards/sets.js`: the Franconian ones that Georg Martin Neumann printed in Würzburg in 1860, or plain ones drawn for the app.
 
 ```sh
 cargo test                                          # the rules, with the worked examples of RULES.md

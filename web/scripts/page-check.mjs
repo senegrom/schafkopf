@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { PAGE } from '../src/lib/words.de.js';
-import { atRest, browserChecks, launchChrome } from './browser-harness.mjs';
+import { atRest, browserChecks, CARDS_THERE, launchChrome } from './browser-harness.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const pictures = fileURLToPath(new URL('../test-results/', import.meta.url));
@@ -25,6 +25,7 @@ try {
       await page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: width < 761, hasTouch: width < 761 });
       await page.goto(site.url, { waitUntil: 'networkidle0' });
       await page.waitForSelector('main .hand button', { timeout: 60000 });
+      await page.waitForSelector(CARDS_THERE);
       await atRest(page);
       await page.screenshot({ path: `${pictures}page-${width}x${height}.png` });
       assert.deepEqual(wrong, []);

@@ -33,7 +33,7 @@
 </dialog>
 
 <style>
-  dialog { inset: auto 0 0; width: min(100vw, 460px); max-width: none; max-height: calc(var(--high) - env(safe-area-inset-top, 0px) - 8px); margin: 0 auto; padding: 0; overflow: visible; border: 0; background: none; color: inherit;
+  dialog { inset: auto 0 0; width: min(100vw, 460px); max-width: none; font-size: min(1rem, 9vw); max-height: calc(var(--high) - env(safe-area-inset-top, 0px) - 8px); margin: 0 auto; padding: 0; overflow: visible; border: 0; background: none; color: inherit;
     animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
   dialog::backdrop { background: #0a1a1299; animation: dim .22s ease-out; }
   .sheet { display: flex; flex-direction: column; max-height: inherit; padding-bottom: env(safe-area-inset-bottom, 0px); border: 1px solid var(--gold); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sheet); box-shadow: 0 -8px 40px #0006; }
@@ -43,7 +43,7 @@
   .tall { width: min(100vw, 560px); }
   .tall .sheet { height: calc(var(--high) - max(44px, var(--size-bar) * 2.4) - env(safe-area-inset-top, 0px)); border: 0; border-radius: 0; }
   .tall .content { padding: 0 8px; }
-  @media (min-width: 360px) { dialog { font-size: 1.0625rem; } }
+  @media (min-width: 360px) { dialog { font-size: min(1.0625rem, 9vw); } }
   @media (min-width: 761px) and (min-height: 501px) {
     dialog:not(.tall) { inset: 0; width: min(100vw, 520px); height: fit-content; margin: auto; font-size: 1.125rem; }
     dialog:not(.tall) .sheet { border-bottom: 1px solid var(--gold); border-radius: 18px; }

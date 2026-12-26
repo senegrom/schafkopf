@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parse } from 'svelte/compiler';
 import ts from 'typescript';
+import { SETS } from '../src/cards/sets.js';
 import * as words from '../src/lib/words.de.js';
 
 const src = new URL('../src/', import.meta.url);
@@ -29,9 +30,11 @@ const SAID = [
   ...CLASSES.map(words.atLeast), ...codes('pace').map(pace => words.PACES[pace]), ...[0, 1, 2, 8].map(words.TRICKS), words.STAKE('×2'), words.MENU(false), words.MENU(true), words.names([0, 3]), words.names([1, 2, 3]), words.names([0]),
 ];
 const constants = Object.values(words).flatMap(value => (typeof value === 'function' ? [] : typeof value === 'string' ? value : Object.values(value))).filter(value => typeof value === 'string');
+/** A set of cards brings its own name and its maker's, so they stand with it. */
+const NAMED = 'cards/sets.js', names = SETS.flatMap(({ name, by }) => [name, by]);
 
 test('every code has words, and none of them holds a hole', () => {
-  for (const said of [...SAID, ...constants]) assert.ok(typeof said === 'string' && said.trim().length > 0 && !/undefined|NaN|\[object|\$\{/.test(said), JSON.stringify(said));
+  for (const said of [...SAID, ...constants, ...names]) assert.ok(typeof said === 'string' && said.trim().length > 0 && !/undefined|NaN|\[object|\$\{/.test(said), JSON.stringify(said));
   for (const said of SAID) assert.doesNotMatch(said, /null/);
   assert.deepEqual(codes('kind'), ['ruf', 'wenz', 'solo', 'sie']);
   // A code that somebody adds has no words yet, and this list is how it is found out.
@@ -92,11 +95,12 @@ function ofComponent(source) {
 }
 
 test('no German stands outside words.de.js', () => {
-  const files = readdirSync(src, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => /\.(js|ts|svelte)$/.test(name) && !name.startsWith('wasm/') && name !== 'lib/words.de.js');
+  const files = readdirSync(src, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => /\.(js|ts|svelte)$/.test(name) && !name.startsWith('wasm/') && !['lib/words.de.js', NAMED].includes(name));
   assert.ok(files.includes('lib/session.js') && files.includes('lib/screen.js') && files.includes('App.svelte'), files.join(' '));
   const read = name => readFileSync(new URL(name, src), 'utf8');
   const found = files.flatMap(name => (name.endsWith('.svelte') ? ofComponent(read(name)) : strings(read(name), name).filter(isGerman)).map(text => `${name}: ${text}`));
   assert.deepEqual(found, []);
+  assert.deepEqual(strings(read(NAMED), NAMED).filter(isGerman).filter(text => !names.includes(text)), [], 'nor there but in the names');
   // Before the game runs its words come from there too (scripts/page-words.mjs).
   const html = readFileSync(new URL('../index.html', src), 'utf8').replace(/^\s*\/\/.*$/gm, '');
   assert.deepEqual(html.split(/[<>"']/).filter(isGerman), []);

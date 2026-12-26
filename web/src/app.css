@@ -165,7 +165,7 @@ dd {
    show a time or a share, and what is chosen gets an outline. */
 @media (forced-colors: active) {
   .card, .spot, .time, .scale { forced-color-adjust: none; }
-  :is([aria-pressed='true'], [aria-checked='true']):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
+  :is([aria-pressed='true'], [aria-checked='true'], .chosen):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 
 /* Heard, never seen, and taking no room: a screen reader listens only to a line that is there before its words. */

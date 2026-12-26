@@ -162,6 +162,8 @@ export const SETTINGS = 'Einstellungen';
 export const PACE = 'Tempo';
 export const PACES = { ruhig: 'ruhig', normal: 'normal', flott: 'flott' };
 export const TWICE = 'Karte zweimal antippen';
+/** Over the sets of cards, whose own names stand in cards/sets.js. */
+export const CARDS = 'Karten';
 export const RESTART = 'Neu anfangen';
 export const RESTART_QUESTION = 'Alle Punkte auf null?';
 export const CANCEL = 'Abbrechen';

@@ -1,26 +1,33 @@
 <script>
+  import { SETS, setOf } from '../src/cards/sets.js';
   import Screen from '../src/lib/Screen.svelte';
   import Notice from '../src/lib/Notice.svelte';
+  import SettingsSheet from '../src/lib/SettingsSheet.svelte';
   import Cards from './Cards.svelte';
+  import { PAGE } from '../src/lib/words.de.js';
   import { pictures } from './pictures.js';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
-  // gallery.html?picture=... shows one as the game would. It is no part of the site.
-  const name = new URLSearchParams(location.search).get('picture');
+  // gallery.html?picture=...&cards=... shows one as the game would, with this set of cards. It is no part of the site.
+  const asked = new URLSearchParams(location.search), name = asked.get('picture');
+  let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
   const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'restart', 'update', 'next'].map(what => [what, nothing]));
+  on.cards = id => { cards = id; };
 </script>
 
 {#if name === 'cards'}
-  <Cards />
+  <Cards set={setOf(cards)} />
 {:else if shown}
-  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={shown.settings} saved={shown.saved} note={shown.note} {on} />
+  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} saved={shown.saved} note={shown.note} {on} />
+  {#if shown.sets}<SettingsSheet settings={{ ...shown.settings, cards }} sets={shown.sets} waits note={PAGE.otherWindows} onpace={nothing} ontwice={nothing} oncards={on.cards} onrestart={nothing} onupdate={nothing} onclose={nothing} />{/if}
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>
-    <li><a href="?picture=cards">cards</a></li>
-    {#each Object.keys(pictures) as listed (listed)}<li><a href="?picture={listed}">{listed}</a></li>{/each}
+    {#each SETS as set (set.id)}
+      {#each ['cards', ...Object.keys(pictures)] as listed (listed)}<li><a href="?picture={listed}&cards={set.id}">{listed}, {set.name}</a></li>{/each}
+    {/each}
   </ul>
 {/if}
 

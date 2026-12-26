@@ -17,6 +17,8 @@
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
-  li { display: grid; grid-template-columns: 3.8em 1fr; align-items: baseline; padding-block: 2px; font-size: 1.0625em; line-height: 1.35; }
-  strong { font-weight: 700; }
+  /* Where the longest word does not fit beside the name, the words go under it. */
+  li { display: flex; flex-wrap: wrap; align-items: baseline; padding-block: 2px; font-size: 1.0625em; line-height: 1.35; }
+  li > span { flex: none; width: 3.8em; }
+  strong { flex: 1 1 auto; width: min-content; font-weight: 700; }
 </style>
