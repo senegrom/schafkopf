@@ -393,9 +393,10 @@ impl Deal {
         (self.game.phase != Phase::Over).then(|| self.place(self.game.turn))
     }
 
+    /// What the better of the engine's two players by rules of thumb would do there.
     pub fn plain(&self, random: u64) -> Result<usize, String> {
         self.turn().ok_or("the deal is over")?;
-        Ok(bot::choose(&self.game, &mut Rng(random)))
+        Ok(bot::choose_carefully(&self.game, &mut Rng(random)))
     }
 
     pub fn question(&self) -> Result<Question, String> {
@@ -446,7 +447,7 @@ mod tests {
         Rules { farbwenz: true, geier: true, klopfen: true, ..Rules::default() }
     }
 
-    /// The plain player's move. It never says Klopfen, Kontra, Re or a late Tout, so those come by chance.
+    /// The engine's own player moves. It never says Klopfen, Kontra, Re or a late Tout, so those come by chance.
     fn next(deal: &Deal, rng: &mut Rng) -> usize {
         if matches!(deal.game.phase, Phase::Say | Phase::Name | Phase::Play) {
             return deal.plain(rng.draw()).unwrap();

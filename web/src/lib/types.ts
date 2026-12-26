@@ -79,7 +79,7 @@ export declare class Deal {
   sorted(game: number): { hand: number[]; gap: number; trumps: number[] };
   /** The place the engine waits for, -1 at the end. Never to be drawn: it tells who is asked for Kontra. */
   turn(): number;
-  /** The plain player's move for that place, which may hang on `random`, any number. */
+  /** What the engine's own player would do at that place, which may hang on `random`, any number. */
   plain(random: number): number;
   play(move: number): void;
   /** null for a deal thrown in, and until the deal is over. */
