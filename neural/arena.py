@@ -43,8 +43,8 @@ PLANES, ORACLE, CARDS, ACTIONS, NAME = map(int, _sizes)
 PASS, PLAY = 32, 33
 
 #: Who sits at a seat: the network that learns, the plain player, chance, a second network, and the first one after the plain
-#: player has spoken and named for it.
-NETWORK, PLAIN, CHANCE, SECOND, LED = range(5)
+#: player has spoken and named for it; and the careful player, who bids like the plain one and plays better.
+NETWORK, PLAIN, CHANCE, SECOND, LED, CAREFUL = range(6)
 #: What a table can agree on, with the engine's defaults.
 RULES = {name: int(number) for name, number in (rule.split("=") for rule in LIB.sk_rules().decode().split())}
 _SUITS = ("Eichel", "Gras", "Herz", "Schellen")
@@ -60,7 +60,7 @@ class Arena:
     def __init__(self, deals: int, seed: int, kinds: np.ndarray, **rules: int) -> None:
         self.deals, self.at = deals, None
         kinds = np.ascontiguousarray(kinds, np.uint8)
-        if kinds.shape != (deals, 4) or kinds.max(initial=0) > LED or not rules.keys() <= RULES.keys():
+        if kinds.shape != (deals, 4) or kinds.max(initial=0) > CAREFUL or not rules.keys() <= RULES.keys():
             raise ValueError(f"{kinds.shape} seats for {deals} deals, or a rule or a player that is not known: {rules}")
         numbers = np.array(list((RULES | rules).values()), np.int32)
         self.at = LIB.sk_new(deals, seed, numbers.ctypes.data, len(numbers), kinds.ctypes.data)

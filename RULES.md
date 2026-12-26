@@ -152,7 +152,7 @@ highest class anybody went to has the game, and among equals the earliest seat:
   what can be counted from the cards played. (Not on the page: K24 5.1.9, 5.2.8, 5.4.4)
 - Always true: 120 Augen, 8 tricks, payments that add up to 0, a legal card for whoever is to play, one partner in a Rufspiel.
 - Checked on 26 December 2026: a rewrite from this text alone agrees with the engine in 16,000 recorded deals (517,812 decisions, all
-  payments), and 162 real games booked by Sauspiel (from the tests of openschafkopf, MIT licence) come out as booked.
+  payments), and 158 different real games booked by Sauspiel (from the tests of openschafkopf, MIT licence) come out as booked.
 - For a program built on this file before its check on 26 December: new are the questions before the lead (R23, R43) and X4.
 
 ### Not played at this table (answers 1, 2 and 6), and off in the program

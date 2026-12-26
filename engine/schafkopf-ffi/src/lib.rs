@@ -11,6 +11,8 @@ const PLAIN: u8 = 1;
 const CHANCE: u8 = 2;
 /// A network that plays its cards after the plain player has spoken and named for it.
 const LED: u8 = 4;
+/// The better of the two players by rules of thumb.
+const CAREFUL: u8 = 5;
 
 pub struct Arena {
     games: Vec<Game>,
@@ -27,6 +29,8 @@ fn advance(game: &mut Game, kinds: &[u8; 4], rng: &mut Rng) {
             legal.trailing_zeros() as usize
         } else if kind == PLAIN || kind == LED && matches!(game.phase, Phase::Knock | Phase::Say | Phase::Name) {
             bot::choose(game, rng)
+        } else if kind == CAREFUL {
+            bot::choose_carefully(game, rng)
         } else if kind == CHANCE {
             let nth = rng.below(legal.count_ones() as usize);
             (0..ACTIONS).filter(|action| legal >> action & 1 == 1).nth(nth).expect("as many as counted")
