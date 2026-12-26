@@ -43,13 +43,14 @@
   .tall { width: min(100vw, 560px); }
   .tall .sheet { height: calc(var(--high) - max(44px, var(--size-bar) * 2.4) - env(safe-area-inset-top, 0px)); border: 0; border-radius: 0; }
   .tall .content { padding: 0 8px; }
+  @media (min-width: 360px) { dialog { font-size: 1.0625rem; } }
   @media (min-width: 761px) and (min-height: 501px) {
     dialog:not(.tall) { inset: 0; width: min(100vw, 520px); height: fit-content; margin: auto; font-size: 1.125rem; }
     dialog:not(.tall) .sheet { border-bottom: 1px solid var(--gold); border-radius: 18px; }
     .tall .sheet { height: calc(var(--high) - max(48px, var(--size-bar) * 2.4)); }
   }
   @media (max-height: 500.98px) and (orientation: landscape) {
-    dialog, .tall { width: 100vw; max-height: none; }
+    dialog, .tall { width: 100vw; max-height: none; font-size: 1rem; }
     .sheet, .tall .sheet { flex-direction: row; height: var(--high); max-height: none; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); border: 0; border-radius: 0; }
     .content, .tall .content { flex: 1; min-width: 0; padding: 8px 14px; }
     .buttons { flex-direction: column; justify-content: end; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }

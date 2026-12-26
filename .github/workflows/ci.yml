@@ -150,8 +150,9 @@ jobs:
           compression-level: 0
 
   # Every state of the game as a picture, checked for what is cut, covered or
-  # hard to read (web/scripts/pictures.mjs), in the fonts of both kinds of
-  # phone. It needs neither the engine nor the site.
+  # hard to read (web/scripts/pictures.mjs), as both kinds of phone draw it: in
+  # Chrome with Android's font, and in Safari's engine with the iPhone's. It
+  # needs neither the engine nor the site.
   pictures:
     name: ${{ matrix.window }} as on ${{ matrix.phone }}
     runs-on: ${{ matrix.phone == 'iPhone' && 'macos-latest' || 'ubuntu-latest' }}
@@ -161,9 +162,10 @@ jobs:
       matrix:
         phone: [Android, iPhone]
         window: [320x568, 390x664, 1280x720, 568x268]
-        # What else people hold: a narrow phone, a large one on its side, and a
-        # tablet.
+        # What else people hold: a narrow phone, a large one on its side, a
+        # tablet, and a phone on which the page is enlarged by half.
         include:
+          - { phone: Android, window: 260x443 }
           - { phone: Android, window: 360x640 }
           - { phone: Android, window: 844x340 }
           - { phone: Android, window: 768x1024 }
@@ -185,10 +187,17 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -qq --yes --no-install-recommends fonts-roboto-unhinted
           fc-list | grep -ci roboto
+      - name: Install Safari's engine
+        if: matrix.phone == 'iPhone'
+        working-directory: web
+        run: |
+          npm install --no-save --no-audit playwright@1.66.1
+          npx playwright install webkit
       - name: Photograph and check
         working-directory: web
         env:
           WINDOW: ${{ matrix.window }}
+          ENGINE: ${{ matrix.phone == 'iPhone' && 'webkit' || 'chrome' }}
         run: npm run pictures
       - name: Upload the pictures
         if: always()

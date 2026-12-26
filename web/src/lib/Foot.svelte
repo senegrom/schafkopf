@@ -55,7 +55,7 @@
     animation: run var(--left) linear forwards; animation-duration: var(--left) !important; }
   .paused { animation-play-state: paused; }
   @keyframes run { from { transform: scaleX(var(--share)); } to { transform: scaleX(0); } }
-  @media (min-width: 360px) { footer { --side-button: 96px; } }
+  @media (min-width: 360px) { footer { --side-button: 96px; --size-you: min(1.0625rem, 4.8vw); --size-tag: min(.9375rem, 4vw); } }
   @media (min-width: 761px) and (min-height: 501px) {
     footer { --side-button: 130px; --size-you: min(1.125rem, max(16px, 2.6vh)); --size-tag: min(1rem, max(14px, 2.3vh)); }
     footer:not(.wide) { --size-button: min(1.0625rem, max(15px, 2.4vh)); --button-inner: 6px; }
