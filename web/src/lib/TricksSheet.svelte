@@ -47,7 +47,7 @@
   @media (max-height: 500.98px) and (orientation: landscape) {
     table { --size-tricks: min(1rem, max(13px, 2.3vw)); }
     thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
-    thead .points { visibility: hidden; }
+    thead .points { visibility: hidden; overflow: hidden; }
     tr + tr[aria-hidden] { display: grid; }
     tr { grid-template-columns: 1.2em repeat(4, 1fr) 1.6em; }
     tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 22px; }
