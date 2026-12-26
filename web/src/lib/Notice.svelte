@@ -7,7 +7,7 @@
 
   let notice: HTMLDialogElement;
   const show = () => {
-    if (!notice.isConnected || notice.open) return;
+    if (!notice?.isConnected || notice.open) return;
     notice.showModal();
     notice.focus();
   };

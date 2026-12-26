@@ -158,6 +158,13 @@ dd {
   }
 }
 
+/* Windows' high contrast draws no shadow and no background of the page's: the cards keep theirs, with their rings and veils, as do the bars that
+   show a time or a share, and what is chosen gets an outline. */
+@media (forced-colors: active) {
+  .card, .spot, .time, .scale { forced-color-adjust: none; }
+  :is([aria-pressed='true'], [aria-checked='true']):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
+}
+
 /* Heard, never seen, and taking no room: a screen reader listens only to a line that is there before its words. */
 .visually-hidden {
   position: absolute;
