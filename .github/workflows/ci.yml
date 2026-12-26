@@ -41,3 +41,86 @@ jobs:
             cargo install cargo-audit --version 0.22.2 --locked
           fi
           cargo audit
+
+  # The npm audit on its own: an advisory or a registry outage fails this job
+  # alone, and every test still reports. Publishing needs it all the same.
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      # The audit reads the lockfile, so nothing is installed.
+      - name: Audit npm dependencies
+        working-directory: web
+        run: node scripts/npm-audit.mjs
+
+  # The rest of npm run verify: the engine as WebAssembly, the site, its tests
+  # and, in Chrome, its browser checks, whose pictures are kept for a week.
+  web:
+    name: web app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install pinned wasm-pack
+        run: |
+          if ! command -v wasm-pack >/dev/null || [ "$(wasm-pack --version)" != "wasm-pack 0.15.0" ]; then
+            cargo install wasm-pack --version 0.15.0 --locked
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        working-directory: web
+        run: npm ci --no-audit
+      - name: Build WebAssembly
+        if: ${{ hashFiles('engine/schafkopf-wasm/Cargo.toml') != '' }}
+        working-directory: web
+        run: npm run wasm
+      - name: Build the site
+        id: site
+        working-directory: web
+        run: npm run build
+      # Each check runs once the site is built, whatever the others said, so
+      # that one failure does not hide the rest.
+      - name: Lint
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        working-directory: web
+        run: npm run lint
+      - name: Svelte diagnostics
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        working-directory: web
+        run: npm run check
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        working-directory: web
+        run: npm run test:unit
+      - name: Browser checks
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        working-directory: web
+        run: npm run test:browser
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pictures
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
