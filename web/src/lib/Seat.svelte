@@ -20,9 +20,10 @@
     border: 1px solid var(--edge-quiet); border-radius: 10px; background: var(--felt-deep); font-size: var(--size-seat); line-height: 1.15; white-space: nowrap; transition: border-color .15s, box-shadow .15s; }
   .next { border-color: var(--gold-words); box-shadow: 0 0 0 1.5px var(--gold-words), 0 0 14px #f0c86944; }
   strong { grid-area: 1 / 1; font-weight: 700; }
-  .total { grid-area: 1 / 1; justify-self: end; font-size: .9375em; font-variant-numeric: tabular-nums; }
+  .total { grid-area: 1 / 1; justify-self: end; font-size: .87em; font-variant-numeric: tabular-nums; }
   .seat > :global(.tricks) { grid-area: 2 / 1; }
   .tag { grid-area: 2 / 1; min-height: 1.15em; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
+  @media (min-width: 360px) { .total { font-size: .9375em; } }
   @media (max-height: 500.98px) and (orientation: landscape) {
     .seat { display: contents; }
     strong, .total { align-self: center; font-size: var(--size-seat); }
