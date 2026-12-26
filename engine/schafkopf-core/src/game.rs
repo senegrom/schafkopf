@@ -58,6 +58,65 @@ pub struct Trick {
     pub cards: [Option<Card>; 4],
 }
 
+/// Why a card or a game is closed to whoever holds the hand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Refusal {
+    /// Trump was led, and it has some (R29).
+    Trump,
+    /// This suit was led, and it has some (R29).
+    Suit(u8),
+    /// The called Sau of this suit is sought and has to come (R35).
+    Sought(u8),
+    /// The called Sau may not be thrown away (R36).
+    Stays(u8),
+    /// Of this suit its holder leads the called Sau alone (R33).
+    Only(u8),
+    /// Nobody calls the Sau he holds (R11).
+    Own(u8),
+    /// It has no plain card of the suit called (R11), or no trump of the suit but Ober and Unter (R12).
+    Missing(u8),
+    /// More has been promised (R22).
+    Less,
+}
+
+/// What a price is made of: first what adds up, then what multiplies the sum.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Part {
+    Game,
+    Schneider,
+    Schwarz,
+    Laufende,
+    Tout,
+    Sie,
+    Klopfen,
+    Kontra,
+    Re,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Item {
+    pub what: Part,
+    /// How many Laufende or knocks; 1 for everything else.
+    pub count: u8,
+    pub value: i32,
+    pub times: i32,
+}
+
+/// What a deal comes to, and why.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Bill {
+    /// Whether the declarers have won.
+    pub won: bool,
+    /// What they took, and what the others took.
+    pub points: [u32; 2],
+    pub tricks: [u8; 2],
+    pub parts: Vec<Item>,
+    /// All values added, times every factor: what one pays another.
+    pub value: i32,
+    /// What each seat gets.
+    pub paid: [i32; 4],
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Game {
     pub rules: Rules,
@@ -205,13 +264,22 @@ impl Game {
         }
     }
 
+    /// The lowest class that the seat to speak could name after "I play". Whoever can call no Sau would play more than a Ruf (R11, R18).
+    pub fn least(&self) -> Option<u8> {
+        let promised = self.next_class()?;
+        (0..NAMES).map(Contract::named).filter(|contract| self.may_name(*contract, promised)).map(Contract::class).min()
+    }
+
     /// The moves open to the seat whose turn it is, one bit each.
     pub fn legal(&self) -> u64 {
         let or_pass = |action: usize, open: bool| 1 << PASS | u64::from(open) << action;
         match self.phase {
             Phase::Knock => or_pass(KNOCK, true),
             Phase::Say => or_pass(PLAY, self.next_class().is_some()),
-            Phase::Name => (0..NAMES).filter(|name| self.may_name(*name)).map(|name| 1 << (NAME + name)).sum(),
+            Phase::Name => {
+                let open = |name: &usize| self.may_name(Contract::named(*name), self.auction.class);
+                (0..NAMES).filter(open).map(|name| 1 << (NAME + name)).sum()
+            }
             Phase::Kontra => or_pass(KONTRA, !self.declares(self.turn)),
             Phase::Re => or_pass(KONTRA, Some(self.turn) == self.declarer || self.rules.partner_re && Some(self.turn) == self.partner),
             Phase::Tout => or_pass(NAME + self.as_tout().expect("asked only then"), true),
@@ -220,18 +288,20 @@ impl Game {
         }
     }
 
-    fn may_name(&self, name: usize) -> bool {
-        let contract = Contract::named(name);
-        if !self.rules.offers(contract) || contract.class() < self.auction.class {
-            return false;
-        }
+    fn may_name(&self, contract: Contract, promised: u8) -> bool {
+        self.rules.offers(contract) && self.game_refused(contract, promised).is_none()
+    }
+
+    /// What stands against this game for the seat to move, if it has promised that class.
+    fn game_refused(&self, contract: Contract, promised: u8) -> Option<Refusal> {
         let hand = self.hands[self.turn];
         match contract.kind {
-            // A Sau that is not one's own, in a suit of which one holds a plain card (R11).
-            Kind::Ruf(suit) => hand & bit(suit * 8 + SAU) == 0 && hand & suit_mask(suit) & !contract.trumps() != 0,
-            // A trump suit of which one holds a card besides Ober and Unter (R12).
-            Kind::Solo(suit) => hand & suit_mask(suit) & !(OBERS | UNTERS) != 0,
-            _ => true,
+            _ if contract.class() < promised => Some(Refusal::Less),
+            // A Sau that is not one's own (R11).
+            Kind::Ruf(suit) if hand & bit(suit * 8 + SAU) != 0 => Some(Refusal::Own(suit)),
+            // Of the suit called (R11) or made trump (R12) one holds a card besides Ober and Unter.
+            Kind::Ruf(suit) | Kind::Solo(suit) if hand & suit_mask(suit) & !(OBERS | UNTERS) == 0 => Some(Refusal::Missing(suit)),
+            _ => None,
         }
     }
 
@@ -257,6 +327,42 @@ impl Game {
             (_, Some(sau)) if led & bit(sau) != 0 => bit(sau),
             (follow, _) => follow,
         }
+    }
+
+    /// Why this card or this game is closed to the seat whose turn it is. None for an open move, and for what is no question: a card it does not
+    /// hold, or a game that the table does not play.
+    pub fn refusal(&self, action: usize) -> Option<Refusal> {
+        match (self.phase, action) {
+            (Phase::Play, 0..PASS) => self.card_refused(action as Card),
+            (Phase::Name, NAME..KONTRA) => {
+                let contract = Contract::named(action - NAME);
+                self.game_refused(contract, self.auction.class).filter(|_| self.rules.offers(contract))
+            }
+            _ => None,
+        }
+    }
+
+    fn card_refused(&self, card: Card) -> Option<Refusal> {
+        let hand = self.hands[self.turn];
+        if hand & !self.legal_cards() & bit(card) == 0 {
+            return None;
+        }
+        let trick = &self.tricks[self.trick];
+        // Whoever leads may play everything but the low cards of a Sau that was called.
+        let Some(led) = trick.cards[trick.leader] else { return Some(Refusal::Only(card >> 3)) };
+        let contract = self.contract?;
+        let follow = hand & contract.group(led);
+        let sought = self.ran_away.is_none() && self.called().is_some_and(|sau| follow & bit(sau) != 0);
+        Some(if follow == 0 {
+            // Without a card to follow with, that Sau alone is closed.
+            Refusal::Stays(card >> 3)
+        } else if sought {
+            Refusal::Sought(led >> 3)
+        } else if contract.trumps() & bit(led) != 0 {
+            Refusal::Trump
+        } else {
+            Refusal::Suit(led >> 3)
+        })
     }
 
     pub fn apply(&mut self, action: usize) {
@@ -453,30 +559,52 @@ impl Game {
         trumps.iter().take_while(|card| ours(card) == first).count() as u8
     }
 
-    /// Ends the deal with what everybody gets (R44 to R58).
+    /// What the deal comes to, once it is over (R44 to R58, X1). There is no bill for one that was thrown in.
+    pub fn bill(&self) -> Option<Bill> {
+        let contract = self.contract.filter(|_| self.phase == Phase::Over)?;
+        let side = |ours: bool| (0..4).filter(move |seat| self.declares(*seat) == ours);
+        let points = [true, false].map(|ours| side(ours).map(|seat| self.taken[seat]).sum::<u32>());
+        let tricks = [true, false].map(|ours| side(ours).map(|seat| self.won[seat]).sum::<u8>());
+        let won = if contract.tout { tricks[0] == 8 } else { contract.kind == Kind::Sie || points[0] >= 61 };
+        // The declarers are out of Schneider with 31 points, the others with 30 (R46).
+        let schneider = if won { points[0] >= 91 } else { points[0] <= 30 };
+        let schwarz = if won { tricks[0] == 8 } else { tricks[0] == 0 };
+        let parts = self.parts(contract, schneider, schwarz);
+        let value = parts.iter().map(|part| part.value).sum::<i32>() * parts.iter().map(|part| part.times).product::<i32>();
+        let each = if won { value } else { -value };
+        let share = if self.partner.is_none() { 3 } else { 1 };
+        let paid = std::array::from_fn(|seat| if self.declares(seat) { share * each } else { -each });
+        Some(Bill { won, points, tricks, parts, value, paid })
+    }
+
+    /// What the price of this deal is made of.
+    fn parts(&self, contract: Contract, schneider: bool, schwarz: bool) -> Vec<Item> {
+        let Rules { ruf, solo, extra, .. } = self.rules;
+        let sie = contract.kind == Kind::Sie;
+        // Neither counts in a Tout (R54), nor in a Sie, of which no card is played (R25).
+        let counted = !contract.tout && !sie;
+        let runs = self.runs();
+        let knocks = self.knocked.iter().filter(|knocked| **knocked).count() as u8;
+        let adds = |what, count: u8, each: i32| Item { what, count, value: i32::from(count) * each, times: 1 };
+        let multiplies = |what, count: u8, times: i32| Item { what, count, value: 0, times };
+        let parts = [
+            (true, adds(Part::Game, 1, if matches!(contract.kind, Kind::Ruf(_)) { ruf } else { solo })),
+            (counted && schneider, adds(Part::Schneider, 1, extra)),
+            (counted && schwarz, adds(Part::Schwarz, 1, extra)),
+            (runs >= contract.runs_from(), adds(Part::Laufende, runs, extra)),
+            (contract.tout, multiplies(Part::Tout, 1, 2)),
+            (sie, multiplies(Part::Sie, 1, 4)),
+            (knocks > 0, multiplies(Part::Klopfen, knocks, 1 << knocks)),
+            (self.kontra.is_some(), multiplies(Part::Kontra, 1, 2)),
+            (self.re.is_some(), multiplies(Part::Re, 1, 2)),
+        ];
+        parts.into_iter().filter(|(applies, _)| *applies).map(|(_, part)| part).collect()
+    }
+
+    /// Ends the deal with what everybody gets.
     fn settle(&mut self) {
         self.phase = Phase::Over;
-        let rules = self.rules;
-        let contract = self.contract.expect("only a game that was played is settled");
-        let points: u32 = (0..4).filter(|seat| self.declares(*seat)).map(|seat| self.taken[seat]).sum();
-        let tricks: u8 = (0..4).filter(|seat| self.declares(*seat)).map(|seat| self.won[seat]).sum();
-        let runs = self.runs();
-        let game = if matches!(contract.kind, Kind::Ruf(_)) { rules.ruf } else { rules.solo };
-        let game = game + if runs >= contract.runs_from() { runs as i32 * rules.extra } else { 0 };
-        let (won, value) = if contract.kind == Kind::Sie {
-            (true, 4 * game)
-        } else if contract.tout {
-            (tricks == 8, 2 * game)
-        } else {
-            let won = points >= 61;
-            // The declarers are out of Schneider with 31 points, the others with 30 (R46).
-            let schneider = if won { points >= 91 } else { points <= 30 };
-            let schwarz = if won { tricks == 8 } else { tricks == 0 };
-            (won, game + rules.extra * (i32::from(schneider) + i32::from(schwarz)))
-        };
-        let value = self.stake() * if won { value } else { -value };
-        let share = if self.partner.is_none() { 3 } else { 1 };
-        self.payment = std::array::from_fn(|seat| if self.declares(seat) { share * value } else { -value });
+        self.payment = self.bill().expect("only a game that was played is settled").paid;
     }
 }
 
@@ -603,7 +731,7 @@ mod tests {
         for _ in 0..4 {
             game.apply(PASS);
         }
-        assert_eq!((game.phase, game.payment, game.contract), (Phase::Over, [0; 4], None));
+        assert_eq!((game.phase, game.payment, game.contract, game.bill()), (Phase::Over, [0; 4], None, None));
     }
 
     #[test]
@@ -614,6 +742,26 @@ mod tests {
         }
         let open: Vec<usize> = (0..NAMES).filter(|name| game.legal() >> (NAME + name) & 1 == 1).collect();
         assert_eq!(open, [1, 3, 9, 10, 11, 13, 19, 20, 21], "Gras alone, and no Solo in Schellen, of which only the Unter is there");
+        let closed: Vec<_> = (0..NAMES).filter_map(|name| Some((name, game.refusal(NAME + name)?))).collect();
+        let missing = Refusal::Missing(SCHELLEN);
+        assert_eq!(closed, [(0, Refusal::Own(EICHEL)), (2, missing), (12, missing), (22, missing)], "and the games not played here are no question");
+    }
+
+    #[test]
+    fn a_seat_is_told_what_i_play_would_bind_it_to() {
+        // Seat 0 holds three Sauen and can call none, seat 1 could call that of Eichel.
+        let mut game = Game::with(QUIET, table(["EA GA SA E7 G7 S7 H7 H8", "E8 E9 G8 G9 S8 S9 EO GO", "", ""]));
+        assert_eq!((game.next_class(), game.least()), (Some(1), Some(4)), "no Ruf, so at least a Wenz (R11, R18)");
+        game.apply(PASS);
+        assert_eq!((game.next_class(), game.least()), (Some(1), Some(1)));
+        game.apply(PLAY);
+        assert_eq!((game.next_class(), game.least()), (Some(4), Some(4)), "above a Ruf comes the Wenz (R19)");
+        for action in [PLAY, PASS, PASS] {
+            game.apply(action);
+        }
+        assert_eq!((game.phase, game.turn), (Phase::Name, 2));
+        let refused = |name: usize| game.refusal(NAME + name);
+        assert_eq!([refused(0), refused(1), refused(2), refused(3)], [Some(Refusal::Less), Some(Refusal::Less), Some(Refusal::Less), None], "R22");
     }
 
     /// Examples 1 and 2 of RULES.md: the Gras-Sau is called, seat 1 holds it; what may it play?
@@ -622,22 +770,25 @@ mod tests {
         let hand = "GA GK G9 EO SU HA S8 S7";
         let four = "GA G10 G8 G7 GO HK E10 E7";
         let examples = [
-            // What seat 1 holds, the card that is led (or none, if it leads), whether it has run away before, and what is open.
-            (hand, Some("G7"), false, "GA"),
-            (hand, Some("E9"), false, "GK G9 EO SU HA S8 S7"),
-            (hand, Some("H8"), false, "EO SU HA"),
-            (hand, None, false, "GA EO SU HA S8 S7"),
-            ("GA G9", Some("E9"), false, "G9"),
-            ("GA G9", None, false, "GA"),
-            ("GA", Some("S9"), false, "GA"),
-            (four, None, false, four),
-            ("GA G10 G8 GO HK E10 E9 E7", None, false, "GA GO HK E10 E9 E7"),
-            ("GA G10 G8 GO HK E10 E7", Some("G9"), true, "GA G10 G8"),
-            ("GA G10 G8 HK E7", Some("S9"), true, "GA G10 G8 HK E7"),
-            ("GA G10 G8 HK E7", None, true, "GA HK E7"),
-            ("GA HK E7", Some("GK"), true, "GA"),
+            // What seat 1 holds, the card that is led (or none, if it leads), whether it has run away before, what is open, and why the rest is
+            // not.
+            (hand, Some("G7"), false, "GA", Some(Refusal::Sought(GRAS))),
+            (hand, Some("E9"), false, "GK G9 EO SU HA S8 S7", Some(Refusal::Stays(GRAS))),
+            (hand, Some("H8"), false, "EO SU HA", Some(Refusal::Trump)),
+            (hand, None, false, "GA EO SU HA S8 S7", Some(Refusal::Only(GRAS))),
+            ("GA G9", Some("E9"), false, "G9", Some(Refusal::Stays(GRAS))),
+            ("GA G9", None, false, "GA", Some(Refusal::Only(GRAS))),
+            ("GA", Some("S9"), false, "GA", None),
+            (four, None, false, four, None),
+            ("GA G10 G8 GO HK E10 E9 E7", None, false, "GA GO HK E10 E9 E7", Some(Refusal::Only(GRAS))),
+            ("GA G10 G8 GO HK E10 E7", Some("G9"), true, "GA G10 G8", Some(Refusal::Suit(GRAS))),
+            ("GA G10 G8 HK E7", Some("S9"), true, "GA G10 G8 HK E7", None),
+            ("GA G10 G8 HK E7", None, true, "GA HK E7", Some(Refusal::Only(GRAS))),
+            ("GA HK E7", Some("GK"), true, "GA", Some(Refusal::Suit(GRAS))),
+            // Not in the examples: a suit that is followed like any other.
+            (hand, Some("S9"), false, "S8 S7", Some(Refusal::Suit(SCHELLEN))),
         ];
-        for (holds, led, ran, open) in examples {
+        for (holds, led, ran, open, refused) in examples {
             let mut game = Game::new(QUIET, 1);
             game.contract = Some(Contract::named(1));
             (game.declarer, game.partner, game.phase, game.turn) = (Some(0), Some(1), Phase::Play, 1);
@@ -649,6 +800,10 @@ mod tests {
                 game.on_table = 1;
             }
             assert_eq!(names(game.legal() as u32), names(set(open)), "{holds}, led {led:?}, ran away {ran}");
+            for card in 0..32 {
+                let closed = set(holds) & !set(open) & bit(card as Card) != 0;
+                assert_eq!(game.refusal(card), refused.filter(|_| closed), "{holds}, led {led:?}, ran away {ran}: card {card}");
+            }
         }
     }
 
@@ -778,26 +933,54 @@ mod tests {
         }
     }
 
+    /// The deal over, with these points and tricks for the declarers on seat 0 and, in a Ruf, seat 1.
+    fn ended(mut game: Game, points: u32, tricks: u8, kontra: bool, re: bool, knocks: usize) -> Game {
+        // The partner has taken some of it, and so has the second of the others.
+        let partner = game.partner.unwrap_or(0);
+        let (helped, tricks_helped) = (points / 3, tricks / 2);
+        (game.taken, game.won) = ([0; 4], [0; 4]);
+        game.taken[0] = points - helped;
+        game.taken[partner] += helped;
+        game.won[0] = tricks - tricks_helped;
+        game.won[partner] += tricks_helped;
+        let [one, other] = [2, 3];
+        (game.taken[one], game.taken[other]) = ((120 - points) / 2, (120 - points).div_ceil(2));
+        (game.won[one], game.won[other]) = ((8 - tricks) / 2, (8 - tricks).div_ceil(2));
+        (game.kontra, game.re) = (kontra.then_some(3), re.then_some(0));
+        game.knocked = std::array::from_fn(|seat| seat < knocks);
+        game.settle();
+        game
+    }
+
+    #[test]
+    fn a_bill_names_all_that_the_price_is_made_of() {
+        let parts = |game: Game| game.bill().unwrap().parts.iter().map(|part| (part.what, part.count, part.value, part.times)).collect::<Vec<_>>();
+        let ruf = named(QUIET, ["EO GO HO SU HA H10 H9 G7", "GA G10 SA S10 S7 S8 S9 E7", "SO", ""], RUF_GRAS);
+        assert_eq!(
+            parts(ended(ruf.clone(), 95, 7, true, true, 0)),
+            [(Part::Game, 1, 20, 1), (Part::Schneider, 1, 10, 1), (Part::Laufende, 3, 30, 1), (Part::Kontra, 1, 0, 2), (Part::Re, 1, 0, 2)]
+        );
+        let wenz = named(QUIET, ["EU GU HU SU G7 G8 S7 S8", "", "", ""], WENZ);
+        assert_eq!(
+            parts(ended(wenz, 0, 0, false, false, 0)),
+            [(Part::Game, 1, 50, 1), (Part::Schneider, 1, 10, 1), (Part::Schwarz, 1, 10, 1), (Part::Laufende, 4, 40, 1)],
+            "whoever loses schwarz pays for it as well"
+        );
+        let tout = named(QUIET, ["EO GO HO SO GU E7 E8 EA", "", "", ""], SOLO_EICHEL + TOUT);
+        assert_eq!(
+            parts(ended(tout, 120, 8, false, false, 2)),
+            [(Part::Game, 1, 50, 1), (Part::Laufende, 4, 40, 1), (Part::Tout, 1, 0, 2), (Part::Klopfen, 2, 0, 4)]
+        );
+        let sie = Game::with(QUIET, table(["", "EO GO HO SO EU GU HU SU", "", ""]));
+        assert_eq!(parts(sie), [(Part::Game, 1, 50, 1), (Part::Laufende, 8, 80, 1), (Part::Sie, 1, 0, 4)]);
+        assert_eq!(ruf.bill(), None, "the deal is not over");
+    }
+
     /// Examples 3 and 5 of RULES.md.
     #[test]
     fn the_payment_is_that_of_the_examples() {
-        let pay = |mut game: Game, points: u32, tricks: u8, kontra: bool, re: bool, knocks: usize| {
-            // The partner has taken some of it, and so has the second of the others.
-            let partner = game.partner.unwrap_or(0);
-            let (helped, tricks_helped) = (points / 3, tricks / 2);
-            (game.taken, game.won) = ([0; 4], [0; 4]);
-            game.taken[0] = points - helped;
-            game.taken[partner] += helped;
-            game.won[0] = tricks - tricks_helped;
-            game.won[partner] += tricks_helped;
-            let [one, other] = [2, 3];
-            (game.taken[one], game.taken[other]) = ((120 - points) / 2, (120 - points).div_ceil(2));
-            (game.won[one], game.won[other]) = ((8 - tricks) / 2, (8 - tricks).div_ceil(2));
-            (game.kontra, game.re) = (kontra.then_some(3), re.then_some(0));
-            game.knocked = std::array::from_fn(|seat| seat < knocks);
-            game.settle();
-            game.payment
-        };
+        let pay =
+            |game: Game, points: u32, tricks: u8, kontra: bool, re: bool, knocks: usize| ended(game, points, tricks, kontra, re, knocks).payment;
         let two = |v: i32| [v, v, -v, -v];
         let one = |v: i32| [3 * v, -v, -v, -v];
         // No Laufende: the declarers hold the highest and not the second.
@@ -886,7 +1069,7 @@ mod tests {
             let mut game = Game::new(rules, seed);
             while game.phase != Phase::Over {
                 let open: Vec<usize> = (0..ACTIONS).filter(|action| game.legal() >> action & 1 == 1).collect();
-                assert!(!open.is_empty(), "{game:?}");
+                assert!(!open.is_empty() && open.iter().all(|action| game.refusal(*action).is_none()), "{game:?}");
                 // By chance alone somebody always goes higher, and no Ruf is ever left: three times in four it passes.
                 let pass = open[0] == PASS && rng.below(4) > 0;
                 game.apply(if pass { PASS } else { open[rng.below(open.len())] });
