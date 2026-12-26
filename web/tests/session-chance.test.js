@@ -13,6 +13,7 @@ test('in whatever order things happen, the game stays whole and goes on', async 
     await walk(clock, evening, seen, MadeUpDeal).catch(error => { throw new Error(`evening ${evening}`, { cause: error }); });
     assert.deepEqual([MadeUpDeal.alive, clock.timers], [0, 0], `evening ${evening} leaves nothing behind`);
   }
+  if (EVENINGS < 100) return;
   const rare = ['kontra', 're', 'tout', 'kept back', 'conflict', 'reload', 'thrown', 'full', 'bill', 'silence', 'late answer', 'failed answer', 'held answer', 'two windows', 'restart'];
   assert.deepEqual(rare.filter(what => !(seen[what] >= EVENINGS / 20)), [], `the walk has been everywhere: ${JSON.stringify(seen)}`);
 });

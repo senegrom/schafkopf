@@ -22,8 +22,9 @@ export function chance(seed) {
   };
 }
 
-/** Opens the page in one window. `shown` holds every picture and when it came, and `records` what was saved then, which has to be that picture. */
-export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', random = chance(7), onChange = () => {}, rules = RULES, Deal = MadeUpDeal } = {}) {
+/** Opens the page in one window, which may be hidden behind others. `shown` holds every picture and when it came, and `records` what was saved then,
+ * which has to be that picture. */
+export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', random = chance(7), onChange = () => {}, rules = RULES, Deal = MadeUpDeal, isHidden = false } = {}) {
   const storage = site.window(), shown = [], records = [], told = [];
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
@@ -48,15 +49,22 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     page.knows = text;
     setItem(key, text);
   };
-  page.store = store;
+  let isShowing = false;
   page.session = new TableSession(Deal, { players, store, settings: () => page.settings, random, onChange(state) {
     assert.equal(state, page.session.state);
+    assert.equal(isShowing, false, 'one picture after another');
     // A window that has not heard yet of the other one may turn a page of its old game.
     if (page.isOwner) assertSaved(page, state);
     shown.push({ at: clock.now, state });
     records.push(page.saved);
+    isShowing = true;
     onChange(state, page.session);
+    isShowing = false;
   } });
+  // The state is there at once, and nothing is told of it before the page has its session.
+  assertSaved(page, page.state);
+  assert.equal(shown.length, 0);
+  if (isHidden) page.session.hold('away', true);
   await settled();
   return page;
 }

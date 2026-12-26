@@ -42,7 +42,10 @@ export async function walk(clock, evening, seen, Deal) {
     const { mask } = deal.question(), open = [...mask.keys()].filter(n => mask[n]);
     return open.includes(32) && random() < 0.6 ? 32 : pick(open);
   };
-  const quick = move, slow = (deal, signal) => new Promise((resolve, reject) => { thinking.push({ resolve, reject, signal, move: move(deal) }); });
+  const quick = move, slow = (deal, signal) => new Promise((resolve, reject) => {
+    assert.equal(signal.aborted, false, 'whoever is asked is waited for');
+    thinking.push({ resolve, reject, signal, move: move(deal) });
+  });
   const mixed = (deal, signal) => (random() < 0.5 ? quick(deal) : slow(deal, signal));
   const players = [null, ...[1, 2, 3].map(() => pick([quick, quick, mixed, slow]))];
 

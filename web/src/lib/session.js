@@ -53,8 +53,9 @@ export class TableSession {
   #asked = null;
   #abort = new AbortController();
 
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  #timer = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  #timer;
+  /** What was left of the time at `#since`, when the timer was set; without a timer, what is left. */
   #left = 0;
   #since = 0;
   /** The timer is that for Kontra, not that of a picture. */
@@ -101,14 +102,10 @@ export class TableSession {
   /** Nothing goes on while one of these holds the game.
    * @param {'sheet' | 'last' | 'away'} reason @param {boolean} on */
   hold(reason, on) {
-    if (this.#isClosed || on === this.#held.has(reason)) return;
-    if (on) {
-      this.#stopTimer();
-      this.#held.add(reason);
-    } else {
-      this.#held.delete(reason);
-      this.#startTimer();
-    }
+    this.#stopTimer();
+    if (on) this.#held.add(reason);
+    else this.#held.delete(reason);
+    this.#startTimer();
     // The line that shows the time for Kontra stands still too, and then runs on from there.
     if (this.#isWindow) this.#isStale = true;
     this.#go();
@@ -150,12 +147,12 @@ export class TableSession {
 
   // ---- The loop.
 
-  /** Goes on until something has to be waited for: a pause, a player's answer, you, or whoever holds the game. Each of them calls it again. */
+  /** Goes on until something has to be waited for: a pause, a player's answer, you, or whoever holds the game. Each of them calls it again. Whoever is
+   * shown a picture may act at once; what comes of it is done here once he has finished, so one picture follows the other. */
   #go() {
     if (this.#isGoing) return;
     this.#isGoing = true;
     try {
-      // Whoever is shown a picture may act at once, so after one it is looked again.
       while (!this.#isClosed && (this.#step() || this.#show()));
     } finally {
       this.#isGoing = false;
@@ -194,22 +191,23 @@ export class TableSession {
     return this.#isDue || (move !== null && !this.#isHeard(move)) ? move : null;
   }
 
-  /** Asks a player, whose answer may come later. If he fails, the engine's own player moves in his place.
+  /** Asks a player, whose answer may come later. If he fails or answers with a move that is not open, the engine's own player moves in his place.
    * @param {Player} player */
   #ask(player) {
     /** @type {{ move: number | null }} */
-    const asked = { move: null }, deal = this.#deal, instead = () => deal.plain(this.#parts.random());
-    const answered = (/** @type {() => number} */ move) => {
+    const asked = { move: null }, deal = this.#deal;
+    const take = (/** @type {number} */ answer) => { asked.move = deal.question().mask[answer] ? answer : deal.plain(this.#parts.random()); };
+    const takeLater = (/** @type {number} */ answer) => {
       if (this.#asked !== asked) return;
-      asked.move = move();
+      take(answer);
       this.#go();
     };
     try {
       const answer = player(deal, this.#abort.signal);
-      if (typeof answer === 'number') asked.move = answer;
-      else answer.then(move => answered(() => move), () => answered(instead));
+      if (typeof answer === 'number') take(answer);
+      else answer.then(takeLater, () => takeLater(NaN));
     } catch {
-      asked.move = instead();
+      take(NaN);
     }
     return asked;
   }
@@ -318,7 +316,6 @@ export class TableSession {
     this.#kept = null;
     this.#hasDeclined = false;
     this.#isWindow = false;
-    this.#isAnew = false;
     this.#enter(stage);
   }
 
@@ -369,8 +366,9 @@ export class TableSession {
     this.#startTimer();
   }
 
+  /** Runs for what is left, unless something holds the game. */
   #startTimer() {
-    if (this.#timer !== null || this.#left <= 0 || this.#held.size || this.#isClosed) return;
+    if (this.#left === 0 || this.#held.size || this.#isClosed) return;
     this.#since = performance.now();
     this.#timer = setTimeout(() => {
       this.#endTime();
@@ -378,12 +376,10 @@ export class TableSession {
     }, this.#left);
   }
 
-  /** What is left of the time stays. */
   #stopTimer() {
-    if (this.#timer === null) return;
     clearTimeout(this.#timer);
     this.#left = this.#timeLeft();
-    this.#timer = null;
+    this.#timer = undefined;
   }
 
   #endTime() {
@@ -392,7 +388,7 @@ export class TableSession {
   }
 
   #timeLeft() {
-    return this.#timer === null ? this.#left : Math.max(0, this.#left - (performance.now() - this.#since));
+    return this.#timer === undefined ? this.#left : Math.max(0, this.#left - (performance.now() - this.#since));
   }
 }
 
