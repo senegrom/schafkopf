@@ -36,7 +36,7 @@
   <span class="whole">
     <i style={wholeCard}></i>
     <svg viewBox="0 0 100 180" aria-hidden="true">
-      <path class={dark ? 'dark' : 'ground'} d="M{corner} 0V{tab[1] - 7}a7 7 0 0 0 7 7H100V0Z" />
+      <path class:dark class:ground={!dark} d="M{corner} 0V{tab[1] - 7}a7 7 0 0 0 7 7H100V0Z" />
       <use href="#rank-{rank}" class:light={dark} x={(corner + 98) / 2 - 11} y={tab[1] / 2 - 11} width="22" height="24" />
       {@render frame(2)}
     </svg>

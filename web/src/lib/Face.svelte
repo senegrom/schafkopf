@@ -10,4 +10,4 @@
   let from = $derived(set ?? shown());
 </script>
 
-{#if from.pictures && $ready.includes(from)}<Printed {card} {trump} pictures={from.pictures} />{:else}<Drawn {card} {trump} />{/if}
+{#if from.pictures && $ready.includes(from.pictures)}<Printed {card} {trump} pictures={from.pictures} />{:else}<Drawn {card} {trump} />{/if}

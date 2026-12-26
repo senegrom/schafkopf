@@ -59,7 +59,7 @@
 {#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
-<main class="screen" data-cards={!cards.pictures || $ready.includes(cards) ? cards.id : null} bind:this={screen}>
+<main class="screen" data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>

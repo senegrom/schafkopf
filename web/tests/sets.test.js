@@ -59,6 +59,18 @@ test('a picture is fitted into its place, and cut out of its sheet to the point'
   assert.deepEqual(style, { left: '10%', top: '50%', width: '50%', height: '25%', 'background-image': 'url("x.webp")', 'background-size': '440% 220%', 'background-position': '98.529% 95.833%' });
 });
 
+test('nothing of a card lies outside of it, small or whole, as a trump or not', async () => {
+  const Printed = await componentLoader()('Printed.svelte'), number = (tag, name) => Number(new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? 0);
+  for (const { id, pictures } of PRINTED) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
+    const html = render(Printed, { props: { card, trump, pictures } }).body, what = `${id}, card ${card}${trump ? ', trump' : ''}`;
+    const parts = [...html.matchAll(/left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%/g)].map(([, ...edges]) => edges.map(Number)), letters = html.match(/<use [^>]*>/g);
+    assert.deepEqual([parts.length, letters.length], [[3, 4, 5, 7].includes(card & 7) ? 3 : 2, 2], what);
+    // A trump's picture ends over the dark line of its bar, which begins at 161 of 180.
+    for (const [left, top, width, height] of parts) assert.ok(left >= 0 && left + width <= 100 && top >= 0 && top + height <= (trump ? 100 * 161 / 180 + .01 : 100), `${what}: ${[left, top, width, height]}`);
+    for (const letter of letters) assert.ok(number(letter, 'x') >= 0 && number(letter, 'x') + number(letter, 'width') <= 100 && number(letter, 'y') >= 0 && number(letter, 'y') + number(letter, 'height') <= (trump ? 161 : 180), `${what}: ${letter}`);
+  }
+});
+
 test('the drawn cards stand in until all pictures of a set are there, and one that did not come is asked for again', async t => {
   const Face = await componentLoader()('Face.svelte'), faces = set => render(Face, { props: { card: 4, trump: true, set } }).body, [set] = PRINTED;
   const asked = [];
@@ -72,7 +84,7 @@ test('the drawn cards stand in until all pictures of a set are there, and one th
   assert.doesNotMatch(faces(set), /webp/);
   lost = '';
   await Promise.all([loadSets(), loadSets()]);
-  assert.deepEqual([asked.length, get(ready)], [3 + 3 * PRINTED.length, PRINTED]);
+  assert.deepEqual([asked.length, get(ready)], [3 + 3 * PRINTED.length, PRINTED.map(set => set.pictures)]);
   for (const { url } of sheets(set)) assert.ok(faces(set).includes(url), url);
   for (const other of SETS) if (!other.pictures) assert.doesNotMatch(faces(other), /webp/);
 });

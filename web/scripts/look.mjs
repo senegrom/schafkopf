@@ -66,3 +66,28 @@ export function look(large) {
   solid.remove();
   return [...wrong];
 }
+
+/** What is wrong with a row of cards of the gallery, as sentences, by a picture of it: a trump has a dark line over a lighter bar right across its foot,
+ * which is seen without colour too, and no other card has one; and a ring has its colour. `light` is how light the row is as a whole. Runs in the page. */
+export async function lookAtCards(row, shot) {
+  const image = new Image(), all = row.getBoundingClientRect(), wrong = [];
+  image.src = `data:image/png;base64,${shot}`;
+  await image.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d'), scale = image.width / all.width;
+  context.drawImage(image, 0, 0);
+  const at = (x, y) => [...context.getImageData(Math.round((x - all.left) * scale), Math.round((y - all.top) * scale), 1, 1).data].slice(0, 3);
+  const light = rgb => rgb.map(v => v / 255).map(v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+  const across = Array.from({ length: 20 }, (_, step) => .12 + step * .04);
+  let sum = 0;
+  row.querySelectorAll('[data-trump]').forEach((slot, number) => {
+    const card = slot.firstElementChild, { left, top, width, height } = card.getBoundingClientRect(), { ring } = card.dataset;
+    const lights = high => across.map(x => light(at(left + x * width, top + high / 180 * height)));
+    const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172);
+    const isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
+    if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours card ${number} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
+    for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
+    const colour = { takes: [240, 200, 105], lifted: [109, 179, 255] }[ring];
+    if (colour && at(left - 1.5, top + height / 2).some((v, i) => Math.abs(v - colour[i]) > 40)) wrong.push(`card ${number} has no ring`);
+  });
+  return { wrong, light: sum };
+}

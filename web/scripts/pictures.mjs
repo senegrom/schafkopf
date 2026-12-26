@@ -1,6 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures, with each set of cards in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
- * finger and that the words can be read; and with text twice as large that every button is still there. Phones draw and write in their own ways,
+ * finger and that the words can be read; and with text twice as large that every button is still there. All cards of each set lie on a page of their own,
+ * where a trump has to be seen without colour, and every veil and ring. Phones draw and write in their own ways,
  * so GitHub runs it in Chrome with Android's font, and on a Mac in Safari's engine with that of the iPhone (.github/workflows/ci.yml), which
  * ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
  *   node scripts/pictures.mjs [picture ...] */
@@ -10,7 +11,7 @@ import { createServer } from 'vite';
 import { pictures } from '../gallery/pictures.js';
 import { SETS } from '../src/cards/sets.js';
 import { atRest, FONT, openWindow, WEBKIT, WINDOWS, wordsContrast } from './browser-harness.mjs';
-import { look } from './look.mjs';
+import { look, lookAtCards } from './look.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
 const chosen = process.argv.slice(2);
@@ -69,10 +70,20 @@ try {
   // A Chrome that hangs, as one does now and then on GitHub's Mac, says nothing of the page: a new one tries once more.
   for (const size of WINDOWS) await photographAll(size).catch(() => photographAll(size)).catch(error => wrong.push(error.stack));
   if (WINDOWS.some(([width]) => width === 1280) && (!chosen.length || chosen.includes('cards'))) {
-    const { browser, page, show } = await opened([1280, 720]);
+    const { browser, page, show } = await opened([1900, 720]);
     for (const { id } of SETS) {
       await show('cards', id);
       await page.screenshot({ path: `${out}${id}/cards.png`, fullPage: true });
+      // A small card and a large one: as in a Rufspiel, and the same veiled.
+      for (const size of [36, 96]) {
+        const rows = [];
+        for (const looks of [0, 1, 2, 3]) {
+          const row = await page.$(`[data-row="${size}-${looks}"]`), shot = Buffer.from(await row.screenshot()).toString('base64');
+          rows.push(await row.evaluate(lookAtCards, shot));
+          wrong.push(...rows.at(-1).wrong.map(what => `cards ${size} wide, row ${looks}, ${id}: ${what}`));
+        }
+        if (rows[3].light > .5 * rows[1].light) wrong.push(`cards ${size} wide, ${id}: the veil is hardly seen`);
+      }
     }
     await browser.close();
   }

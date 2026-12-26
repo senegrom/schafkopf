@@ -5,7 +5,7 @@
   // The sign of a suit by itself, Eichel, Gras, Herz, Schellen from 0: that of the set on the screen, cut out with a rim of its paper.
   let { suit }: { suit: number } = $props();
   const shown = shownSet(), FIELD: [number, number] = [100, 100];
-  let signs = $derived($ready.includes(shown()) ? shown().pictures?.signs : null);
+  let signs = $derived($ready.includes(shown().pictures) ? shown().pictures?.signs : null);
   let style = $derived.by(() => {
     if (!signs) return '';
     const [x, y, wide, high] = signs.boxes[suit], { rim } = signs, all: [number, number, number, number] = [x - rim, y - rim, wide + 2 * rim, high + 2 * rim];

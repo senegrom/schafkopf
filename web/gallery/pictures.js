@@ -79,6 +79,8 @@ export const pictures = {
   settings: made({ ...third, held: { sheet: 'settings' } }),
   'settings-update': made({ ...third, held: { sheet: 'settings', waits: true }, note: PAGE.otherWindows }),
   'settings-unsaved': made({ ...third, held: { sheet: 'settings' }, saved: false }),
+  // As many sets as there has to be room for.
+  'settings-four': made({ ...third, sets: [...SETS, ...SETS, ...SETS, ...SETS].slice(0, 4).map((set, index) => (index < SETS.length ? set : { ...set, id: `${set.id}-${index}` })) }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
 

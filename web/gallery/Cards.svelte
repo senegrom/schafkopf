@@ -15,8 +15,8 @@
 <main>
   {#each SIZES as size (size)}
     {#each LOOKS as look, index (index)}
-      <div class="row" style:--card="{size}px">
-        {#each all as card (card)}<span><Card {set} number={card} trump={look.trump(card)} veiled={look.veiled} ring={index === 1 && card === 4 ? 'takes' : index === 1 && card === 20 ? 'lifted' : null} /></span>{/each}
+      <div class="row" data-row="{size}-{index}" style:--card="{size}px">
+        {#each all as card (card)}<span data-trump={look.trump(card)}><Card {set} number={card} trump={look.trump(card)} veiled={look.veiled} ring={index === 1 && card === 4 ? 'takes' : index === 1 && card === 20 ? 'lifted' : null} /></span>{/each}
         <span><Card /></span>
       </div>
     {/each}
