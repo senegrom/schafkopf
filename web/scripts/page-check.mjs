@@ -21,7 +21,7 @@ try {
       page.on('request', request => { if (!request.url().startsWith(site.url) && !request.url().startsWith('data:')) wrong.push(`elsewhere: ${request.url()}`); });
       await page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: width < 761, hasTouch: width < 761 });
       await page.goto(site.url, { waitUntil: 'networkidle0' });
-      await page.waitForSelector('[data-ready=true]', { timeout: 60000 });
+      await page.waitForSelector('main .hand button', { timeout: 60000 });
       await atRest(page);
       await page.screenshot({ path: `${pictures}page-${width}x${height}.png` });
       assert.deepEqual(wrong, []);

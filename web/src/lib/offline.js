@@ -64,11 +64,12 @@ async function lookForUpdate(registration) {
   await registration.update().catch(() => { lookedAt = -Infinity; });
 }
 
-/** Stores what is missing of the game. The registration is the device's own:
- * a page that starts without a connection finds it all the same. */
+/** Stores what is missing of the game. The registration is the device's own: a
+ * page that starts without a connection finds it all the same. One of another
+ * scope is another app's at the same address. */
 async function keep() {
   let registration = await navigator.serviceWorker.getRegistration(base);
-  if (registration?.scope !== base || registration.active?.scriptURL !== script) {
+  if (registration?.scope !== base || !registration.active) {
     update({ saved: false });
     registration = await navigator.serviceWorker.register(script, { scope: base, updateViaCache: 'none' });
   }
@@ -106,11 +107,14 @@ async function look() {
   running = false;
 }
 
+let started = false;
 /** Stores the game now, and looks again whenever the player or the connection
  * comes back. To be called once the page has loaded all it needs, which the
- * service worker then takes from the browser's cache. */
+ * service worker then takes from the browser's cache; or has failed to, as a
+ * newer version may mend that. */
 export function startOffline() {
-  if (import.meta.env.DEV || !navigator.serviceWorker || !globalThis.caches || !isSecureContext) return;
+  if (started || import.meta.env.DEV || !navigator.serviceWorker || !globalThis.caches || !isSecureContext) return;
+  started = true;
   // An install says why it failed, before or after the page sees it end.
   navigator.serviceWorker.addEventListener('message', ({ data, source }) => {
     if (data?.type !== 'SCHAFKOPF_INSTALL_FAILED' || !data.storage || source?.scriptURL !== script) return;

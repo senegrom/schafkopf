@@ -5,21 +5,18 @@ const FILES = /* OFFLINE_SITE */ null;
 const scope = new URL(self.registration.scope);
 // GitHub Pages projects share an origin. Never touch another app's caches.
 const CACHE = `schafkopf-offline-v1:${scope.pathname}`;
-// Kept by content: a new version fetches only the files that have changed.
+// Stored under the hash of its content, once that has been checked: a new
+// version fetches only the files that have changed.
 const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href;
 const entries = new Map(FILES.map(entry => [new URL(entry.url, scope).pathname, entry]));
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
   ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
 
-async function cached(cache, entry) {
-  const response = await cache.match(keyFor(entry));
-  return response?.headers.get('X-Schafkopf-SHA256') === entry.hash && Number(response.headers.get('Content-Length')) === entry.bytes ? response : null;
-}
 /** Whether every file of this version is on the device. */
 async function saved() {
   try {
     const cache = await caches.open(CACHE);
-    for (const entry of FILES) if (!await cached(cache, entry)) return false;
+    for (const entry of FILES) if (!await cache.match(keyFor(entry))) return false;
     return true;
   } catch { return false; }
 }
@@ -56,8 +53,8 @@ const refused = cause => Object.assign(new Error(`The browser's storage refused 
  * left most of the game, or from the server past that cache; then stored. */
 async function fetched(entry, cache) {
   const bytes = await download(entry, { cache: 'only-if-cached', mode: 'same-origin' }).catch(() => download(entry, { cache: 'no-store' }));
-  const response = new Response(bytes, { headers: { 'Content-Type': TYPES[entry.url.split('.').pop()] ?? 'application/octet-stream',
-    'Content-Length': String(entry.bytes), 'X-Schafkopf-SHA256': entry.hash, 'X-Content-Type-Options': 'nosniff' } });
+  const type = TYPES[entry.url.split('.').pop()] ?? 'application/octet-stream';
+  const response = new Response(bytes, { headers: { 'Content-Type': type, 'Content-Length': String(entry.bytes), 'X-Content-Type-Options': 'nosniff' } });
   try { await cache.put(keyFor(entry), response.clone()); return { response }; } catch (error) { return { response, refusal: refused(error) }; }
 }
 const downloads = new Map();
@@ -65,7 +62,7 @@ const downloads = new Map();
  * `durable` asks that it be stored. */
 async function ensure(entry, durable) {
   let cache, hit;
-  try { cache = await caches.open(CACHE); hit = await cached(cache, entry); } catch (error) { if (durable) throw refused(error); }
+  try { cache = await caches.open(CACHE); hit = await cache.match(keyFor(entry)); } catch (error) { if (durable) throw refused(error); }
   if (hit) return hit;
   if (!downloads.has(entry.hash)) downloads.set(entry.hash, fetched(entry, cache).finally(() => downloads.delete(entry.hash)));
   const { response, refusal } = await downloads.get(entry.hash);
