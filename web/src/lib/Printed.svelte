@@ -27,42 +27,41 @@
   let sign = $derived(cut(signs, signs.boxes[suit], fit(figure < 0 ? [14, 89, 72, foot - 92] : [49, top + 4, 46, strip - 8], wide, high), CARD));
 </script>
 
-{#snippet frame(line: number)}
-  {#if trump}<rect class="bar" y="163" width="100" height="17" /><rect y="161" width="100" height="4" />{/if}
-  <rect class="edge" x={line / 2} y={line / 2} width={100 - line} height={180 - line} rx={11 - line / 2} stroke-width={line} />
+<!-- What reaches the edge of the card ends within its dark line, corners too, so that no other colour shows around the card. -->
+{#snippet frame(half: number)}
+  {#if trump}<path class="bar" d="M{half} 163H{100 - half}V169a{11 - half} {11 - half} 0 0 1 {half - 11} {11 - half}H11a{11 - half} {11 - half} 0 0 1 {half - 11} {half - 11}Z" /><rect x={half} y="161" width={100 - 2 * half} height="4" />{/if}
+  <rect class="edge" x={half} y={half} width={100 - 2 * half} height={180 - 2 * half} rx={11 - half} stroke-width={2 * half} />
 {/snippet}
 
 <span class="printed" class:trump style:--letter={suit === HERZ ? pictures.red : null}>
-  <span class="whole">
-    <i style={wholeCard}></i>
-    <svg viewBox="0 0 100 180" aria-hidden="true">
-      <path class:dark class:ground={!dark} d="M{corner} 0V{tab[1] - 7}a7 7 0 0 0 7 7H100V0Z" />
-      <use href="#rank-{rank}" class:light={dark} x={(corner + 98) / 2 - 11} y={tab[1] / 2 - 11} width="22" height="24" />
-      {@render frame(2)}
-    </svg>
-  </span>
-  <span class="small">
+  <span class="paper whole"><i style={wholeCard}></i></span>
+  <svg class="whole" viewBox="0 0 100 180" aria-hidden="true">
+    <path class:dark class:ground={!dark} d="M{corner} 1V{tab[1] - 7}a7 7 0 0 0 7 7H99V11a10 10 0 0 0 -10 -10Z" />
+    <use href="#rank-{rank}" class:light={dark} x={(corner + 98) / 2 - 11} y={tab[1] / 2 - 11} width="22" height="24" />
+    {@render frame(1)}
+  </svg>
+  <span class="paper small">
     {#if figure >= 0}<i style={upper}></i>{/if}
     <i style={sign}></i>
-    <svg viewBox="0 0 100 180" aria-hidden="true">
-      {#if figure < 0}
-        <use href="#rank-{rank}" x={50 - RANKS[rank].wide / 2} y="14" width={RANKS[rank].wide} height="66" />
-      {:else}
-        {#if dark}<rect class="dark" y={top} width="47" height={strip} />{/if}
-        <use href="#rank-{rank}" class:light={dark} x="6.5" y={top + strip / 2 - 27} width="37" height="54" />
-        <rect y={(rank === UNTER ? top : top + strip) - .7} width="100" height="1.4" />
-      {/if}
-      {@render frame(3)}
-    </svg>
+    {#if dark}<b style:top="{100 * top / 180}%" style:height="{100 * strip / 180}%"></b>{/if}
   </span>
+  <svg class="small" viewBox="0 0 100 180" aria-hidden="true">
+    {#if figure < 0}
+      <use href="#rank-{rank}" x={50 - RANKS[rank].wide / 2} y="14" width={RANKS[rank].wide} height="66" />
+    {:else}
+      <use href="#rank-{rank}" class:light={dark} x="6.5" y={top + strip / 2 - 27} width="37" height="54" />
+      <rect x="1.5" y={(rank === UNTER ? top : top + strip) - .7} width="97" height="1.4" />
+    {/if}
+    {@render frame(1.5)}
+  </svg>
 </span>
 
 <style>
-  .printed { --ground: #fbf6e8; position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; overflow: hidden; border-radius: inherit; background: #1d1a16; color: var(--letter, #1d1a16); }
+  .printed { --ground: #fbf6e8; position: relative; display: block; width: 100%; height: 100%; container-type: inline-size; color: var(--letter, #1d1a16); }
   .trump { --ground: #f3d58a; }
-  /* The paper lies a little inside the dark edge, which is drawn over it, so that nothing light shows around the card. */
-  .printed::before { content: ''; position: absolute; inset: .8% 1.4%; border-radius: 10% / 5.6%; background: var(--ground); }
+  .paper { position: absolute; inset: 0; clip-path: inset(.6% 1% round 10% / 5.6%); background: var(--ground); }
   i { position: absolute; background-color: var(--ground); background-repeat: no-repeat; background-blend-mode: multiply; }
+  b { position: absolute; left: 0; width: 47%; background: #23303f; }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #1d1a16; }
   .ground { fill: var(--ground); }
   .dark { fill: #23303f; }
@@ -71,7 +70,7 @@
   .edge { fill: none; stroke: #1d1a16; }
   .whole { display: none; }
   @container (min-width: 60px) {
-    .whole { display: contents; }
+    .whole { display: block; }
     .small { display: none; }
   }
 </style>
