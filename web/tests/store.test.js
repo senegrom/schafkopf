@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readSettings, RULES, SETTINGS_KEY, writeSettings } from '../src/lib/settings.js';
+import { SAVE_KEY, Store } from '../src/lib/store.js';
+import { browser } from './fixtures/storage.js';
+
+const record = (moves = [], more = {}) => ({ format: 1, rules: RULES, deal: 3, seat: 2, totals: [-80, 120, -220, 180], cards: Array.from({ length: 32 }, (_, card) => card), moves, ...more });
+
+/** A window with its store, and what it was told. */
+function open(storage) {
+  const told = [], store = new Store(storage, { conflict: () => told.push('conflict'), warning: () => told.push('warning') });
+  storage?.listeners?.push(event => store.changed(event));
+  return { store, told };
+}
+const saved = ({ records }) => JSON.parse(records.get(SAVE_KEY) ?? 'null');
+
+test('what was saved is read again, and a first visit finds nothing', () => {
+  const site = browser(), { store, told } = open(site.window());
+  assert.equal(store.read(), null);
+  store.save(record([33, 32]));
+  assert.deepEqual(open(site.window()).store.read(), record([33, 32]));
+  assert.deepEqual([told, store.newer], [[], false]);
+  for (const [deal, seat] of [[1, 0], [2, 3], [3, 2], [4, 1]]) {
+    store.save(record([], { deal, seat, totals: [0, 0, 0, 0] }));
+    const { deal: again, seat: place, totals } = open(site.window()).store.read();
+    assert.deepEqual([again, place, totals], [deal, seat, [0, 0, 0, 0]]);
+  }
+});
+
+test('a second window takes the game over with its first move, and the first one stops at once and writes no more', () => {
+  const site = browser(), first = open(site.window());
+  first.store.read();
+  first.store.save(record([33]));
+  const second = open(site.window());
+  assert.deepEqual(second.store.read(), record([33]));
+  assert.deepEqual(first.told, [], 'looking takes nothing');
+  second.store.save(record([33, 32]));
+  assert.deepEqual([first.told, second.told], [['conflict'], []]);
+  first.store.save(record([33, 33]));
+  second.store.save(record([33, 32, 32]));
+  assert.deepEqual([saved(site), first.told], [record([33, 32, 32]), ['conflict']], 'said once');
+  // "Hier weiterspielen": the same window reads what the other one has made of the game, and now that one stops.
+  assert.deepEqual(first.store.read(), record([33, 32, 32]));
+  first.store.save(record([33, 32, 32, 32]));
+  assert.deepEqual([saved(site).moves, first.told, second.told], [[33, 32, 32, 32], ['conflict'], ['conflict']]);
+});
+
+test('a window that heard nothing of the other one finds it out before it writes', () => {
+  const site = browser(), deaf = open({ ...site.window(), listeners: null }), other = open(site.window());
+  deaf.store.read();
+  deaf.store.save(record([33]));
+  other.store.read();
+  other.store.save(record([33, 32]));
+  assert.deepEqual(deaf.told, []);
+  deaf.store.save(record([33, 33]));
+  assert.deepEqual([deaf.told, saved(site).moves], [['conflict'], [33, 32]]);
+});
+
+test('news of other records, of the same text, or before this window has read and after it was closed mean nothing', () => {
+  const site = browser(), { store, told } = open(site.window()), other = site.window();
+  other.setItem(SAVE_KEY, JSON.stringify(record()));
+  store.read();
+  other.setItem(SETTINGS_KEY, '{}');
+  other.setItem(SAVE_KEY, JSON.stringify(record()));
+  assert.deepEqual(told, []);
+  store.close();
+  other.setItem(SAVE_KEY, JSON.stringify(record([33])));
+  store.save(record([32]));
+  assert.deepEqual([told, saved(site).moves], [[], [33]]);
+});
+
+test('the site\'s data deleted in the middle of a game stop it like another window', () => {
+  const site = browser(), { store, told } = open(site.window());
+  store.read();
+  store.save(record([33]));
+  site.clear();
+  assert.deepEqual(told, ['conflict']);
+  store.save(record([33, 32]));
+  assert.equal(site.records.size, 0, 'and do not come back');
+});
+
+test('without storage, or where it refuses, the game goes on unsaved and says so', () => {
+  const none = open(null);
+  assert.equal(none.store.read(), null);
+  none.store.save(record());
+  none.store.changed({ key: SAVE_KEY });
+  assert.deepEqual(none.told, ['warning']);
+  const refuse = () => { throw new Error('SecurityError'); };
+  const shut = open({ getItem: refuse, setItem: refuse });
+  assert.equal(shut.store.read(), null);
+  assert.doesNotThrow(() => shut.store.save(record()));
+  assert.deepEqual(shut.told, ['warning']);
+  // Full, and then with room again: what is played after that is saved.
+  const site = browser(), storage = site.window(), full = open(storage), { setItem } = storage;
+  full.store.read();
+  storage.setItem = refuse;
+  full.store.save(record([33]));
+  assert.deepEqual([full.told, saved(site)], [['warning'], null]);
+  storage.setItem = setItem;
+  full.store.save(record([33, 32]));
+  assert.deepEqual([full.told, saved(site).moves], [['warning'], [33, 32]]);
+  // Taken away in the middle.
+  storage.getItem = refuse;
+  full.store.changed({ key: SAVE_KEY });
+  assert.deepEqual(full.told, ['warning', 'warning']);
+  full.store.save(record([33, 32, 32]));
+  assert.deepEqual([full.told, saved(site).moves], [['warning', 'warning', 'warning'], [33, 32]]);
+});
+
+test('the record of a newer version is left alone, and the page can tell', () => {
+  const site = browser(), storage = site.window(), newer = JSON.stringify({ format: 2, evening: 'unknown' });
+  storage.setItem(SAVE_KEY, newer);
+  const { store, told } = open(storage);
+  assert.equal(store.read(), null);
+  assert.deepEqual([store.newer, told], [true, ['warning']]);
+  store.save(record([33]));
+  assert.equal(site.records.get(SAVE_KEY), newer);
+  // Once that version has gone and the record with it, this one saves again.
+  site.records.delete(SAVE_KEY);
+  assert.equal(store.read(), null);
+  store.save(record([33]));
+  assert.deepEqual([store.newer, saved(site).moves], [false, [33]]);
+});
+
+test('a record no evening can go on from is none, and the next one takes its place', () => {
+  const broken = ['', 'null', '7', '"x"', '[]', '{', '{}', JSON.stringify(record([], { format: 0 })), ...[
+    { deal: 0 }, { deal: 1.5 }, { deal: '3' }, { seat: 4 }, { seat: -1 }, { seat: null }, { totals: [0, 0, 0] }, { totals: [0, 0, 0, '0'] }, { totals: [0, 0, 0, null] }, { totals: 'none' },
+  ].map(more => JSON.stringify(record([], more)))];
+  for (const text of broken) {
+    const site = browser(), storage = site.window();
+    storage.setItem(SAVE_KEY, text);
+    const { store, told } = open(storage);
+    assert.equal(store.read(), null, text);
+    store.save(record([33]));
+    assert.deepEqual([saved(site).moves, told], [[33], []], text);
+  }
+  // The engine judges cards and moves, so what is wrong with them comes through.
+  const site = browser(), storage = site.window();
+  storage.setItem(SAVE_KEY, JSON.stringify(record('no moves', { cards: null })));
+  assert.deepEqual(open(storage).store.read().totals, record().totals);
+});
+
+test('the rules are those of RULES.md: Kontra, a Re also by the partner, none of the extra games, and its prices', () => {
+  assert.deepEqual(RULES, { farbwenz: false, geier: false, kontra: true, partnerRe: true, klopfen: false, ruf: 20, solo: 50, extra: 10 });
+});
+
+test('the settings begin at a normal pace with two taps, and each is read by itself', () => {
+  const read = text => {
+    const storage = browser().window();
+    if (text !== undefined) storage.setItem(SETTINGS_KEY, text);
+    const { rules, ...settings } = readSettings(storage);
+    assert.equal(rules, RULES, 'the rules are no setting');
+    return settings;
+  };
+  const normal = { pace: 'normal', twice: true };
+  for (const text of [undefined, '', '{', 'null', '7', '[]', '{}', '{"pace":"quick","twice":1}', '{"rules":{"klopfen":true}}']) assert.deepEqual(read(text), normal, text);
+  assert.deepEqual(read('{"pace":"flott"}'), { pace: 'flott', twice: true });
+  assert.deepEqual(read('{"pace":4,"twice":false}'), { pace: 'normal', twice: false });
+  assert.deepEqual(read('{"pace":"ruhig","twice":false}'), { pace: 'ruhig', twice: false });
+  assert.deepEqual(readSettings(null), { ...normal, rules: RULES });
+  assert.deepEqual(readSettings({ getItem() { throw new Error('denied'); } }), { ...normal, rules: RULES });
+});
+
+test('a window writes only the settings it has changed, over those another window has set meanwhile', () => {
+  const site = browser(), one = site.window(), other = site.window(), kept = () => JSON.parse(site.records.get(SETTINGS_KEY));
+  const settings = readSettings(one);
+  let mine = writeSettings(one, settings, null);
+  assert.deepEqual(kept(), { pace: 'normal', twice: true });
+  writeSettings(other, { ...settings, pace: 'flott' }, writeSettings(other, readSettings(other), null));
+  mine = writeSettings(one, { ...settings, twice: false }, mine);
+  assert.deepEqual(kept(), { pace: 'flott', twice: false });
+  const { setItem } = one;
+  one.setItem = () => assert.fail('nothing has changed');
+  assert.equal(writeSettings(one, { ...settings, twice: false }, mine), mine);
+  one.setItem = setItem;
+  mine = writeSettings(one, settings, mine);
+  assert.deepEqual(kept(), { pace: 'flott', twice: true }, 'taken back');
+  // What a newer version has added stays, and nothing of the rules is ever written.
+  one.setItem(SETTINGS_KEY, JSON.stringify({ ...kept(), opponents: 'strong' }));
+  writeSettings(one, { ...settings, pace: 'ruhig' }, mine);
+  assert.deepEqual(kept(), { pace: 'ruhig', twice: true, opponents: 'strong' });
+});
+
+test('settings that cannot be written are tried again at the next change', () => {
+  const site = browser(), storage = site.window(), { setItem } = storage, settings = readSettings(storage);
+  storage.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.equal(writeSettings(storage, settings, null), null);
+  storage.setItem = setItem;
+  writeSettings(storage, { ...settings, twice: false }, null);
+  assert.deepEqual(JSON.parse(site.records.get(SETTINGS_KEY)), { pace: 'normal', twice: false });
+  assert.doesNotThrow(() => writeSettings(null, settings, null));
+});
