@@ -20,6 +20,11 @@ test('what was saved is read again, and a first visit finds nothing', () => {
   store.save(record([33, 32]));
   assert.deepEqual(open(site.window()).store.read(), record([33, 32]));
   assert.deepEqual([told, store.newer], [[], false]);
+  for (const [deal, seat] of [[1, 0], [2, 3], [3, 2], [4, 1]]) {
+    store.save(record([], { deal, seat, totals: [0, 0, 0, 0] }));
+    const { deal: again, seat: place, totals } = open(site.window()).store.read();
+    assert.deepEqual([again, place, totals], [deal, seat, [0, 0, 0, 0]]);
+  }
 });
 
 test('a second window takes the game over with its first move, and the first one stops at once and writes no more', () => {
@@ -96,8 +101,10 @@ test('without storage, or where it refuses, the game goes on unsaved and says so
   assert.deepEqual([full.told, saved(site).moves], [['warning'], [33, 32]]);
   // Taken away in the middle.
   storage.getItem = refuse;
-  assert.doesNotThrow(() => { full.store.save(record([33, 32, 32])); full.store.changed({ key: SAVE_KEY }); });
-  assert.deepEqual([full.told.includes('conflict'), saved(site).moves], [false, [33, 32]]);
+  full.store.changed({ key: SAVE_KEY });
+  assert.deepEqual(full.told, ['warning', 'warning']);
+  full.store.save(record([33, 32, 32]));
+  assert.deepEqual([full.told, saved(site).moves], [['warning', 'warning', 'warning'], [33, 32]]);
 });
 
 test('the record of a newer version is left alone, and the page can tell', () => {
@@ -133,6 +140,10 @@ test('a record no evening can go on from is none, and the next one takes its pla
   assert.deepEqual(open(storage).store.read().totals, record().totals);
 });
 
+test('the rules are those of RULES.md: Kontra, a Re also by the partner, none of the extra games, and its prices', () => {
+  assert.deepEqual(RULES, { farbwenz: false, geier: false, kontra: true, partnerRe: true, klopfen: false, ruf: 20, solo: 50, extra: 10 });
+});
+
 test('the settings begin at a normal pace with two taps, and each is read by itself', () => {
   const read = text => {
     const storage = browser().window();
@@ -158,7 +169,10 @@ test('a window writes only the settings it has changed, over those another windo
   writeSettings(other, { ...settings, pace: 'flott' }, writeSettings(other, readSettings(other), null));
   mine = writeSettings(one, { ...settings, twice: false }, mine);
   assert.deepEqual(kept(), { pace: 'flott', twice: false });
+  const { setItem } = one;
+  one.setItem = () => assert.fail('nothing has changed');
   assert.equal(writeSettings(one, { ...settings, twice: false }, mine), mine);
+  one.setItem = setItem;
   mine = writeSettings(one, settings, mine);
   assert.deepEqual(kept(), { pace: 'flott', twice: true }, 'taken back');
   // What a newer version has added stays, and nothing of the rules is ever written.
