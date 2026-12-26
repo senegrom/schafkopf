@@ -3,8 +3,9 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { digitOf, followsPress, heldPress, onePress, press, pressedByKeyboard, repeatedClick, stillLifted } from '../src/lib/press.js';
 
-// Six cards side by side, each 50 wide: what a finger, a mouse and the keys do to them. The first of them ends at 50, the second at 100.
-const CARDS = [20, 11, 27, 22, 17, 26];
+// Six cards side by side, each 50 wide: what a finger, a mouse and the keys do to them. The first of them ends at 50, the second at 100. The third is
+// the Eichel-Sieben, whose number is 0.
+const CARDS = [20, 11, 0, 22, 17, 26];
 const [FIRST, SECOND, THIRD, , , LAST] = CARDS;
 const x = card => CARDS.indexOf(card) * 50 + 25;
 
@@ -169,7 +170,12 @@ test('the numbers and the arrows lift a card, the same number or Enter plays it'
   assert.equal(of.lifted, LAST, 'from none to the last');
   for (const key of ['7', '8', '9', '0', 'a', '', 'Escape', ' ']) of.key(key);
   assert.deepEqual([of.lifted, of.did.length], [LAST, 2], 'no card has these');
-  handOf().key('Enter');
+  const none = handOf();
+  none.key('Enter');
+  assert.deepEqual([none.lifted, none.did], [null, []]);
+  none.key('3');
+  none.key('Enter');
+  assert.deepEqual(none.did, [{ play: THIRD }]);
   const early = handOf({ open: [] });
   early.key('3');
   early.key('3');
@@ -226,6 +232,7 @@ test('at the start of a turn the only card that may go is lifted, and else the o
   assert.equal(lifted(THIRD, []), THIRD, 'while others play');
   assert.equal(lifted(THIRD, [], [FIRST, SECOND]), null, 'a card that is gone');
   assert.equal(lifted(null, []), null);
+  assert.equal(lifted(FIRST, [SECOND, THIRD]), null);
 });
 
 test('whatever is done to the hand, only a card that may go is played, by a finger that came to it in this turn', () => {

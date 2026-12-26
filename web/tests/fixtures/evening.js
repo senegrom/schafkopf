@@ -1,4 +1,4 @@
-/** An evening with the made-up deal, a clock in the test's hands and a browser's storage, for the tests of the session. */
+/** An evening for the tests of the session: a clock in the test's hands, a browser's storage, and the made-up deal unless another is given. */
 import assert from 'node:assert/strict';
 import { TableSession } from '../../src/lib/session.js';
 import { RULES } from '../../src/lib/settings.js';
@@ -23,11 +23,11 @@ export function chance(seed) {
 }
 
 /** Opens the page in one window. `shown` holds every picture and when it came, and `records` what was saved then, which has to be that picture. */
-export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', random = chance(7), onChange = () => {}, onConflict = () => {}, rules = RULES } = {}) {
+export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', random = chance(7), onChange = () => {}, rules = RULES, Deal = MadeUpDeal } = {}) {
   const storage = site.window(), shown = [], records = [], told = [];
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
-    site, shown, records, told, settings: { pace, twice: true, rules }, session: null,
+    site, shown, records, told, settings: { pace, twice: true, rules }, session: null, Deal,
     /** The record as this window read it or wrote it last, and so whether the game is still its own. */
     knows: null,
     get isOwner() { return page.knows === (site.records.get(SAVE_KEY) ?? null); },
@@ -36,7 +36,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     /** The stages with the times since `from`, one after another. */
     stages: (from = 0) => shown.map(({ at, state }) => `${at - from} ${state.stage}`),
   };
-  const store = new Store(storage, { conflict() { told.push('conflict'); page.session?.dispose(); onConflict(); }, warning() { told.push('warning'); } });
+  const store = new Store(storage, { conflict() { told.push('conflict'); page.session?.dispose(); }, warning() { told.push('warning'); } });
   storage.listeners.push(event => store.changed(event));
   const { setItem } = storage, read = store.read.bind(store);
   store.read = () => {
@@ -49,7 +49,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     setItem(key, text);
   };
   page.store = store;
-  page.session = new TableSession(MadeUpDeal, { players, store, settings: () => page.settings, random, onChange(state) {
+  page.session = new TableSession(Deal, { players, store, settings: () => page.settings, random, onChange(state) {
     assert.equal(state, page.session.state);
     // A window that has not heard yet of the other one may turn a page of its old game.
     if (page.isOwner) assertSaved(page, state);
@@ -62,8 +62,8 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
 }
 
 /** The record gives the very picture that is shown: whoever loads the page now sees the same. */
-export function assertSaved({ saved }, state) {
-  const deal = MadeUpDeal.restore(saved.rules, saved.seat, saved.cards, saved.moves);
+export function assertSaved({ saved, Deal }, state) {
+  const deal = Deal.restore(saved.rules, saved.seat, saved.cards, saved.moves);
   try {
     assert.deepEqual([saved.format, saved.deal, saved.totals, deal.view()], [1, state.deal, state.totals, state.view]);
   } finally {

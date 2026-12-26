@@ -26,7 +26,7 @@
 </script>
 
 <footer class:wide>
-  {#if time !== null}{#key `${shown}${time}`}<i class="time" class:paused style:--left="{time}ms" style:--share={whole ? time / whole : 1}></i>{/key}{/if}
+  {#if time !== null}{#key `${shown}${time}`}<i class="time" class:paused style:--left={`${time}ms`} style:--share={whole ? time / whole : 1}></i>{/key}{/if}
   {#if left}<div class="left"><Button words={left.words} small={left.small} faint={left.faint} onpress={chosen(left)} /></div>{/if}
   {#if !wide}
     <section class="you" aria-label={you.name}>
@@ -38,7 +38,7 @@
 </footer>
 
 <style>
-  footer { --side-button: 88px; --size-you: min(1rem, 4.8vw); --size-tag: min(.8125rem, 4vw); position: relative; display: grid; grid-template-columns: var(--side-button) minmax(0, 1fr) var(--side-button); align-items: center;
+  footer { --side-button: 88px; --size-you: min(1rem, 4.8vw); --size-tag: min(.875rem, 4vw); position: relative; display: grid; grid-template-columns: var(--side-button) minmax(0, 1fr) var(--side-button); align-items: center;
     min-height: calc(max(var(--foot-high), var(--size-button) * 3.75) + env(safe-area-inset-bottom, 0px)); padding: 6px max(8px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
   /* At the side a button's two words stand one over the other. */
   footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; }

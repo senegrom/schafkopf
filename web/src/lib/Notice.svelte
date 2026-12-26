@@ -16,8 +16,8 @@
 </dialog>
 
 <style>
-  dialog { width: min(100vw - 32px, 420px); padding: 24px 20px; border: 1px solid var(--gold); border-radius: 18px; background: var(--sheet); color: inherit; text-align: center; box-shadow: 0 8px 40px #0008; }
+  dialog { width: min(100vw - 32px, 420px); padding: min(24px, 6vh) 20px; border: 1px solid var(--gold); border-radius: 18px; background: var(--sheet); color: inherit; text-align: center; box-shadow: 0 8px 40px #0008; }
   dialog::backdrop { background: #0a1a12b3; }
-  p { font-size: 1.1875rem; font-weight: 700; text-wrap: balance; }
-  div { width: min(100%, 220px); margin: 20px auto 0; }
+  p { font-size: min(1.1875rem, 7vw, 9vh); font-weight: 700; text-wrap: balance; }
+  div { width: min(100%, 220px); margin: min(20px, 5vh) auto 0; }
 </style>

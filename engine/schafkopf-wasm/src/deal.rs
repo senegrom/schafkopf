@@ -878,6 +878,15 @@ mod tests {
     }
 
     #[test]
+    fn a_sie_lies_open_and_the_other_hands_stay_as_they_were() {
+        let all_eight = "EO GO HO SO EU GU HU SU";
+        let view = Deal::restore(Rules::default(), 0, &table(["HA H10 EA E9 GK G7 SA S8", all_eight, "", ""]), &[]).unwrap().view();
+        assert_eq!((names(&view.hand).as_str(), view.gap), ("HA H10 EA E9 GK G7 SA S8", 2), "sorted as for a Ruf");
+        assert_eq!((view.sie.as_deref().map(names), names(&view.trumps)), (Some(all_eight.into()), all_eight.into()));
+        assert_eq!((view.phase.as_str(), view.turn, view.declarer, view.holder, view.said), ("over", None, Some(1), None, vec![]));
+    }
+
+    #[test]
     fn asked_for_klopfen_one_sees_four_cards() {
         let mut deal = Deal::fresh(everything(), 0, 5).unwrap();
         let view = deal.view();

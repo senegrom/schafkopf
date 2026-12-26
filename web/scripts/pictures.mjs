@@ -49,6 +49,13 @@ function look(large) {
     if (!card && Math.min(box.width, box.height) < 43.9) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
   }
 
+  // A box may not grow over its neighbour.
+  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, .line')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
+  for (const [element, box] of boxes) {
+    if (!within(box, all, .5)) wrong.add(`${called(element)} leaves the window`);
+    for (const [other, its] of boxes) if (element !== other && box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5) wrong.add(`${called(element)} lies on ${called(other)}`);
+  }
+
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
     const parent = text.parentElement, held = parent.closest('button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
@@ -96,7 +103,7 @@ async function opened([width, height]) {
     await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
     await page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, FONT);
     // The line that runs down over a question stands still where it begins.
-    await page.evaluate(() => { for (const motion of document.getAnimations()) if (motion.playState === 'running') { motion.pause(); motion.currentTime = 0; } });
+    await page.evaluate(() => { for (const motion of document.querySelector('.time')?.getAnimations() ?? []) { motion.pause(); motion.currentTime = 0; } });
     await atRest(page);
   };
   return { browser, page, show, text };
@@ -116,24 +123,14 @@ async function photograph({ page, show, text }, name, where) {
   return found;
 }
 
-/** All pictures in one window. Chrome sometimes stops drawing on a busy machine; a new one then takes the picture again. */
+/** All pictures in one window. */
 async function photographAll(size) {
-  const where = size.join('x');
-  let shown = await opened(size);
-  for (const name of names) {
-    for (let again = 0; ; again++) {
-      try {
-        for (const what of await photograph(shown, name, where)) wrong.push(`${name} ${where}: ${what}`);
-        break;
-      } catch (error) {
-        await shown.browser.close();
-        if (again === 2) throw error;
-        console.log(`${name} ${where} is taken again: ${error.message}`);
-        shown = await opened(size);
-      }
-    }
+  const where = size.join('x'), shown = await opened(size);
+  try {
+    for (const name of names) for (const what of await photograph(shown, name, where)) wrong.push(`${name} ${where}: ${what}`);
+  } finally {
+    await shown.browser.close();
   }
-  await shown.browser.close();
 }
 
 try {
