@@ -22,7 +22,7 @@ python -m neural.train --name first --shape small   # training on a graphics car
 cd web
 npm ci
 npm run wasm        # the engine for the page; needs wasm-pack 0.15 and Rust's target wasm32-unknown-unknown
-npm run dev         # the page while it is worked on; VITE_LAN=1 also shows it to a phone in the same network
+npm run dev         # the page while it is worked on, and at /gallery.html all its pictures; VITE_LAN=1 also shows it to a phone in the same network
 npm run verify      # all that GitHub checks of the page before main is published; needs Chrome
 ```
 
