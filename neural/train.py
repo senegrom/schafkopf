@@ -1,0 +1,483 @@
+"""Self-play: the network sits at all four seats, plays a few thousand deals, and learns from what each deal paid (PPO, as in mahjong).
+
+How good a move was is measured by a judge who sees every hand and says what each move is worth to each of the four. What was drawn by
+chance later in the deal, by anybody, is taken out of the measure move by move: "Q-boosting", arXiv 2605.19235, formulas 3.2 and 3.3.
+
+    python -m neural.train --name first --shape small --generations 200
+
+`runs/<name>/log.jsonl` gets a line a generation, and `latest.pt` can be gone on from with `--resume`. `mean.pt` is the mean of the last
+networks, which plays steadier than any of them. Every few generations both are measured against the plain player (`duel`), which the
+network never plays against while it learns.
+
+This PC is shared. Twice a minute the run looks whether somebody else wants the card (`neural/card.py`), and if so it saves itself and
+ends, with an exit code that tells whoever starts it again. All its data lies on the card; Windows counts that as reserved on the PC as well, so `--card-gb`
+limits it, and the run does not start without room for it."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import sys
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+from .arena import ACTIONS, CARDS, ENGINE, LED, NAMES, NETWORK, ORACLE, PLAIN, PLANES, Arena
+from .card import RUNS, Guard, memory, only_one, too_little_memory, who_wants_the_card
+from .model import SHAPES, Combined, Shape, save
+from .recorded import Asked, Recorded
+
+#: A payment of a hundred is a value of one.
+SCALE = 100.0
+#: The deals of every duel, far from those that are learned from.
+DUEL_SEED = 10**12
+#: How a run ends that has given way.
+GAVE_WAY = 3
+
+
+class GiveWay(Exception):
+    """Somebody else wants the card."""
+
+
+def autocast():
+    return torch.autocast("cuda", torch.bfloat16)
+
+
+@dataclass
+class Rollout:
+    planes: torch.Tensor
+    hidden: torch.Tensor
+    legal: torch.Tensor
+    action: torch.Tensor
+    logp: torch.Tensor
+    #: What every move was worth to the one to move, as the judge saw it.
+    worth: torch.Tensor
+    #: What the move played turned out to be worth to each of the four, the one to move first: that, and what the rest of the deal added.
+    target: torch.Tensor
+    #: How far the moves played were from the mean of the open ones: the scale of the lesson.
+    spread: float
+    results: dict[str, np.ndarray]
+
+
+class Store:
+    """Room on the card for the positions of a generation, the same for every generation: planes, what is hidden, the open moves, the move
+    played, how likely it was, and what every move was worth. Joining the pieces of a generation would need twice the room."""
+
+    def __init__(self, positions: int) -> None:
+        self.full, self.columns = 0, []
+        self._widen(positions)
+
+    def _widen(self, positions: int) -> None:
+        kinds = ((PLANES, CARDS), torch.uint8), ((ORACLE, CARDS), torch.uint8), ((ACTIONS,), torch.uint8), ((), torch.long), ((), torch.float), ((ACTIONS,), torch.half)
+        old = self.columns or [None] * len(kinds)
+        for i, ((shape, kind), column) in enumerate(zip(kinds, old)):
+            wide = torch.empty((positions, *shape), dtype=kind, device="cuda")
+            if column is not None:
+                wide[: self.full] = column[: self.full]
+            old[i] = wide
+        self.columns = old
+
+    def add(self, *pieces: torch.Tensor) -> None:
+        end = self.full + len(pieces[0])
+        if end > len(self.columns[0]):
+            self._widen(end + end // 8)
+        for column, piece in zip(self.columns, pieces, strict=True):
+            column[self.full : end] = piece
+        self.full = end
+
+    def take(self) -> list[torch.Tensor]:
+        """What has been added since the last time; it stands until something is added again."""
+        full, self.full = self.full, 0
+        return [column[:full] for column in self.columns]
+
+
+@torch.no_grad()
+def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, trace: float, guard: Guard) -> Rollout:
+    """Plays `deals` deals with the network at every seat. In a share of them, `led`, the plain player speaks and names in its place, so
+    that there are always games to learn the play of the cards from, even when it has just learned that passing costs nothing."""
+    kinds = np.full((deals, 4), NETWORK)
+    kinds[np.random.default_rng(seed).random(deals) < led] = LED
+    arena = Arena(deals, seed, kinds)
+    course = []
+    store.take()
+    while True:
+        tables, seats, _ = arena.pending()
+        if not len(tables):
+            break
+        if guard.wanted():
+            raise GiveWay
+        planes, hidden, legal = (torch.from_numpy(a).cuda(non_blocking=True) for a in arena.observe(tables))
+        logits, worth = decide(planes, legal, hidden)
+        gumbel = -torch.rand_like(logits).clamp_(1e-20, 1 - 1e-7).log_().neg_().log_()
+        action = (logits + gumbel).argmax(-1)
+        arena.step(tables, action.cpu().numpy())
+        logps = logits.log_softmax(-1)
+        store.add(planes, hidden, legal, action, logps.gather(1, action[:, None]).squeeze(1), worth[:, 0])
+        # Where each of the four sits, seen from the one to move; what the position is worth to them, and what the move played is.
+        round_table = (torch.from_numpy(seats).cuda().long()[:, None] + torch.arange(4, device="cuda")) % 4
+        value = (logps.exp()[:, None] * worth).sum(-1)
+        played = worth.gather(2, action[:, None, None].expand(-1, 4, 1)).squeeze(2)
+        course.append((torch.from_numpy(tables.astype(np.int64)).cuda()[:, None], round_table, value, played))
+    results = arena.results()
+
+    # From the payment back through every decision at the table, whoever made it. If the judge were right, nothing would be left over.
+    after = torch.from_numpy(results["payment"]).cuda() / SCALE
+    carried = torch.zeros_like(after)
+    target, gains = [], []
+    for table, round_table, value, played in reversed(course):
+        gain = after[table, round_table] - played + trace * carried[table, round_table]
+        after[table, round_table], carried[table, round_table] = value, gain
+        target.append(played + gain)
+        gains.append((played + gain - value)[:, 0])
+    return Rollout(*store.take(), torch.cat(target[::-1]), float(torch.cat(gains).std()), results)
+
+
+@torch.no_grad()
+def settle_norms(net: Combined, planes: torch.Tensor, batch: int, rounds: int = 8) -> None:
+    """Takes the running figures of Mortal's BatchNorm anew from positions just played. They stand still while the policy learns."""
+    norms = [module for module in net.mortal.modules() if isinstance(module, nn.BatchNorm1d)]
+    for norm in norms:
+        norm.reset_running_stats()
+        norm.momentum = None
+        norm.train()
+    for _ in range(rounds):
+        with autocast():
+            net.mortal.brain(planes[torch.randint(len(planes), (batch,), device="cuda")].float() / 255)
+    for norm in norms:
+        norm.momentum = 0.01
+        norm.eval()
+
+
+class Mean:
+    """The mean of the last networks: its numbers alone. To play as the mean, the one network on the card takes them on for a while, so that
+    its recordings serve both."""
+
+    def __init__(self, net: Combined) -> None:
+        self.net, self.state = net, {name: tensor.clone() for name, tensor in net.state_dict().items()}
+
+    @torch.no_grad()
+    def add(self, keep: float) -> None:
+        """Every generation counts a little less than the next: `keep` of the mean stays when a new network is added."""
+        mine = [self.state[name] for name, _ in self.net.named_parameters()]
+        torch._foreach_lerp_(mine, list(self.net.parameters()), 1 - keep)
+
+    @contextlib.contextmanager
+    def worn(self):
+        self._change_places()
+        try:
+            yield self.net
+        finally:
+            self._change_places()
+
+    @torch.no_grad()
+    def _change_places(self) -> None:
+        for name, tensor in self.net.state_dict().items():
+            other = self.state[name].clone()
+            self.state[name].copy_(tensor)
+            tensor.copy_(other)
+
+
+def two_parts(net: Combined) -> tuple[list[nn.Parameter], list[nn.Parameter]]:
+    """What plays, and what judges and guesses beside it: each is clipped by itself, so that a surprised critic does not hold the policy up."""
+    beside = [net.ours.value, net.ours.belief, net.ours.hands, net.ours.oracle, net.ours.oracle_cards, net.ours.oracle_pooled, net.fuse.value_fix, net.fuse.hands_fix]
+    beside = [parameter for module in beside for parameter in module.parameters()]
+    known = set(map(id, beside))
+    return [parameter for parameter in net.parameters() if id(parameter) not in known], beside
+
+
+#: What a lesson tells of itself, in this order.
+FIGURES = ("entropy", "judged", "public", "guessed", "clipped", "kl")
+
+
+def lesson(net: Combined, args: argparse.Namespace):
+    """The lesson from one part of a batch, to be recorded: it adds to the gradients and returns the `FIGURES`, both weighed by `share`."""
+
+    def run(planes, hidden, legal, action, logp, worth, target, spread, entropy_weight, share) -> torch.Tensor:
+        with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
+            logits, judge, value, hands = net.everything(planes, legal, hidden)
+        logps = logits.log_softmax(-1)
+        chances = logps.exp()
+        moved = logps.gather(1, action[:, None]).squeeze(1) - logp
+        ratio = moved.exp()
+        # Against what the policy would get here as it is now, by the judge's word when the deal was played.
+        gain = (target[:, 0] - (chances.detach() * worth).sum(-1)) / spread
+        surrogate = torch.min(ratio * gain, ratio.clamp(1 - args.clip, 1 + args.clip) * gain).mean()
+        entropy = -(chances * logps.masked_fill(legal == 0, 0.0)).sum(-1).mean()
+        judged = F.mse_loss(judge.gather(2, action[:, None, None].expand(-1, 4, 1)).squeeze(2), target)
+        public = F.mse_loss(value, target[:, 0])
+        # Which of the other three holds a card, asked of the cards that one of them holds.
+        holder = hidden > 0
+        guessed = -(hands.log_softmax(1) * holder).sum() / holder.sum().clamp(min=1)
+        loss = -surrogate - entropy_weight * entropy + args.value_weight * (judged + public) + args.belief_weight * guessed
+        (loss * share).backward()
+        clipped = ((ratio - 1).abs() > args.clip).float().mean()
+        return torch.stack([entropy, judged, public, guessed, clipped, (ratio - 1 - moved).mean()]).detach() * share
+
+    return run
+
+
+def blank_question(size: int) -> list[torch.Tensor]:
+    """What `decide` is asked, in shape and kind."""
+    shapes = (PLANES, CARDS), (ACTIONS,), (ORACLE, CARDS)
+    return [torch.ones((size, *shape), dtype=torch.uint8, device="cuda") for shape in shapes]
+
+
+def blank_lesson(size: int) -> list[torch.Tensor]:
+    """What a lesson is given, in shape and kind."""
+    planes, legal, hidden = blank_question(size)
+    action, one = torch.zeros(size, dtype=torch.long, device="cuda"), torch.ones(size, device="cuda")
+    return [planes, hidden, legal, action, one, one[:, None].expand(-1, ACTIONS).half(), one[:, None].expand(-1, 4), *(one[0] for _ in range(3))]
+
+
+def learn(teach: Recorded, optimiser: torch.optim.Optimizer, rollout: Rollout, args: argparse.Namespace, entropy_weight: float, guard: Guard) -> dict[str, float]:
+    """Learns from what was played; asked to give way, from as much of it as was possible until then."""
+    plays, beside = (group["params"] for group in optimiser.param_groups)
+    spread, weight, share = (torch.tensor(number, device="cuda") for number in (rollout.spread, entropy_weight, args.part / args.batch))
+    columns = rollout.planes, rollout.hidden, rollout.legal, rollout.action, rollout.logp, rollout.worth, rollout.target
+    figures, norms = [], []
+    for epoch in range(args.epochs):
+        begun = len(figures)
+        for batch in torch.randperm(len(rollout.action), device="cuda").split(args.batch):
+            # What is left over at the end waits for the next epoch, in which the order is another.
+            if len(batch) < args.batch or guard.wanted():
+                break
+            # In parts, whose gradients add up to the batch's: the memory that one part needs is all that learning needs.
+            optimiser.zero_grad(set_to_none=False)
+            figures.append(sum(teach(*(column[at] for column in columns), spread, weight, share).clone() for at in batch.split(args.part)))
+            norms.append(nn.utils.clip_grad_norm_(plays, 1.0, error_if_nonfinite=True))
+            nn.utils.clip_grad_norm_(beside, 1.0, error_if_nonfinite=True)
+            optimiser.step()
+        if len(figures) == begun:
+            break
+        kl = float(torch.stack(figures[begun:]).mean(0)[-1])
+        if kl > args.target_kl or guard.wanted():
+            break
+    if not figures:
+        raise GiveWay
+    out = dict(zip(FIGURES, torch.stack(figures).mean(0).tolist()))
+    return {
+        "entropy": out["entropy"], "kl": kl, "clipped": out["clipped"], "grad": float(torch.stack(norms).mean()), "epochs": epoch + 1, "updates": len(figures),
+        # How much of what a deal pays the judge foresees, with every hand open, and how much the player.
+        "foreseen_open": 1 - out["judged"] / float(rollout.target.var()), "foreseen": 1 - out["public"] / float(rollout.target[:, 0].var()),
+        "belief": out["guessed"], "spread": rollout.spread,
+    }
+
+
+@torch.no_grad()
+def match(players: dict[int, Asked], kinds: np.ndarray, seed: int, guard: Guard | None = None) -> dict[str, np.ndarray]:
+    """Plays one deal for each row of `kinds`, every network by its likeliest move."""
+    arena = Arena(len(kinds), seed, kinds)
+    while True:
+        tables, _, who = arena.pending()
+        if not len(tables):
+            return arena.results()
+        if guard and guard.wanted():
+            raise GiveWay
+        planes, hidden, legal = arena.observe(tables)
+        moves = np.empty(len(tables), np.uint8)
+        for kind, net in players.items():
+            rows = np.flatnonzero(who == kind)
+            if len(rows):
+                # The judge answers too, but only the moves are read.
+                logits, _ = net(*(torch.from_numpy(seen[rows]).cuda() for seen in (planes, legal, hidden)))
+                moves[rows] = logits.argmax(-1).cpu().numpy()
+        arena.step(tables, moves)
+
+
+def duel(net: Asked, deals: int, seed: int = DUEL_SEED, against: int = PLAIN, other: Asked | None = None, guard: Guard | None = None) -> dict:
+    """The network alone against three of the other kind, on the same deals from each of the four seats. Four of a kind would come out at
+    exactly nothing, so the mean is what the network is better by, in the units of the tariff (a Ruf is 20), a deal."""
+    players = {NETWORK: net} | ({against: other} if other else {})
+    gain, names, own = np.zeros(deals), np.zeros(len(NAMES)), []
+    for seat in range(4):
+        kinds = np.full((deals, 4), against)
+        kinds[:, seat] = NETWORK
+        results = match(players, kinds, seed, guard)
+        gain += results["payment"][:, seat] / 4
+        mine = results["declarer"] == seat
+        own.append(results["payment"][mine, seat])
+        names += np.bincount(results["name"][mine], minlength=len(NAMES))
+    own = np.concatenate(own)
+    return {
+        "gain": round(float(gain.mean()), 2), "error": round(float(gain.std() / deals**0.5), 2), "plays": round(len(own) / (4 * deals), 3),
+        "wins": round(float((own > 0).mean()), 3) if len(own) else None,
+        "named": {name: int(n) for name, n in zip(NAMES, names) if n},
+    }
+
+
+def states(folder: Path) -> list[Path]:
+    """What the run has saved of itself, oldest first."""
+    return sorted(folder.glob("state-*.pt"), key=lambda file: int(file.stem.removeprefix("state-")))
+
+
+def save_state(folder: Path, generation: int, net: Combined, mean: Mean, optimiser: torch.optim.Optimizer) -> None:
+    """Everything a run needs to go on, in one file. The last two are kept: if the PC stops in the middle of writing, one is whole."""
+    file = folder / f"state-{generation}.pt"
+    with file.with_suffix(".part").open("wb") as part:
+        parts = {"net": net.state_dict(), "mean": mean.state, "optimiser": optimiser.state_dict()}
+        torch.save({"generation": generation, "shape": asdict(net.shape), "engine": ENGINE, **parts}, part)
+        part.flush()
+        os.fsync(part.fileno())
+    file.with_suffix(".part").replace(file)
+    for old in states(folder)[:-2]:
+        old.unlink()
+
+
+def newest_state(folder: Path) -> dict | None:
+    for file in reversed(states(folder)):
+        try:
+            return torch.load(file, map_location="cpu", weights_only=True)
+        except Exception as fault:  # noqa: BLE001 - whatever is wrong with a file that was cut off, the one before it is read
+            print(f"{file.name} cannot be read ({fault}); the one before it is taken", flush=True)
+    return None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--shape", choices=SHAPES, default="small")
+    parser.add_argument("--generations", type=int, default=200, help="how many the rates below are spread over, and where the run ends")
+    parser.add_argument("--deals", type=int, default=4096, help="deals a generation")
+    parser.add_argument("--batch", type=int, default=2048)
+    parser.add_argument("--part", type=int, default=2048, help="how much of a batch is learned from at once")
+    parser.add_argument("--card-gb", type=float, default=4.0, help="the most the run may take of the card's memory")
+    parser.add_argument("--mean", type=float, default=0.9, help="how much of the mean network stays when a new one is added")
+    parser.add_argument("--epochs", type=int, default=3)
+    parser.add_argument("--lr", type=float, nargs=2, default=(3e-4, 1e-4), help="at the start and at the end, as the next two")
+    parser.add_argument("--entropy", type=float, nargs=2, default=(0.02, 0.002))
+    parser.add_argument("--led", type=float, nargs=2, default=(0.5, 0.1), help="share of the deals the plain player bids in")
+    parser.add_argument("--clip", type=float, default=0.2)
+    parser.add_argument("--target-kl", type=float, default=0.03)
+    parser.add_argument("--trace", type=float, default=0.95)
+    parser.add_argument("--value-weight", type=float, default=0.5)
+    parser.add_argument("--belief-weight", type=float, default=0.1)
+    parser.add_argument("--duel-every", type=int, default=10)
+    parser.add_argument("--duel-deals", type=int, default=4096)
+    parser.add_argument("--save-every", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args()
+    folder = RUNS / args.name
+    lock = only_one(folder / "running.lock")
+    if lock is None:
+        sys.exit(f"{args.name} is running already")
+    if wanted := who_wants_the_card():
+        print(f"the graphics card is wanted: {wanted}", flush=True)
+        sys.exit(GAVE_WAY)
+    if reason := too_little_memory(args.card_gb):
+        print(f"not now: {reason}", flush=True)
+        sys.exit(GAVE_WAY)
+    if bool(states(folder)) != args.resume:
+        sys.exit(f"{folder} has nothing to go on from" if args.resume else f"{folder} has a run already; --resume goes on with it")
+    torch.cuda.set_per_process_memory_fraction(args.card_gb * 2**30 / torch.cuda.get_device_properties(0).total_memory)
+    torch.set_float32_matmul_precision("high")
+    torch.backends.cudnn.benchmark = True
+
+    state = newest_state(folder) if args.resume else None
+    if args.resume and state is None:
+        sys.exit(f"nothing in {folder} can be read")
+    if state and state["engine"] != ENGINE:
+        sys.exit(f"{args.name} was begun with the engine {state['engine']}, and this is {ENGINE}: set SCHAFKOPF_ENGINE to go on with its own")
+    begin = state["generation"] if state else 0
+    torch.manual_seed(args.seed * 1_000_003 + begin)
+    net = Combined(Shape(**{key: tuple(value) for key, value in state["shape"].items()}) if state else SHAPES[args.shape]).cuda().eval()
+    plays, beside = two_parts(net)
+    optimiser = torch.optim.AdamW([{"params": plays}, {"params": beside}], lr=args.lr[0], weight_decay=1e-4, fused=True)
+    if state:
+        net.load_state_dict(state["net"])
+    mean = Mean(net)
+    if state:
+        for name, tensor in mean.state.items():
+            tensor.copy_(state["mean"][name])
+        optimiser.load_state_dict(state["optimiser"])
+        del state
+    log = (folder / "log.jsonl").open("a", encoding="utf-8")
+    guard = Guard()
+
+    # Everything the card does over and over is recorded first. The recordings share their memory, as none of them needs what another has
+    # left there; the questions come before the lesson, whose many small pieces fit into their few big ones, but not the other way round.
+    # The lesson adds to gradients that are there.
+    if args.batch % args.part:
+        sys.exit("a batch has to be made of whole parts")
+    pool = torch.cuda.graph_pool_handle()
+    decide = Asked(net.decide, pool)
+    decide(*blank_question(1))
+    asked = torch.cuda.memory_reserved()
+    for parameter in net.parameters():
+        parameter.grad = torch.zeros_like(parameter)
+    teach = Recorded(lesson(net, args), blank_lesson(args.part), pool)
+    taught = torch.cuda.memory_reserved()
+    store = Store(args.deals * 26)
+
+    def note(**line) -> None:
+        print(json.dumps(line), file=log, flush=True)
+        print(json.dumps(line), flush=True)
+
+    def measure(generation: int) -> dict:
+        """Both networks against the plain player, and both as files to play with."""
+        save(net, folder / "latest.pt", generation=generation)
+        both = {"duel": duel(decide, args.duel_deals, guard=guard)}
+        with mean.worn():
+            save(net, folder / "mean.pt", generation=generation)
+            both["duel_mean"] = duel(decide, args.duel_deals, guard=guard)
+        return both | {"memory": {"card": round(torch.cuda.max_memory_reserved() / 2**30, 1), "free_and_reserved": [round(gb, 1) for gb in memory()]}}
+
+    recorded = [round(size / 2**30, 2) for size in (asked, taught, torch.cuda.memory_reserved())]
+    note(run=args.name, engine=ENGINE, begins_at=begin, recorded_gb=recorded, **{key: value for key, value in vars(args).items() if key not in ("name", "resume")})
+    finished = begin
+    try:
+        if not begin:
+            note(generation=0, duel=duel(decide, args.duel_deals, guard=guard))
+        elif begin == args.generations:
+            # The run had to give way in its last duel.
+            note(generation=begin, **measure(begin))
+        for generation in range(begin, args.generations):
+            began = time.perf_counter()
+            # From the first generation of the whole run to its last, the rates fall by a factor and the share by an amount.
+            done = generation / max(args.generations - 1, 1)
+            lr, entropy = (first * (last / first) ** done for first, last in (args.lr, args.entropy))
+            led = args.led[0] + (args.led[1] - args.led[0]) * done
+            for group in optimiser.param_groups:
+                group["lr"] = lr
+            # Seeds of deals: a stretch of its own for every generation, and for every run.
+            rollout = self_play(decide, store, args.deals, args.seed * 10**9 + generation * args.deals, led, args.trace, guard)
+            played = time.perf_counter()
+            if generation == 0:
+                # Before the first lesson: nothing changes by it, as every move is still equally likely.
+                settle_norms(net, rollout.planes, args.batch)
+            learned = learn(teach, optimiser, rollout, args, entropy, guard)
+            settle_norms(net, rollout.planes, args.batch)
+            mean.add(args.mean)
+            finished = generation + 1
+            measured = finished % args.duel_every == 0 or finished == args.generations
+            if measured:
+                with mean.worn():
+                    settle_norms(net, rollout.planes, args.batch)
+            results = rollout.results
+            named = np.bincount(results["name"][results["name"] >= 0], minlength=len(NAMES)) / args.deals
+            shares = {"none": 1 - named.sum(), "ruf": named[:3].sum(), "wenz": named[3], "solo": named[9:13].sum(), "tout": named[13:23].sum()}
+            line = {key: round(value, 4) for key, value in learned.items()} | {"shares": {key: round(float(share), 3) for key, share in shares.items()}}
+            line |= {"positions": len(rollout.action), "seconds": [round(played - began, 1), round(time.perf_counter() - played, 1)]}
+            del rollout, results
+            note(generation=finished, at=time.strftime("%H:%M:%S"), **line)
+            if measured:
+                note(generation=finished, **measure(finished))
+            if finished % args.save_every == 0 or finished == args.generations:
+                save_state(folder, finished, net, mean, optimiser)
+            if guard.wanted():
+                raise GiveWay
+    except GiveWay:
+        if finished and not (folder / f"state-{finished}.pt").exists():
+            save_state(folder, finished, net, mean, optimiser)
+        note(generation=finished, at=time.strftime("%H:%M:%S"), gives_way_to=guard.reason)
+        sys.exit(GAVE_WAY)
+
+
+if __name__ == "__main__":
+    main()

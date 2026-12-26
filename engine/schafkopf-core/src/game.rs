@@ -1,0 +1,901 @@
+//! One deal, from the cards to the payment. Seat 0 speaks and leads first; seat 3 is the dealer. The numbers R1 to R61 and X1 to X3 are
+//! those of RULES.md.
+
+use crate::cards::*;
+use crate::rules::*;
+
+/// The moves: a card, or one of these. `PASS` is also "no" to knocking, to Kontra and to Re.
+pub const PASS: usize = 32;
+/// "I play", and at every later turn of the auction "I too": the next class above.
+pub const PLAY: usize = 33;
+/// The first of the games to name (`Contract::named`).
+pub const NAME: usize = 34;
+/// Kontra, and Re after one.
+pub const KONTRA: usize = NAME + NAMES;
+pub const KNOCK: usize = KONTRA + 1;
+pub const ACTIONS: usize = KNOCK + 1;
+/// The open moves are the bits of one number (`Game::legal`).
+const _: () = assert!(ACTIONS <= 64);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Phase {
+    /// Each seat may knock after its first four cards, which doubles the deal (X1).
+    Knock,
+    /// The auction: who plays.
+    Say,
+    /// Whoever plays names the game.
+    Name,
+    /// Everybody is asked for Kontra and then for Re, also who may not say it, so that nobody is given away by not being asked: before the
+    /// lead, and once more when the first card lies (R43).
+    Kontra,
+    Re,
+    /// After a Kontra before the lead, whoever plays alone may still make it a Tout (R23): the move is the name of the game as Tout.
+    Tout,
+    Play,
+    Over,
+}
+
+/// Who plays. The seats speak in turn; as soon as two want to, they settle it between them before the next one speaks. Nobody says more
+/// than the class: which game it is comes at the end (R17 to R23).
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Auction {
+    /// Who would play as things stand, and who speaks against that.
+    pub holder: Option<usize>,
+    pub challenger: Option<usize>,
+    /// The class promised so far (`Contract::class`); 0 while nobody plays.
+    pub class: u8,
+    /// The highest class each seat has said, and who has passed.
+    pub said: [u8; 4],
+    pub passed: [bool; 4],
+    /// How many seats have had their say.
+    spoken: usize,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Trick {
+    pub leader: usize,
+    /// By seat.
+    pub cards: [Option<Card>; 4],
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Game {
+    pub rules: Rules,
+    /// The first four cards of each hand, the hands as dealt, and what is left of them.
+    pub first: [u32; 4],
+    pub dealt: [u32; 4],
+    pub hands: [u32; 4],
+    pub phase: Phase,
+    pub turn: usize,
+    pub knocked: [bool; 4],
+    pub auction: Auction,
+    /// The game, its number and who named it. A Sie has no number, and a deal that was thrown in has no game.
+    pub contract: Option<Contract>,
+    pub name: Option<usize>,
+    pub declarer: Option<usize>,
+    /// Who holds the called Sau. Not everybody knows it: see `known_partner`.
+    pub partner: Option<usize>,
+    /// Who said them, and whether before the lead already.
+    pub kontra: Option<usize>,
+    pub re: Option<usize>,
+    pub kontra_before_lead: bool,
+    pub re_before_lead: bool,
+    /// The game was made a Tout after such a Kontra (R23).
+    pub made_tout: bool,
+    pub tricks: [Trick; 8],
+    /// The trick being played, and how many cards lie in it.
+    pub trick: usize,
+    pub on_table: usize,
+    pub taken: [u32; 4],
+    pub won: [u8; 4],
+    pub played: u32,
+    /// The cards each seat has shown not to hold, by not following.
+    pub lacks: [u32; 4],
+    /// The called suit has been led; the trick, if any, to which the holder of its Sau led it low: running away; and who has shown not to
+    /// hold the Sau, by not playing it when it was sought.
+    pub sought: bool,
+    pub ran_away: Option<usize>,
+    cleared: [bool; 4],
+    pub payment: [i32; 4],
+}
+
+impl Game {
+    pub fn new(rules: Rules, seed: u64) -> Game {
+        Game::with(rules, deal(seed))
+    }
+
+    /// From the two packets of each hand.
+    pub fn with(rules: Rules, packets: [[u32; 2]; 4]) -> Game {
+        let dealt = packets.map(|[first, second]| first | second);
+        assert!(dealt.iter().all(|hand| hand.count_ones() == 8) && dealt.iter().fold(0, |all, hand| all | hand) == u32::MAX, "four hands of eight");
+        let mut game = Game {
+            rules,
+            first: packets.map(|[first, _]| first),
+            dealt,
+            hands: dealt,
+            phase: Phase::Knock,
+            turn: 0,
+            knocked: [false; 4],
+            auction: Auction::default(),
+            contract: None,
+            name: None,
+            declarer: None,
+            partner: None,
+            kontra: None,
+            re: None,
+            kontra_before_lead: false,
+            re_before_lead: false,
+            made_tout: false,
+            tricks: Default::default(),
+            trick: 0,
+            on_table: 0,
+            taken: [0; 4],
+            won: [0; 4],
+            played: 0,
+            lacks: [0; 4],
+            sought: false,
+            ran_away: None,
+            cleared: [false; 4],
+            payment: [0; 4],
+        };
+        if !rules.klopfen {
+            game.open_auction();
+        }
+        game
+    }
+
+    /// The Sau that was called.
+    pub fn called(&self) -> Option<Card> {
+        match self.contract?.kind {
+            Kind::Ruf(suit) => Some(suit * 8 + SAU),
+            _ => None,
+        }
+    }
+
+    pub fn declares(&self, seat: usize) -> bool {
+        Some(seat) == self.declarer || Some(seat) == self.partner
+    }
+
+    /// Whether this seat may hold the called Sau, by what everybody has heard and seen: not the declarer, nor whoever said Kontra, nor
+    /// anybody who kept it back when it was sought.
+    fn may_be_partner(&self, seat: usize) -> bool {
+        Some(seat) != self.declarer && Some(seat) != self.kontra && !self.cleared[seat]
+    }
+
+    /// Who holds the called Sau, as far as this seat can conclude (R38): it holds it itself, or the Sau has been on the table, or its holder
+    /// said Re, or nobody else is left. What only counting the cards of its suit would tell is left to whoever counts.
+    pub fn known_partner(&self, seat: usize) -> Option<usize> {
+        let partner = self.partner?;
+        let shown = self.called().is_some_and(|sau| self.played & bit(sau) != 0);
+        let only_one = (0..4).filter(|other| *other != seat && self.may_be_partner(*other)).count() == 1;
+        (seat == partner || shown || self.re == Some(partner) || only_one).then_some(partner)
+    }
+
+    /// What a seat sees of its own cards: only the first four when it is asked to knock.
+    pub fn own_cards(&self, seat: usize) -> u32 {
+        if self.phase == Phase::Knock {
+            self.first[seat]
+        } else {
+            self.hands[seat]
+        }
+    }
+
+    /// The cards another seat may still hold, as far as this one can conclude.
+    pub fn may_hold(&self, seat: usize, other: usize) -> u32 {
+        let unseen = !self.played & !self.own_cards(seat) & !self.lacks[other];
+        let possible = self.known_partner(seat).map_or(self.may_be_partner(other), |partner| partner == other);
+        match self.called() {
+            Some(sau) if !possible => unseen & !bit(sau),
+            _ => unseen,
+        }
+    }
+
+    /// What every knock, Kontra and Re make of the payment: each doubles it (R56, X1).
+    pub fn stake(&self) -> i32 {
+        let knocks = self.knocked.iter().filter(|knocked| **knocked).count();
+        1 << (knocks + usize::from(self.kontra.is_some()) + usize::from(self.re.is_some()))
+    }
+
+    /// The class that "I play" stands for now, or none if nothing is above.
+    pub fn next_class(&self) -> Option<u8> {
+        match self.auction.holder {
+            // Of equals the earlier seat has the right (R16).
+            Some(holder) if holder == self.turn => Some(self.auction.class),
+            _ => self.rules.above(self.auction.class),
+        }
+    }
+
+    /// The moves open to the seat whose turn it is, one bit each.
+    pub fn legal(&self) -> u64 {
+        let or_pass = |action: usize, open: bool| 1 << PASS | u64::from(open) << action;
+        match self.phase {
+            Phase::Knock => or_pass(KNOCK, true),
+            Phase::Say => or_pass(PLAY, self.next_class().is_some()),
+            Phase::Name => (0..NAMES).filter(|name| self.may_name(*name)).map(|name| 1 << (NAME + name)).sum(),
+            Phase::Kontra => or_pass(KONTRA, !self.declares(self.turn)),
+            Phase::Re => or_pass(KONTRA, Some(self.turn) == self.declarer || self.rules.partner_re && Some(self.turn) == self.partner),
+            Phase::Tout => or_pass(NAME + self.as_tout().expect("asked only then"), true),
+            Phase::Play => self.legal_cards() as u64,
+            Phase::Over => 0,
+        }
+    }
+
+    fn may_name(&self, name: usize) -> bool {
+        let contract = Contract::named(name);
+        if !self.rules.offers(contract) || contract.class() < self.auction.class {
+            return false;
+        }
+        let hand = self.hands[self.turn];
+        match contract.kind {
+            // A Sau that is not one's own, in a suit of which one holds a plain card (R11).
+            Kind::Ruf(suit) => hand & bit(suit * 8 + SAU) == 0 && hand & suit_mask(suit) & !contract.trumps() != 0,
+            // A trump suit of which one holds a card besides Ober and Unter (R12).
+            Kind::Solo(suit) => hand & suit_mask(suit) & !(OBERS | UNTERS) != 0,
+            _ => true,
+        }
+    }
+
+    fn legal_cards(&self) -> u32 {
+        let contract = self.contract.expect("a game is named before a card is played");
+        let hand = self.hands[self.turn];
+        let sau = self.called().filter(|sau| hand & bit(*sau) != 0);
+        if self.on_table == 0 {
+            let Some(sau) = sau else { return hand };
+            // Its holder leads the suit with the Sau alone, or low with four cards of it before it was ever led: running away (R33, R34).
+            let suit = hand & contract.group(sau);
+            let may_run = !self.sought && suit.count_ones() >= 4;
+            return if may_run { hand } else { hand & !(suit & !bit(sau)) };
+        }
+        let trick = &self.tricks[self.trick];
+        let led = contract.group(trick.cards[trick.leader].expect("the leader has played"));
+        // Whoever ran away plays the Sau like any other card (R37).
+        match (hand & led, sau.filter(|_| self.ran_away.is_none())) {
+            // Nothing to follow with: any card (R30), but the called Sau only as the last one (R36).
+            (0, Some(sau)) if hand != bit(sau) => hand & !bit(sau),
+            (0, _) => hand,
+            // Its suit is led: the Sau comes (R35).
+            (_, Some(sau)) if led & bit(sau) != 0 => bit(sau),
+            (follow, _) => follow,
+        }
+    }
+
+    pub fn apply(&mut self, action: usize) {
+        assert!(action < ACTIONS && self.legal() >> action & 1 == 1, "move {action} is not open in {:?}", self.phase);
+        match self.phase {
+            Phase::Knock => {
+                self.knocked[self.turn] = action == KNOCK;
+                self.turn += 1;
+                if self.turn == 4 {
+                    self.open_auction();
+                }
+            }
+            Phase::Say => self.say(action == PLAY),
+            Phase::Name => self.name(action - NAME),
+            Phase::Kontra | Phase::Re => self.answer(action == KONTRA),
+            Phase::Tout => {
+                if action != PASS {
+                    self.name = Some(action - NAME);
+                    self.contract = Some(Contract::named(action - NAME));
+                    self.made_tout = true;
+                }
+                (self.phase, self.turn) = (Phase::Play, 0);
+            }
+            Phase::Play => self.play(action as Card),
+            Phase::Over => unreachable!("no move is open"),
+        }
+    }
+
+    /// The auction, or a Sie, which is laid open without one (R25).
+    fn open_auction(&mut self) {
+        (self.phase, self.turn) = (Phase::Say, 0);
+        if let Some(seat) = self.dealt.iter().position(|hand| *hand == OBERS | UNTERS) {
+            self.contract = Some(Contract { kind: Kind::Sie, tout: false });
+            self.declarer = Some(seat);
+            self.settle();
+        }
+    }
+
+    fn say(&mut self, plays: bool) {
+        let seat = self.turn;
+        if !plays {
+            self.auction.passed[seat] = true;
+            if self.auction.holder == Some(seat) {
+                self.auction.holder = self.auction.challenger;
+            }
+            self.auction.challenger = None;
+            return self.next_speaker();
+        }
+        let class = self.next_class().expect("checked as legal");
+        self.auction.class = class;
+        self.auction.said[seat] = class;
+        match (self.auction.holder, self.auction.challenger) {
+            (None, _) => {
+                self.auction.holder = Some(seat);
+                self.next_speaker();
+            }
+            // Whoever held the game answers the other, and the other goes higher or passes (R20).
+            (Some(holder), Some(challenger)) if holder == seat => self.turn = challenger,
+            (Some(holder), _) => {
+                self.auction.challenger = Some(seat);
+                self.turn = holder;
+            }
+        }
+    }
+
+    fn next_speaker(&mut self) {
+        self.auction.spoken += 1;
+        if self.auction.spoken < 4 {
+            self.turn = self.auction.spoken;
+        } else if let Some(holder) = self.auction.holder {
+            (self.phase, self.turn) = (Phase::Name, holder);
+        } else {
+            // Thrown in, and nobody pays (R24).
+            self.phase = Phase::Over;
+        }
+    }
+
+    fn name(&mut self, name: usize) {
+        self.name = Some(name);
+        self.contract = Some(Contract::named(name));
+        self.declarer = Some(self.turn);
+        self.partner = self.called().and_then(|sau| self.dealt.iter().position(|hand| hand & bit(sau) != 0));
+        self.ask();
+    }
+
+    /// The questions before the lead and before the second card (R39 to R43): Kontra as long as nobody has said it, after that Re.
+    fn ask(&mut self) {
+        self.phase = match (self.kontra, self.re) {
+            (None, _) if self.rules.kontra => Phase::Kontra,
+            (Some(_), None) => Phase::Re,
+            _ => Phase::Play,
+        };
+        // Seat 0 leads the first trick, so as many cards lie there as seats have played.
+        self.turn = if self.phase == Phase::Play { self.on_table } else { 0 };
+    }
+
+    /// Kontra opens the round for Re. Re, or four times no, ends the questions.
+    fn answer(&mut self, doubles: bool) {
+        let seat = self.turn;
+        self.turn += 1;
+        if doubles && self.phase == Phase::Kontra {
+            self.kontra = Some(seat);
+            self.kontra_before_lead = self.on_table == 0;
+            return self.ask();
+        }
+        if doubles {
+            self.re = Some(seat);
+            self.re_before_lead = self.on_table == 0;
+        }
+        if doubles || self.turn == 4 {
+            let once_more = self.on_table == 0 && self.kontra.is_some() && self.as_tout().is_some();
+            (self.phase, self.turn) = match self.declarer {
+                Some(declarer) if once_more => (Phase::Tout, declarer),
+                _ => (Phase::Play, self.on_table),
+            };
+        }
+    }
+
+    /// The name of the game played as a Tout, if it is a Solo or Wenz that is not one yet.
+    fn as_tout(&self) -> Option<usize> {
+        let contract = self.contract.filter(|contract| !contract.tout && !matches!(contract.kind, Kind::Ruf(_)))?;
+        (0..NAMES).find(|name| Contract::named(*name) == Contract { tout: true, ..contract })
+    }
+
+    fn play(&mut self, card: Card) {
+        let seat = self.turn;
+        let contract = self.contract.expect("a game is named before a card is played");
+        let group = contract.group(card);
+        let trick = &mut self.tricks[self.trick];
+        if self.on_table == 0 {
+            trick.leader = seat;
+        }
+        trick.cards[seat] = Some(card);
+        let led = contract.group(trick.cards[trick.leader].expect("the leader has played"));
+        if group != led {
+            self.lacks[seat] |= led;
+        }
+        if let (0, Some(sau)) = (self.on_table, self.called()) {
+            if group & bit(sau) != 0 {
+                self.sought = true;
+                if card != sau && self.hands[seat] & bit(sau) != 0 {
+                    self.ran_away = Some(self.trick);
+                }
+            }
+        }
+        // Whoever plays another card when the Sau is sought does not hold it, unless it is known by then to be with whoever ran away.
+        if self.on_table > 0
+            && self.called().is_some_and(|sau| led & bit(sau) != 0 && card != sau)
+            && self.ran_away.is_none_or(|trick| trick == self.trick)
+        {
+            self.cleared[seat] = true;
+        }
+        self.hands[seat] &= !bit(card);
+        self.played |= bit(card);
+        self.on_table += 1;
+        if self.on_table < 4 {
+            self.turn = (seat + 1) % 4;
+            if self.rules.kontra && self.trick == 0 && self.on_table == 1 {
+                self.ask();
+            }
+            return;
+        }
+        let (winner, _) = self.best().expect("four cards lie there");
+        self.taken[winner] += self.tricks[self.trick].cards.iter().flatten().map(|card| points(*card) as u32).sum::<u32>();
+        self.won[winner] += 1;
+        self.trick += 1;
+        self.on_table = 0;
+        self.turn = winner;
+        if self.trick == 8 {
+            self.settle();
+        }
+    }
+
+    /// Who holds the trick on the table, and every card that would beat it (R31).
+    pub fn best(&self) -> Option<(usize, u32)> {
+        let contract = self.contract?;
+        let trick = self.tricks.get(self.trick)?;
+        let led = contract.group(trick.cards[trick.leader]?);
+        let counts = |card: Card| (contract.trumps() | led) & bit(card) != 0;
+        let lying = (0..4).filter_map(|seat| Some((seat, trick.cards[seat]?))).filter(|(_, card)| counts(*card));
+        let (holder, card) = lying.max_by_key(|(_, card)| contract.power(*card))?;
+        let above = (0..32).filter(|other| counts(*other) && contract.power(*other) > contract.power(card)).map(bit).sum();
+        Some((holder, above))
+    }
+
+    /// The Laufenden: how many trumps, from the highest down and without a gap, were dealt to one side (R48).
+    pub fn runs(&self) -> u8 {
+        let Some(contract) = self.contract else { return 0 };
+        let side = (0..4).filter(|seat| self.declares(*seat)).fold(0, |side, seat| side | self.dealt[seat]);
+        let mut trumps: Vec<Card> = cards(contract.trumps()).collect();
+        trumps.sort_by_key(|card| std::cmp::Reverse(contract.power(*card)));
+        let ours = |card: &Card| side & bit(*card) != 0;
+        let first = ours(&trumps[0]);
+        trumps.iter().take_while(|card| ours(card) == first).count() as u8
+    }
+
+    /// Ends the deal with what everybody gets (R44 to R58).
+    fn settle(&mut self) {
+        self.phase = Phase::Over;
+        let rules = self.rules;
+        let contract = self.contract.expect("only a game that was played is settled");
+        let points: u32 = (0..4).filter(|seat| self.declares(*seat)).map(|seat| self.taken[seat]).sum();
+        let tricks: u8 = (0..4).filter(|seat| self.declares(*seat)).map(|seat| self.won[seat]).sum();
+        let runs = self.runs();
+        let game = if matches!(contract.kind, Kind::Ruf(_)) { rules.ruf } else { rules.solo };
+        let game = game + if runs >= contract.runs_from() { runs as i32 * rules.extra } else { 0 };
+        let (won, value) = if contract.kind == Kind::Sie {
+            (true, 4 * game)
+        } else if contract.tout {
+            (tricks == 8, 2 * game)
+        } else {
+            let won = points >= 61;
+            // The declarers are out of Schneider with 31 points, the others with 30 (R46).
+            let schneider = if won { points >= 91 } else { points <= 30 };
+            let schwarz = if won { tricks == 8 } else { tricks == 0 };
+            (won, game + rules.extra * (i32::from(schneider) + i32::from(schwarz)))
+        };
+        let value = self.stake() * if won { value } else { -value };
+        let share = if self.partner.is_none() { 3 } else { 1 };
+        self.payment = std::array::from_fn(|seat| if self.declares(seat) { share * value } else { -value });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RUF_GRAS: usize = NAME + 1;
+    const WENZ: usize = NAME + 3;
+    const SOLO_EICHEL: usize = NAME + 9;
+    const TOUT: usize = 10;
+    const QUIET: Rules = Rules { farbwenz: false, geier: false, kontra: false, partner_re: true, klopfen: false, ruf: 20, solo: 50, extra: 10 };
+
+    /// Cards as RULES.md writes them: E G H S, then A 10 K O U 9 8 7.
+    fn set(text: &str) -> u32 {
+        let rank = |name: &str| ["7", "8", "9", "U", "O", "K", "10", "A"].iter().position(|rank| *rank == name).expect("a rank") as u8;
+        text.split_whitespace().map(|name| bit("EGHS".find(&name[..1]).expect("a suit") as u8 * 8 + rank(&name[1..]))).sum()
+    }
+
+    fn card(name: &str) -> usize {
+        set(name).trailing_zeros() as usize
+    }
+
+    /// The hands named, and the rest dealt out in order to the seats that have none.
+    fn table(hands: [&str; 4]) -> [[u32; 2]; 4] {
+        let mut hands: [u32; 4] = hands.map(set);
+        let mut rest = cards(!hands.iter().fold(0u32, |all, hand| all | hand));
+        for hand in &mut hands {
+            while hand.count_ones() < 8 {
+                *hand |= bit(rest.next().expect("enough cards"));
+            }
+        }
+        hands.map(|hand| {
+            let first: u32 = cards(hand).take(4).map(bit).sum();
+            [first, hand & !first]
+        })
+    }
+
+    /// Seat 0 plays this game and nobody speaks against it.
+    fn named(rules: Rules, hands: [&str; 4], name: usize) -> Game {
+        let mut game = Game::with(rules, table(hands));
+        for action in [PLAY, PASS, PASS, PASS, name] {
+            game.apply(action);
+        }
+        game
+    }
+
+    fn names(open: u32) -> String {
+        let name = |card: Card| format!("{}{}", &"EGHS"[card as usize / 8..][..1], ["7", "8", "9", "U", "O", "K", "10", "A"][card as usize & 7]);
+        cards(open).map(name).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn the_trumps_stand_in_their_order() {
+        let order = |name: usize| {
+            let contract = Contract::named(name);
+            let mut trumps: Vec<Card> = cards(contract.trumps()).collect();
+            trumps.sort_by_key(|card| std::cmp::Reverse(contract.power(*card)));
+            trumps.iter().map(|card| *card as usize).collect::<Vec<_>>()
+        };
+        let list = |text: &str| text.split_whitespace().map(card).collect::<Vec<_>>();
+        assert_eq!(order(0), list("EO GO HO SO EU GU HU SU HA H10 HK H9 H8 H7"), "R6");
+        assert_eq!(order(12), list("EO GO HO SO EU GU HU SU SA S10 SK S9 S8 S7"), "R7");
+        assert_eq!(order(3), list("EU GU HU SU"), "R8");
+        assert_eq!(order(4), list("EO GO HO SO"), "X3");
+        assert_eq!(order(6), list("EU GU HU SU GA G10 GK GO G9 G8 G7"), "X2");
+        let wenz = Contract::named(3);
+        assert!(
+            wenz.power(card("GK") as Card) > wenz.power(card("GO") as Card) && wenz.power(card("GO") as Card) > wenz.power(card("G9") as Card),
+            "R9"
+        );
+        assert_eq!(cards(u32::MAX).map(|card| points(card) as u32).sum::<u32>(), 120);
+    }
+
+    #[test]
+    fn the_classes_stand_in_their_order() {
+        let all = Rules { farbwenz: true, geier: true, ..QUIET };
+        let climb = |rules: Rules| std::iter::successors(rules.above(0), |class| rules.above(*class)).collect::<Vec<_>>();
+        assert_eq!(climb(all), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(climb(QUIET), [1, 4, 5, 8, 9], "Rufspiel, Wenz, Solo, Wenz-Tout, Solo-Tout");
+    }
+
+    /// Example 6 of RULES.md: what each would play at most, what is said, who wins and with which promise.
+    #[test]
+    fn the_auction_goes_as_in_the_examples() {
+        const RUF: u8 = 1;
+        const WENZ: u8 = 4;
+        const SOLO: u8 = 5;
+        let examples: [([u8; 4], &[(usize, bool)], usize, u8); 5] = [
+            ([RUF, WENZ, 0, 0], &[(0, true), (1, true), (0, false), (2, false), (3, false)], 1, WENZ),
+            ([WENZ, WENZ, 0, 0], &[(0, true), (1, true), (0, true), (1, false), (2, false), (3, false)], 0, WENZ),
+            ([WENZ, SOLO, 0, 0], &[(0, true), (1, true), (0, true), (1, true), (0, false), (2, false), (3, false)], 1, SOLO),
+            ([SOLO, 0, SOLO, 0], &[(0, true), (1, false), (2, true), (0, true), (2, true), (0, true), (2, false), (3, false)], 0, SOLO),
+            ([0, RUF, WENZ, WENZ], &[(0, false), (1, true), (2, true), (1, false), (3, false)], 2, WENZ),
+        ];
+        for (most, said, winner, promise) in examples {
+            let mut game = Game::new(QUIET, 1);
+            let mut heard = vec![];
+            while game.phase == Phase::Say {
+                let (seat, plays) = (game.turn, game.next_class().is_some_and(|class| most[game.turn] >= class));
+                heard.push((seat, plays));
+                game.apply(if plays { PLAY } else { PASS });
+            }
+            assert_eq!(heard, said, "{most:?}");
+            assert_eq!((game.phase, game.turn, game.auction.class), (Phase::Name, winner, promise));
+            assert!((0..NAMES).all(|name| game.legal() >> (NAME + name) & 1 == 0 || Contract::named(name).class() >= promise), "R22");
+        }
+    }
+
+    #[test]
+    fn a_class_that_nothing_is_above_leaves_only_passing() {
+        let mut game = Game::new(QUIET, 1);
+        for _ in 0..9 {
+            game.apply(PLAY);
+        }
+        assert_eq!((game.auction.class, game.turn, game.legal()), (9, 1, 1 << PASS));
+    }
+
+    #[test]
+    fn all_passing_ends_the_deal_without_a_payment() {
+        let mut game = Game::new(QUIET, 1);
+        for _ in 0..4 {
+            game.apply(PASS);
+        }
+        assert_eq!((game.phase, game.payment, game.contract), (Phase::Over, [0; 4], None));
+    }
+
+    #[test]
+    fn a_sau_is_called_that_one_lacks_in_a_suit_one_has() {
+        let mut game = Game::with(QUIET, table(["EA EK GK GO SU HA H9 H8", "", "", ""]));
+        for action in [PLAY, PASS, PASS, PASS] {
+            game.apply(action);
+        }
+        let open: Vec<usize> = (0..NAMES).filter(|name| game.legal() >> (NAME + name) & 1 == 1).collect();
+        assert_eq!(open, [1, 3, 9, 10, 11, 13, 19, 20, 21], "Gras alone, and no Solo in Schellen, of which only the Unter is there");
+    }
+
+    /// Examples 1 and 2 of RULES.md: the Gras-Sau is called, seat 1 holds it; what may it play?
+    #[test]
+    fn the_called_sau_goes_as_in_the_examples() {
+        let hand = "GA GK G9 EO SU HA S8 S7";
+        let four = "GA G10 G8 G7 GO HK E10 E7";
+        let examples = [
+            // What seat 1 holds, the card that is led (or none, if it leads), whether it has run away before, and what is open.
+            (hand, Some("G7"), false, "GA"),
+            (hand, Some("E9"), false, "GK G9 EO SU HA S8 S7"),
+            (hand, Some("H8"), false, "EO SU HA"),
+            (hand, None, false, "GA EO SU HA S8 S7"),
+            ("GA G9", Some("E9"), false, "G9"),
+            ("GA G9", None, false, "GA"),
+            ("GA", Some("S9"), false, "GA"),
+            (four, None, false, four),
+            ("GA G10 G8 GO HK E10 E9 E7", None, false, "GA GO HK E10 E9 E7"),
+            ("GA G10 G8 GO HK E10 E7", Some("G9"), true, "GA G10 G8"),
+            ("GA G10 G8 HK E7", Some("S9"), true, "GA G10 G8 HK E7"),
+            ("GA G10 G8 HK E7", None, true, "GA HK E7"),
+            ("GA HK E7", Some("GK"), true, "GA"),
+        ];
+        for (holds, led, ran, open) in examples {
+            let mut game = Game::new(QUIET, 1);
+            game.contract = Some(Contract::named(1));
+            (game.declarer, game.partner, game.phase, game.turn) = (Some(0), Some(1), Phase::Play, 1);
+            game.hands[1] = set(holds);
+            game.trick = 8 - set(holds).count_ones() as usize;
+            (game.sought, game.ran_away) = (ran, ran.then_some(0));
+            if let Some(led) = led {
+                game.tricks[game.trick] = Trick { leader: 0, cards: [Some(card(led) as Card), None, None, None] };
+                game.on_table = 1;
+            }
+            assert_eq!(names(game.legal() as u32), names(set(open)), "{holds}, led {led:?}, ran away {ran}");
+        }
+    }
+
+    /// R38: seat 1 runs away; seats 2 and 3 follow, and the declarer on seat 0 plays last.
+    #[test]
+    fn who_ran_away_is_known_as_soon_as_it_can_be_concluded() {
+        let mut game = named(QUIET, ["GO HO SO GU HU H10 HK G9", "GA G10 G8 G7 EU HA S7 S8", "", ""], RUF_GRAS);
+        let know = |game: &Game| (0..4).filter(|seat| game.known_partner(*seat) == Some(1)).collect::<Vec<_>>();
+        assert_eq!(know(&game), [1]);
+        game.turn = 1;
+        game.apply(card("G7"));
+        assert_eq!(know(&game), [1], "it looks like anybody's search");
+        for known in [vec![1, 3], vec![0, 1, 2, 3], vec![0, 1, 2, 3]] {
+            game.apply(game.legal().trailing_zeros() as usize);
+            assert_eq!(know(&game), known, "with {} cards on the table", if game.on_table == 0 { 4 } else { game.on_table });
+        }
+    }
+
+    /// Example 7 of RULES.md, with its seats counted from 1: seat 3 plays a Ruf and seat 1 is its partner. K is the question for Kontra, R
+    /// that for Re, + is yes; first what is asked before the lead, then what is asked when the first card lies.
+    #[test]
+    fn kontra_and_re_are_asked_as_in_the_example() {
+        for (lead, second, stake) in [
+            ("K1- K2- K3- K4-", "K1- K2+ R1- R2- R3- R4-", 2),
+            ("K1- K2+ R1- R2- R3- R4-", "R1+", 4),
+            ("K1- K2- K3- K4+ R1- R2- R3+", "", 4),
+            ("K1- K2- K3- K4-", "K1- K2- K3- K4-", 1),
+        ] {
+            let hands = table(["GA G10 G8 EU HA S7 S8 S9", "", "GO HO SO GU HU H10 HK G9", ""]);
+            let mut game = Game::with(Rules { kontra: true, ..QUIET }, hands);
+            for action in [PASS, PASS, PLAY, PASS, RUF_GRAS] {
+                game.apply(action);
+            }
+            for questions in [lead, second] {
+                for question in questions.split_whitespace() {
+                    let phase = if question.starts_with('K') { Phase::Kontra } else { Phase::Re };
+                    assert_eq!(format!("{:?} {}", game.phase, game.turn + 1), format!("{phase:?} {}", &question[1..2]), "{lead} | {second}");
+                    let may = if phase == Phase::Kontra { [1, 3] } else { [0, 2] }.contains(&game.turn);
+                    assert_eq!(game.legal() >> KONTRA & 1 == 1, may, "who may not say it can only answer no");
+                    game.apply(if question.ends_with('+') { KONTRA } else { PASS });
+                }
+                assert_eq!((game.phase, game.turn), (Phase::Play, game.on_table), "{lead} | {second}: nothing more is asked");
+                if game.on_table == 0 {
+                    game.apply(card("S7"));
+                }
+            }
+            assert_eq!(game.stake(), stake, "{lead} | {second}");
+        }
+    }
+
+    #[test]
+    fn kontra_and_re_tell_who_the_partner_is() {
+        let mut game = named(Rules { kontra: true, ..QUIET }, ["GO HO SO GU HU H10 HK G9", "", "GA G10 G8 EU HA S7 S8 S9", ""], RUF_GRAS);
+        let know = |game: &Game| (0..4).filter(|seat| game.known_partner(*seat) == Some(2)).collect::<Vec<_>>();
+        assert_eq!(know(&game), [2]);
+        for action in [PASS, KONTRA] {
+            game.apply(action);
+        }
+        assert_eq!(know(&game), [2, 3], "the other opponent is left with one seat");
+        for action in [PASS, PASS, KONTRA] {
+            game.apply(action);
+        }
+        assert_eq!((know(&game), game.phase, game.stake()), (vec![0, 1, 2, 3], Phase::Play, 4), "the partner said Re");
+
+        let mut alone =
+            named(Rules { kontra: true, partner_re: false, ..QUIET }, ["GO HO SO GU HU H10 HK G9", "", "GA G10 G8 EU HA S7 S8 S9", ""], RUF_GRAS);
+        for action in [PASS, KONTRA, PASS, PASS] {
+            alone.apply(action);
+        }
+        assert_eq!((alone.phase, alone.turn, alone.legal()), (Phase::Re, 2, 1 << PASS), "where only the declarer may say Re");
+    }
+
+    /// R23.
+    #[test]
+    fn after_a_kontra_before_the_lead_a_solo_may_still_become_a_tout() {
+        let solo = ["EO GO HO SO EU GU EA E10", "", "", ""];
+        let mut game = named(Rules { kontra: true, ..QUIET }, solo, SOLO_EICHEL);
+        for action in [PASS, KONTRA, PASS, PASS, PASS, PASS] {
+            game.apply(action);
+        }
+        assert_eq!((game.phase, game.turn, game.legal()), (Phase::Tout, 0, 1 << PASS | 1 << (SOLO_EICHEL + TOUT)));
+        game.apply(SOLO_EICHEL + TOUT);
+        assert_eq!(
+            (game.phase, game.turn, game.contract, game.stake()),
+            (Phase::Play, 0, Some(Contract { kind: Kind::Solo(EICHEL), tout: true }), 2)
+        );
+
+        // Without a Kontra, in a Ruf, or if it is a Tout already, nothing is asked again.
+        let mut quiet = named(Rules { kontra: true, ..QUIET }, solo, SOLO_EICHEL);
+        for _ in 0..4 {
+            quiet.apply(PASS);
+        }
+        assert_eq!(quiet.phase, Phase::Play);
+        let mut tout = named(Rules { kontra: true, ..QUIET }, solo, SOLO_EICHEL + TOUT);
+        for action in [PASS, KONTRA, PASS, PASS, PASS, PASS] {
+            tout.apply(action);
+        }
+        assert_eq!(tout.phase, Phase::Play);
+    }
+
+    #[test]
+    fn everybody_may_knock_before_the_auction() {
+        let mut game = Game::new(Rules { klopfen: true, ..QUIET }, 1);
+        for action in [KNOCK, PASS, KNOCK, PASS] {
+            assert_eq!((game.phase, game.legal()), (Phase::Knock, 1 << PASS | 1 << KNOCK));
+            game.apply(action);
+        }
+        assert_eq!((game.phase, game.turn, game.stake()), (Phase::Say, 0, 4));
+    }
+
+    /// Example 4 of RULES.md.
+    #[test]
+    fn the_laufenden_are_counted_as_in_the_examples() {
+        let examples = [
+            (["EO GO SO H7 G7 S7 E7 E8", "GA G10 GK G9 G8 S8 S9 SK", "", ""], RUF_GRAS, 2, 0),
+            (["SO H7 H8 H9 G7 S7 E7 E8", "GA G10 GK G9 G8 S8 S9 SK", "", ""], RUF_GRAS, 3, 30),
+            (["EO HO H7 H8 G7 S7 E7 E8", "GA GO SO S8 S9 SK S10 SA", "EU", ""], RUF_GRAS, 4, 40),
+            (["EO GO HO SO EU HU E7 E8", "", "", ""], SOLO_EICHEL, 5, 50),
+            (["EU GU SU E7 E8 E9 G7 G8", "", "", ""], WENZ, 2, 20),
+            (["SU E7 E8 E9 G7 G8 G9 H7", "", "", ""], WENZ, 3, 30),
+            (["GU HU SU E7 E8 E9 G7 G8", "", "", ""], WENZ, 1, 0),
+        ];
+        for (hands, name, runs, adds) in examples {
+            let game = named(QUIET, hands, name);
+            let from = game.contract.unwrap().runs_from();
+            assert_eq!((game.runs(), if runs >= from { 10 * game.runs() as i32 } else { 0 }), (runs, adds), "{hands:?}");
+        }
+    }
+
+    /// Examples 3 and 5 of RULES.md.
+    #[test]
+    fn the_payment_is_that_of_the_examples() {
+        let pay = |mut game: Game, points: u32, tricks: u8, kontra: bool, re: bool, knocks: usize| {
+            // The partner has taken some of it, and so has the second of the others.
+            let partner = game.partner.unwrap_or(0);
+            let (helped, tricks_helped) = (points / 3, tricks / 2);
+            (game.taken, game.won) = ([0; 4], [0; 4]);
+            game.taken[0] = points - helped;
+            game.taken[partner] += helped;
+            game.won[0] = tricks - tricks_helped;
+            game.won[partner] += tricks_helped;
+            let [one, other] = [2, 3];
+            (game.taken[one], game.taken[other]) = ((120 - points) / 2, (120 - points).div_ceil(2));
+            (game.won[one], game.won[other]) = ((8 - tricks) / 2, (8 - tricks).div_ceil(2));
+            (game.kontra, game.re) = (kontra.then_some(3), re.then_some(0));
+            game.knocked = std::array::from_fn(|seat| seat < knocks);
+            game.settle();
+            game.payment
+        };
+        let two = |v: i32| [v, v, -v, -v];
+        let one = |v: i32| [3 * v, -v, -v, -v];
+        // No Laufende: the declarers hold the highest and not the second.
+        let plain = || named(QUIET, ["EO HO SO SU HA H10 H9 G7", "GA G10 SA S10 S7 S8 S9 E7", "GO", ""], RUF_GRAS);
+        for (points, tricks, each) in
+            [(120, 8, 40), (120, 7, 30), (91, 6, 30), (90, 6, 20), (61, 4, 20), (60, 4, -20), (31, 3, -20), (30, 3, -30), (0, 1, -30), (0, 0, -40)]
+        {
+            assert_eq!(pay(plain(), points, tricks, false, false, 0), two(each), "{points} points in {tricks} tricks");
+        }
+        assert_eq!(pay(plain(), 95, 7, false, false, 0), two(30), "the example of the page [C]");
+        let three = || named(QUIET, ["EO GO HO SU HA H10 H9 G7", "GA G10 SA S10 S7 S8 S9 E7", "SO", ""], RUF_GRAS);
+        assert_eq!(pay(three(), 95, 7, true, true, 0), two(240));
+        let pair = || named(QUIET, ["EO GO SO SU HA H10 H9 G7", "GA G10 SA S10 S7 S8 S9 E7", "HO", ""], RUF_GRAS);
+        assert_eq!(pay(pair(), 60, 4, true, false, 0), two(-40));
+        assert_eq!(pay(three(), 70, 5, true, false, 1), two(200), "X1");
+        let solo = |hand: &str, name: usize| named(QUIET, [hand, "", "", ""], name);
+        assert_eq!(pay(solo("EO GO HO EU E7 E8 G7 S7", SOLO_EICHEL), 30, 3, true, false, 0), one(-180));
+        assert_eq!(pay(solo("EU GU HU SU G7 G8 S7 S8", WENZ), 0, 0, false, false, 0), one(-110));
+        assert_eq!(pay(solo("EO GO HO SO GU E7 E8 EA", SOLO_EICHEL + TOUT), 120, 8, false, false, 0), one(180));
+        assert_eq!(pay(solo("EO GO HO SO GU E7 E8 EA", SOLO_EICHEL + TOUT), 118, 7, true, false, 0), one(-360));
+        assert_eq!(pay(solo("EO GO HO EU E7 E8 EA E10", SOLO_EICHEL), 120, 8, false, false, 2), one(400), "X1, Sauspiel's example");
+        let sie = Game::with(QUIET, table(["", "EO GO HO SO EU GU HU SU", "", ""]));
+        assert_eq!((sie.phase, sie.payment), (Phase::Over, [-520, 1560, -520, -520]));
+        let mut knocked = Game::with(Rules { klopfen: true, ..QUIET }, table(["", "EO GO HO SO EU GU HU SU", "", ""]));
+        for action in [KNOCK, PASS, PASS, PASS] {
+            knocked.apply(action);
+        }
+        assert_eq!((knocked.phase, knocked.payment), (Phase::Over, [-1040, 3120, -1040, -1040]), "a knock doubles a Sie too");
+    }
+
+    /// Four tricks by hand: who may play what, who takes them (R31), who leads next (R27), and what they are worth (R44).
+    #[test]
+    fn a_trick_goes_to_its_highest_card_and_its_taker_leads() {
+        let hands = ["EO HO SO SU HA H10 G7 E7", "GA G10 E9 E8 S7 S8 S9 SK", "GO HU H9 H8 EA SA G9 G8", "EU EK E10 GU GK H7 HK S10"];
+        let mut game = named(QUIET, hands, RUF_GRAS);
+        // Every card as it is played: by whom, what else was open, and after the trick who took it and what it was worth.
+        let tricks: [([(usize, &str, &str); 4], usize, u32); 4] = [
+            ([(0, "E7", hands[0]), (1, "E9", "E9 E8"), (2, "EA", "EA"), (3, "E10", "EK E10")], 2, 21),
+            ([(2, "SA", "GO HU H9 H8 SA G9 G8"), (3, "S10", "S10"), (0, "SU", "EO HO SO SU HA H10 G7"), (1, "SK", "S7 S8 S9 SK")], 0, 27),
+            ([(0, "H10", "EO HO SO HA H10 G7"), (1, "S7", "G10 E8 S7 S8 S9"), (2, "HU", "GO HU H9 H8"), (3, "EU", "EU GU H7 HK")], 3, 14),
+            ([(3, "GK", "EK GU GK H7 HK"), (0, "G7", "G7"), (1, "GA", "GA"), (2, "G9", "G9 G8")], 1, 15),
+        ];
+        let (mut taken, mut won) = ([0; 4], [0; 4]);
+        for (plays, taker, worth) in tricks {
+            for (seat, plays, open) in plays {
+                assert_eq!((game.turn, names(game.legal() as u32)), (seat, names(set(open))), "before {plays}");
+                game.apply(card(plays));
+            }
+            taken[taker] += worth;
+            won[taker] += 1;
+            assert_eq!((game.turn, game.taken, game.won), (taker, taken, won), "after the trick of {plays:?}");
+        }
+        assert_eq!(
+            game.lacks.map(names),
+            [names(suit_mask(SCHELLEN) & !set("SO SU")), names(game.contract.unwrap().trumps()), String::new(), String::new()]
+        );
+    }
+
+    /// The deals of a seed, the rules and the plain player all together: if this number changes, nothing measured before compares with what
+    /// is measured after.
+    #[test]
+    fn four_plain_players_always_play_the_same() {
+        let mut sum = 0u64;
+        for seed in 0..1_000 {
+            let mut game = Game::new(Rules::default(), seed);
+            let mut rng = Rng(seed);
+            while game.phase != Phase::Over {
+                let action = crate::bot::choose(&game, &mut rng);
+                sum = sum.wrapping_mul(0x0100_0000_01b3) ^ action as u64;
+                game.apply(action);
+            }
+            for paid in game.payment {
+                sum = sum.wrapping_mul(0x0100_0000_01b3) ^ paid as u64;
+            }
+        }
+        assert_eq!(sum, 7_213_279_200_488_836_401);
+    }
+
+    #[test]
+    fn every_deal_ends_with_its_points_its_tricks_and_a_payment_that_adds_up() {
+        let rules = Rules { farbwenz: true, geier: true, kontra: true, klopfen: true, ..QUIET };
+        let mut rng = Rng(7);
+        let mut kinds = std::collections::HashSet::new();
+        for seed in 0..20_000 {
+            let mut game = Game::new(rules, seed);
+            while game.phase != Phase::Over {
+                let open: Vec<usize> = (0..ACTIONS).filter(|action| game.legal() >> action & 1 == 1).collect();
+                assert!(!open.is_empty(), "{game:?}");
+                // By chance alone somebody always goes higher, and no Ruf is ever left: three times in four it passes.
+                let pass = open[0] == PASS && rng.below(4) > 0;
+                game.apply(if pass { PASS } else { open[rng.below(open.len())] });
+            }
+            assert_eq!(game.payment.iter().sum::<i32>(), 0);
+            if let Some(contract) = game.contract {
+                assert_eq!((game.taken.iter().sum::<u32>(), game.won.iter().sum::<u8>()), (120, 8));
+                assert_eq!((game.played, game.hands), (u32::MAX, [0; 4]));
+                assert_eq!(game.partner.is_some(), matches!(contract.kind, Kind::Ruf(_)));
+                kinds.insert(format!("{contract:?}"));
+            }
+        }
+        assert_eq!(kinds.len(), NAMES, "{kinds:?}");
+    }
+}
