@@ -1,7 +1,7 @@
 /** What the page may count on from the modules of the game. It is only checked, never run (types.test.js). */
 import { plain } from '../../src/lib/players.js';
 import { press, stillLifted } from '../../src/lib/press.js';
-import { gameOf, moveOf, show } from '../../src/lib/screen.js';
+import { gameOf, moveOf, pick, show } from '../../src/lib/screen.js';
 import { TableSession } from '../../src/lib/session.js';
 import { readSettings, writeSettings } from '../../src/lib/settings.js';
 import { Store } from '../../src/lib/store.js';
@@ -21,10 +21,11 @@ const session: {
 const shown: (state: State, held: Held) => Picture = show;
 const moved: (id: string, state: State, held: Held) => number | null = moveOf;
 const named: (n: number) => Game = gameOf;
+const picked: (game: number, state: State, held: Held) => Partial<Held> = pick;
 const pressed: (now: Press, event: { type: 'down' | 'move' | 'up' | 'cancel' | 'key'; card?: number; x: number; y: number; mouse: boolean; key?: string },
   hand: { cards: number[]; open: number[]; twice: boolean; turn: number }) => { now: Press; play?: number; closed?: number } = press;
 const lifted: (before: number | null, hand: { cards: number[]; open: number[] }) => number | null = stillLifted;
-void [written, session, shown, moved, named, pressed, lifted];
+void [written, session, shown, moved, named, picked, pressed, lifted];
 
 // @ts-expect-error A sheet, the last trick or another app hold the game, and nothing else does.
 session.hold('bill', true);

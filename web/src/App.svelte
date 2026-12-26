@@ -5,7 +5,7 @@
   import { startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { plain } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
-  import { moveOf, show } from './lib/screen.js';
+  import { moveOf, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
@@ -17,7 +17,6 @@
   // Behind the screen: the start of the engine, the evening and where it is kept, the settings, and what only the screen knows (`held`). Every
   // change of these is a new picture, and every press on the picture leads back here.
   const PATIENCE = 60000, WHY_STANDS = 2000;
-  const FIRST_GAME = 34, WENZ = 3, ALSO_TOUT = 10;
   const isCard = (move: number) => move < 32;
 
   let storage: Storage | null = null;
@@ -68,19 +67,14 @@
     standing = setTimeout(() => change({ why: null }), WHY_STANDS);
   }
 
-  /** A game that only goes as a Tout, because one was promised, is picked as one. */
-  function pick(game: number) {
-    const has = (move: number) => now!.choices.includes(move), asTout = game >= WENZ && has(FIRST_GAME + game + ALSO_TOUT);
-    change({ picked: game, tout: asTout && (held.tout || !has(FIRST_GAME + game)), why: null });
-  }
-
   function set(part: Partial<Settings>) {
     settings = { ...settings, ...part };
     written = writeSettings(storage, settings, written);
   }
 
   const on = {
-    press, sheet: openSheet, pick,
+    press, sheet: openSheet,
+    pick: (game: number) => change({ ...pick(game, now!, held), why: null }),
     hurry: () => session?.hurry(),
     lift: (lifted: number | null) => change({ lifted, why: null }),
     play: (card: number) => session?.choose(card),

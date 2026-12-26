@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { gameOf, moveOf, show } from '../src/lib/screen.js';
+import { gameOf, moveOf, pick, show } from '../src/lib/screen.js';
 import { card, cards } from './fixtures/cards.js';
 
 // Every state of a deal, in the order in which they come, with the words the player reads. One deal runs through most of them: the twelfth, you give, Resi plays with
@@ -87,6 +87,17 @@ test('4, you name the game: the words go, and one button waits for your pick', (
   // While somebody else names his, the words of all stay.
   const others = look(stateOf('say', { phase: 'name', said: BIDDING, holder: 1, promised: 1, turn: 1 }));
   assert.deepEqual([others.line, each(others, 'words'), each(others, 'next'), buttons(others)], ['', ['Weiter', 'Ich spiele', 'Weiter', 'Weiter'], [false, true, false, false], [null, null, false]]);
+});
+
+test('4, a Tout that you switch on goes along to another game, and one that came by itself goes with its own', () => {
+  const free = [35, 37, 47, 43, 53, 45, 55], promisedSolo = [47, 43, 53, 45, 55], promisedTout = [47, 53, 55];
+  /** Whether it is a Tout after these games were picked, or the Tout pressed, one after another. */
+  const isTout = (choices, ...presses) => presses.reduce((held, what) => heldOf(what === 'tout' ? { ...held, tout: !held.tout } : pick(what, stateOf('say', { choices }), held)), heldOf()).tout;
+  assert.deepEqual([isTout(free, 3), isTout(free, 3, 9), isTout(free, 3, 'tout', 9), isTout(free, 9, 'tout', 1), isTout(free, 9, 'tout', 1, 9)], [false, false, true, false, false]);
+  // Whoever promised a Solo can play a Wenz only as a Tout, and his Solo with or without.
+  assert.deepEqual([isTout(promisedSolo, 3), isTout(promisedSolo, 3, 9), isTout(promisedSolo, 9, 3, 11), isTout(promisedSolo, 9, 'tout', 11)], [true, false, false, true]);
+  assert.deepEqual([isTout(promisedTout, 3), isTout(promisedTout, 3, 9), isTout(promisedTout, 9, 11)], [true, true, true]);
+  assert.equal(pick(11, stateOf('say', { choices: free }), heldOf()).picked, 11);
 });
 
 test('4, a game that is closed says why', () => {

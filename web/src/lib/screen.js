@@ -48,6 +48,14 @@ export function moveOf(id, { choices }, held) {
   }
 }
 
+/** What is held once game n is picked. A Tout that you have switched on goes along from one game to the next. One that came by itself, with a game that
+ * only goes as a Tout because more was promised, goes again with that game.
+ * @param {number} n @param {State} state @param {Held} held @returns {Pick<Held, 'picked' | 'tout'>} */
+export function pick(n, { choices }, held) {
+  const isTout = n >= WENZ && choices.includes(NAME + n + ALSO_TOUT), isOnlyTout = (/** @type {number | null} */ game) => game !== null && !choices.includes(NAME + game);
+  return { picked: n, tout: isTout && (isOnlyTout(n) || (held.tout && !isOnlyTout(held.picked))) };
+}
+
 /** Game n, as the engine counts them.
  * @param {number} n @returns {Game} */
 export function gameOf(n) {

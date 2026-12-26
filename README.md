@@ -5,7 +5,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
 - `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; and
-  a plain player by rules of thumb. `engine/schafkopf-ffi` serves many deals at once to Python, `engine/schafkopf-wasm` one deal to the page.
+  two players by rules of thumb, a plain one and a careful one, who plays in the app. `engine/schafkopf-ffi` serves many deals at once to
+  Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
   [the riichi mahjong player](https://github.com/senegrom/mahjong), which joins the network of [Mortal](https://github.com/Equim-chan/Mortal)
   with one of its own; the way it learns is PPO with the measure of a move from [arXiv 2605.19235](https://arxiv.org/abs/2605.19235).
