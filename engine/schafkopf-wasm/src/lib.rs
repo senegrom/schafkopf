@@ -1,0 +1,83 @@
+//! The engine in the browser. One object is one deal, and `web/src/lib/types.ts` says what each function takes and gives. Whatever comes from the
+//! page is tested before the engine sees it: the engine asserts, and a panic leaves the module useless.
+
+mod deal;
+
+use deal::Agreed;
+use serde::Serialize;
+use serde_wasm_bindgen::{from_value, Serializer};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub struct Deal(deal::Deal);
+
+#[wasm_bindgen]
+impl Deal {
+    pub fn fresh(rules: JsValue, seat: f64, high: f64, low: f64) -> Result<Deal, JsError> {
+        let seed = (whole(high)? as u64) << 32 | whole(low)? as u64;
+        told(deal::Deal::fresh(from_value::<Agreed>(rules)?.into(), whole(seat)?, seed)).map(Deal)
+    }
+
+    pub fn restore(rules: JsValue, seat: f64, cards: JsValue, moves: JsValue) -> Result<Deal, JsError> {
+        let (cards, moves): (Vec<usize>, Vec<usize>) = (from_value(cards)?, from_value(moves)?);
+        told(deal::Deal::restore(from_value::<Agreed>(rules)?.into(), whole(seat)?, &cards, &moves)).map(Deal)
+    }
+
+    pub fn record(&self) -> Result<JsValue, JsError> {
+        js(&self.0.record())
+    }
+
+    pub fn view(&self) -> Result<JsValue, JsError> {
+        js(&self.0.view())
+    }
+
+    pub fn choices(&self) -> Result<JsValue, JsError> {
+        js(&self.0.choices())
+    }
+
+    pub fn why(&self, action: f64) -> Result<JsValue, JsError> {
+        js(&self.0.why(whole(action)?))
+    }
+
+    pub fn sorted(&self, game: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.sorted(whole(game)?))?)
+    }
+
+    pub fn turn(&self) -> i32 {
+        self.0.turn().map_or(-1, |place| place as i32)
+    }
+
+    pub fn plain(&self, random: f64) -> Result<usize, JsError> {
+        told(self.0.plain(random.to_bits()))
+    }
+
+    pub fn play(&mut self, action: f64) -> Result<(), JsError> {
+        told(self.0.play(whole(action)?))
+    }
+
+    pub fn bill(&self) -> Result<JsValue, JsError> {
+        js(&self.0.bill())
+    }
+
+    pub fn question(&self) -> Result<JsValue, JsError> {
+        js(&told(self.0.question())?)
+    }
+}
+
+/// A number from the page. Taken as a `usize`, one that is missing would arrive as 0, and that is a card.
+fn whole(number: f64) -> Result<usize, JsError> {
+    let whole = number as usize;
+    if whole as f64 != number {
+        return Err(JsError::new(&format!("{number} is no whole number")));
+    }
+    Ok(whole)
+}
+
+fn told<T>(result: Result<T, String>) -> Result<T, JsError> {
+    result.map_err(|text| JsError::new(&text))
+}
+
+/// Plain objects and lists, with null for nothing.
+fn js(value: &impl Serialize) -> Result<JsValue, JsError> {
+    Ok(value.serialize(&Serializer::new().serialize_missing_as_null(true).serialize_maps_as_objects(true))?)
+}

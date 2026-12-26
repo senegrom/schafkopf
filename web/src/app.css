@@ -1,0 +1,22 @@
+:root {
+  --felt: #24583f;
+  --felt-deep: #1b4230;
+  --words: #f7f2e4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* An iPhone held sideways else enlarges some of the words, beside others it leaves as they are. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--felt);
+  color: var(--words);
+  font-family: 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif;
+}
