@@ -251,6 +251,9 @@ test('nothing is stored by the development server or where the browser has no se
     const p = page({ active: false, ...options });
     await p.start(); await p.connected(true); await p.back();
     assert.deepEqual([p.registrations(), p.state()], [0, { saved: false, waits: false }]);
+    let loads = 0;
+    assert.equal(await p.api.takeUpdate(() => { loads++; }), true);
+    assert.equal(loads, 1, 'where nothing can wait the page is only loaded again');
   }
   const twice = page({ stored: true });
   await twice.start(); await twice.start(); await twice.back();
