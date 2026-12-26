@@ -72,7 +72,7 @@
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */
   .screen { position: fixed; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 95% 75% at 50% 40%, var(--felt-light), var(--felt) 65%, var(--felt-dark));
-    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: var(--size-line); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
   @media (min-width: 360px) { .line { min-height: max(28px, var(--size-line) * 1.7); line-height: max(28px, var(--size-line) * 1.7); } }
   @media (min-width: 761px) and (min-height: 501px) { .line { min-height: max(32px, var(--size-line) * 1.8); line-height: max(32px, var(--size-line) * 1.8); } }

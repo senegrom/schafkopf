@@ -43,7 +43,7 @@
   th, td { padding: 0; }
   tbody :is(th, .points) { font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; }
   tr .points { text-align: right; }
-  div { width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
+  div { --ring-wide: 2px; width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
   @media (max-height: 500.98px) and (orientation: landscape) {
     table { --size-tricks: min(1rem, max(13px, 2.3vw)); }
     thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
