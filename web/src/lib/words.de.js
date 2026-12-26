@@ -8,5 +8,6 @@ export const PAGE = {
   failed: 'Das Spiel ließ sich nicht laden.',
   reload: 'Neu laden',
   unable: 'Dieser Browser kann das Spiel nicht öffnen.',
+  update: 'Neue Version laden',
   otherWindows: 'Erst die anderen Fenster schließen.',
 };
