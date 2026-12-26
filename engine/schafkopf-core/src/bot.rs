@@ -1,11 +1,23 @@
-//! The plain player: rules of thumb, no search and no learning. It is an opponent for the app and the yardstick every network is measured
-//! by, so it does not change; a better one gets a name of its own. It never knocks and never says Kontra or Re.
+//! Two players by rules of thumb, without search and without learning. Neither knocks or ever says Kontra or Re.
+//!
+//! The plain player (`choose`) is the yardstick every network is measured by, so it does not change. The careful one (`choose_carefully`)
+//! bids the same and plays without its four worst habits: leading the Zehn or Sau of trumps while higher trumps are out; keeping points back
+//! or trumping when the trick is its own side's already; throwing Ober and Unter away to keep a König; and holding a Sau back when its suit
+//! is led for the first time, or spending an Ober or Unter on a trick without points. It is the better opponent, and a second yardstick.
 
 use crate::cards::*;
 use crate::game::*;
 use crate::rules::*;
 
 pub fn choose(game: &Game, rng: &mut Rng) -> usize {
+    decide(game, rng, false)
+}
+
+pub fn choose_carefully(game: &Game, rng: &mut Rng) -> usize {
+    decide(game, rng, true)
+}
+
+fn decide(game: &Game, rng: &mut Rng, careful: bool) -> usize {
     match game.phase {
         Phase::Say => {
             let wish = wish(game, rng).map(|name| Contract::named(name).class());
@@ -19,7 +31,7 @@ pub fn choose(game: &Game, rng: &mut Rng) -> usize {
             let open = |name: &usize| game.legal() >> (NAME + name) & 1 == 1;
             NAME + wish(game, rng).filter(open).or_else(|| (0..NAMES).find(open)).expect("a game can always be named")
         }
-        Phase::Play => card(game),
+        Phase::Play => card(game, careful),
         _ => PASS,
     }
 }
@@ -63,7 +75,7 @@ fn wish(game: &Game, rng: &mut Rng) -> Option<usize> {
     None
 }
 
-fn card(game: &Game) -> usize {
+fn card(game: &Game, careful: bool) -> usize {
     let seat = game.turn;
     let contract = game.contract.expect("a game is named before a card is played");
     let (hand, open, trumps) = (game.hands[seat], game.legal() as u32, contract.trumps());
@@ -81,15 +93,22 @@ fn card(game: &Game) -> usize {
     let power = |card: &Card| contract.power(*card) as i32;
     let worth = |card: &Card| points(*card) as i32;
     let is_trump = |card: &Card| trumps & bit(*card) != 0;
+    let court = |card: &Card| trumps & (OBERS | UNTERS) & bit(*card) != 0;
     // The card one misses least: few points, no trump, low.
-    let least =
-        |set: u32| cards(set).min_by_key(|card| (worth(card) + if is_trump(card) { 5 } else { 0 }, power(card))).expect("a card is open") as usize;
+    let cost = |card: &Card| worth(card) + if is_trump(card) { 5 } else { 0 } + if careful && court(card) { 4 } else { 0 };
+    let least = |set: u32| cards(set).min_by_key(|card| (cost(card), power(card))).expect("a card is open") as usize;
 
     if game.on_table == 0 {
         if ours && unseen & trumps != 0 {
-            // The declarers draw trumps from the top.
-            if let Some(top) = cards(open & trumps).max_by_key(power) {
-                return top as usize;
+            // The declarers draw trumps from the top; the careful player not with a Zehn or Sau that others are still above.
+            let top = cards(open & trumps).max_by_key(power);
+            let beaten = |card: &Card| cards(unseen & trumps).any(|other| power(&other) > power(card));
+            let lead = match top {
+                Some(top) if careful && worth(&top) >= 10 && beaten(&top) => cards(open & trumps).filter(|card| worth(card) < 10).min_by_key(power),
+                top => top,
+            };
+            if let Some(card) = lead {
+                return card as usize;
             }
         }
         if let (false, false, Some(sau)) = (ours, game.sought, game.called()) {
@@ -108,18 +127,32 @@ fn card(game: &Game) -> usize {
     }
 
     let (holder, above) = game.best().expect("a card lies there");
+    let trick = &game.tricks[game.trick];
     let last = game.on_table == 3;
     // The most points, and of equals the weakest card.
-    let most = |set: u32| cards(set).max_by_key(|card| (4 * worth(card) - power(card), *card)).expect("a card is open") as usize;
-    if friend(holder) && (last || unseen & above == 0) {
-        return most(open);
+    let most = |set: u32| cards(set).max_by_key(|card| (4 * worth(card) - power(card), *card)).expect("a card is open");
+    // Nobody can take the trick any more, or, as the careful player sees, nobody who still plays wants to.
+    let mut still_to_play = (1..4 - game.on_table).map(|step| (seat + step) % 4);
+    if friend(holder) && (last || unseen & above == 0 || careful && still_to_play.all(friend)) {
+        return most(open) as usize;
+    }
+    let plain_sau = |card: Card| SAUS & !trumps & bit(card) != 0;
+    if careful && friend(holder) && trick.cards[holder].is_some_and(plain_sau) {
+        return least(open);
     }
     let winning = open & above;
     if winning != 0 {
+        let there: i32 = trick.cards.iter().flatten().map(worth).sum();
         if last {
-            return most(winning);
+            let taking = most(winning);
+            return if careful && there == 0 && court(&taking) { least(open) } else { taking as usize };
         }
-        let there: i32 = game.tricks[game.trick].cards.iter().flatten().map(worth).sum();
+        // On the first round of a suit its Sau mostly goes through.
+        let led = |trick: &Trick| trick.cards[trick.leader].map(|card| contract.group(card));
+        let first_round = game.tricks[..game.trick].iter().all(|other| led(other) != led(trick));
+        if let (true, true, Some(sau)) = (careful, first_round, cards(winning).find(|card| plain_sau(*card))) {
+            return sau as usize;
+        }
         let top = cards(winning).max_by_key(power).expect("a card wins");
         let stands = cards(unseen & above).all(|other| power(&other) < power(&top));
         if stands && (there >= 4 || !is_trump(&top)) {
