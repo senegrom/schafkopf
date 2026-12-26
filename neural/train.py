@@ -70,8 +70,8 @@ class Store:
     played, how likely it was, and what every move was worth. Joining the pieces of a generation, or widening the room, would need it twice."""
 
     #: More than a deal has on average, whatever is played: 28 cards that are not the last one of a hand, less those that were forced, and
-    #: what is said, with Kontra and Re asked for twice. Runs without Kontra came to 25.5, the first one with it to 26 and more.
-    A_DEAL = 32
+    #: what is said, with Kontra and Re asked for twice. Runs without Kontra came to 25.5, the first one with it to 29.7.
+    A_DEAL = 34
 
     def __init__(self, positions: int) -> None:
         self.full, self.columns = 0, []
