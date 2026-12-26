@@ -75,7 +75,7 @@
   .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 7px; --size-seat: min(.9375rem, 4.6vw); --size-tag: min(.75rem, 3.75vw);
     --size-bubble: min(.875rem, 4.4vw); container: table / size; position: relative; min-width: 0; min-height: 0; }
   @media (min-width: 360px) {
-    .table { --seat: max(56px, var(--size-seat) * 2.4 + 12px); --drop: 40px; --between: 6px; --top: 4px; --inner: 9px; --size-seat: min(1rem, 4.1vw); --size-tag: min(.875rem, 3.6vw);
+    .table { --seat: max(56px, var(--size-seat) * 2.4 + 12px); --drop: 40px; --between: 6px; --top: 4px; --inner: 9px; --size-seat: min(1.0625rem, 4.3vw); --size-tag: min(.9375rem, 3.75vw);
       --size-bubble: min(1rem, 4.1vw); }
   }
   @media (min-width: 761px) and (min-height: 501px) {
@@ -120,13 +120,13 @@
   .sie p { color: var(--gold-words); }
   ul { display: grid; grid-template-columns: repeat(8, var(--card)); gap: var(--gap); }
 
-  /* On its side: the four in one row, name and total over the card, and beside it the tag and the tricks. What is shown to all takes the place of
-     the cards, and of the names too where it needs the height. */
+  /* On its side: the four in one row, name and total over the card, and beside it the tag, which may take two lines, and the tricks. What is shown
+     to all takes the place of the cards, and of the names too where it needs the height. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     .table { --seat: max(24px, var(--size-seat) * 1.7); --size-seat: min(1rem, max(14px, 2.2vw)); --size-tag: min(.875rem, max(12px, 1.9vw)); --size-bubble: min(1rem, max(14px, 2.2vw)); }
     .places, .large { --column: calc((100cqw - 30px) / 4); --trick: min(100cqh - var(--seat) - 11px, 1.8 * (var(--column) - 47px)); }
     .places { inset: 0 6px; grid-template-columns: repeat(4, var(--column)); grid-template-rows: 100%; column-gap: 6px; }
-    .place[data-place] { grid-column: auto; align-self: start; grid-template: var(--seat) auto auto 1fr / calc(var(--trick) / 1.8) 1fr; gap: 0 7px; margin-top: 0; }
+    .place[data-place] { grid-column: auto; align-self: start; grid-template: var(--seat) calc(var(--size-tag) * 2.4 + 4px) auto 1fr / calc(var(--trick) / 1.8) 1fr; gap: 0 7px; margin-top: 0; }
     .place[data-place='0'] :global(.seat) { display: contents; }
     .next::before { content: ''; position: absolute; inset: 1px -4px auto; height: calc(var(--seat) - 1px); border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
     .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 5px; }

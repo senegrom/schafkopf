@@ -1,7 +1,8 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
- * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own, so
- * GitHub runs it with Android's, and on a Mac with that of the iPhone (.github/workflows/ci.yml). WINDOW=390x664 asks for one window, any:
+ * finger and that the words can be read; and with text twice as large that every button is still there. Phones draw and write in their own ways,
+ * so GitHub runs it in Chrome with Android's font, and on a Mac in Safari's engine with that of the iPhone (.github/workflows/ci.yml), which
+ * ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
  *   node scripts/pictures.mjs [picture ...] */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +12,7 @@ import { atRest, launchChrome, wordsContrast } from './browser-harness.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
 const WINDOWS = (process.env.WINDOW || '320x568 390x664 1280x720 568x268').split(' ').map(window => window.split('x').map(Number));
-const FONT = process.platform === 'darwin' ? 'system-ui' : 'Roboto';
+const WEBKIT = process.env.ENGINE === 'webkit', FONT = WEBKIT ? 'system-ui' : 'Roboto';
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
 
@@ -89,18 +90,30 @@ const server = await createServer({ root: web, logLevel: 'warn', server: { host:
 await server.listen();
 const address = `http://127.0.0.1:5199/gallery.html`;
 
-/** A page of a browser of its own that shows one picture after another, at rest. */
-async function opened([width, height]) {
-  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), phone = width < 1000;
-  page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
-  page.on('console', message => { if (['warn', 'error'].includes(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
+/** A page in Chrome, and what sets the size of the words there as a phone's settings do. */
+async function inChrome({ width, height }, phone) {
+  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), client = await page.createCDPSession();
   await page.setViewport({ width, height, deviceScaleFactor: phone ? 2 : 1.5, isMobile: phone, hasTouch: phone });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  const client = await page.createCDPSession(), text = pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } });
+  return { browser, page, text: pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } }) };
+}
+
+/** The same in Safari's engine. Playwright brings it, which only the workflow installs. */
+async function inWebKit(viewport, phone) {
+  const { webkit } = await import('playwright'), browser = await webkit.launch();
+  const context = await browser.newContext({ viewport, deviceScaleFactor: phone ? 2 : 1.5, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' }), page = await context.newPage();
+  return { browser, page, text: pixels => page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, pixels) };
+}
+
+/** A page of a browser of its own that shows one picture after another, at rest. */
+async function opened([width, height]) {
+  const { browser, page, text } = await (WEBKIT ? inWebKit : inChrome)({ width, height }, width < 1000);
+  page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
+  page.on('console', message => { if (/^warn|error/.test(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
   const show = async name => {
-    await text(16);
-    await page.goto(`${address}?picture=${name}`, { waitUntil: 'networkidle0' });
+    await page.goto(`${address}?picture=${name}`, { waitUntil: WEBKIT ? 'networkidle' : 'networkidle0' });
     await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
+    await text(16);
     await page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, FONT);
     // The line that runs down over a question stands still where it begins.
     await page.evaluate(() => { for (const motion of document.querySelector('.time')?.getAnimations() ?? []) { motion.pause(); motion.currentTime = 0; } });
@@ -114,7 +127,8 @@ async function photograph({ page, show, text }, name, where) {
   await show(name);
   await page.screenshot({ path: `${out}${name}-${where}.png` });
   const found = await page.evaluate(look, false);
-  const words = await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
+  // The colours are the same everywhere, so it is enough to read them in one engine.
+  const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
   if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
   await text(32);
   await atRest(page);
