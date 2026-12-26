@@ -1,5 +1,5 @@
-/** The evening at the table, one deal after another. Whatever happens in a deal is a move of the engine, and it is played, saved and shown before the
- * next one is made. There is one timer: for as long as a picture stands, or for the time in which Kontra may be said. */
+/** The evening at the table, one deal after another. Whatever happens in a deal is a move of the engine. It is played and saved, and what can be heard
+ * or seen of it is shown before the next one is made. There is one timer: for as long as a picture stands, or for the time in which Kontra may be said. */
 
 import { FORMAT } from './store.js';
 
@@ -99,7 +99,7 @@ export class TableSession {
     this.#go();
   }
 
-  /** Nothing goes on while one of these holds the game: a sheet, the last trick when it is looked at again, or that nobody is there.
+  /** Nothing goes on while one of these holds the game: a sheet, the last trick when it is looked at again, or a page that nobody sees.
    * @param {'sheet' | 'last' | 'away'} reason @param {boolean} on */
   hold(reason, on) {
     this.#stopTimer();
@@ -222,7 +222,7 @@ export class TableSession {
   #yours() {
     const choices = this.#deal.choices();
     if (this.#isQuestion) {
-      if (this.#isNo(choices)) return NO;
+      if (this.#goesWithoutSaying(choices)) return NO;
       // Whoever plays the next card may take his time.
       if (choices.some(isCard)) return null;
       if (!this.#isWindow) this.#openWindow();
@@ -232,9 +232,9 @@ export class TableSession {
     return this.#isForced(choices) && this.#isDue ? choices[0] : null;
   }
 
-  /** Whether your answer to the question goes without saying: no is all you could say, or you have said it before, or you have led.
+  /** Whether your answer to the question is a no in any case: it is all you could say, or you have said it before, or you have led.
    * @param {number[]} choices */
-  #isNo(choices) {
+  #goesWithoutSaying(choices) {
     return this.#hasDeclined || !choices.includes(KONTRA) || this.#view.trick?.led === 0;
   }
 
@@ -249,7 +249,7 @@ export class TableSession {
   #choices() {
     const choices = this.#deal.choices();
     if (this.#isForced(choices)) return [];
-    return this.#isQuestion && this.#isNo(choices) ? choices.filter(isCard) : choices;
+    return this.#isQuestion && this.#goesWithoutSaying(choices) ? choices.filter(isCard) : choices;
   }
 
   // ---- What changes the deal.
