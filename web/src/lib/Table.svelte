@@ -134,6 +134,8 @@
     .places { inset: 0 6px; grid-template-columns: repeat(4, var(--column)); grid-template-rows: 100%; column-gap: 6px; }
     .place[data-place] { grid-column: auto; align-self: start; grid-template: var(--seat) calc(var(--size-tag) * 2.4 + 4px) auto 1fr / calc(var(--trick) / 1.8) 1fr; gap: 0 7px; margin-top: 0; }
     .place[data-place='0'] :global(.seat) { display: contents; }
+    /* Yours is the last and may take the gap beside it: "gerufen" is the longest of these words. */
+    .place[data-place='0'] { margin-right: -6px; }
     .next::before { content: ''; position: absolute; inset: 1px -4px auto; height: calc(var(--seat) - 1px); border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
     .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 5px; }
     .place[data-place] .bubble { inset: calc(var(--seat) + 2px) 0 auto; width: auto; max-width: none; padding-inline: 4px; transform: none; }

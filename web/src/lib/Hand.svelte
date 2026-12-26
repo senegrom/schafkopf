@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { flip } from 'svelte/animate';
+  import { cubicOut } from 'svelte/easing';
   import { fly } from 'svelte/transition';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Press } from './types';
@@ -36,6 +36,12 @@
   });
   let laid = $derived(mixed ? { slots: mixed, gap: 0 } : places(cards, gap, trumps, played));
   let marked = $derived(lifted !== null && cards.includes(lifted) ? lifted : null);
+
+  /** A card goes to its new place at its own size. With fewer cards its share of the row is wider, and Svelte's own `flip` would stretch it by that. */
+  function glide(_: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
+    const way = from.x + from.width / 2 - to.x - to.width / 2;
+    return { duration: prefersReducedMotion.current ? 0 : 220, easing: cubicOut, css: (_: number, left: number) => `transform: translateX(${way * left}px)` };
+  }
 
   function under(x: number) {
     const slots = [...row.children].map(slot => slot.getBoundingClientRect());
@@ -80,7 +86,7 @@
 
 <div class="hand" role="group" aria-label={YOUR_CARDS} tabindex="-1" bind:this={row} onpointerdown={pointer('down')} onpointermove={pointer('move')} onpointerup={pointer('up')} onpointercancel={pointer('cancel')}>
   {#key deal}{#each laid.slots as card, index (card)}
-    <div class="slot" class:split={index === laid.gap && index > 0} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 220 }}>
+    <div class="slot" class:split={index === laid.gap && index > 0} animate:glide>
       {#if cards.includes(card)}
         {@const closed = open.length > 0 && !open.includes(card)}
         <button style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={cardName(card, trumps.includes(card))}
