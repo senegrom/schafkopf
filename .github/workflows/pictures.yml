@@ -1,0 +1,57 @@
+# Every state of the game as a picture, checked for what is cut, covered or hard to read (web/scripts/pictures.mjs), in the fonts of both kinds of
+# phone. It needs neither the engine nor the site, so whoever changes the look sees it after a minute or two.
+name: pictures
+
+on:
+  pull_request:
+    paths: [web/**, .github/workflows/pictures.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pictures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pictures:
+    name: ${{ matrix.window }} as on ${{ matrix.phone }}
+    runs-on: ${{ matrix.phone == 'iPhone' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: [Android, iPhone]
+        window: [320x568, 390x664, 1280x720, 568x268]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        working-directory: web
+        run: npm ci --no-audit
+      - name: Install Android's font
+        if: matrix.phone == 'Android'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --yes --no-install-recommends fonts-roboto-unhinted
+          fc-list | grep -ci roboto
+      - name: Photograph and check
+        working-directory: web
+        env:
+          WINDOW: ${{ matrix.window }}
+        run: node scripts/pictures.mjs
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.phone }}-${{ matrix.window }}
+          path: web/test-results/pictures
+          if-no-files-found: ignore
+          retention-days: 7

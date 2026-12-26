@@ -1,0 +1,416 @@
+/** The evening at the table, one deal after another. Whatever happens in a deal is a move of the engine, and it is played, saved and shown before the
+ * next one is made. There is one timer: for as long as a picture stands, or for the time in which Kontra may be said. */
+
+import { FORMAT } from './store.js';
+
+/** @typedef {import('./types.ts').State} State
+ * @typedef {import('./types.ts').View} View
+ * @typedef {import('./types.ts').Player} Player
+ * @typedef {import('./types.ts').Bill} Bill
+ * @typedef {typeof import('./types.ts').Deal} DealClass
+ * The evening without the cards on the table.
+ * @typedef {Pick<import('./types.ts').Saved, 'rules' | 'deal' | 'seat' | 'totals'>} Evening
+ * `players` by place, null for you; `random` gives numbers from 0 to 1, as Math.random does.
+ * @typedef {{ players: (Player | null)[], store: import('./store.js').Store, settings: () => import('./types.ts').Settings,
+ *   onChange: (state: State) => void, random: () => number }} Parts */
+
+// The engine's moves: 0 to 31 a card, and then these. "Weiter" and every "Nein" are the same number.
+const NO = 32, NAME = 34, KONTRA = 57;
+const isCard = (/** @type {number} */ move) => move < NO;
+
+/** How long a picture stands before the next move, in milliseconds at the pace "normal". A player thinks within that time. */
+const PAUSES = { dealt: 600, say: 900, named: 1600, play: 700, full: 1400, thrown: 1800, sie: 3000, bill: 0 };
+const PACES = { ruhig: 1.6, normal: 1, flott: 0.5 };
+/** The time for Kontra or Re, at every pace. After it silence means no. */
+const WINDOW = 3000;
+
+const FIRST = { deal: 1, seat: 0, totals: [0, 0, 0, 0] };
+
+export class TableSession {
+  /** What is on the screen. @type {State} */
+  state;
+
+  #Deal;
+  #parts;
+  // What is on the table: the constructor lays it there (#lay).
+  /** @type {Evening} */
+  #evening = /** @type {any} */ (null);
+  /** @type {import('./types.ts').Deal} */
+  #deal = /** @type {any} */ (null);
+  /** The deal as it stands, which is on the screen as soon as something has to be waited for. @type {View} */
+  #view = /** @type {any} */ (null);
+  /** @type {State['stage']} */
+  #stage = 'dealt';
+  /** Something has changed since the last picture. */
+  #isStale = true;
+  #isAnew = false;
+
+  /** You have said "Nein" once, which holds for the whole deal. */
+  #hasDeclined = false;
+  /** The card you chose in a question for Kontra, until all have answered. @type {number | null} */
+  #kept = null;
+  /** The player whose turn it is, once he is asked. @type {{ move: number | null } | null} */
+  #asked = null;
+  #abort = new AbortController();
+
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  #timer = null;
+  #left = 0;
+  #since = 0;
+  /** The timer is that for Kontra, not that of a picture. */
+  #isWindow = false;
+  /** @type {Set<'sheet' | 'last' | 'away'>} */
+  #held = new Set();
+  #isGoing = false;
+  #isClosed = false;
+
+  /** Goes on with the evening that the store has, or begins one. `onChange` comes first when this is done, so it may use the session.
+   * @param {DealClass} Deal @param {Parts} parts */
+  constructor(Deal, parts) {
+    this.#Deal = Deal;
+    this.#parts = parts;
+    const saved = parts.store.read();
+    if (!saved) this.#begin(FIRST);
+    else if (!this.#resume(saved)) this.#begin(saved, true);
+    this.state = this.#picture();
+    queueMicrotask(() => this.#go());
+  }
+
+  /** What you say or play. A card in a question for Kontra says no first; it goes once all have answered, unless somebody says Kontra.
+   * @param {number} move */
+  choose(move) {
+    if (this.#isClosed || !this.#open().includes(move)) return;
+    const isAnswer = this.#view.phase === 'kontra' || this.#view.phase === 're';
+    this.#endTime();
+    this.#isAnew = false;
+    if (isAnswer && move === NO) this.#hasDeclined = true;
+    if (isAnswer && isCard(move)) this.#kept = move;
+    this.#play(isAnswer && isCard(move) ? NO : move);
+    this.#go();
+  }
+
+  /** Ends the pause. The time for Kontra it leaves alone: a tap on the table answers nothing. */
+  hurry() {
+    if (this.#isClosed || this.#held.size || this.#isWindow) return;
+    this.#endTime();
+    this.#go();
+  }
+
+  /** Nothing goes on while one of these holds the game.
+   * @param {'sheet' | 'last' | 'away'} reason @param {boolean} on */
+  hold(reason, on) {
+    if (this.#isClosed || on === this.#held.has(reason)) return;
+    if (on) {
+      this.#stopTimer();
+      this.#held.add(reason);
+    } else {
+      this.#held.delete(reason);
+      this.#startTimer();
+    }
+    // The line that shows the time for Kontra stands still too, and then runs on from there.
+    if (this.#isWindow) this.#isStale = true;
+    this.#go();
+  }
+
+  /** From the bill to the next deal. */
+  next() {
+    if (this.#isClosed || this.#stage !== 'bill') return;
+    this.#beginNext();
+    this.#go();
+  }
+
+  /** A new evening. */
+  restart() {
+    if (this.#isClosed) return;
+    this.#begin(FIRST);
+    this.#go();
+  }
+
+  /** @param {number} move */
+  why(move) {
+    return this.#isClosed ? null : this.#deal.why(move);
+  }
+
+  /** @param {number} game */
+  sorted(game) {
+    return this.#isClosed ? this.#view : this.#deal.sorted(game);
+  }
+
+  /** Stops for good. An answer that comes later is dropped. */
+  dispose() {
+    if (this.#isClosed) return;
+    this.#isClosed = true;
+    this.#stopTimer();
+    this.#asked = null;
+    this.#abort.abort();
+    this.#deal.free();
+  }
+
+  // ---- The loop.
+
+  /** Goes on until something has to be waited for: a pause, a player's answer, you, or whoever holds the game. Each of them calls it again. */
+  #go() {
+    if (this.#isGoing) return;
+    this.#isGoing = true;
+    try {
+      // Whoever is shown a picture may act at once, so after one it is looked again.
+      while (!this.#isClosed && (this.#step() || this.#show()));
+    } finally {
+      this.#isGoing = false;
+    }
+  }
+
+  /** Makes the next move or turns to the next picture, if it is time for that. */
+  #step() {
+    if (this.#held.size) return false;
+    const place = this.#deal.turn(), player = this.#parts.players[place];
+    const move = place < 0 ? null : player ? this.#theirs(player) : this.#yours();
+    if (move !== null) {
+      this.#play(move);
+      return true;
+    }
+    if (this.#left > 0) return false;
+    if (this.#stage === 'thrown') {
+      this.#beginNext();
+      return true;
+    }
+    const stage = following(this.#stage, this.#view, player ? [] : this.#choices());
+    if (stage) this.#enter(stage);
+    return Boolean(stage);
+  }
+
+  /** Whether the picture had its time. A full trick is taken away before the next card comes. */
+  get #isDue() {
+    return this.#left === 0 && this.#stage !== 'full';
+  }
+
+  /** A player's move, once he has answered and it is due. Nobody hears a no to Kontra, so nothing waits for it, or the wait would tell who is asked.
+   * @param {Player} player */
+  #theirs(player) {
+    this.#asked ??= this.#ask(player);
+    const { move } = this.#asked;
+    return this.#isDue || (move !== null && !this.#isHeard(move)) ? move : null;
+  }
+
+  /** Asks a player, whose answer may come later. If he fails, the engine's own player moves in his place.
+   * @param {Player} player */
+  #ask(player) {
+    /** @type {{ move: number | null }} */
+    const asked = { move: null }, deal = this.#deal, instead = () => deal.plain(this.#parts.random());
+    const answered = (/** @type {() => number} */ move) => {
+      if (this.#asked !== asked) return;
+      asked.move = move();
+      this.#go();
+    };
+    try {
+      const answer = player(deal, this.#abort.signal);
+      if (typeof answer === 'number') asked.move = answer;
+      else answer.then(move => answered(() => move), () => answered(instead));
+    } catch {
+      asked.move = instead();
+    }
+    return asked;
+  }
+
+  /** What is done for you, or null if it is for you to choose: a no to Kontra or Re that is all you could say, or that you have said before, also by
+   * leading; a no by silence; the card you chose in the question; and what is forced, which goes when a move of the others would. */
+  #yours() {
+    const { phase, trick } = this.#view, choices = this.#deal.choices();
+    if (phase === 'kontra' || phase === 're') {
+      if (this.#hasDeclined || !choices.includes(KONTRA) || trick?.led === 0) return NO;
+      // Whoever plays the next card may take his time.
+      if (choices.some(isCard)) return null;
+      if (!this.#isWindow) this.#openWindow();
+      return this.#left === 0 ? NO : null;
+    }
+    if (phase === 'play' && this.#kept !== null) return this.#kept;
+    return this.#isForced(choices) && this.#isDue ? choices[0] : null;
+  }
+
+  // ---- What changes the deal.
+
+  /** Plays a move and saves it; what is heard or seen of it is a new picture.
+   * @param {number} move */
+  #play(move) {
+    const isHeard = this.#isHeard(move);
+    this.#deal.play(move);
+    this.#view = this.#deal.view();
+    this.#asked = null;
+    this.#isWindow = false;
+    // A Kontra, a Re or a Tout may change what you want to play.
+    if (move !== NO) this.#kept = null;
+    this.#isStale = true;
+    this.#save();
+    if (isHeard) this.#enter(brought(this.#view, move));
+  }
+
+  /** @param {number} move */
+  #isHeard(move) {
+    return move !== NO || this.#view.phase === 'say';
+  }
+
+  /** Deals. The cards are saved at once, so that loading the page again brings no others.
+   * @param {Omit<Evening, 'rules'>} evening */
+  #begin({ deal, seat, totals }, isAnew = false) {
+    const { rules } = this.#parts.settings(), word = () => Math.floor(this.#parts.random() * 2 ** 32);
+    this.#lay({ rules, deal, seat, totals }, this.#Deal.fresh(rules, seat, word(), word()), 'dealt');
+    this.#isAnew = isAnew;
+    this.#save();
+  }
+
+  /** The bill of the last deal is added only now, so that loading the page again at the bill counts nothing twice. The dealer moves on by one place,
+   * also after a deal that was thrown in, which has no bill. */
+  #beginNext() {
+    const { deal, seat, totals } = this.#evening, paid = this.#deal.bill()?.paid ?? [0, 0, 0, 0];
+    this.#begin({ deal: deal + 1, seat: (seat + 3) % 4, totals: totals.map((total, place) => total + paid[place]) });
+  }
+
+  /** Lays the saved deal on the table as its last move that was heard left it, if the engine can follow it.
+   * @param {import('./types.ts').Saved} saved */
+  #resume({ rules, deal, seat, totals, cards, moves }) {
+    let restored;
+    try {
+      restored = this.#Deal.restore(rules, seat, cards, moves);
+    } catch {
+      return false;
+    }
+    const last = moves.findLast(move => move !== NO) ?? NO;
+    this.#lay({ rules, deal, seat, totals }, restored, moves.length ? brought(restored.view(), last) : 'dealt');
+    return true;
+  }
+
+  /** @param {Evening} evening @param {import('./types.ts').Deal} deal @param {State['stage']} stage */
+  #lay(evening, deal, stage) {
+    this.#abort.abort();
+    this.#abort = new AbortController();
+    this.#deal?.free();
+    this.#evening = evening;
+    this.#deal = deal;
+    this.#view = deal.view();
+    this.#asked = null;
+    this.#kept = null;
+    this.#hasDeclined = false;
+    this.#isWindow = false;
+    this.#isAnew = false;
+    this.#enter(stage);
+  }
+
+  #save() {
+    this.#parts.store.save({ format: FORMAT, ...this.#evening, ...this.#deal.record() });
+  }
+
+  // ---- What is shown, and for how long.
+
+  /** @param {State['stage']} stage */
+  #enter(stage) {
+    this.#stage = stage;
+    this.#isStale = true;
+    this.#setTimer(PAUSES[stage] * PACES[this.#parts.settings().pace]);
+  }
+
+  #openWindow() {
+    this.#isWindow = true;
+    this.#isStale = true;
+    this.#setTimer(WINDOW);
+  }
+
+  /** Shows the deal as it stands, if that is not on the screen yet. */
+  #show() {
+    if (!this.#isStale) return false;
+    this.#isStale = false;
+    this.state = this.#picture();
+    this.#parts.onChange(this.state);
+    return true;
+  }
+
+  /** @returns {State} */
+  #picture() {
+    const { deal, totals } = this.#evening, stage = this.#stage;
+    return { stage, view: this.#view, choices: this.#open(), bill: stage === 'bill' ? inLines(this.#deal.bill()) : null, deal, totals,
+      window: this.#isWindow ? Math.ceil(this.#timeLeft()) : null, anew: this.#isAnew };
+  }
+
+  /** What you may do now: nothing while the cards are being dealt. */
+  #open() {
+    return this.#stage === 'dealt' || this.#parts.players[0] ? [] : this.#choices();
+  }
+
+  /** What the engine leaves to you: not what is done for you, since it is all that you can do. */
+  #choices() {
+    const choices = this.#deal.choices();
+    return this.#isForced(choices) ? [] : choices;
+  }
+
+  /** The last card, and "Weiter" where nobody could go higher.
+   * @param {number[]} choices */
+  #isForced(choices) {
+    const { phase, hand } = this.#view;
+    return choices.length === 1 && (phase === 'say' || (phase === 'play' && hand.length === 1));
+  }
+
+  /** @param {number} time */
+  #setTimer(time) {
+    this.#stopTimer();
+    this.#left = time;
+    this.#startTimer();
+  }
+
+  #startTimer() {
+    if (this.#timer !== null || this.#left <= 0 || this.#held.size || this.#isClosed) return;
+    this.#since = performance.now();
+    this.#timer = setTimeout(() => {
+      this.#endTime();
+      this.#go();
+    }, this.#left);
+  }
+
+  /** What is left of the time stays. */
+  #stopTimer() {
+    if (this.#timer === null) return;
+    clearTimeout(this.#timer);
+    this.#left = this.#timeLeft();
+    this.#timer = null;
+  }
+
+  #endTime() {
+    this.#stopTimer();
+    this.#left = 0;
+  }
+
+  #timeLeft() {
+    return this.#timer === null ? this.#left : Math.max(0, this.#left - (performance.now() - this.#since));
+  }
+}
+
+/** The bill as it is read: whoever is Schwarz is Schneider too, and a Re answers a Kontra, so each two are one line under the name of the second.
+ * @param {Bill | null} bill @returns {Bill | null} */
+function inLines(bill) {
+  /** @type {Bill['parts']} */
+  const lines = [];
+  for (const part of bill?.parts ?? []) {
+    const above = lines.at(-1), pair = `${above?.what} ${part.what}`, isSecond = above && (pair === 'schneider schwarz' || pair === 'kontra re');
+    if (isSecond) lines.pop();
+    lines.push(isSecond ? { ...part, value: above.value + part.value, times: above.times * part.times } : part);
+  }
+  return bill && { ...bill, parts: lines };
+}
+
+/** The picture that a move brings which was heard or seen.
+ * @param {View} view @param {number} move @returns {State['stage']} */
+function brought(view, move) {
+  if (!view.game) return view.phase === 'over' ? 'thrown' : 'say';
+  if (move >= NAME) return 'named';
+  return view.trick ? 'play' : 'full';
+}
+
+/** The picture that follows one which had its time, where no move does.
+ * @param {State['stage']} stage @param {View} view @param {number[]} choices @returns {State['stage'] | null} */
+function following(stage, view, choices) {
+  switch (stage) {
+    case 'dealt': return view.sie ? 'sie' : choices.length ? 'say' : null;
+    case 'named': return choices.some(isCard) ? 'play' : null;
+    case 'full': return view.phase === 'over' ? 'bill' : 'play';
+    case 'sie': return 'bill';
+    default: return null;
+  }
+}
