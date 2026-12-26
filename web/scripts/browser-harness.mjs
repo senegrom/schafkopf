@@ -73,12 +73,12 @@ async function inWebKit({ width, height, ...device }, reducedMotion, before, giv
  * 0.4 s, so that a double tap answers no second question. */
 export const ownPress = () => new Promise(done => setTimeout(done, 450));
 
-/** Waits until a page is at rest: four frames in a row with nothing easing.
- * Counted in the page, for a slow machine to come to the same moment as a
- * fast one. */
+/** Waits until a page is at rest: four frames in a row in which nothing moves
+ * but the line that runs down over a question. Counted in the page, for a slow
+ * machine to come to the same moment as a fast one. */
 export const atRest = page => page.evaluate(async () => {
-  const easing = () => document.getAnimations().some(motion => motion instanceof CSSTransition && motion.playState !== 'finished');
-  for (let still = 0; still < 4; still = easing() ? 0 : still + 1) await new Promise(requestAnimationFrame);
+  const moving = () => document.getAnimations().some(motion => motion.playState === 'running' && !motion.effect.target.matches('.time'));
+  for (let still = 0; still < 4; still = moving() ? 0 : still + 1) await new Promise(requestAnimationFrame);
 });
 
 /** How well the words of the elements matching `selector` can be read: their

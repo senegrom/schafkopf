@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
+import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
 import { dealOf, isCard, LEFT, middle, NO, record, RIGHT, waitsFor, yours } from './game-page.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
@@ -47,8 +47,6 @@ async function asked(page) {
   return waitsFor(page);
 }
 const cardsPlayed = async page => (await record(page)).moves.filter(isCard).length;
-/** Until nothing moves any more but the line over a question. */
-const atRest = page => page.waitForFunction(() => document.getAnimations().every(motion => motion.playState !== 'running' || motion.effect.target.matches('.time')), { polling: 50, timeout: 10000 });
 
 const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
 /** Two taps on one place, as close upon each other as a trembling finger makes them. */

@@ -57,15 +57,16 @@ function prepare({ evening, settings, font, moves }) {
   if (moves) {
     window.film = [];
     const note = now => {
-      const stand = [...document.querySelectorAll('.hand button')].map(card => [card.getAttribute('aria-label').split(',')[0], card.getBoundingClientRect().x]);
-      window.film.push({ now, stand, lies: document.querySelector('[data-place="0"] .lying') !== null });
+      const stand = [...document.querySelectorAll('.hand button')].map(card => [card.getAttribute('aria-label').split(',')[0], card.getBoundingClientRect()]);
+      // A card that goes to whoever takes the trick is inert.
+      window.film.push({ now, stand: stand.map(([card, { x, width }]) => [card, { x: x + width / 2, width }]), lies: document.querySelector('[data-place="0"] .lying:not([inert])') !== null });
       requestAnimationFrame(note);
     };
     return requestAnimationFrame(note);
   }
 
   window.seen = () => JSON.stringify([...document.querySelectorAll('main, dialog[open]')].map(part => [part.innerText,
-    [...part.querySelectorAll('[aria-label], [data-ring], .next, .outline')].map(element => [element.getAttribute('aria-label'), element.dataset.ring, element.className])]));
+    [...part.querySelectorAll('[aria-label], [data-ring], .next, .outline')].map(element => [element.getAttribute('aria-label'), element.dataset.ring, ...[...element.classList].sort()])]));
   let isHeld = true, before = '', come = null;
   Object.defineProperty(document, 'hidden', { get: () => isHeld });
   const hold = on => { isHeld = on; document.dispatchEvent(new Event('visibilitychange')); };
@@ -75,15 +76,15 @@ function prepare({ evening, settings, font, moves }) {
     come();
     come = null;
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
-  window.goOn = () => new Promise((resolve, reject) => {
+  window.goOn = hurries => new Promise((resolve, reject) => {
     [before, come] = [window.seen(), resolve];
-    setTimeout(() => reject(new Error('the game stands still')), 10000);
+    setTimeout(() => reject(new Error(`the game stands still at ${before}`)), 10000);
     hold(false);
-    // No pause has to be waited for.
-    document.querySelector('.hurry').click();
+    if (hurries) document.querySelector('.hurry').click();
   });
 }
-const goOn = page => page.evaluate(() => window.goOn());
+/** Lets the game go on to its next picture, without waiting for a pause, or until a press brings that one. */
+const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurries), hurries);
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
@@ -94,7 +95,9 @@ async function sitDown(size, name, { moves = false } = {}) {
   await page.goto(site.url);
   await page.waitForSelector('main');
   const press = async selector => { await ownPress(); await tap(...await middle(page, selector)); };
-  return { browser, page, phone, press, wrong, evening, says: DEALS[name].says ?? {}, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
+  // What a move brings at once, as every no of the others, is over before the game is held again.
+  const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
+  return { browser, page, phone, press, move, wrong, evening, says: DEALS[name].says ?? {}, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
 }
 
 /** What kind of picture is on the screen. */
@@ -108,13 +111,13 @@ async function kindOf(page) {
   return game && !sie ? 'table' : said.length ? 'words' : 'dealt';
 }
 
-/** Photographs what is on the screen and looks it over. The five rows stand where they stood from the first picture on. */
+/** Photographs what is on the screen and looks it over. The five rows stand where they stood in the first picture. */
 async function photograph(table, kind) {
   const { page, wrong } = table, file = `${table.where}-${String(++table.number).padStart(2, '0')}-${kind}`;
   await atRest(page);
-  const rows = await page.evaluate(() => JSON.stringify([...document.querySelectorAll('header, .table, main > .line, .hand, footer')].map(row => row.getBoundingClientRect())));
+  const rows = await page.evaluate(() => [...document.querySelectorAll('header, .table, main > .line, .hand, footer')].flatMap(row => { const { x, y, width, height } = row.getBoundingClientRect(); return [x, y, width, height]; }));
   table.rows ??= rows;
-  if (rows !== table.rows) wrong.push(`${file}: the rows have moved from ${table.rows} to ${rows}`);
+  if (rows.some((edge, at) => Math.abs(edge - table.rows[at]) > .5)) wrong.push(`${file}: the rows have moved from ${table.rows} to ${rows}`);
   for (const found of await page.evaluate(look, false)) wrong.push(`${file}: ${found}`);
   await page.screenshot({ path: `${out}${file}.jpg`, type: 'jpeg', quality: 70 });
 }
@@ -165,21 +168,21 @@ function otherwise(evening) {
 
 /** Makes the move that the game waits for. `show` photographs what comes up on the way. */
 async function answer(table, asked, show) {
-  const { page, phone, press } = table, deal = dealOf(await record(page)), view = deal.view(), choices = deal.choices();
+  const { page, phone, press, move: play } = table, deal = dealOf(await record(page)), view = deal.view(), choices = deal.choices();
   const move = table.says[view.phase]?.(view, choices) ?? deal.plain(.5);
   if (move === SILENCE) return goOn(page);
   if (asked === 'name') {
     if (show) await pressAllGames(table, show);
     await press(gameButton(move - NAME));
-    return press(RIGHT);
+    return play(RIGHT);
   }
-  if (!isCard(move)) return press(move === NO ? LEFT : RIGHT);
+  if (!isCard(move)) return play(move === NO ? LEFT : RIGHT);
   if (show) await pressClosed(table, view.hand.filter(card => !choices.includes(card)), deal, show);
   if (phone && await page.$eval(cardButton(move), card => card.dataset.lifted === undefined)) {
     await press(cardButton(move));
     await show?.('lifted');
   }
-  await press(cardButton(move));
+  await play(cardButton(move));
 }
 
 /** Presses a card for each reason why one may not go. */
@@ -257,8 +260,8 @@ async function playStill(table) {
   throw new Error('the deal does not end');
 }
 
-/** Plays a deal as it moves, with photographs in its first seconds, and says which card of the hand has jumped: it stood still, and in the next frame,
- * which came in time, stands still in another place; or it moved at all while your card lay on the table. */
+/** Plays a deal as it moves, with photographs in its first seconds, and says what no card of the hand may do: stand still, and in the next frame, which
+ * came in time, stand still in another place; move at all while your card lies on the table; or change its size. */
 async function playMoving(table) {
   const { page, where, wrong } = table;
   for (let number = 1; number <= 24; number++) await page.screenshot({ path: `${out}${where}-moving-${String(number).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 });
@@ -268,8 +271,9 @@ async function playMoving(table) {
   }
   const film = (await page.evaluate(() => window.film)).map(({ stand, ...frame }) => ({ ...frame, stand: new Map(stand) }));
   film.forEach(({ now, stand, lies }, at) => {
-    for (const [card, x] of stand) {
-      const [first, before, after] = [at - 2, at - 1, at + 1].map(other => film[other]?.stand.get(card)), way = Math.abs(x - before);
+    for (const [card, { x, width }] of stand) {
+      const [first, before, after] = [at - 2, at - 1, at + 1].map(other => film[other]?.stand.get(card)?.x), way = Math.abs(x - before);
+      if (Math.abs(width - film[at - 1]?.stand.get(card)?.width) > .5) wrong.push(`${where}: ${card} is ${width.toFixed(1)} wide in frame ${at}`);
       if (way > 8 && first === before && x === after && now - film[at - 1].now < 100) wrong.push(`${where}: ${card} jumps by ${way.toFixed(1)} in frame ${at} of ${film.length}`);
       if (way > .5 && lies && film[at - 1].lies) wrong.push(`${where}: ${card} moves by ${way.toFixed(1)} in frame ${at} while your card lies on the table`);
     }
