@@ -11,7 +11,7 @@ const settle = async () => { for (let turn = 0; turn < 20; turn++) await setImme
  * messages. `stored` says whether the game is on the device, `active` whether
  * a worker is there from an earlier visit. */
 function page({ stored = false, active = true, online = true, waiting = null, supported = true, dev = false } = {}) {
-  const calls = [], heard = new EventTarget(), seen = new EventTarget(), timers = new Map(), faults = { register: null, save: null, update: null };
+  const calls = [], heard = new EventTarget(), seen = new EventTarget(), timers = new Map(), faults = { register: null, save: null, update: null, slow: null };
   let now = 0, last = 0, registered = active, registrations = 0, looks = 0, state;
   const device = { stored };
   const worker = (state, answers) => Object.assign(new EventTarget(), { state, scriptURL: script, postMessage({ type }, [port]) {
@@ -23,7 +23,7 @@ function page({ stored = false, active = true, online = true, waiting = null, su
     SCHAFKOPF_SAVE: () => { if (faults.save) return faults.save; device.stored = true; return { value: true }; } });
   const next = takes => worker('installed', { SCHAFKOPF_TAKE_OVER: () => takes === undefined ? null : { value: takes } });
   const registration = Object.assign(new EventTarget(), { scope: base, active: active ? own('activated') : null, installing: null, waiting: waiting && next(waiting.takes),
-    async update() { looks++; if (faults.update) throw faults.update; } });
+    async update() { looks++; await faults.slow; if (faults.update) throw faults.update; } });
   const move = (worker, state) => { worker.state = state; worker.dispatchEvent(new Event('statechange')); };
   const container = Object.assign(new EventTarget(), {
     async getRegistration() { return registered ? registration : undefined; },
@@ -158,6 +158,18 @@ test('files or data deleted while the page is open are noticed as the player com
   assert.deepEqual([p.state().saved, p.registrations()], [false, 1], 'said at once');
   await p.finishInstall();
   assert.equal(p.state().saved, true);
+});
+
+test('a return while the page still looks is not lost: it looks once more', async () => {
+  const p = page({ stored: true });
+  let answer;
+  p.faults.slow = new Promise(done => { answer = done; });
+  await p.start();
+  p.device.stored = false;
+  await p.back(); await p.back();
+  assert.equal(p.calls.length, 1, 'the site has not answered yet');
+  p.faults.slow = null; answer(); await settle();
+  assert.deepEqual([p.calls, p.state().saved], [['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVE'], true]);
 });
 
 test('a new version that waits is said: one there at the start, one the browser was installing by then, and one found later', async () => {
