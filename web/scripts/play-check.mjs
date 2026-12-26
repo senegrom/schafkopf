@@ -1,6 +1,6 @@
 /** The built game, played in Chrome: whole deals by touch, in which every double tap is one move and the page looks the same when it is loaded
- * again; by keys; and in two windows. What a press has done is read from the saved record, which has every move. The cards come from a seed, so
- * that a failure can be played again: SEED=7 node scripts/play-check.mjs */
+ * again; by keys; and in two windows. What a press has done is read from the saved record, which has every move. The cards come from a seed,
+ * another one in each run on GitHub, so that a failure can be played again: SEED=7 node scripts/play-check.mjs */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
-const SEED = Number(process.env.SEED || 1);
+const SEED = Number(process.env.SEED || process.env.GITHUB_RUN_NUMBER || 1);
 const { check, openContext, report } = browserChecks();
 await mkdir(results, { recursive: true });
 const site = await serveSite(), browser = await launchChrome();
