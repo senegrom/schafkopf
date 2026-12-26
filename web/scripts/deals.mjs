@@ -94,7 +94,7 @@ async function sitDown(size, name, { moves = false } = {}) {
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
   await page.goto(site.url);
   await page.waitForSelector('main');
-  const press = async selector => { await ownPress(); await tap(...await middle(page, selector)); };
+  const press = async (selector, times = 1) => { await ownPress(); const spot = await middle(page, selector); for (; times > 0; times--) await tap(...spot); };
   // What a move brings at once, as every no of the others, is over before the game is held again.
   const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
   return { browser, page, phone, press, move, wrong, evening, says: DEALS[name].says ?? {}, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
@@ -208,16 +208,16 @@ async function pressAllGames({ page, press }, show) {
   await press(TOUT);
 }
 
-/** Opens and closes on your turn what lies over the table. Then all is as it was. */
+/** Opens on your turn what lies over the table, with a double tap, whose second half must not close it again; and closes it. Then all is as it was. */
 async function lookAround({ page, press, wrong, where }, show) {
   const before = await points(page);
-  await press(LEFT);
+  await press(LEFT, 2);
   await show('last');
   await press(LEFT);
-  await press('header .said');
+  await press('header .said', 2);
   await show('said');
   await press('.buttons button');
-  await press('header .menu');
+  await press('header .menu', 2);
   await show('settings');
   await press('.pair button');
   await show('settings-restart');
@@ -260,13 +260,16 @@ async function playStill(table) {
   throw new Error('the deal does not end');
 }
 
-/** Plays a deal as it moves, with photographs in its first seconds, and says what no card of the hand may do: stand still, and in the next frame, which
- * came in time, stand still in another place; move at all while your card lies on the table; or change its size. */
+/** Plays a deal as it moves, with photographs one after another while the cards are dealt and while the first trick is played and taken, and says what no
+ * card of the hand may do: stand still, and in the next frame, which came in time, stand still in another place; move at all while your card lies on the
+ * table; or change its size. */
 async function playMoving(table) {
   const { page, where, wrong } = table;
-  for (let number = 1; number <= 24; number++) await page.screenshot({ path: `${out}${where}-moving-${String(number).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 });
-  for (let asked = null; asked !== 'sheet'; asked = await waitsFor(page)) {
+  const photographs = async many => { for (; many > 0; many--) await page.screenshot({ path: `${out}${where}-moving-${String(++table.number).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 }); };
+  await photographs(16);
+  for (let asked = null, tricks = 0; asked !== 'sheet'; asked = await waitsFor(page)) {
     if (asked) await answer(table, asked, null);
+    if (asked === 'card' && ++tricks === 1) await photographs(48);
     await new Promise(done => setTimeout(done, 50));
   }
   const film = (await page.evaluate(() => window.film)).map(({ stand, ...frame }) => ({ ...frame, stand: new Map(stand) }));
