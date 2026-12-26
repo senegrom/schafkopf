@@ -52,7 +52,7 @@ async function open(browser, { offline = false, browserCache = false } = {}) {
   await started(page);
   return page;
 }
-const started = page => page.waitForFunction(() => document.getElementById('app').childNodes.length > 0, { timeout: 60000 });
+const started = page => page.waitForSelector('[data-ready=true]', { timeout: 60000 });
 const stored = page => page.waitForFunction(async hashes => {
   if (!(await navigator.serviceWorker.getRegistration())?.active) return false;
   const cache = await caches.open('schafkopf-offline-v1:/schafkopf/');

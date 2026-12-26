@@ -256,7 +256,7 @@ test('a message from elsewhere, of another kind or without a way to answer chang
   assert.deepEqual([answers, w.counts.size], [[], 0]);
 });
 
-test('the build writes every file it made into the worker, by its content, and refuses a site without its page', async t => {
+test('the build writes every file it made into the worker, by its content, and refuses a site without its page or its engine', async t => {
   const root = await mkdtemp(join(tmpdir(), 'schafkopf-offline-build-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = { 'index.html': 'game', 'assets/index-hash.js': 'script', 'assets/schafkopf_bg-hash.wasm': 'engine', 'LICENSE.txt': 'licence', 'icons/schafkopf-192.png': 'acorn' };
@@ -265,6 +265,9 @@ test('the build writes every file it made into the worker, by its content, and r
   assert.deepEqual(first, sorted(inventory(files)));
   assert.deepEqual(await buildOffline(root), first, 'its own worker is not on the list');
   assert.ok((await readFile(join(root, 'sw.js'), 'utf8')).includes(`const FILES = ${JSON.stringify(first)};`));
-  await rm(join(root, 'index.html'));
-  await assert.rejects(buildOffline(root), /missing index\.html/);
+  for (const [lost, said] of [['assets/schafkopf_bg-hash.wasm', /has no file .*wasm/], ['index.html', /has no file .*index/]]) {
+    await rm(join(root, lost));
+    await assert.rejects(buildOffline(root), said);
+    await writeFile(join(root, lost), files[lost]);
+  }
 });

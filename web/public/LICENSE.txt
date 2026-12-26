@@ -692,9 +692,12 @@ The work of others inside the game, each part under the MIT licence:
     (https://github.com/sveltejs/svelte/graphs/contributors)
   - The Rust standard library: Copyright (c) The Rust Project Contributors
   - dlmalloc, inside the Rust standard library: Copyright (c) 2014 Alex Crichton
+  - hashbrown, inside the Rust standard library: Copyright (c) 2016 Amanieu
+    d'Antras
   - wasm-bindgen and js-sys: Copyright (c) 2014 Alex Crichton
   - serde-wasm-bindgen: Copyright (c) 2019 Cloudflare, Inc.
-  - serde: by its contributors (https://github.com/serde-rs/serde)
+  - serde and serde_core: by their contributors
+    (https://github.com/serde-rs/serde)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in
@@ -712,3 +715,10 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The logarithm in the Rust standard library has a notice of its own:
+
+  Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+  Developed at SunPro, a Sun Microsystems, Inc. business. Permission to use,
+  copy, modify, and distribute this software is freely granted, provided that
+  this notice is preserved.

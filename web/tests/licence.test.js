@@ -19,7 +19,7 @@ test('the build knows a package whose notice is missing', () => {
 
 // Crates that only write code while the engine is compiled, or of which nothing is left in it.
 const COMPILED_AWAY = ['bumpalo', 'cfg-if', 'futures-core', 'futures-task', 'futures-util', 'once_cell', 'pin-project-lite', 'proc-macro2', 'quote', 'rustversion',
-  'serde_core', 'serde_derive', 'slab', 'syn', 'unicode-ident', 'wasm-bindgen-macro', 'wasm-bindgen-macro-support', 'wasm-bindgen-shared'];
+  'serde_derive', 'slab', 'syn', 'unicode-ident', 'wasm-bindgen-macro', 'wasm-bindgen-macro-support', 'wasm-bindgen-shared'];
 
 test('every crate the engine is built from is named, or known to leave nothing in it', () => {
   const crates = new Map(read('../../Cargo.lock').split('[[package]]').slice(1).map(text => [/name = "([^"]+)"/.exec(text)[1],
