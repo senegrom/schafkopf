@@ -41,7 +41,7 @@
   }
 </script>
 
-<section class="table" class:shows={largeCard !== null || largeSign !== null} class:covered={sie !== null || Boolean(panel)} bind:this={table}>
+<section class="table" class:shows={largeCard !== null || largeSign !== null} class:laid={sie !== null} class:covered={Boolean(panel)} bind:this={table}>
   <button class="hurry" tabindex="-1" aria-hidden="true" onclick={onhurry}></button>
   <div class="places">
     {#each [1, 2, 3, 0] as place (place)}
@@ -120,6 +120,12 @@
   .sie p { color: var(--gold-words); }
   ul { display: grid; grid-template-columns: repeat(8, var(--card)); gap: var(--gap); }
 
+  /* In a low window, as on a phone whose page is enlarged, the panel takes the place of the seats, and the large words that of the bubble which
+     says the same. */
+  @media (max-height: 500.98px) {
+    .covered .places, .shows .bubble { display: none; }
+  }
+
   /* On its side: the four in one row, name and total over the card, and beside it the tag, which may take two lines, and the tricks. What is shown
      to all takes the place of the cards, and of the names too where it needs the height. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -132,7 +138,7 @@
     .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 5px; }
     .place[data-place] .bubble { inset: calc(var(--seat) + 2px) 0 auto; width: auto; max-width: none; padding-inline: 4px; transform: none; }
     .place[data-place] .bubble::before { inset: auto auto 100% calc(50% - 7px); border-bottom-width: 4px; transform: none; }
-    .shows :is(.spot, .bubble), :is(.shows .place, .says) :global(:is(.tag, .tricks)), .covered .places { display: none; }
+    .shows .spot, :is(.shows .place, .says) :global(:is(.tag, .tricks)), .laid .places { display: none; }
     b { top: auto; bottom: -4px; left: -5px; }
     .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }

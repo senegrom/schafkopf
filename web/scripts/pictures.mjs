@@ -18,7 +18,7 @@ const names = Object.keys(pictures).filter(name => !chosen.length || chosen.incl
 
 /** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons are asked about. */
 function look(large) {
-  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, side = innerHeight < 501 && innerWidth > innerHeight;
+  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501;
   const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
   const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.className || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
@@ -36,8 +36,8 @@ function look(large) {
   for (const element of over.querySelectorAll('*')) {
     const { overflowX, overflowY } = getComputedStyle(element);
     if (element instanceof SVGElement || !shown(element)) continue;
-    // Only a sheet on a phone on its side may scroll, and one in large text.
-    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !(element.matches('.content') && (side || large))) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
+    // Only a sheet in a low window may scroll, as on a phone on its side, and one in large text.
+    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !(element.matches('.content') && mayScroll)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
     if (element.scrollWidth > element.clientWidth + 1 && overflowX !== 'visible' && !large) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
   }
 
@@ -65,7 +65,7 @@ function look(large) {
     const range = document.createRange(), content = parent.closest('.content')?.getBoundingClientRect();
     range.selectNodeContents(text);
     for (const box of range.getClientRects()) {
-      if (content && side && !within(box, content, 1)) continue;
+      if (content && mayScroll && !within(box, content, 1)) continue;
       const words = `"${text.textContent.trim().slice(0, 40)}"`;
       if (!within(box, all, .5)) wrong.add(`${words} leaves the window`);
       if (!within(box, holder.getBoundingClientRect(), .5, 3)) wrong.add(`${words} is wider or higher than what holds it`);
