@@ -126,10 +126,11 @@ export function startOffline() {
   look();
 }
 
-/** Has the version that waits take over and runs `loadAgain` once it has. False
- * where another window of the game is open, which would lose its files. */
+/** Has the version that waits take over and runs `loadAgain` once it has, or at
+ * once where none waits. False where another window of the game is open, which
+ * would lose its files. */
 export async function takeUpdate(loadAgain) {
-  const next = (await navigator.serviceWorker.getRegistration(base).catch(() => null))?.waiting;
+  const next = (await navigator.serviceWorker?.getRegistration(base).catch(() => null))?.waiting;
   if (!next) { loadAgain(); return true; }
   const changed = () => { if (next.state === 'activated') loadAgain(); };
   next.addEventListener('statechange', changed);

@@ -111,11 +111,16 @@ self.addEventListener('install', event => {
   }));
 });
 self.addEventListener('activate', event => { event.waitUntil(prune().finally(() => self.clients.claim())); });
-const answers = new Map([['SCHAFKOPF_SAVED', saved], ['SCHAFKOPF_SAVE', () => prepare().then(saved)], ['SCHAFKOPF_TAKE_OVER', takeOver]]);
+const QUESTIONS = ['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVE', 'SCHAFKOPF_TAKE_OVER'];
+/** What a page is answered (offline.js). */
+async function answer(question, asking) {
+  if (question === 'SCHAFKOPF_SAVE') await prepare();
+  return question === 'SCHAFKOPF_TAKE_OVER' ? takeOver(asking) : saved();
+}
 self.addEventListener('message', event => {
-  const answer = answers.get(event.data?.type), port = event.ports[0];
-  if (event.origin !== scope.origin || !answer || !port) return;
-  event.waitUntil(answer(event.source).then(value => port.postMessage({ value }), error => port.postMessage({ error: error.message, storage: Boolean(error.storage) })));
+  const question = event.data?.type, port = event.ports[0];
+  if (event.origin !== scope.origin || !port || !QUESTIONS.includes(question)) return;
+  event.waitUntil(answer(question, event.source).then(value => port.postMessage({ value }), error => port.postMessage({ error: error.message, storage: Boolean(error.storage) })));
 });
 self.addEventListener('fetch', event => {
   const request = event.request, url = new URL(request.url);
