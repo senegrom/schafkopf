@@ -80,12 +80,14 @@ export class TableSession {
    * @param {number} move */
   choose(move) {
     if (this.#isClosed || !this.#open().includes(move)) return;
-    const isAnswer = this.#view.phase === 'kontra' || this.#view.phase === 're';
     this.#endTime();
     this.#isAnew = false;
-    if (isAnswer && move === NO) this.#hasDeclined = true;
-    if (isAnswer && isCard(move)) this.#kept = move;
-    this.#play(isAnswer && isCard(move) ? NO : move);
+    if (this.#isQuestion && move === NO) this.#hasDeclined = true;
+    if (this.#isQuestion && isCard(move)) {
+      this.#kept = move;
+      move = NO;
+    }
+    this.#play(move);
     this.#go();
   }
 
@@ -212,19 +214,44 @@ export class TableSession {
     return asked;
   }
 
-  /** What is done for you, or null if it is for you to choose: a no to Kontra or Re that is all you could say, or that you have said before, also by
-   * leading; a no by silence; the card you chose in the question; and what is forced, which goes when a move of the others would. */
+  /** Kontra or Re is asked for. */
+  get #isQuestion() {
+    return this.#view.phase === 'kontra' || this.#view.phase === 're';
+  }
+
+  /** What is done for you, or null if it is for you to choose: a no that goes without saying or by silence, the card you chose in the question, and what
+   * is forced, which goes when a move of the others would. */
   #yours() {
-    const { phase, trick } = this.#view, choices = this.#deal.choices();
-    if (phase === 'kontra' || phase === 're') {
-      if (this.#hasDeclined || !choices.includes(KONTRA) || trick?.led === 0) return NO;
+    const choices = this.#deal.choices();
+    if (this.#isQuestion) {
+      if (this.#isNo(choices)) return NO;
       // Whoever plays the next card may take his time.
       if (choices.some(isCard)) return null;
       if (!this.#isWindow) this.#openWindow();
       return this.#left === 0 ? NO : null;
     }
-    if (phase === 'play' && this.#kept !== null) return this.#kept;
+    if (this.#view.phase === 'play' && this.#kept !== null) return this.#kept;
     return this.#isForced(choices) && this.#isDue ? choices[0] : null;
+  }
+
+  /** Whether your answer to the question goes without saying: no is all you could say, or you have said it before, or you have led.
+   * @param {number[]} choices */
+  #isNo(choices) {
+    return this.#hasDeclined || !choices.includes(KONTRA) || this.#view.trick?.led === 0;
+  }
+
+  /** The last card, and "Weiter" where nobody could go higher.
+   * @param {number[]} choices */
+  #isForced(choices) {
+    const { phase, hand } = this.#view;
+    return choices.length === 1 && (phase === 'say' || (phase === 'play' && hand.length === 1));
+  }
+
+  /** What the engine leaves to you, without what is done for you. */
+  #choices() {
+    const choices = this.#deal.choices();
+    if (this.#isForced(choices)) return [];
+    return this.#isQuestion && this.#isNo(choices) ? choices.filter(isCard) : choices;
   }
 
   // ---- What changes the deal.
@@ -333,19 +360,6 @@ export class TableSession {
   /** What you may do now: nothing while the cards are being dealt. */
   #open() {
     return this.#stage === 'dealt' || this.#parts.players[0] ? [] : this.#choices();
-  }
-
-  /** What the engine leaves to you: not what is done for you, since it is all that you can do. */
-  #choices() {
-    const choices = this.#deal.choices();
-    return this.#isForced(choices) ? [] : choices;
-  }
-
-  /** The last card, and "Weiter" where nobody could go higher.
-   * @param {number[]} choices */
-  #isForced(choices) {
-    const { phase, hand } = this.#view;
-    return choices.length === 1 && (phase === 'say' || (phase === 'play' && hand.length === 1));
   }
 
   /** @param {number} time */
