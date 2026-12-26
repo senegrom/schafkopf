@@ -37,6 +37,38 @@ export async function launchChrome({ args = [], ...options } = {}) {
   }
 }
 
+// The windows that are looked at, a small phone, a common one, a laptop and a
+// phone on its side, unless WINDOW=390x664 names others.
+export const WINDOWS = (process.env.WINDOW || '320x568 390x664 1280x720 568x268').split(' ').map(window => window.split('x').map(Number));
+// ENGINE=webkit asks for Safari's engine in place of Chrome. The font is the
+// phone's: the iPhone's own on a Mac, and Android's, which the workflow installs.
+export const WEBKIT = process.env.ENGINE === 'webkit', FONT = WEBKIT ? 'system-ui' : 'Roboto';
+
+/** A page in a browser of its own, in a window of this size, which is a phone's
+ * if it is less wide than a laptop's. `before` runs there with `given` at every
+ * load, ahead of the page's own scripts; `text` sets the size of the words as a
+ * phone's settings do; `tap` is a finger's, or a mouse's click. */
+export async function openWindow([width, height], { moves = false, before = () => {}, given = null } = {}) {
+  const phone = width < 1000, deviceScaleFactor = phone ? 2 : 1.5, reducedMotion = moves ? 'no-preference' : 'reduce';
+  const open = WEBKIT ? inWebKit : inChrome;
+  const { browser, page, text } = await open({ width, height, deviceScaleFactor, isMobile: phone, hasTouch: phone }, reducedMotion, before, given);
+  return { browser, page, text, phone, tap: (x, y) => (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)) };
+}
+async function inChrome(viewport, reducedMotion, before, given) {
+  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), client = await page.createCDPSession();
+  await page.setViewport(viewport);
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: reducedMotion }]);
+  await page.evaluateOnNewDocument(before, given);
+  return { browser, page, text: pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } }) };
+}
+/** Playwright brings Safari's engine, and only the workflow installs it. */
+async function inWebKit({ width, height, ...device }, reducedMotion, before, given) {
+  const { webkit } = await import('playwright'), browser = await webkit.launch();
+  const page = await (await browser.newContext({ viewport: { width, height }, ...device, reducedMotion })).newPage();
+  await page.addInitScript(before, given);
+  return { browser, page, text: pixels => page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, pixels) };
+}
+
 /** Waits until a press is one of its own: new buttons in the foot take none for
  * 0.4 s, so that a double tap answers no second question. */
 export const ownPress = () => new Promise(done => setTimeout(done, 450));
