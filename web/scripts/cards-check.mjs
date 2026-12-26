@@ -124,14 +124,14 @@ try {
 
   await check('where the pictures do not come the drawn cards stand in, and they come with the connection', async () => {
     isLost = true;
-    const { page, wrong } = await openGame(await openContext(browser));
+    const set = SETS.find(set => set.pictures), { page, wrong } = await openGame(await openContext(browser), { settings: JSON.stringify({ cards: set.id }) });
     await new Promise(done => setTimeout(done, 1000));
     assert.deepEqual([await shown(page), new Set(await printed(page)).has(true)], [null, false]);
     await atRest(page);
     await page.screenshot({ path: `${results}cards-stand-in.png` });
     isLost = false;
     await page.evaluate(() => dispatchEvent(new Event('online')));
-    await hasOnTable(page, SETS[0]);
+    await hasOnTable(page, set);
     assert.deepEqual(wrong, []);
   });
 
