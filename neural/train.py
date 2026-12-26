@@ -183,6 +183,13 @@ class Mean:
             tensor.copy_(other)
 
 
+def rates(args: argparse.Namespace, generation: int) -> tuple[float, float, float]:
+    """The rate of learning, what is paid for playing by chance, and the share of the deals the plain player bids in. All stand until the
+    run has settled; from then on they fall, by the root of the time, with the time, and with the time."""
+    past = max(generation / args.settled, 1.0)
+    return args.lr / past**0.5, max(args.entropy / past, args.entropy_least), max(args.led / past, args.led_least)
+
+
 def two_parts(net: Combined) -> tuple[list[nn.Parameter], list[nn.Parameter]]:
     """What plays, and what judges and guesses beside it: each is clipped by itself, so that a surprised critic does not hold the policy up."""
     beside = [net.ours.value, net.ours.belief, net.ours.hands, net.ours.oracle, net.ours.oracle_cards, net.ours.oracle_pooled, net.fuse.value_fix, net.fuse.hands_fix]
@@ -342,16 +349,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--name", required=True)
     parser.add_argument("--shape", choices=SHAPES, default="small")
-    parser.add_argument("--generations", type=int, default=200, help="how many the rates below are spread over, and where the run ends")
+    parser.add_argument("--generations", type=int, default=200, help="where the run ends; the rates do not depend on it, so it can go on later")
     parser.add_argument("--deals", type=int, default=4096, help="deals a generation")
     parser.add_argument("--batch", type=int, default=2048)
     parser.add_argument("--part", type=int, default=2048, help="how much of a batch is learned from at once")
     parser.add_argument("--card-gb", type=float, default=4.0, help="the most the run may take of the card's memory")
     parser.add_argument("--mean", type=float, default=0.9, help="how much of the mean network stays when a new one is added")
     parser.add_argument("--epochs", type=int, default=3)
-    parser.add_argument("--lr", type=float, nargs=2, default=(3e-4, 1e-4), help="at the start and at the end, as the next two")
-    parser.add_argument("--entropy", type=float, nargs=2, default=(0.02, 0.002))
-    parser.add_argument("--led", type=float, nargs=2, default=(0.5, 0.1), help="share of the deals the plain player bids in")
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--entropy", type=float, default=0.02, help="how much is paid for playing by chance, at the start")
+    parser.add_argument("--entropy-least", type=float, default=0.001)
+    parser.add_argument("--led", type=float, default=0.5, help="share of the deals the plain player bids in, at the start")
+    parser.add_argument("--led-least", type=float, default=0.05)
+    parser.add_argument("--settled", type=float, default=100, help="the generation from which the rates fall")
     parser.add_argument("--clip", type=float, default=0.2)
     parser.add_argument("--target-kl", type=float, default=0.03)
     parser.add_argument("--trace", type=float, default=0.95)
@@ -388,7 +398,7 @@ def main() -> None:
     torch.manual_seed(args.seed * 1_000_003 + begin)
     net = Combined(Shape(**{key: tuple(value) for key, value in state["shape"].items()}) if state else SHAPES[args.shape]).cuda().eval()
     plays, beside = two_parts(net)
-    optimiser = torch.optim.AdamW([{"params": plays}, {"params": beside}], lr=args.lr[0], weight_decay=1e-4, fused=True)
+    optimiser = torch.optim.AdamW([{"params": plays}, {"params": beside}], lr=args.lr, weight_decay=1e-4, fused=True)
     if state:
         net.load_state_dict(state["net"])
     mean = Mean(net)
@@ -440,10 +450,7 @@ def main() -> None:
             note(generation=begin, **measure(begin))
         for generation in range(begin, args.generations):
             began = time.perf_counter()
-            # From the first generation of the whole run to its last, the rates fall by a factor and the share by an amount.
-            done = generation / max(args.generations - 1, 1)
-            lr, entropy = (first * (last / first) ** done for first, last in (args.lr, args.entropy))
-            led = args.led[0] + (args.led[1] - args.led[0]) * done
+            lr, entropy, led = rates(args, generation)
             for group in optimiser.param_groups:
                 group["lr"] = lr
             # Seeds of deals: a stretch of its own for every generation, and for every run.
