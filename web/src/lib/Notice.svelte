@@ -11,7 +11,7 @@
 </div>
 
 <style>
-  .notice { position: fixed; z-index: 3; inset: 0; display: grid; align-content: center; justify-items: center; gap: 20px; padding: 24px; background: #0a1a12b3; text-align: center; font-size: 1.25rem; font-weight: 700; }
+  .notice { position: fixed; z-index: 3; inset: 0; display: grid; align-content: center; justify-items: center; gap: 20px; padding: 24px; background: #0a1a12cc; text-align: center; font-size: 1.25rem; font-weight: 700; }
   p { max-width: 20em; }
   .notice :global(.button) { width: auto; min-width: 180px; padding-inline: 20px; }
 </style>

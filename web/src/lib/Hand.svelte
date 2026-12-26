@@ -16,6 +16,7 @@
     { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; twice?: boolean; turn?: number; asleep?: boolean;
       onlift: (card: number | null) => void; onplay: (card: number) => void; onclosed: (card: number) => void } = $props();
 
+  type Touch = { type: 'down' | 'move' | 'up' | 'cancel' | 'key'; card?: number; x: number; y: number; mouse: boolean; key?: string };
   // A finger a little beside the outer cards still means them.
   const BESIDE = 12;
   let row: HTMLElement;
@@ -30,7 +31,7 @@
     return cards.includes(laid.slots[at]) ? laid.slots[at] : undefined;
   }
 
-  function means(event: Parameters<typeof press>[1]) {
+  function means(event: Touch) {
     const { now, play, closed } = press({ ...touch, lifted: marked }, event, { cards, open, twice, turn });
     touch = now;
     raised = now.down === null ? 0 : Math.max(0, Math.min(56, now.y - event.y));

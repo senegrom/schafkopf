@@ -14,7 +14,7 @@
 </button>
 
 <style>
-  .button { display: grid; place-content: center; justify-items: center; width: 100%; min-height: var(--button-high); padding: 4px; border: 1px solid var(--edge); border-radius: 11px;
+  .button { display: grid; place-content: center; justify-items: center; width: 100%; min-height: var(--button-high); padding: 4px var(--button-inner, 6px); border: 1px solid var(--edge); border-radius: 11px;
     background: var(--button); font-size: var(--size-button); font-weight: 700; line-height: 1.15; text-align: center; box-shadow: 0 1px 2px #0003; }
   small { margin-top: 1px; font-size: .8125em; font-weight: 400; }
   .main { border-color: transparent; background: var(--red); }

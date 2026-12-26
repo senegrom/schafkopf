@@ -23,7 +23,7 @@
 </main>
 
 <style>
-  :global(html, body) { height: auto; overflow: auto; }
+  :global(html, body) { height: auto !important; overflow: visible !important; }
   main { display: grid; gap: 10px; padding: 12px; background: var(--felt); }
   .row { display: grid; grid-template-columns: repeat(auto-fill, var(--card)); gap: 5px; }
 </style>

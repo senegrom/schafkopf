@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Bill, Game } from './types';
+  import type { Bill, Game, Place } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
   import { ALL_TRICKS, amount, LOST, NAMES, NEXT_DEAL, names, number, part, POINTS, signed, SUM, TRICKS_WORD, WON } from './words.de.js';
@@ -9,7 +9,7 @@
   let { bill, game, totals, ontricks, onnext }: { bill: Bill; game: Game; totals: number[]; ontricks: () => void; onnext: () => void } = $props();
 
   let mine = $derived(bill.side.includes(0) ? 0 : 1);
-  let others = $derived([0, 1, 2, 3].filter(place => !bill.side.includes(place)));
+  let others = $derived(([0, 1, 2, 3] as Place[]).filter(place => !bill.side.includes(place)));
   let sides = $derived(mine ? [others, bill.side] : [bill.side, others]);
   let counts = $derived(game.tout ? bill.tricks : bill.points);
   let whole = $derived(game.tout ? 8 : 120);
@@ -21,16 +21,18 @@
     <p class="sides"><span>{names(sides[0])} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1])}</span></p>
     <div class="scale" class:tout={game.tout} aria-hidden="true"><i style:width="{100 * counts[mine] / whole}%"></i></div>
   {/if}
-  <dl>
-    {#each bill.parts as entry, index (index)}<div><dt>{part(entry, game)}</dt><dd>{amount(entry)}</dd></div>{/each}
-    <div class="sum"><dt>{SUM}</dt><dd>{number(bill.value)}</dd></div>
-  </dl>
-  <ul>
-    {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span>{signed(totals[place] + bill.paid[place])}</span></li>{/each}
-  </ul>
+  <div class="sums">
+    <dl>
+      {#each bill.parts as entry, index (index)}<div><dt>{part(entry, game)}</dt><dd>{amount(entry)}</dd></div>{/each}
+      <div class="sum"><dt>{SUM}</dt><dd>{number(bill.value)}</dd></div>
+    </dl>
+    <ul>
+      {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span>{signed(totals[place] + bill.paid[place])}</span></li>{/each}
+    </ul>
+  </div>
   {#snippet buttons()}
-    {#if bill.all.length}<div class="less"><Button words={ALL_TRICKS} onpress={ontricks} /></div>{/if}
-    <div class="more"><Button words={NEXT_DEAL} main onpress={onnext} /></div>
+    {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
+    <Button words={NEXT_DEAL} main onpress={onnext} />
   {/snippet}
 </Sheet>
 
@@ -50,9 +52,13 @@
   ul { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(.9375rem, 4.3vw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.4; }
   strong { font-size: 1.125em; }
-  .less { flex: 42 1 0; }
-  .more { flex: 58 1 0; }
+  /* On its side the price and the four who pay it stand beside each other. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .less, .more { flex: none; }
+    .sums { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    .scale { margin: 6px 0 8px; }
+    dl { line-height: 1.4; }
+    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1rem; }
+    li { grid-template-columns: 1fr 1.2fr 1.2fr; align-items: baseline; text-align: right; line-height: 1.5; }
+    li span:first-child { text-align: left; }
   }
 </style>

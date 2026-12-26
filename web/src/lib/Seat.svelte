@@ -2,8 +2,8 @@
   import type { SeatView } from './types';
   import Tricks from './Tricks.svelte';
 
-  // One of the other three: who it is, how the evening goes for them, what they are in this deal, and the tricks they have. The gold edge is on
-  // whoever speaks or plays next.
+  // One of the four: who it is, how the evening goes for them, what they are in this deal, and the tricks they have. The gold edge is on whoever
+  // speaks or plays next. On a phone on its side there is no box, and these four stand around the card (Table).
   let { seat }: { seat: SeatView } = $props();
 </script>
 
@@ -21,4 +21,11 @@
   strong { font-weight: 700; }
   .total { justify-self: end; font-size: .9375em; font-variant-numeric: tabular-nums; }
   .tag { min-height: 1.15em; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    .seat { display: contents; }
+    strong, .total { grid-row: 1; align-self: center; font-size: var(--size-seat); }
+    .total { font-size: calc(var(--size-seat) * .94); }
+    .tag { grid-area: 2 / 2; min-height: 0; margin-top: 4px; line-height: 1.2; white-space: normal; }
+    .seat > :global(.tricks) { grid-area: 3 / 2; justify-self: start; margin-top: 4px; }
+  }
 </style>

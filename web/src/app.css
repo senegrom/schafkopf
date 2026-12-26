@@ -2,15 +2,16 @@
    button that costs something. By day and by night the table is the same. */
 :root {
   --felt: #24583f;
-  --felt-light: #2d684b;
+  --felt-light: #286045;
+  --felt-dark: #1f4d37;
   --felt-deep: #1b4230;
   --sheet: #163627;
   --button: #1f4c37;
-  --edge: #6d8577;
+  --edge: #7a9385;
   --edge-quiet: #4d6b5b;
   --words: #f7f2e4;
   /* Words of what cannot be pressed now: still 4.5 to 1 on a button. */
-  --faint: #9bb2a5;
+  --faint: #a4baad;
   --gold: #e0a526;
   --gold-words: #f0c869;
   --red: #a52b17;
@@ -60,6 +61,10 @@
     --above-hand: 18px;
     --button-high: 56px;
     --foot-high: 72px;
+    --size-bar: min(1.125rem, max(16px, 2.6vh));
+    --size-line: min(1.1875rem, max(16px, 2.8vh));
+    --size-button: min(1.125rem, max(16px, 2.6vh));
+    --size-small: min(.9375rem, max(14px, 2.1vh));
   }
 }
 
@@ -72,8 +77,11 @@
     --group: 6px;
     --above-hand: 10px;
     --button-high: 46px;
-    --column: 124px;
-    --card: min((var(--wide) - var(--column) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high));
+    --buttons: 124px;
+    --size-bar: min(1rem, 2.5vw);
+    --size-button: min(1rem, max(15px, 2.4vw));
+    --size-small: min(.8125rem, max(13px, 2vw));
+    --card: min((var(--wide) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high));
   }
 }
 

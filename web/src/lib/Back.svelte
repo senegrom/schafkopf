@@ -5,5 +5,5 @@
 </svg>
 
 <style>
-  svg { display: block; width: 100%; height: 100%; }
+  svg { display: block; width: 100%; height: 100%; overflow: visible; }
 </style>

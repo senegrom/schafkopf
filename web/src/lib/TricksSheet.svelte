@@ -25,8 +25,8 @@
     </tbody>
   </table>
   {#snippet buttons()}
-    <div><Button words={BACK} onpress={onback} /></div>
-    <div><Button words={NEXT_DEAL} main onpress={onnext} /></div>
+    <Button words={BACK} onpress={onback} />
+    <Button words={NEXT_DEAL} main onpress={onnext} />
   {/snippet}
 </Sheet>
 
@@ -41,12 +41,12 @@
   tbody th, .points { padding: 0; font-size: min(1rem, 4.6vw); font-weight: 700; font-variant-numeric: tabular-nums; }
   tbody th { text-align: left; }
   td { padding: 0; }
-  td div { width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
-  div { flex: 1; }
+  div { width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
   @media (max-height: 500.98px) and (orientation: landscape) {
-    tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 14px; }
+    table { grid-template-rows: minmax(0, 1fr); }
+    tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 22px; }
+    tbody tr { grid-template-columns: 1.2em repeat(4, 1fr) 2em; }
     thead { display: none; }
-    td div { width: min(48px, (100cqh / 4 - 8px) / 1.8); }
-    div { flex: none; }
+    div { width: min(48px, (100cqh / 4 - 8px) / 1.8); }
   }
 </style>

@@ -14,14 +14,12 @@
 
 <Sheet title={SETTINGS} {onclose}>
   <h2>{SETTINGS}</h2>
-  {#if waits}<div class="update"><Button words={LOAD_UPDATE} main onpress={onupdate} /></div>{/if}
   <p id="pace">{PACE}</p>
   <div class="paces" role="group" aria-labelledby="pace">
     {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
   </div>
   <label><input type="checkbox" checked={settings.twice} onchange={event => ontwice(event.currentTarget.checked)} /><span>{TWICE}</span></label>
-  {#if !saved}<p class="unsaved">{NOT_SAVED}</p>{/if}
-  {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{/if}
+  {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if !saved}<p class="unsaved">{NOT_SAVED}</p>{/if}
   <div class="pair">
     {#if asking}
       <Button words={CANCEL} onpress={() => asking = false} />
@@ -31,13 +29,15 @@
       <a href="LICENSE.txt" target="_blank" rel="noopener">{LICENCE}</a>
     {/if}
   </div>
-  {#snippet buttons()}<Button words={DONE} onpress={onclose} />{/snippet}
+  {#snippet buttons()}
+    {#if waits}<Button words={LOAD_UPDATE} main onpress={onupdate} />{/if}
+    <Button words={DONE} onpress={onclose} />
+  {/snippet}
 </Sheet>
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25rem; font-weight: 700; }
   p { margin-bottom: 6px; }
-  .update { margin-bottom: 12px; }
   .paces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   label { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
@@ -46,5 +46,9 @@
   .question { font-weight: 700; }
   .unsaved { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    h2 { margin-bottom: 2px; }
+    label { margin-block: 4px; }
+  }
   a { display: grid; place-items: center; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); color: inherit; font-size: var(--size-button); font-weight: 700; text-decoration: none; }
 </style>

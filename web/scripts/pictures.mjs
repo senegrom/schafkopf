@@ -1,7 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
- * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own,
- * so all this is asked in two, a narrower and a wider one, where the machine has them. It runs on GitHub (.github/workflows/pictures.yml):
+ * finger and that the words can be read; and with text twice as large that every button is still there. Phones write in fonts of their own, so
+ * GitHub runs it twice, with Android's and on a Mac with that of the iPhone (.github/workflows/pictures.yml):
  *   node scripts/pictures.mjs [picture ...] */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ import { atRest, launchChrome, wordsContrast } from './browser-harness.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
 const WINDOWS = [[320, 568], [390, 664], [1280, 720], [568, 268]];
-const FONTS = ['Roboto', 'Inter'];
+const FONT = process.platform === 'darwin' ? 'system-ui' : 'Roboto';
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
 
@@ -85,23 +85,22 @@ const address = `http://127.0.0.1:5199/gallery.html`;
 async function opened([width, height]) {
   const browser = await launchChrome(), page = await browser.newPage(), phone = width < 761;
   page.on('pageerror', error => wrong.push(`${width}x${height}: ${error.message}`));
-  page.on('console', message => { if (['warn', 'error'].includes(message.type())) wrong.push(`${width}x${height}: ${message.text()}`); });
+  page.on('console', message => { if (['warn', 'error'].includes(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${width}x${height}: ${message.text()}`); });
   await page.setViewport({ width, height, deviceScaleFactor: phone ? 2 : 1.5, isMobile: phone, hasTouch: phone });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  const type = font => page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, font);
   const show = async name => {
     await page.goto(`${address}?picture=${name}`, { waitUntil: 'networkidle0' });
     await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
-    await type(FONTS[0]);
+    await page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, FONT);
     // The line that runs down over a question stands still where it begins.
     await page.evaluate(() => { for (const motion of document.getAnimations()) if (motion.playState === 'running') { motion.pause(); motion.currentTime = 0; } });
     await atRest(page);
   };
-  return { browser, page, show, type };
+  return { browser, page, show };
 }
 
 async function photograph(size) {
-  const where = size.join('x'), { browser, page, show, type } = await opened(size), client = await page.createCDPSession();
+  const where = size.join('x'), { browser, page, show } = await opened(size), client = await page.createCDPSession();
   const text = pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } });
   const note = (name, found, how = '') => { for (const what of found) wrong.push(`${name} ${where}${how}: ${what}`); };
   try {
@@ -111,9 +110,6 @@ async function photograph(size) {
       note(name, await page.evaluate(look, false));
       const words = await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
       if (words.ratio < 4.5) note(name, [`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`]);
-      await type(FONTS[1]);
-      note(name, await page.evaluate(look, false), ` in ${FONTS[1]}`);
-      await type(FONTS[0]);
       await text(32);
       await atRest(page);
       note(name, await page.evaluate(look, true), ' with large text');

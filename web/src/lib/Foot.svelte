@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Button as Choice, SeatView } from './types';
   import Button from './Button.svelte';
   import Tricks from './Tricks.svelte';
@@ -15,13 +16,17 @@
   $effect.pre(() => { void shown; since = performance.now(); });
   const chosen = (choice: Choice) => () => { if (performance.now() - since >= SETTLING) onpress(choice.id); };
 
-  // The whole of the time is what was left when the question came.
-  let whole = $state(0);
-  $effect.pre(() => { whole = time === null ? 0 : Math.max(whole, time); });
+  // The line begins as long as the time that was left when the question came, and goes on from there after a pause.
+  let asked = '', whole = $state(0);
+  $effect.pre(() => {
+    const before = asked === shown ? untrack(() => whole) : 0;
+    asked = shown;
+    whole = Math.max(before, time ?? 0);
+  });
 </script>
 
 <footer class:wide>
-  {#if time !== null}{#key time}<i class="time" class:paused style:--left="{time}ms" style:--share={whole ? time / whole : 1}></i>{/key}{/if}
+  {#if time !== null}{#key `${shown}${time}`}<i class="time" class:paused style:--left="{time}ms" style:--share={whole ? time / whole : 1}></i>{/key}{/if}
   {#if left}<div class="left"><Button words={left.words} small={left.small} faint={left.faint} onpress={chosen(left)} /></div>{/if}
   {#if !wide}
     <section class="you" aria-label={you.name}>
@@ -35,7 +40,8 @@
 <style>
   footer { --side-button: 88px; --size-tag: min(.8125rem, 4vw); position: relative; display: grid; grid-template-columns: var(--side-button) minmax(0, 1fr) var(--side-button); align-items: center;
     min-height: calc(max(var(--foot-high), var(--size-button) * 3.75) + env(safe-area-inset-bottom, 0px)); padding: 6px max(8px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
-  footer:not(.wide) { font-size: min(.9375rem, 4.6vw); --size-button: min(.9375rem, 4.6vw); }
+  /* At the side a button's two words stand one over the other. */
+  footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; font-size: min(1rem, 4.8vw); }
   .wide { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
   .left { grid-column: 1; }
   .right { grid-column: 3; }
@@ -53,7 +59,8 @@
 
   /* On its side: one button under the other in a column of its own, and you stand among the four at the table. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    footer, .wide { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; width: calc(var(--column) + 16px); padding: 6px 8px; background: none; }
+    footer, .wide { display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
+    footer:not(.wide) { --button-inner: 6px; }
     .you { display: none; }
     .time { top: 1px; left: 8px; right: 8px; }
   }

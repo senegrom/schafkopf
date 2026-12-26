@@ -7,16 +7,18 @@
 
   // The games you may name, the cheapest nearest the thumb. The numbers are the engine's: 0 to 2 a Rufspiel, 3 the Wenz, 9 to 12 a Solo, and ten
   // more for its Tout. `open` holds those your hand and your promise allow; one that they do not says why when it is pressed.
-  const ALSO_TOUT = 10, WENZ_GAME = 3, SOLO_GAMES = [9, 10, 11, 12], SUIT_OF_SAU = [0, 1, 3];
+  const WENZ_GAME = 3, SOLO_GAMES = [9, 10, 11, 12], SUIT_OF_SAU = [0, 1, 3];
   let { open, picked = null, tout = false, onpick, ontout, onclosed }:
     { open: number[]; picked?: number | null; tout?: boolean; onpick: (game: number) => void; ontout: (on: boolean) => void; onclosed: (game: number) => void } = $props();
 
-  let may = $derived((game: number) => open.includes(game) || open.includes(game + ALSO_TOUT));
+  const asTout = (game: number | null) => (game !== null && game >= WENZ_GAME ? game + 10 : null);
+  const isOpen = (game: number | null) => game !== null && open.includes(game);
+  const may = (game: number) => isOpen(game) || isOpen(asTout(game));
   // A Tout is said with a Wenz or a Solo. Whoever promised one has it on already, and cannot take it back.
-  let mayTout = $derived(picked !== null && open.includes(picked + ALSO_TOUT));
-  let mustTout = $derived(mayTout && !open.includes(picked!));
+  let mayTout = $derived(isOpen(asTout(picked)));
+  let mustTout = $derived(mayTout && !isOpen(picked));
   const pick = (game: number) => onePress(() => (may(game) ? onpick(game) : onclosed(game)));
-  const switchTout = onePress(() => { if (!mayTout) onclosed((picked ?? WENZ_GAME) + ALSO_TOUT); else if (!mustTout) ontout(!tout); });
+  const switchTout = onePress(() => { if (!mayTout) onclosed(asTout(picked) ?? asTout(WENZ_GAME)!); else if (!mustTout) ontout(!tout); });
 </script>
 
 {#snippet choice(game: number, words: string, suit: number)}
@@ -40,10 +42,13 @@
   @media (min-width: 360px) {
     .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: 32px; }
   }
+  @media (min-width: 761px) and (min-height: 501px) {
+    button { font-size: min(1rem, max(14px, 2.3vh)); }
+  }
   h2 { margin: 0 2px -6px; color: var(--gold-words); font-size: var(--size-small); font-weight: 700; line-height: 16px; }
   .solo, .wenz, .sauen { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
   button { display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--row); padding: 2px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
-    font-size: min(.875rem, 4.1vw); font-weight: 700; line-height: 1.2; }
+    font-size: min(.875rem, 4.1vw); font-weight: 700; line-height: 1.2; white-space: nowrap; }
   .wenz button { min-height: var(--middle); font-size: var(--size-button); }
   .sauen button { min-height: var(--sau); }
   i { width: var(--sign); height: var(--sign); }
@@ -58,7 +63,8 @@
     h2 { display: none; }
     .solo, .wenz, .sauen { display: contents; }
     .solo button { grid-row: 1; grid-column: span 4; }
-    .wenz button { grid-row: 1; grid-column: span 4; font-size: min(.875rem, 4.1vw); }
+    button, .wenz button { font-size: var(--size-small); }
+    .wenz button { grid-row: 1; grid-column: span 4; }
     .wenz button + button { grid-row: 2; grid-column: 16 / -1; }
     .sauen button { grid-row: 2; grid-column: span 5; }
     .sauen i { width: var(--sign); height: var(--sign); }

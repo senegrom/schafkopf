@@ -46,16 +46,16 @@
 
   // A button that goes takes the focus with it: it goes on to the cards, where the keys of the game work.
   let screen: HTMLElement, had = false;
-  $effect.pre(() => { void picture; had = Boolean(screen?.contains(document.activeElement)); });
-  $effect(() => { void picture; if (had && document.activeElement === document.body) screen.querySelector<HTMLElement>('.hand')?.focus({ preventScroll: true }); });
+  $effect.pre(() => { void [picture, held.sheet]; had = Boolean(document.activeElement?.closest('main, dialog')); });
+  $effect(() => { void [picture, held.sheet]; if (had && document.activeElement === document.body) screen.querySelector<HTMLElement>('.hand')?.focus({ preventScroll: true }); });
 </script>
+
+{#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
 <main class="screen" bind:this={screen}>
-  <Bar text={picture.bar} stake={picture.stake} dot={picture.dot} onsaid={() => on.sheet('said')} onmenu={() => on.sheet('settings')} />
-  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} onhurry={on.hurry}>
-    {#if games}<Naming open={games} picked={held.picked} tout={held.tout} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(NAME_A_GAME + game)} />{/if}
-  </Table>
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => on.sheet('said')} onmenu={() => on.sheet('settings')} />
+  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} twice={settings.twice} {turn} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
   <Foot left={picture.left} right={picture.right} wide={picture.wide} window={now.window} paused={held.sheet !== null} you={picture.seats[0]} onpress={on.press} />
@@ -69,19 +69,19 @@
 
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */
-  .screen { position: fixed; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 90% 60% at 50% 38%, var(--felt-light), var(--felt) 75%);
+  .screen { position: fixed; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 95% 75% at 50% 40%, var(--felt-light), var(--felt) 65%, var(--felt-dark));
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: var(--size-line); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
   @media (min-width: 360px) { .line { min-height: max(28px, var(--size-line) * 1.7); line-height: max(28px, var(--size-line) * 1.7); } }
   @media (min-width: 761px) and (min-height: 501px) { .line { min-height: max(32px, var(--size-line) * 1.8); line-height: max(32px, var(--size-line) * 1.8); } }
 
-  /* On its side: the line stands in the bar, and the buttons in a column beside the table and the hand. */
+  /* On its side: the bar has the line, and the buttons stand in a column beside the table and the hand. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     .screen { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
     .screen > :global(header) { grid-area: 1 / 1 / 2 / 3; margin-inline: calc(-1 * env(safe-area-inset-left, 0px)) calc(-1 * env(safe-area-inset-right, 0px)); }
     .screen > :global(.table) { grid-area: 2 / 1; }
     .screen > :global(.hand) { grid-area: 3 / 1; }
     .screen > :global(footer) { grid-area: 2 / 2 / 4 / 3; }
-    .line { grid-area: 1 / 1 / 2 / 3; z-index: 1; margin: env(safe-area-inset-top, 0px) 48px 0 46%; padding: 0; line-height: 44px; text-align: left; pointer-events: none; }
+    .line { display: none; }
   }
 </style>
