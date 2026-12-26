@@ -1,4 +1,4 @@
-/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons are asked about. */
+/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons and the width of a sheet are asked about. */
 export function look(large) {
   const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501;
   const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
@@ -20,7 +20,9 @@ export function look(large) {
     if (element instanceof SVGElement || !shown(element)) continue;
     // Only a sheet in a low window may scroll, as on a phone on its side, and one in large text.
     if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !(element.matches('.content') && mayScroll)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
-    if (element.scrollWidth > element.clientWidth + 1 && overflowX !== 'visible' && !large) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
+    // Down it may scroll, but at its side nothing may be lost, unless the page is enlarged as well.
+    const mayBeCut = large && !(element.matches('.content') && innerWidth >= 320);
+    if (element.scrollWidth > element.clientWidth + 1 && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
   }
 
   for (const button of over.querySelectorAll('button, a[href], label')) {

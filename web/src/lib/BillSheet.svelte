@@ -53,9 +53,9 @@
   ul { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(1em, 4.3vw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.4; }
   strong { font-size: 1.125em; }
-  /* On its side the price and the four who pay it stand beside each other. */
+  /* On its side the price and the four who pay it stand beside each other, unless large words leave no room for that. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .sums { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }
     .scale { margin: 6px 0 8px; }
     dl { line-height: 1.4; }
     ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
