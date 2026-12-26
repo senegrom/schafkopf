@@ -69,7 +69,7 @@ async function lookForUpdate(registration) {
  * scope is another app's at the same address. */
 async function keep() {
   let registration = await navigator.serviceWorker.getRegistration(base);
-  if (registration?.scope !== base || !registration.active) {
+  if (registration?.scope !== base) {
     update({ saved: false });
     registration = await navigator.serviceWorker.register(script, { scope: base, updateViaCache: 'none' });
   }
