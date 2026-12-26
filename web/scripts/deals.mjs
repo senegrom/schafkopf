@@ -1,7 +1,8 @@
 /** Plays whole deals in the built game, by touch or on a wide screen with a mouse, in the windows and engines that browser-harness.mjs opens. The game is
  * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
- * covered or has moved. With AGAIN=yes one of each kind has to come again when the page is loaded again, the same in every point, and once more with the
- * cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau. At last one deal is played as it moves.
+ * covered or has moved. With AGAIN=yes one of each kind in every deal, and in one deal every picture, has to come again when the page is loaded again, the
+ * same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau. At last
+ * one deal is played as it moves.
  *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -20,13 +21,14 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 const SILENCE = -1;
 
 // The hands by seat, from the one who speaks first, and your seat among them. You play as the engine's own player would, but for `says`, by what is
-// asked. The others say no Kontra of their own, so in two deals one of them has said it before the page is opened.
+// asked. The others say no Kontra of their own, so in two deals one of them has said it before the page is opened. With AGAIN=yes a `whole` deal is loaded
+// again at every picture.
 const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 const DEALS = {
   mine: MY_RUFSPIEL,
   // Resi plays, and Sepp has the called Sau. You let the first question pass, and say Kontra once a card lies.
-  theirs: { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK SK', 'EA G7 G10 HK EU E10 H7 H10', 'S7 S9 SO S10 G8 G9 GK H9'], says: { kontra: view => (view.trick ? KONTRA : SILENCE) } },
+  theirs: { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK SK', 'EA G7 G10 HK EU E10 H7 H10', 'S7 S9 SO S10 G8 G9 GK H9'], says: { kontra: view => (view.trick ? KONTRA : SILENCE) }, whole: true },
   // Sepp plays, and you have the called Sau.
   called: { seat: 0, hands: ['E8 G8 GA H10 G9 S7 S9 S10', 'E7 GK H7 H8 E9 EK GU H9', 'G7 HK SO SK EO EA HO SA', 'GO G10 HU SU EU E10 HA S8'] },
   // You and Toni both want to play, and you go up to a Solo.
@@ -98,7 +100,8 @@ async function sitDown(size, name, { moves = false } = {}) {
   const press = async (selector, times = 1) => { await ownPress(); const spot = await middle(page, selector); for (; times > 0; times--) await tap(...spot); };
   // What a move brings at once, as every no of the others, is over before the game is held again.
   const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
-  return { browser, page, phone, press, move, wrong, evening, says: DEALS[name].says ?? {}, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
+  const { says = {}, whole = false } = DEALS[name];
+  return { browser, page, phone, press, move, wrong, evening, says, whole, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
 }
 
 /** What kind of picture is on the screen. */
@@ -245,10 +248,10 @@ async function settle({ page, press, evening }, show) {
 async function playStill(table) {
   const { page, kinds } = table, show = async kind => { kinds.add(kind); await photograph(table, kind); };
   for (let step = 0; step < 100; step++) {
-    const kind = await kindOf(page), isNew = !kinds.has(kind), asked = await waitsFor(page), evening = await record(page);
+    const kind = await kindOf(page), isDue = table.whole || !kinds.has(kind), asked = await waitsFor(page), evening = await record(page);
     await show(kind);
     if (evening.deal !== table.evening.deal) return;
-    if (AGAIN && isNew) {
+    if (AGAIN && isDue) {
       const other = kind !== 'bill' && otherwise(evening);
       if (other) await comesAgain(table, other, 'another deal of the hidden cards');
       if (other) others++;
@@ -306,7 +309,7 @@ try {
   }
   if (!chosen.length) await check(`the deals together bring every picture${AGAIN ? `, ${others} of them also with other hidden cards` : ''}`, async () => {
     assert.deepEqual(KINDS.filter(kind => !kinds.has(kind)), []);
-    assert.ok(!AGAIN || others > 50 * WINDOWS.length);
+    assert.ok(!AGAIN || others > 90 * WINDOWS.length);
   });
 } finally {
   await site.close();
