@@ -1,16 +1,153 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
+  import init, { Deal } from './wasm/schafkopf.js';
+  import { deadline } from './lib/awake.js';
   import { startOffline, takeUpdate, watchOffline } from './lib/offline.js';
-  import { PAGE } from './lib/words.de.js';
+  import { plain } from './lib/players.js';
+  import { heldPress, stillLifted } from './lib/press.js';
+  import { moveOf, show } from './lib/screen.js';
+  import { TableSession } from './lib/session.js';
+  import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
+  import { Store } from './lib/store.js';
+  import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
+  import type { Held, Open, Settings, State, Why } from './lib/types';
+  import Notice from './lib/Notice.svelte';
+  import Screen from './lib/Screen.svelte';
 
-  let waits = $state(false), refused = $state(false);
+  // Behind the screen: the start of the engine, the evening and where it is kept, the settings, and what only the screen knows (`held`). Every
+  // change of these is a new picture, and every press on the picture leads back here.
+  const PATIENCE = 60000, WHY_STANDS = 2000;
+  const FIRST_GAME = 34, WENZ = 3, ALSO_TOUT = 10;
+  const isCard = (move: number) => move < 32;
+
+  let storage: Storage | null = null;
+  try { storage = window.localStorage; } catch { /* Refused by the browser: the evening is played, but not kept. */ }
+
+  let settings = $state.raw<Settings>(readSettings(storage)), written: string | null = null;
+  let now = $state.raw<State | null>(null);
+  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false });
+  let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
+  let store: Store | null = null, session = $state.raw<TableSession | null>(null);
+
+  let picture = $derived(now && show(now, held));
+  let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);
+  const change = (part: Partial<Held>) => { held = { ...held, ...part }; };
+
+  /** The next picture of the evening. A game that was picked goes with the question, and the bill lays itself over the table. */
+  function update(next: State) {
+    const { stage, view, choices } = next, naming = view.phase === 'name' && choices.length > 0;
+    const sheet = stage === 'bill' ? held.sheet ?? 'bill' : held.sheet === 'bill' || held.sheet === 'tricks' ? null : held.sheet;
+    now = next;
+    change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout });
+  }
+
+  function press(id: string) {
+    if (id === 'last' || id === 'back') {
+      change({ last: id === 'last', why: null });
+      session?.hold('last', id === 'last');
+      return;
+    }
+    const move = now && moveOf(id, now, held);
+    if (move !== null) session?.choose(move);
+  }
+
+  /** Nothing goes on under a sheet. The bill holds the game by itself. */
+  function openSheet(sheet: Open) {
+    note = '';
+    change({ sheet });
+    session?.hold('sheet', sheet === 'said' || sheet === 'settings');
+  }
+
+  let standing: ReturnType<typeof setTimeout>;
+  /** The line says for a moment why a card or a game is closed. The engine knows no reason for a Tout by itself, but there are words for it. */
+  function explain(move: number | null) {
+    change({ why: move === null ? { reason: 'tout', suit: null } as unknown as Why : session?.why(move) ?? null });
+    clearTimeout(standing);
+    standing = setTimeout(() => change({ why: null }), WHY_STANDS);
+  }
+
+  /** A game that only goes as a Tout, because one was promised, is picked as one. */
+  function pick(game: number) {
+    const has = (move: number) => now!.choices.includes(move), asTout = game >= WENZ && has(FIRST_GAME + game + ALSO_TOUT);
+    change({ picked: game, tout: asTout && (held.tout || !has(FIRST_GAME + game)), why: null });
+  }
+
+  function set(part: Partial<Settings>) {
+    settings = { ...settings, ...part };
+    written = writeSettings(storage, settings, written);
+  }
+
+  const on = {
+    press, sheet: openSheet, pick,
+    hurry: () => session?.hurry(),
+    lift: (lifted: number | null) => change({ lifted, why: null }),
+    play: (card: number) => session?.choose(card),
+    closed: explain,
+    tout: (tout: boolean) => change({ tout }),
+    pace: (pace: Settings['pace']) => set({ pace }),
+    twice: (twice: boolean) => set({ twice }),
+    restart: () => { session?.restart(); openSheet(null); },
+    update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
+    next: () => session?.next(),
+  };
+
+  function stopHere() {
+    session?.dispose();
+    change({ sheet: null });
+    trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
+  }
+
+  function begin() {
+    store = new Store(storage, { conflict: stopHere, warning: () => { saved = false; } });
+    session = new TableSession(Deal, { players: [null, plain, plain, plain], store, settings: () => settings, onChange: update, random: Math.random });
+    trouble = null;
+    update(session.state);
+    // A record that a newer version has written is left alone until this page is one too.
+    if (store.newer) change({ waits: true });
+    session.hold('away', document.hidden);
+  }
+
   onMount(() => {
-    startOffline();
-    return watchOffline(now => { waits = now.waits; });
+    let left = false;
+    const failed = () => { if (!left) trouble = { words: globalThis.WebAssembly ? PAGE.failed : PAGE.unable, button: PAGE.reload }; };
+    const late = deadline(PATIENCE, () => { failed(); startOffline(); });
+    init().then(() => { if (!left) begin(); }).catch(failed).finally(() => { clearInterval(late); startOffline(); });
+
+    const unwatch = watchOffline(({ waits }: { waits: boolean }) => change({ waits: waits || Boolean(store?.newer) }));
+    const away = () => session?.hold('away', document.hidden);
+    // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
+    const leave = () => { left = true; session?.dispose(); store?.close(); };
+    const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
+    const changed = (event: StorageEvent) => {
+      store?.changed(event);
+      if (event.key === SETTINGS_KEY) settings = readSettings(storage);
+    };
+    document.addEventListener('visibilitychange', away);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', back);
+    window.addEventListener('storage', changed);
+    return () => {
+      leave();
+      clearInterval(late);
+      clearTimeout(standing);
+      unwatch();
+      document.removeEventListener('visibilitychange', away);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', back);
+      window.removeEventListener('storage', changed);
+    };
   });
-  async function update() { refused = !await takeUpdate(() => location.reload()); }
+
+  // Enter held down presses a button once, and the space bar does what a tap on the table does.
+  function key(event: KeyboardEvent) {
+    if (heldPress(event)) event.preventDefault();
+    if (event.key !== ' ' || event.target instanceof Element && event.target.closest('button, a, input, dialog')) return;
+    event.preventDefault();
+    session?.hurry();
+  }
 </script>
 
-<h1>{PAGE.name}</h1>
-{#if waits}<button data-update onclick={update}>{PAGE.update}</button>{/if}
-<p role="status">{refused ? PAGE.otherWindows : ''}</p>
+<svelte:window onkeydown={key} />
+
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} {saved} {note} {on} />{/if}
+{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={() => location.reload()} />{/if}
