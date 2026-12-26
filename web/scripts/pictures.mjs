@@ -134,7 +134,8 @@ async function photographAll(size) {
 }
 
 try {
-  for (const size of WINDOWS) await photographAll(size).catch(error => wrong.push(error.stack));
+  // A Chrome that hangs, as one does now and then on GitHub's Mac, says nothing of the page: a new one tries once more.
+  for (const size of WINDOWS) await photographAll(size).catch(() => photographAll(size)).catch(error => wrong.push(error.stack));
   if (WINDOWS.some(([width]) => width === 1280) && (!chosen.length || chosen.includes('cards'))) {
     const { browser, page, show } = await opened([1280, 720]);
     await show('cards');

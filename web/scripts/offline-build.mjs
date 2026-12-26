@@ -33,7 +33,7 @@ export function offlineBuild() {
       const missing = unnamed(modules, await readFile(join(source, 'LICENSE.txt'), 'utf8'));
       if (missing.length) throw new Error(`public/LICENSE.txt does not name ${missing.join(', ')}`);
     },
-    async closeBundle() {
+    async writeBundle() {
       await copyRuntimeAssets(source, output);
       const entries = await buildOffline(output);
       console.log(`Offline: ${entries.length} files, ${entries.reduce((sum, entry) => sum + entry.bytes, 0)} bytes`);
