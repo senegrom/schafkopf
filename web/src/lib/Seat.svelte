@@ -15,16 +15,18 @@
 </section>
 
 <style>
-  .seat { display: grid; grid-template-columns: auto auto; align-content: space-evenly; align-items: center; justify-content: space-between; height: var(--seat); padding: 2px var(--inner);
+  /* Both rows have a word left and a number right, and neither row's words make the other wider. */
+  .seat { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-evenly; align-items: center; min-width: 0; height: var(--seat); padding: 2px var(--inner);
     border: 1px solid var(--edge-quiet); border-radius: 10px; background: var(--felt-deep); font-size: var(--size-seat); line-height: 1.15; white-space: nowrap; transition: border-color .15s, box-shadow .15s; }
   .next { border-color: var(--gold-words); box-shadow: 0 0 0 1.5px var(--gold-words), 0 0 14px #f0c86944; }
-  strong { font-weight: 700; }
-  .total { justify-self: end; font-size: .9375em; font-variant-numeric: tabular-nums; }
-  .tag { min-height: 1.15em; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
+  strong { grid-area: 1 / 1; font-weight: 700; }
+  .total { grid-area: 1 / 1; justify-self: end; font-size: .9375em; font-variant-numeric: tabular-nums; }
+  .seat > :global(.tricks) { grid-area: 2 / 1; }
+  .tag { grid-area: 2 / 1; min-height: 1.15em; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
   @media (max-height: 500.98px) and (orientation: landscape) {
     .seat { display: contents; }
-    strong, .total { grid-row: 1; align-self: center; font-size: var(--size-seat); }
-    .total { justify-self: start; font-size: calc(var(--size-seat) * .94); }
+    strong, .total { align-self: center; font-size: var(--size-seat); }
+    .total { grid-area: 1 / 2; justify-self: start; font-size: var(--size-tag); }
     .tag { grid-area: 2 / 2; min-height: 0; margin-top: 4px; line-height: 1.2; white-space: normal; }
     .seat > :global(.tricks) { grid-area: 3 / 2; justify-self: start; margin-top: 4px; }
   }

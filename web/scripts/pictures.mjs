@@ -49,6 +49,13 @@ function look(large) {
     if (!card && Math.min(box.width, box.height) < 43.9) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
   }
 
+  // A box may not grow over its neighbour.
+  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, .line')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
+  for (const [element, box] of boxes) {
+    if (!within(box, all, .5)) wrong.add(`${called(element)} leaves the window`);
+    for (const [other, its] of boxes) if (element !== other && box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5) wrong.add(`${called(element)} lies on ${called(other)}`);
+  }
+
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
     const parent = text.parentElement, held = parent.closest('button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;

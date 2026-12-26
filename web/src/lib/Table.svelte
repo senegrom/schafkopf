@@ -72,7 +72,7 @@
 </section>
 
 <style>
-  .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 7px; --size-seat: min(.9375rem, 4.7vw); --size-tag: min(.75rem, 3.75vw);
+  .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 7px; --size-seat: min(.9375rem, 4.6vw); --size-tag: min(.75rem, 3.75vw);
     --size-bubble: min(.875rem, 4.4vw); container: table / size; position: relative; min-width: 0; min-height: 0; }
   @media (min-width: 360px) {
     .table { --seat: max(56px, var(--size-seat) * 2.4 + 12px); --drop: 40px; --between: 6px; --top: 4px; --inner: 9px; --size-seat: min(1rem, 4.1vw); --size-tag: min(.875rem, 3.6vw);
@@ -124,16 +124,16 @@
      the cards, and of the names too where it needs the height. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     .table { --seat: 24px; --size-seat: min(1rem, max(14px, 2.2vw)); --size-tag: min(.875rem, max(12px, 1.9vw)); --size-bubble: min(1rem, max(14px, 2.2vw)); }
-    .places, .large { --column: calc((100cqw - 30px) / 4); --trick: min(100cqh - var(--seat) - 8px, 1.8 * (var(--column) - 46px)); }
+    .places, .large { --column: calc((100cqw - 30px) / 4); --trick: min(100cqh - var(--seat) - 11px, 1.8 * (var(--column) - 47px)); }
     .places { inset: 0 6px; grid-template-columns: repeat(4, var(--column)); grid-template-rows: 100%; column-gap: 6px; }
     .place[data-place] { grid-column: auto; align-self: start; grid-template: var(--seat) auto auto 1fr / calc(var(--trick) / 1.8) 1fr; gap: 0 7px; margin-top: 0; }
     .place[data-place='0'] :global(.seat) { display: contents; }
     .next::before { content: ''; position: absolute; inset: 1px -4px auto; height: calc(var(--seat) - 3px); border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
-    .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 2px; }
+    .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 5px; }
     .place[data-place] .bubble { inset: calc(var(--seat) + 2px) 0 auto; width: auto; max-width: none; padding-inline: 4px; transform: none; }
     .place[data-place] .bubble::before { inset: auto auto 100% calc(50% - 7px); border-bottom-width: 4px; transform: none; }
     .shows :is(.spot, .bubble), :is(.shows .place, .says) :global(:is(.tag, .tricks)), .covered .places { display: none; }
-    b { left: -5px; }
+    b { top: auto; bottom: -4px; left: -5px; }
     .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }
     .large.alone { inset: auto 6px 6px; }
