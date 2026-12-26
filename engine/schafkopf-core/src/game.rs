@@ -565,7 +565,9 @@ mod tests {
         const RUF: u8 = 1;
         const WENZ: u8 = 4;
         const SOLO: u8 = 5;
-        let examples: [([u8; 4], &[(usize, bool)], usize, u8); 5] = [
+        /// What each would play at most, who says what, who wins and with which promise.
+        type Example<'a> = ([u8; 4], &'a [(usize, bool)], usize, u8);
+        let examples: [Example; 5] = [
             ([RUF, WENZ, 0, 0], &[(0, true), (1, true), (0, false), (2, false), (3, false)], 1, WENZ),
             ([WENZ, WENZ, 0, 0], &[(0, true), (1, true), (0, true), (1, false), (2, false), (3, false)], 0, WENZ),
             ([WENZ, SOLO, 0, 0], &[(0, true), (1, true), (0, true), (1, true), (0, false), (2, false), (3, false)], 1, SOLO),
@@ -831,8 +833,9 @@ mod tests {
     fn a_trick_goes_to_its_highest_card_and_its_taker_leads() {
         let hands = ["EO HO SO SU HA H10 G7 E7", "GA G10 E9 E8 S7 S8 S9 SK", "GO HU H9 H8 EA SA G9 G8", "EU EK E10 GU GK H7 HK S10"];
         let mut game = named(QUIET, hands, RUF_GRAS);
-        // Every card as it is played: by whom, what else was open, and after the trick who took it and what it was worth.
-        let tricks: [([(usize, &str, &str); 4], usize, u32); 4] = [
+        /// Every card as it is played: by whom, and what else was open; and after the trick who took it and what it was worth.
+        type Played<'a> = ([(usize, &'a str, &'a str); 4], usize, u32);
+        let tricks: [Played; 4] = [
             ([(0, "E7", hands[0]), (1, "E9", "E9 E8"), (2, "EA", "EA"), (3, "E10", "EK E10")], 2, 21),
             ([(2, "SA", "GO HU H9 H8 SA G9 G8"), (3, "S10", "S10"), (0, "SU", "EO HO SO SU HA H10 G7"), (1, "SK", "S7 S8 S9 SK")], 0, 27),
             ([(0, "H10", "EO HO SO HA H10 G7"), (1, "S7", "G10 E8 S7 S8 S9"), (2, "HU", "GO HU H9 H8"), (3, "EU", "EU GU H7 HK")], 3, 14),
