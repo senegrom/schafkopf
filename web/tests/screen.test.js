@@ -23,7 +23,7 @@ function stateOf(stage, { said = '', choices = [], window = null, bill = null, a
       stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
 }
 const named = more => ({ phase: 'play', said: NAMED, holder: 1, promised: 1, game: GRAS, declarer: 1, trumps: RUF, ...more });
-const heldOf = more => ({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...more });
+const heldOf = more => ({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, ...more });
 const look = (state, held) => show(state, heldOf(held));
 
 /** What each of the four shows of this kind: you, Resi, Sepp, Toni. */
@@ -176,6 +176,11 @@ test('7, you play: an outline at your place, and the line says what to do or why
   // The eighth card goes by itself, so nothing asks for it.
   const eighth = look(turn({ choices: [], hand: [card('S9')], won: [3, 2, 1, 1] }));
   assert.deepEqual([eighth.line, eighth.outline, eighth.seats[0].next], ['', false, true]);
+});
+
+test('7, where there is no tip the line says for a moment why, whatever else it would say', () => {
+  const line = (missing, part = 0) => look(stateOf('play', named({ turn: 0, choices: cards('HO GU') })), { lifted: card('HO'), why: { missing, part } }).line;
+  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
 });
 
 test('7, where one card may go the game has lifted it, and the line says so, or that the called Sau is sought', () => {

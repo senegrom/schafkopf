@@ -1,7 +1,7 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
 import {
-  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, only, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
+  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, noTip, only, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -30,6 +30,8 @@ export function show(state, held) {
     outline: stage === 'play' && !held.last && choices.some(isCard),
     ...foot(state, held),
     dot: held.waits,
+    // No help is drawn yet.
+    help: false, ask: null, flags: {},
   };
 }
 
@@ -74,7 +76,7 @@ function bar({ stage, view, deal }) {
 /** @param {State} state @param {Held} held */
 function line({ stage, view, choices, anew }, held) {
   const { phase, repeats, trick, last, promised, said } = view, cards = choices.filter(isCard);
-  if (held.why) return why(held.why, promised);
+  if (held.why) return 'missing' in held.why ? noTip(held.why) : why(held.why, promised);
   if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
   if (held.lifted !== null && hasLifted(cards, held)) return again(held.lifted);
   if (anew && (stage === 'dealt' || stage === 'say')) return LINE.anew;

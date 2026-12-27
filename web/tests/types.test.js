@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import ts from 'typescript';
 
 test('the modules of the game keep to types.ts, inside and towards the page', () => {
-  const files = ['../src/lib/words.de.js', './fixtures/contract.ts'].map(path => fileURLToPath(new URL(path, import.meta.url)));
+  const fixtures = new URL('./fixtures/', import.meta.url), contracts = readdirSync(fixtures).filter(name => /^contract.*\.ts$/.test(name));
+  assert.ok(contracts.includes('contract.ts'));
+  const files = ['../../src/lib/words.de.js', ...contracts].map(path => fileURLToPath(new URL(path, fixtures)));
   const program = ts.createProgram(files, {
     allowJs: true, checkJs: true, strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, types: [],
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,

@@ -66,6 +66,21 @@ export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 
 /** What a network is asked: what its player knows, and which moves are open. */
 export interface Question { planes: Uint8Array; mask: Uint8Array }
 
+/** How the trick would stand with a card of yours, as far as you can know it. You lead: a called Sau that is not yours has to come; nobody who may be
+ * against you can be above; higher trumps are out; somebody has shown that he has none of its suit, and may trump it; it is only the top of its suit. You
+ * do not lead: it takes the trick for certain, or somebody can still be above; it does not take it; your side has the trick already, for certain, or
+ * somebody can still be above; it takes it from your own side for nothing. */
+export type About = 'comes' | 'safe' | 'higher' | 'ruffed' | 'top' | 'takes' | 'open' | 'misses' | 'ours' | 'oursOpen' | 'robs';
+/** What else the card does: it seeks the called Sau of the other side, draws trumps, or runs away from your own Sau; it gives Augen to your side, or to the
+ * others; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go; it is your last of a plain suit, or the first of one
+ * that anybody leads. */
+export type Does = 'seeks' | 'draws' | 'runs' | 'smears' | 'gives' | 'lowest' | 'least' | 'frees' | 'fresh';
+/** `who` are the places that `about` speaks of, else none; `count` is how many higher trumps are out if it speaks of them, else 0; `there` are the Augen of
+ * the trick with this card. Of what it `does` at most two, in the order of the type, with the `suit` that it is about, or the `points` that it gives. */
+export interface Facts { about: About | null; who: Place[]; count: number; there: number; does: { what: Does; suit: number | null; points: number }[] }
+/** A hand in one game: its trumps, the Ober and the Unter among them, the Sauen beside them, and the suits of which it has no plain card. */
+export interface Strength { trumps: number; ober: number; unter: number; saus: number; free: number[] }
+
 /** One deal. Moves: 0 to 31 a card, suit x 8 + rank (Eichel, Gras, Herz, Schellen; 7 8 9 U O K 10 A); 32 "Weiter" or "Nein"; 33 "Ich spiele"; 34 + n
  * the game n; 57 Kontra or Re; 58 Klopfen. Games n: 0 to 2 Rufspiel (Eichel, Gras, Schellen), 3 Wenz, 4 Geier, 5 to 8 Farbwenz, 9 to 12 Solo, n + 10 the
  * same as Tout. Classes: 1 Rufspiel, 2 Farbwenz, 3 Geier, 4 Wenz, 5 Solo, 6 to 9 the last four as Tout. What cannot be is thrown as an Error. */
@@ -92,8 +107,15 @@ export declare class Deal {
   /** What that place knows, for the network, which divides by 255 itself. */
   question(): Question;
   /** For a network that wants to play: if that place would be the first, with a hand too thin for a Rufspiel, the question which game it would name;
-   * null for every other hand, and at every other turn. */
+   * null for every other hand, and at every other turn. It goes as soon as everybody asks `ifYes`. */
   doubt(): Question | null;
+  /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. `thin`: nobody holds the
+   * game yet, and the hand is too thin for a Rufspiel. The engine is still to get this one and the next two, and then they need no `?`. */
+  ifYes?(): (Question & { thin: boolean }) | null;
+  /** What an open card of yours would do, null for any other. */
+  facts?(card: number): Facts | null;
+  /** Your hand in game n. */
+  strength?(game: number): Strength;
   /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
    * play one that gives the other side less or his own more. */
   counted(move: number): number;
@@ -101,10 +123,64 @@ export declare class Deal {
 }
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
-/** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the network, or the engine's own player. */
-export interface Settings { pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'stark' | 'einfach'; rules: Rules }
-/** How it stands with the network: `part` of its files has come. */
-export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number }
+/** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the network, or the engine's own player. `tips` come never, on request
+ * or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. Where one of these is missing there are
+ * no tips, no shares, and no offer yet. */
+export interface Settings {
+  pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'stark' | 'einfach';
+  tips?: 'aus' | 'wunsch' | 'immer'; shares?: boolean; offered?: number; rules: Rules;
+}
+/** How it stands with the network: `part` of its files has come. `size`: the megabytes that have to come over the line for it, 0 where all of it is on the
+ * device, and missing until that is known. */
+export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; size?: number }
+
+/** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
+export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
+/** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
+export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
+/** The network's worker, which answers one question after another (network-client.js). */
+export declare class NetworkClient {
+  constructor(onStatus: (status: NetworkStatus) => void, create?: () => Worker);
+  readonly status: NetworkStatus;
+  /** Loads the network, unless it is there or on its way. */
+  start(): void;
+  /** Lets it go. */
+  stop(): void;
+  /** Asks at once again for what did not come. */
+  retry(): void;
+  /** A number for each of the 59 moves, the best the highest. Without an answer it is an Error that says why as `missing`, at once while the network is not
+   * there; and a network that has failed is tried again at the first question after its time. */
+  ratings(asked: Question, how: How): Promise<Float32Array>;
+}
+
+/** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see. */
+export type Seen = Required<Pick<Deal, 'question' | 'ifYes' | 'counted' | 'facts' | 'strength'>>;
+/** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
+export interface Share { move: number; part: number }
+/** What to do, and `by` whom: the network; or the engine, where a hand is too thin for a Rufspiel, or `counted` has given another card. `alone` is what the
+ * network would do without the engine. */
+export interface Advice { move: number; shares: Share[]; by: 'ki' | 'thin' | 'counted'; alone: number }
+/** One function for the opponents and for your tip, so that no tip names a card which the strong opponent himself would not play. */
+export type Advise = (seen: Seen, how: How) => Promise<Advice>;
+/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives: besides those of the network, that a single
+ * card may go, or that it is not your turn. `asked` means that the answer takes a while. As you are asked whether you play, `game` is the advice which
+ * game it would be. With a card come its `facts`, and with everything that is said your `hand` in the game that is named, or would be. */
+export interface Tip {
+  at: State['at']; state: 'none' | 'asked' | 'there'; missing: Missing | 'single' | 'turn' | null;
+  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null;
+}
+/** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
+export declare class Adviser {
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; onChange(tip: Tip | null): void });
+  /** To be called with every picture of the session, and when a setting or the network has changed. What was asked for another position is dropped, and the
+   * same one is asked again only if there is no tip for it and none on its way. Of the session it reads what is yours to know, null while nothing is asked
+   * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one. */
+  look(state: State, session: { peek<T>(read: (seen: Seen) => T): T | null; hold(reason: 'tip', on: boolean): void; tipped(): void }): void;
+  /** You ask for a tip. */
+  want(): void;
+  /** Nobody plays here any more. */
+  drop(): void;
+}
 
 /** Pictures of one size in columns and rows; `size` is that of the whole sheet. */
 export interface Sheet { url: string; size: [number, number]; wide: number; high: number; gap: number }
@@ -123,27 +199,34 @@ export interface Face {
 }
 export interface CardSet { id: string; name: string; by: string; preview: string | null; pictures: Pictures | null }
 
-/** What the session shows. `window`: the milliseconds left for Kontra; `anew`: dealt again, because the saved deal could not be read. */
+/** What the session shows. `window`: the milliseconds left for Kontra; `anew`: dealt again, because the saved deal could not be read; `at`: another number
+ * after every move and with every deal, and the same for all pictures between two moves. */
 export interface State {
   stage: 'dealt' | 'say' | 'named' | 'play' | 'full' | 'thrown' | 'sie' | 'bill';
   view: View; choices: number[]; bill: Bill | null;
-  deal: number; totals: number[]; window: number | null; anew: boolean;
+  deal: number; totals: number[]; window: number | null; anew: boolean; at?: number;
 }
 
-/** The deal as it is kept. The totals are by place, and those before this deal. */
-export interface Saved { format: 1; rules: Rules; deal: number; seat: number; totals: number[]; cards: number[]; moves: number[] }
+/** The deal as it is kept. The totals are by place, and those before this deal. `tipped`: a tip was shown in it. */
+export interface Saved { format: 1; rules: Rules; deal: number; seat: number; totals: number[]; cards: number[]; moves: number[]; tipped?: boolean }
 
-/** Which sheet is open. */
-export type Open = null | 'said' | 'bill' | 'tricks' | 'settings';
-/** What only the screen knows. `waits`: a new version. */
-export interface Held { lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | null; sheet: Open; waits: boolean }
+/** Which sheet is open: `more` is what stands behind a tip, and `guide` explains the marks. */
+export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'guide';
+/** Why there is no tip, for the line to say; `part` of the network has come. */
+export interface NoTip { missing: Exclude<Missing, 'dropped'>; part: number }
+/** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. */
+export interface Held { lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null }
 
 export interface Button { id: string; words: string; small: string; faint: boolean }
 export interface SeatView { name: string; total: string; tag: string; won: number; next: boolean; words: string; card: number | null; led: boolean; takes: boolean }
-/** What is drawn. `seats` begins with you. */
+/** What stands over a card or on a button: the tip, or the network's share of another move; `spoken` goes with the name of the card. */
+export interface Flag { kind: 'tip' | 'share'; words: string; spoken: string }
+/** What is drawn. `seats` begins with you. `help`: some of it is on. `ask` is the button for a tip and what stands behind it, or the offer of help: in the
+ * lower right corner of the table where the foot asks a question, else on this side of the foot. `flags` are by move; that of a Tout is for its switch. */
 export interface Picture {
   bar: string; stake: string; line: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
+  help: boolean; ask: (Button & { place: 'corner' | 'left' | 'right' }) | null; flags: Record<number, Flag>;
 }
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */

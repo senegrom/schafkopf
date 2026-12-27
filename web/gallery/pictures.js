@@ -29,14 +29,19 @@ const RESI = [1, 'spiele', 1], PASSED = [[2, 'weiter'], [3, 'weiter'], [0, 'weit
 const NAME = 34, NO = 32, YES = 33, KONTRA = 57;
 const games = (...numbers) => numbers.map(game => NAME + game);
 
+/** What is set until somebody chooses, once the offers of help are over. */
+const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'stark', tips: 'aus', shares: false, offered: 3 };
+/** Every picture stands at one position, and a tip is for that. */
+const AT = 1;
+
 /** One picture from what is special about it. `hand` is yours sorted for a game that is being named; `words` are put over what `show` says, by the
  * parts of a picture, and `seats` over what it says of each place. */
-function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, deal = 12, words = {}, seats = [], ...rest }) {
-  const state = { stage, choices, bill, deal, totals, window, anew: false, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
+function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
+  const state = { stage, choices, bill, deal, totals, window, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
-  const all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...held }, picture = { ...show(state, all), ...words };
+  const set = { ...SET, ...settings }, all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
-  return { state, held: all, hand: hand ?? state.view, picture, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'stark' }, network: { state: 'ready', part: 1 }, saved: true, note: '', ...rest };
+  return { state, held: all, hand: hand ?? state.view, picture, settings: set, network: { state: 'ready', part: 1 }, saved: true, note: '', ...rest };
 }
 
 const called = { phase: 'kontra', trumps: RUF, game: GRAS, declarer: 1, holder: 1, promised: 1, turn: 1, said: said(RESI, ...PASSED, CALLED) };
@@ -50,7 +55,8 @@ const BILL = { side: [1, 2], won: false, points: [49, 71], tricks: [4, 4], parts
 const billed = (view, bill, more) => made({ ...over, view: { ...over.view, stake: 1, said: [], partner: null, ...view }, bill: { ...BILL, ...bill }, ...more });
 const FAR = '−1.340';
 
-export const pictures = {
+/** What stands in the gallery whether there is any help or not. */
+const PLAIN = {
   dealt: made({ stage: 'dealt', view: { turn: 1 } }),
   others: made({ view: { turn: 2, holder: 1, promised: 1, said: said(RESI) } }),
   speak: made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES] }),
@@ -80,12 +86,14 @@ export const pictures = {
   thrown: made({ stage: 'thrown', deal: 13, totals: [-40, 80, -260, 220], view: { dealer: 1, phase: 'over', said: said([2, 'weiter'], [3, 'weiter'], [0, 'weiter'], [1, 'weiter']) } }),
   sie: made({ stage: 'sie', view: { dealer: 3, phase: 'over', declarer: 1, game: A_SIE, hand: cards('HA H10 EA E9 GK G7 SA S8'), gap: 2, sie: RUF.slice(0, 8) } }),
   said: made({ ...third, held: { sheet: 'said' } }),
+  'said-early': made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES], held: { sheet: 'said' } }),
+  'said-wenz': made({ stage: 'play', view: { ...called, ...FOR_WENZ, phase: 'play', declarer: 0, game: A_WENZ, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 4, A_WENZ]) }, held: { sheet: 'said' } }),
   settings: made({ ...third, held: { sheet: 'settings' } }),
   'settings-update': made({ ...third, held: { sheet: 'settings', waits: true }, note: PAGE.otherWindows }),
   'settings-unsaved': made({ ...third, held: { sheet: 'settings' }, saved: false }),
   'settings-loading': made({ ...third, held: { sheet: 'settings' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
-  'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
+  'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
 
@@ -99,3 +107,125 @@ export const pictures = {
   'longest-said': made({ ...third, view: { ...third.view, stake: 4, game: { ...SCHELLEN_SOLO, tout: true }, said: said(RESI, [2, 'auch', 4], [1, 'selbst', 4], [2, 'haette', 5], [1, 'selbst', 5], [2, 'haette', 8], [1, 'selbst', 8], [2, 'weiter'], [3, 'weiter'],
     [0, 'weiter'], [1, 'game', 9, { ...SCHELLEN_SOLO, tout: true }], [0, 'kontra'], [1, 're']) }, held: { sheet: 'said' } }),
 };
+
+/** What the network says, in hundredths, the most first: in this deal and in the next one what it did say, the rest is made up. */
+function ki(...parts) {
+  const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
+  return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
+}
+const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null });
+const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, ...more });
+const facts = (about, there, more) => ({ about, who: [], count: 0, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
+const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };
+
+/** The Gras-Unter in the third trick, which Resi can still take. */
+const UNTER = tip(ki([c('GU'), 56.9], [c('H10'), 35.1], [c('SU'), 7.4], [c('H8'), .4], [c('HO'), .2]), { facts: facts('open', 16, { who: [1] }) });
+/** In the second trick the network leads trump, and whoever plays with the Gras-Sau is not on your side. */
+const second = { stage: 'play', view: { ...playing, partner: null, turn: 0, hand: cards('HO GU SU H10 H8 G10 S9'), gap: 5, won: [1, 0, 0, 0], last: TRICKS[0] }, choices: cards('HO GU SU H10 H8 G10 S9') };
+const TRUMPS_LED = tip(ki([c('H8'), 99.1], [c('G10'), .4], [c('S9'), .3], [c('SU'), .2], [c('HO'), 0], [c('GU'), 0], [c('H10'), 0]), { facts: facts('higher', 0, { count: 5, does: [does('draws')] }) });
+/** In the fifth it cannot choose between two cards. */
+const fifth = { stage: 'play', view: { ...playing, turn: 0, hand: cards('GU SU H10 H8'), gap: 4, won: [2, 1, 1, 0], last: TRICKS[3], trick: trick('- EU EA E9', 1, 1) }, choices: cards('GU SU H10 H8') };
+const TWO_ALIKE = tip(ki([c('H8'), 45.2], [c('SU'), 40.1], [c('GU'), 13.8], [c('H10'), .9]), { facts: facts('misses', 13, { does: [does('least')] }) });
+/** Had it chosen the Herz-Zehn there, the engine would give the others less, as you are the last to play. */
+const NOT_A_TEN = tip({ move: c('H8'), shares: ki([c('H10'), 52], [c('H8'), 30], [c('SU'), 12], [c('GU'), 6]).shares, by: 'counted', alone: c('H10') }, { facts: TWO_ALIKE.facts });
+/** In the sixth the engine counts, and keeps the higher Unter. */
+const sixth = { stage: 'play', view: { ...playing, turn: 0, hand: cards('GU SU H10'), gap: 3, won: [2, 2, 1, 0], last: TRICKS[4], trick: trick('- SO G7 EK', 1, 1) }, choices: cards('GU SU H10') };
+const COUNTED = tip({ move: c('SU'), shares: ki([c('GU'), 61], [c('SU'), 38.4], [c('H10'), .6]).shares, by: 'counted', alone: c('GU') }, { facts: facts('misses', 9, { does: [does('least')] }) });
+/** The first card of a deal, with something to say for each of the eight. */
+const lead = { stage: 'play', view: { ...playing, dealer: 3, partner: null, turn: 0 }, choices: MINE.hand };
+const ALL_EIGHT = tip(ki([c('H8'), 31], [c('SU'), 21], [c('S9'), 14], [c('G10'), 11], [c('H10'), 9], [c('GU'), 7], [c('HO'), 5], [c('EO'), 2]), { facts: facts('higher', 0, { count: 7, does: [does('draws')] }) });
+
+/** The next deal, which Resi gives: two have passed, and you have a hand to play with the Gras-Sau. */
+const FINE = { hand: cards('EO SO EU HU HA H9 G9 S7'), gap: 6 }, next = { deal: 13, totals: [-40, 80, -260, 220] }, FINE_GAMES = games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22);
+const speaking = { ...next, view: { ...FINE, dealer: 1, turn: 0, said: said([2, 'weiter'], [3, 'weiter']), yes: { word: 'spiele', class: 1, least: 1 } }, choices: [NO, YES] };
+const naming = { ...next, view: { ...FINE, dealer: 1, turn: 0, phase: 'name', holder: 0, promised: 1, said: said([2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [1, 'weiter']) }, choices: FINE_GAMES };
+const BEST = ki([35, 95.5], [36, 4.4], [45, .04], [46, .02], [44, .02], [55, .01], [54, .01], [56, 0], [37, 0], [47, 0]), SIX_TRUMPS = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [0] };
+const SAYS_YES = tip(ki([YES, 99.97], [NO, .03]), { game: BEST, hand: SIX_TRUMPS });
+/** The one after two more, where you speak first with a hand on which nobody calls a Sau. */
+const thin = { deal: 15, view: { hand: cards('H9 H8 H7 E8 GK G8 S10 S7'), gap: 3, dealer: 3, turn: 0, yes: { word: 'spiele', class: 1, least: 1 } }, choices: [NO, YES] };
+const TOO_THIN = tip({ move: NO, shares: ki([YES, 58], [NO, 42]).shares, by: 'thin', alone: YES }, { game: ki([34, 97.2], [36, 2], [35, .8], ...games(3, 9, 10, 11, 12, 13, 19, 20, 21, 22).map(move => [move, 0])), hand: { trumps: 3, ober: 0, unter: 0, saus: 0, free: [] } });
+/** You have promised a Wenz, and the network goes for the Tout. */
+const higher = { view: { phase: 'name', turn: 0, holder: 0, promised: 4 }, choices: games(3, 10, 11, 12, 13, 20, 21, 22) };
+const A_TOUT = tip(ki([55, 58], [45, 31], [37, 6], [47, 2], [44, 1.5], [46, 1], [54, .3], [56, .2]), { hand: SIX_TRUMPS });
+
+const kontra = { stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }, SAYS_KONTRA = tip(ki([KONTRA, 99.97], [NO, .03]), { hand: SIX_TRUMPS });
+/** Toni plays and has led, and you may play your card, which means no. */
+const kontraOrCard = { stage: 'play', view: { ...called, dealer: 2, holder: 3, declarer: 3, repeats: true, turn: 0, trick: trick('- - - GO', 3, 3), said: said([3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [2, 'weiter'], [3, 'game', 1, GRAS]) }, choices: [NO, KONTRA, ...cards('EO HO GU SU H10 H8')] };
+/** You have called the Gras-Sau yourself, and are asked for a Re. */
+const re = { stage: 'named', view: { ...called, phase: 're', stake: 2, declarer: 0, holder: 0, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 1, GRAS], [3, 'kontra']) }, choices: [NO, KONTRA], window: 4200 };
+const SAYS_NO = tip(ki([NO, 92.8], [KONTRA, 7.2]), { hand: SIX_TRUMPS });
+/** The Gras-Sau is yours, which nobody knows. */
+const partner = { stage: 'named', view: { ...called, hand: cards('EO HO GU SU H10 H8 GA S9'), phase: 're', stake: 2, partner: 0, said: said(RESI, ...PASSED, CALLED, [3, 'kontra']) }, choices: [NO, KONTRA], window: 4200 };
+const SAYS_RE = tip(ki([KONTRA, 71], [NO, 29]), { hand: { ...SIX_TRUMPS, saus: 1 } });
+const HERZ_SOLO = { kind: 'solo', suit: 2, tout: false };
+const tout = { stage: 'named', view: { ...called, hand: cards('EO GO HO SO EU HA H10 SA'), gap: 7, phase: 'tout', stake: 2, declarer: 0, holder: 0, promised: 5, game: HERZ_SOLO, turn: 1,
+  said: said([1, 'spiele', 1], [2, 'weiter'], [3, 'weiter'], [0, 'auch', 4], [1, 'weiter'], [0, 'game', 5, HERZ_SOLO], [3, 'kontra']) }, choices: [NO, 55] };
+const SAYS_TOUT = tip(ki([55, 71], [NO, 29]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } });
+const SOUGHT = { stage: 'play', view: { ...playing, dealer: 3, partner: null, game: { ...GRAS, suit: 3 }, hand: cards('HO GU H10 EA E10 S10 SK S9'), gap: 3, turn: 0 }, choices: cards('HO GU H10 EA E10 S10 SK S9') };
+const A_TEN = tip(ki([c('S10'), 24], [c('SK'), 21], [c('S9'), 17], [c('EA'), 13], [c('E10'), 11], [c('HO'), 6], [c('GU'), 5], [c('H10'), 3]), { facts: facts('comes', 10, { does: [does('seeks', 0, 3), does('gives', 10)] }) });
+
+/** One of these, with the tip on it, and with the sheet behind it. */
+const tipped = (picture, tip, { held, ...more } = {}) => made({ settings: ON, ...picture, ...more, held: { ...picture.held, tip, ...held } });
+const behind = (picture, tip) => tipped(picture, tip, { held: { sheet: 'more' } });
+const help = (settings, network) => made({ ...third, held: { sheet: 'help' }, settings, ...(network && { network }) });
+
+/** What help brings, by the component that draws it. These pictures come into the gallery with it, once it stands in THERE. */
+export const HELPED = {
+  HelpSheet: {
+    offer: made({ ...speaking, settings: { offered: 0 } }),
+    'settings-help': made({ ...third, held: { sheet: 'settings' }, settings: ON }),
+    help: help({}),
+    'help-on': help({ tips: 'wunsch', shares: true }),
+    'help-first': help({ tips: 'wunsch' }, { state: 'loading', part: 0, size: 8 }),
+    'help-loading': help({ tips: 'immer' }, { state: 'loading', part: .41, size: 8 }),
+    'help-failed': help({ tips: 'immer', shares: true }, { state: 'failed', part: 0 }),
+  },
+  Flag: {
+    'tip-ask': tipped(third, noTip()),
+    'tip-asked': tipped(third, noTip(null, 'asked')),
+    'tip-loading': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: .41 } }, network: { state: 'loading', part: .41 } }),
+    'tip-failed': tipped(third, noTip('failed'), { held: { why: { missing: 'failed', part: 0 } }, network: { state: 'failed', part: 0 } }),
+    'tip-late': tipped(third, noTip('late'), { held: { why: { missing: 'late', part: 1 } } }),
+    'tip-single': tipped({ ...third, view: { ...third.view, trick: trick('- - SK S10', 2, 3) }, choices: cards('S9') }, noTip('single'), { held: { lifted: c('S9') } }),
+    'tip-turn': tipped({ ...third, view: { ...third.view, turn: 1, hand: cards('HO SU H10 H8 S9'), gap: 4, trick: trick('GU - HK S10', 2, 0) }, choices: [] }, noTip('turn')),
+    tip: tipped(third, UNTER),
+    'tip-shares': tipped(third, UNTER, { settings: WITH_SHARES }),
+    'tip-lifted': tipped(third, UNTER, { held: { lifted: c('GU') } }),
+    'tip-counted': tipped(sixth, COUNTED, { settings: WITH_SHARES }),
+    'tip-say-ask': tipped(speaking, noTip()),
+    'tip-say': tipped(speaking, SAYS_YES, { settings: WITH_SHARES }),
+    'tip-pass': tipped(thin, TOO_THIN),
+    'tip-name-ask': tipped(naming, noTip()),
+    'tip-name': tipped(naming, tip(BEST, { hand: SIX_TRUMPS })),
+    'tip-name-tout': tipped(higher, A_TOUT, { settings: WITH_SHARES }),
+    'tip-kontra': tipped(kontra, SAYS_KONTRA),
+    'tip-kontra-card': tipped(kontraOrCard, tip(ki([KONTRA, 88], [NO, 12]), { hand: SIX_TRUMPS }), { settings: WITH_SHARES }),
+    'tip-re': tipped(re, SAYS_NO, { settings: WITH_SHARES }),
+    'tip-tout': tipped(tout, SAYS_TOUT),
+    'longest-tip': tipped(lead, ALL_EIGHT, { settings: WITH_SHARES, held: { lifted: c('SU'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4' },
+      seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
+    'longest-tip-say': tipped({ view: { turn: 0, holder: 1, promised: 9, said: said([1, 'haette', 8], [2, 'selbst', 8], [3, 'game', 1, { ...GRAS, suit: 3 }], [0, 'haette', 8]), yes: { word: 'selbst', class: 8, least: 8 } }, choices: [NO, YES] },
+      tip(ki([YES, 99.9], [NO, .1]), { game: ki([47, 64], [55, 34], [56, 1.5], [54, .5]), hand: { trumps: 2, ober: 0, unter: 2, saus: 0, free: [] } }),
+      { settings: WITH_SHARES, held: { waits: true }, seats: [{ total: FAR }, { total: FAR, tag: 'spielt mit', won: 8, next: true }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
+  },
+  MoreSheet: {
+    more: behind(third, UNTER),
+    'more-usual': behind(second, TRUMPS_LED),
+    'more-nearly': behind(fifth, TWO_ALIKE),
+    'more-counted': behind(sixth, COUNTED),
+    'more-last': behind(fifth, NOT_A_TEN),
+    'more-say': behind(speaking, SAYS_YES),
+    'more-pass': behind(thin, TOO_THIN),
+    'more-name': behind(naming, tip(BEST, { hand: SIX_TRUMPS })),
+    'more-kontra': behind(kontra, SAYS_KONTRA),
+    'more-re': behind(partner, SAYS_RE),
+    'more-tout': behind(tout, SAYS_TOUT),
+    'longest-more': behind(SOUGHT, A_TEN),
+  },
+  GuideSheet: {
+    guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),
+  },
+};
+const THERE = [];
+
+export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component])) };
