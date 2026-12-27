@@ -21,7 +21,7 @@ function order({ kind, suit }) {
   }
 }
 
-/** The number of games and their order are those of types.ts. */
+/** The games by their numbers in types.ts. */
 export function gameOf(n) {
   const plain = n < 13 ? n : n - 10, kinds = [...[0, 1, 3].map(suit => ['ruf', suit]), ['wenz', null], ['geier', null], ...[0, 1, 2, 3].map(suit => ['farbwenz', suit]), ...[0, 1, 2, 3].map(suit => ['solo', suit])];
   const [kind, suit] = kinds[plain];
