@@ -48,7 +48,7 @@
     <section>
       <div class="row" role="group" aria-labelledby="pace">
         <p id="pace">{PACE}</p>
-        <div class="choice">
+        <div class="choice paces">
           {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
         </div>
       </div>
