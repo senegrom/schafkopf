@@ -44,7 +44,7 @@
   tbody :is(th, .points) { font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; }
   tr .points { text-align: right; }
   div { --ring-wide: 2px; position: relative; width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
-  b { position: absolute; top: -4px; right: calc(100% - 4px); padding: 0 .3em; border: 1px solid var(--gold-words); border-radius: 5px; background: var(--felt-deep); font-size: .75em; line-height: 1.3; }
+  b { position: absolute; top: -4px; right: calc(100% - 1px); padding: 1px .3em; border: 1px solid var(--gold-words); border-radius: 5px; background: var(--felt-deep); font-size: max(.75em, 10.5px); line-height: 1.2; }
   @media (max-height: 500.98px) and (orientation: landscape) {
     table { --size-tricks: min(1rem, max(13px, 2.3vw)); }
     thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
@@ -53,6 +53,7 @@
     tr { grid-template-columns: 1.2em repeat(4, 1fr) 1.6em; }
     tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 22px; }
     div { width: min(48px, (100cqh / 4 - 8px) / 1.8); }
+    /* Here the cards stand too close for it to lie beside them. */
     b { top: auto; bottom: -4px; right: calc(100% - 8px); }
   }
 </style>

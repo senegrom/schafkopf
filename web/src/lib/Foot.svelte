@@ -15,10 +15,11 @@
   let shown = $derived(`${question} ${left?.id} ${right?.id}`);
   let since = 0;
   $effect.pre(() => { void shown; since = performance.now(); });
-  // "Ich spiele" comes where "Nächstes Spiel" was: whoever taps there once too often would have to play.
+  // "Ich spiele" comes where "Nächstes Spiel" was: whoever taps there once too often would have to play. The deal is derived, for an effect that reads
+  // a prop itself runs with every picture.
   const DEALING = 1600;
-  let dealt = 0;
-  $effect.pre(() => { void deal; dealt = performance.now(); });
+  let latest = $derived(deal), dealt = 0;
+  $effect.pre(() => { void latest; dealt = performance.now(); });
   const chosen = (choice: Choice) => (event: MouseEvent) => {
     if (cameTooSoon(event, since) || wide && choice === right && event.timeStamp - dealt < DEALING) return;
     onpress(choice.id);

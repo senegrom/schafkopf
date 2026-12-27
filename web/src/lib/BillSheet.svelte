@@ -51,7 +51,7 @@
   dl div { display: flex; justify-content: space-between; gap: 12px; }
   dd { font-variant-numeric: tabular-nums; }
   .sum { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-weight: 700; }
-  ul { display: grid; grid-template-columns: auto repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(1em, 4.3vw); font-variant-numeric: tabular-nums; }
+  ul { display: grid; grid-template-columns: auto repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(1em, 4.3vw, 22px); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.4; }
   .heading { align-content: end; }
   strong { font-size: 1.125em; }

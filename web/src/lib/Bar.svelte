@@ -18,14 +18,16 @@
   header { display: grid; grid-template-columns: minmax(0, 1fr) 44px; height: calc(max(44px, var(--size-bar) * 2.4) + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) max(env(safe-area-inset-right, 0px), (100vw - var(--wide)) / 2) 0 max(env(safe-area-inset-left, 0px), (100vw - var(--wide)) / 2);
     background: var(--felt-deep); box-shadow: 0 1px 4px #0003; }
-  .said { display: flex; align-items: center; gap: .4em; min-width: 0; padding-left: 12px; font-size: var(--size-bar); font-weight: 700; text-align: left; white-space: nowrap; }
+  .said { display: flex; align-items: center; gap: .3em; min-width: 0; padding-left: 8px; font-size: var(--size-bar); font-weight: 700; text-align: left; white-space: nowrap; }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   strong { color: var(--gold-words); font-weight: 700; }
   p { display: none; }
   .menu { position: relative; display: grid; place-items: center; }
   svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-  .opens { flex: none; width: 12px; height: 12px; stroke-linejoin: round; }
+  /* On a small phone the longest sentence needs a little of the room around the menu. */
+  .opens { flex: none; width: 10px; height: 10px; margin-right: -4px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }
+  @media (min-width: 360px) { .said { padding-left: 12px; } }
   @media (min-width: 761px) and (min-height: 501px) {
     header { height: calc(max(48px, var(--size-bar) * 2.4) + env(safe-area-inset-top, 0px)); }
   }

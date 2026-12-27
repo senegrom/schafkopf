@@ -64,7 +64,7 @@ function prepare({ evening, settings, font, moves }) {
       const stand = [...document.querySelectorAll('.hand button')].map(card => [card.getAttribute('aria-label').split(',')[0], card.getBoundingClientRect()]);
       // A card that goes to whoever takes the trick is inert.
       const lying = document.querySelector('[data-place="0"] .lying:not([inert])');
-      window.film.push({ now, stand: stand.map(([card, { x, width }]) => [card, { x: x + width / 2, width }]), lies: lying !== null, led: lying?.querySelector('b') != null });
+      window.film.push({ now, mine: document.querySelector('.spot.outline') !== null, stand: stand.map(([card, { x, width }]) => [card, { x: x + width / 2, width }]), lies: lying !== null, led: lying?.querySelector('b') != null });
       requestAnimationFrame(note);
     };
     return requestAnimationFrame(note);
@@ -271,8 +271,8 @@ async function playStill(table) {
 }
 
 /** Plays a deal as it moves, with photographs one after another while the cards are dealt and while the first trick is played and taken, and says what no
- * card of the hand may do: stand still, and in the next frame, which came in time, stand still in another place; move at all while your card lies on the
- * table, but for the moment in which you lead and the place of your last card closes; or change its size. */
+ * card of the hand may do: stand still, and in the next frame, which came in time, stand still in another place; move at all while you are to play, or
+ * while your card lies on the table, but for the moment in which you lead and the place of your last card closes; or change its size. */
 async function playMoving(table) {
   const { page, where, wrong } = table;
   const photographs = async ms => {
@@ -287,13 +287,14 @@ async function playMoving(table) {
   const film = (await page.evaluate(() => window.film)).map(({ stand, ...frame }) => ({ ...frame, stand: new Map(stand) }));
   const LEADING = 400;
   let came = 0;
-  film.forEach(({ now, stand, lies, led }, at) => {
+  film.forEach(({ now, stand, mine, lies, led }, at) => {
     if (lies && !film[at - 1]?.lies) came = now;
     for (const [card, { x, width }] of stand) {
       const [first, before, after] = [at - 2, at - 1, at + 1].map(other => film[other]?.stand.get(card)?.x), way = Math.abs(x - before);
       if (Math.abs(width - film[at - 1]?.stand.get(card)?.width) > .5) wrong.push(`${where}: ${card} is ${width.toFixed(1)} wide in frame ${at}`);
       if (way > 8 && first === before && x === after && now - film[at - 1].now < 100) wrong.push(`${where}: ${card} jumps by ${way.toFixed(1)} in frame ${at} of ${film.length}`);
       if (way > .5 && lies && film[at - 1].lies && !(led && now - came < LEADING)) wrong.push(`${where}: ${card} moves by ${way.toFixed(1)} in frame ${at} while your card lies on the table`);
+      if (way > .5 && mine && film[at - 1].mine) wrong.push(`${where}: ${card} moves by ${way.toFixed(1)} in frame ${at} while you are to play`);
     }
   });
 }
