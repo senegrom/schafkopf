@@ -5,8 +5,8 @@
   import Sheet from './Sheet.svelte';
   import { ALL_TRICKS, BACK, cardName, NAMES, NEXT_DEAL, POINTS } from './words.de.js';
 
-  // The eight tricks of the deal, a column for each player; a gold ring is on the card that took the trick. On a phone on its side they stand
-  // four beside four, and the names over both.
+  // The eight tricks of the deal, a column for each player; a gold ring is on the card that took the trick, and the one that led has the mark it had on
+  // the table. On a phone on its side they stand four beside four, and the names over both.
   let { tricks, trumps, onback, onnext }: { tricks: Bill['all']; trumps: number[]; onback: () => void; onnext: () => void } = $props();
 </script>
 
@@ -20,7 +20,7 @@
         <tr>
           <th scope="row">{index + 1}</th>
           {#each trick.cards as card, place (place)}
-            <td>{#if card !== null}<div role="img" aria-label={cardName(card, trumps.includes(card))}><Card number={card} trump={trumps.includes(card)} ring={trick.best === place ? 'takes' : null} /></div>{/if}</td>
+            <td>{#if card !== null}<div role="img" aria-label={cardName(card, trumps.includes(card))}><Card number={card} trump={trumps.includes(card)} ring={trick.best === place ? 'takes' : null} />{#if trick.led === place}<b>1.</b>{/if}</div>{/if}</td>
           {/each}
           <td class="points">{trick.points}</td>
         </tr>
@@ -43,7 +43,8 @@
   th, td { padding: 0; }
   tbody :is(th, .points) { font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; }
   tr .points { text-align: right; }
-  div { --ring-wide: 2px; width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
+  div { --ring-wide: 2px; position: relative; width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
+  b { position: absolute; top: -4px; right: calc(100% - 4px); padding: 0 .3em; border: 1px solid var(--gold-words); border-radius: 5px; background: var(--felt-deep); font-size: .75em; line-height: 1.3; }
   @media (max-height: 500.98px) and (orientation: landscape) {
     table { --size-tricks: min(1rem, max(13px, 2.3vw)); }
     thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
@@ -52,5 +53,6 @@
     tr { grid-template-columns: 1.2em repeat(4, 1fr) 1.6em; }
     tbody { grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); grid-auto-columns: 1fr; column-gap: 22px; }
     div { width: min(48px, (100cqh / 4 - 8px) / 1.8); }
+    b { top: auto; bottom: -4px; right: calc(100% - 8px); }
   }
 </style>

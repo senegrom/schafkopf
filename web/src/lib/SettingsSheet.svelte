@@ -43,7 +43,7 @@
       <div class="pair">
         {#if asking}
           <Button words={CANCEL} onpress={() => asking = false} />
-          <Button words={RESTART} main onpress={onrestart} />
+          <Button words={RESTART} costs onpress={onrestart} />
         {:else}
           <Button words={RESTART} onpress={() => asking = true} />
           <a href="LICENSE.txt" target="_blank" rel="noopener">{LICENCE}</a>

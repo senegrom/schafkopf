@@ -7,6 +7,8 @@ const STILL = 12;
 const STROKE = 40;
 /** The card under a finger that has slid off the cards. */
 const NONE = -1;
+/** New buttons take no press for so long that comes as close upon another. A double tap may be a little slower than followsPress counts. */
+const SETTLING = 400;
 
 /** `again`: letting go of the card plays it, since it was lifted before the finger came or needs no second touch.
  * @typedef {import('./types.ts').Press & { again?: boolean }} Touch
@@ -46,9 +48,13 @@ function touch(now, { card = NONE, x, y }, hand, again) {
   return card === NONE || isClosed(hand, card) ? { ...now, down: card, x, y: -Infinity, again } : { ...now, lifted: card, down: card, x, y, again };
 }
 
-/** Whether the finger has come to another card. On its way up it stays with the one it pushes.
+/** Whether the finger has come to another card. On its way up it stays with the one it pushes; but a thumb that slides sideways rises as it turns, so it
+ * is the direction that tells, not the height.
  * @param {Touch} now @param {Pressed} event */
-const slides = (now, { card = NONE, x, y }) => now.down !== null && card !== now.down && Math.abs(x - now.x) > STILL && now.y - y <= STILL;
+function slides(now, { card = NONE, x, y }) {
+  const across = Math.abs(x - now.x);
+  return now.down !== null && card !== now.down && across > STILL && now.y - y <= Math.max(STILL, across * 2 / 3);
+}
 
 /** @param {Touch} now @param {Pressed} event @param {Hand} hand
  * @returns {ReturnType<typeof press>} */
@@ -102,14 +108,28 @@ export const followsPress = (last, event) => last !== null && event.detail > 0 &
 
 /** @type {WeakSet<MouseEvent>} */
 const seconds = new WeakSet();
-/** @type {{ timeStamp: number, clientX: number, clientY: number } | null} */
+/** The last press that counted. One that was held back holds back no other, or somebody who taps on would never be heard.
+ * @type {{ timeStamp: number, clientX: number, clientY: number } | null} */
 let lastPress = null;
+/** How long before a press the one before it came, whatever that did. @type {WeakMap<MouseEvent, number>} */
+const waits = new WeakMap();
+let before = -Infinity;
 globalThis.window?.addEventListener?.('click', event => {
+  waits.set(event, event.timeStamp - before);
+  before = event.timeStamp;
   if (!event.detail) return;
-  if (followsPress(lastPress, event)) seconds.add(event);
+  if (followsPress(lastPress, event)) {
+    seconds.add(event);
+    return;
+  }
   const { timeStamp, clientX, clientY } = event;
   lastPress = { timeStamp, clientX, clientY };
 }, true);
+
+/** Whether a press on something that came at `since` may have been meant for what stood there before: it comes close upon both the change and the press
+ * before it. Whoever has made up his mind may press at once.
+ * @param {MouseEvent} event @param {number} since */
+export const cameTooSoon = (event, since) => event.timeStamp - since < SETTLING && (waits.get(event) ?? Infinity) < SETTLING;
 
 /** `act` for each press but the second of a double one.
  * @template {MouseEvent} E

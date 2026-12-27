@@ -2,7 +2,7 @@
   import type { Bill, Game, Place } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
-  import { ALL_TRICKS, amount, LOST, NAMES, NEXT_DEAL, names, number, part, POINTS, signed, SUM, TRICKS_WORD, WON } from './words.de.js';
+  import { ALL_TRICKS, amount, LOST, NAMES, NEXT_DEAL, names, number, part, POINTS, signed, STANDING, SUM, TRICKS_WORD, WON } from './words.de.js';
 
   // What the deal has brought: both sides over a bar, yours in gold, with a mark where the game is won; what the price is made of; and what
   // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
@@ -28,7 +28,8 @@
       <div class="sum"><dt>{SUM}</dt><dd>{number(bill.value)}</dd></div>
     </dl>
     <ul>
-      {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span>{signed(totals[place] + bill.paid[place])}</span></li>{/each}
+      <li class="heading" aria-hidden="true"><span>{STANDING}</span></li>
+      {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
     </ul>
   </div>
   {#snippet buttons()}
@@ -50,8 +51,9 @@
   dl div { display: flex; justify-content: space-between; gap: 12px; }
   dd { font-variant-numeric: tabular-nums; }
   .sum { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-weight: 700; }
-  ul { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(1em, 4.3vw); font-variant-numeric: tabular-nums; }
+  ul { display: grid; grid-template-columns: auto repeat(4, 1fr); margin-top: 12px; text-align: center; font-size: min(1em, 4.3vw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.4; }
+  .heading { align-content: end; }
   strong { font-size: 1.125em; }
   /* On its side the price and the four who pay it stand beside each other, unless large words leave no room for that. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -60,6 +62,7 @@
     dl { line-height: 1.4; }
     ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
-    li span:first-child { text-align: left; }
+    li > span:first-child { text-align: left; }
+    .heading > span:first-child { grid-column: 3; text-align: right; }
   }
 </style>

@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { MENU, STAKE } from './words.de.js';
+  import { MENU, SAID, STAKE } from './words.de.js';
 
-  // What is played, in one sentence. A press on it tells all that was said, and the menu has a dot while a new version of the page waits. On a
-  // phone on its side the bar holds the line too, which else stands over the hand.
-  let { text, stake = '', line = '', dot = false, onsaid, onmenu }:
-    { text: string; stake?: string; line?: string; dot?: boolean; onsaid: () => void; onmenu: () => void } = $props();
+  // What is played, in one sentence. A press on it tells all that was said, once something was (`opens`), and the menu has a dot while a new version of
+  // the page waits. On a phone on its side the bar holds the line too, which else stands over the hand.
+  let { text, stake = '', line = '', dot = false, opens = false, onsaid, onmenu }:
+    { text: string; stake?: string; line?: string; dot?: boolean; opens?: boolean; onsaid: () => void; onmenu: () => void } = $props();
 </script>
 
 <header>
-  <button class="said" onclick={onsaid}><span class="text">{text}</span>{#if stake}{' '}<strong aria-label={STAKE(stake)}>{stake}</strong>{/if}</button>
+  <button class="said" aria-haspopup={opens ? 'dialog' : undefined} onclick={onsaid}><span class="text">{text}</span>{#if stake}{' '}<strong aria-label={STAKE(stake)}>{stake}</strong>{/if}
+    {#if opens}<span class="visually-hidden">, {SAID}</span><svg class="opens" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg>{/if}</button>
   <p>{line}</p>
   <button class="menu" aria-label={MENU(dot)} onclick={onmenu}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21" /></svg>{#if dot}<i></i>{/if}</button>
 </header>
@@ -23,6 +24,7 @@
   p { display: none; }
   .menu { position: relative; display: grid; place-items: center; }
   svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .opens { flex: none; width: 12px; height: 12px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }
   @media (min-width: 761px) and (min-height: 501px) {
     header { height: calc(max(48px, var(--size-bar) * 2.4) + env(safe-area-inset-top, 0px)); }

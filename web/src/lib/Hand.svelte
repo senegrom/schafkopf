@@ -30,12 +30,14 @@
   $effect.pre(() => {
     void deal;
     if (!untrack(() => dealt) || prefersReducedMotion.current) return;
-    mixed = untrack(() => cards).toSorted((a, b) => a * 11 % 32 - b * 11 % 32);
+    mixed = [...untrack(() => cards)].sort((a, b) => a * 11 % 32 - b * 11 % 32);
     const sorting = setTimeout(() => { mixed = null; }, SORTING);
     return () => { clearTimeout(sorting); mixed = null; };
   });
   let laid = $derived(mixed ? { slots: mixed, gap: 0 } : places(cards, gap, trumps, played));
   let marked = $derived(lifted !== null && cards.includes(lifted) ? lifted : null);
+  // For the Tab key the hand is one stop, or the buttons under it were eight stops away.
+  let stop = $derived(marked ?? laid.slots.find(card => cards.includes(card)));
 
   /** A card goes to its new place at its own size. With fewer cards its share of the row is wider, and Svelte's own `flip` would stretch it by that. */
   function glide(_: Element, { from, to }: { from: DOMRect; to: DOMRect }) {
@@ -70,8 +72,9 @@
     if (!event.detail) means({ type: 'key', key: 'Enter', card, x: 0, y: 0, mouse: false });
   };
 
+  // A number held down would lift its card and then play it: only the arrows go on for as long as they are held.
   async function key(event: KeyboardEvent) {
-    if (asleep || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.repeat && event.key === 'Enter') return;
+    if (asleep || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.repeat && !event.key.startsWith('Arrow')) return;
     const on = event.target instanceof Element ? event.target.closest('button, a, input') : null;
     const name = digitOf(event) ?? event.key;
     if (!/^([1-8]|ArrowLeft|ArrowRight|Enter)$/.test(name) || name === 'Enter' && on) return;
@@ -89,7 +92,7 @@
     <div class="slot" class:split={index === laid.gap && index > 0} animate:glide>
       {#if cards.includes(card)}
         {@const closed = open.length > 0 && !open.includes(card)}
-        <button style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={cardName(card, trumps.includes(card))}
+        <button tabindex={card === stop ? 0 : -1} style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={cardName(card, trumps.includes(card))}
           onclick={clicked(card)} in:fly|global={{ y: -90, duration: prefersReducedMotion.current ? 0 : 200, delay: index < 4 || prefersReducedMotion.current ? 0 : 140 }}>
           <Card number={card} trump={trumps.includes(card)} veiled={closed} ring={card === marked ? 'lifted' : null} />
         </button>

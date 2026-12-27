@@ -156,7 +156,7 @@
     if (heldPress(event)) event.preventDefault();
     if (event.key !== ' ' || event.target instanceof Element && event.target.closest('button, a, input, dialog')) return;
     event.preventDefault();
-    session?.hurry();
+    if (!event.repeat) session?.hurry();
   }
 </script>
 
