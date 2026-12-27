@@ -21,8 +21,9 @@ const isCard = (/** @type {number} */ move) => move < NO;
 /** How long a picture stands before the next move, in milliseconds at the pace "normal". A player thinks within that time. */
 const PAUSES = { dealt: 600, say: 900, named: 1600, play: 700, full: 1400, thrown: 1800, sie: 3000, bill: 0 };
 const PACES = { ruhig: 1.6, normal: 1, flott: 0.5 };
-/** The time for Kontra or Re, at every pace. After it silence means no. */
-const WINDOW = 3000;
+/** The time for Kontra or Re: enough to read the game and to look at a hand that is sorted anew, so at a quick pace it is no shorter. After it
+ * silence means no. */
+const WINDOW = 6000;
 
 const FIRST = { deal: 1, seat: 0, totals: [0, 0, 0, 0] };
 
@@ -45,8 +46,6 @@ export class TableSession {
   #isStale = true;
   #isAnew = false;
 
-  /** You have said "Nein" once, which holds for the whole deal. */
-  #hasDeclined = false;
   /** The card you chose in a question for Kontra, until all have answered. @type {number | null} */
   #kept = null;
   /** The player whose turn it is, once he is asked. @type {{ move: number | null } | null} */
@@ -83,7 +82,6 @@ export class TableSession {
     if (this.#isClosed || !this.#open().includes(move)) return;
     this.#endTime();
     this.#isAnew = false;
-    if (this.#isQuestion && move === NO) this.#hasDeclined = true;
     if (this.#isQuestion && isCard(move)) {
       this.#kept = move;
       move = NO;
@@ -102,9 +100,12 @@ export class TableSession {
   /** Nothing goes on while one of these holds the game: a sheet, the last trick when it is looked at again, or a page that nobody sees.
    * @param {'sheet' | 'last' | 'away'} reason @param {boolean} on */
   hold(reason, on) {
+    const isBack = !on && reason === 'away' && this.#held.has(reason);
     this.#stopTimer();
     if (on) this.#held.add(reason);
     else this.#held.delete(reason);
+    // Whoever comes back from another app has not read the question yet, or has forgotten it.
+    if (isBack && this.#isWindow) this.#left = this.#answerTime;
     this.#startTimer();
     // The line that shows the time for Kontra stands still too, and then runs on from there. Over the last trick you play nothing.
     if (this.#isWindow || reason === 'last') this.#isStale = true;
@@ -217,12 +218,12 @@ export class TableSession {
     return this.#view.phase === 'kontra' || this.#view.phase === 're';
   }
 
-  /** What is done for you, or null if it is for you to choose: a no that goes without saying or by silence, the card you chose in the question, and what
-   * is forced, which goes when a move of the others would. */
+  /** What is done for you, or null if it is for you to choose: a no where you could say nothing else, or by silence; the card you chose in the question;
+   * and what is forced, which goes when a move of the others would. A no of yours is for this question alone: the first card may change your mind. */
   #yours() {
     const choices = this.#deal.choices();
     if (this.#isQuestion) {
-      if (this.#goesWithoutSaying(choices)) return NO;
+      if (!choices.includes(KONTRA)) return NO;
       // Whoever plays the next card may take his time.
       if (choices.some(isCard)) return null;
       if (!this.#isWindow) this.#openWindow();
@@ -230,12 +231,6 @@ export class TableSession {
     }
     if (this.#view.phase === 'play' && this.#kept !== null) return this.#kept;
     return this.#isForced(choices) && this.#isDue ? choices[0] : null;
-  }
-
-  /** Whether your answer to the question is a no in any case: it is all you could say, or you have said it before, or you have led.
-   * @param {number[]} choices */
-  #goesWithoutSaying(choices) {
-    return this.#hasDeclined || !choices.includes(KONTRA) || this.#view.trick?.led === 0;
   }
 
   /** The last card, and "Weiter" where nobody could go higher.
@@ -249,7 +244,7 @@ export class TableSession {
   #choices() {
     const choices = this.#deal.choices();
     if (this.#isForced(choices)) return [];
-    return this.#isQuestion && this.#goesWithoutSaying(choices) ? choices.filter(isCard) : choices;
+    return this.#isQuestion && !choices.includes(KONTRA) ? choices.filter(isCard) : choices;
   }
 
   // ---- What changes the deal.
@@ -314,7 +309,6 @@ export class TableSession {
     this.#view = deal.view();
     this.#asked = null;
     this.#kept = null;
-    this.#hasDeclined = false;
     this.#isWindow = false;
     this.#enter(stage);
   }
@@ -335,7 +329,11 @@ export class TableSession {
   #openWindow() {
     this.#isWindow = true;
     this.#isStale = true;
-    this.#setTimer(WINDOW);
+    this.#setTimer(this.#answerTime);
+  }
+
+  get #answerTime() {
+    return WINDOW * Math.max(1, PACES[this.#parts.settings().pace]);
   }
 
   /** Shows the deal as it stands, if that is not on the screen yet. */

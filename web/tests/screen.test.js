@@ -65,7 +65,8 @@ test('3, you speak: the harmless button left, and on the other one what it binds
   assert.deepEqual(say('haette', 5, 5), ['Ich hätte ein Solo', ''], 'the words say it already');
   assert.deepEqual(say('haette', 5, 8), ['Ich hätte ein Solo', 'mindestens Wenz-Tout']);
   // Asked a second time, you see what you said the first time where your card will lie.
-  assert.deepEqual(each(ask({ word: 'selbst', class: 4, least: 4 }, { said: 'du spiele 1, resi auch 4', holder: 0, promised: 1 }), 'words'), ['Ich spiele', 'Ich spiele auch', '', '']);
+  const second = ask({ word: 'selbst', class: 4, least: 4 }, { said: 'du spiele 1, resi auch 4', holder: 0, promised: 1 });
+  assert.deepEqual([second.line, each(second, 'words')], ['Hast du ein höheres Spiel?', ['Ich spiele', 'Ich spiele auch', '', '']]);
 });
 
 test('4, you name the game: the words go, and one button waits for your pick', () => {
@@ -108,17 +109,19 @@ test('4, a game that is closed says why', () => {
 
 test('5, the game is named: large, with the Sau that is called or the sign of the Solo, and who plays', () => {
   const picture = look(stateOf('named', named({ turn: 1, phase: 'kontra', choices: [PASS, KONTRA], window: 2100 })));
-  assert.deepEqual([picture.bar, across(picture), picture.line], ['Resi spielt mit der Gras-Sau', ['Mit der Gras-Sau', card('GA'), null], '']);
+  assert.deepEqual([picture.bar, across(picture), picture.line], ['Resi spielt mit der Gras-Sau', ['Mit der Gras-Sau', card('GA'), null], 'Kontra?']);
   assert.deepEqual([each(picture, 'tag'), each(picture, 'words'), each(picture, 'next')], [['', 'spielt', '', ''], ['', 'Mit der Gras-Sau', '', ''], [false, true, false, false]]);
   assert.deepEqual([buttons(picture), picture.left.id, picture.right.id], [['Nein', 'Kontra', true], 'no', 'kontra']);
-  assert.deepEqual(buttons(look(stateOf('named', named({ turn: 1 })))), [null, null, false], 'who may not say it is not asked');
+  const others = look(stateOf('named', named({ turn: 1 })));
+  assert.deepEqual([buttons(others), others.line], [[null, null, false], ''], 'who may not say it is not asked');
   const large = (game, more) => { const picture = look(stateOf('named', named({ game, turn: 1, ...more }))); return [picture.bar, ...across(picture)]; };
-  assert.deepEqual(large(HERZ), ['Resi spielt Herz-Solo', 'Herz-Solo', null, 2]);
-  assert.deepEqual(large({ ...HERZ, tout: true }), ['Resi spielt Herz-Solo-Tout', 'Herz-Solo-Tout', null, 2]);
-  assert.deepEqual(large({ kind: 'wenz', suit: null, tout: false }, { declarer: 0 }), ['Du spielst Wenz', 'Wenz', null, null]);
+  assert.deepEqual(large(HERZ), ['Resi spielt ein Herz-Solo', 'Herz-Solo', null, 2]);
+  assert.deepEqual(large({ ...HERZ, tout: true }), ['Resi spielt ein Herz-Solo-Tout', 'Herz-Solo-Tout', null, 2]);
+  assert.deepEqual(large({ kind: 'wenz', suit: null, tout: false }, { declarer: 0 }), ['Du spielst einen Wenz', 'Wenz', null, null]);
+  assert.deepEqual(large({ kind: 'wenz', suit: null, tout: true }, { declarer: 2 }), ['Sepp spielt einen Wenz-Tout', 'Wenz-Tout', null, null]);
   assert.deepEqual(large({ kind: 'ruf', suit: 3, tout: false }, { declarer: 3 }), ['Toni spielt mit der Schellen-Sau', 'Mit der Schellen-Sau', card('SA'), null]);
   assert.deepEqual(large({ kind: 'ruf', suit: 0, tout: false }), ['Resi spielt mit der Eichel-Sau', 'Mit der Eichel-Sau', card('EA'), null]);
-  assert.deepEqual(large({ kind: 'solo', suit: 0, tout: false }), ['Resi spielt Eichel-Solo', 'Eichel-Solo', null, 0]);
+  assert.deepEqual(large({ kind: 'solo', suit: 0, tout: false }), ['Resi spielt ein Eichel-Solo', 'Eichel-Solo', null, 0]);
   // Yours is on the table already, where your own words would stand.
   assert.deepEqual(each(look(stateOf('named', named({ said: 'du spiele 1, resi weiter, sepp weiter, toni weiter, du game 1', declarer: 0, turn: 1 }))), 'words'), ['', '', '', '']);
 });
@@ -126,7 +129,7 @@ test('5, the game is named: large, with the Sau that is called or the sign of th
 test('5, before the lead somebody says Kontra or Re, and you may be asked for Re and for Tout', () => {
   const kontra = look(stateOf('named', named({ said: `${NAMED}, toni kontra`, phase: 're', stake: 2, turn: 0, choices: [PASS, KONTRA, ...MINE], partner: 0 })));
   assert.deepEqual([kontra.stake, each(kontra, 'words'), each(kontra, 'tag'), buttons(kontra), kontra.right.id], ['×2', ['', 'Mit der Gras-Sau', '', 'Kontra'], ['gerufen', 'spielt', '', 'Kontra'], ['Nein', 'Re', true], 're']);
-  assert.deepEqual([kontra.outline, kontra.line], [false, ''], 'the called Sau still lies at your place');
+  assert.deepEqual([kontra.outline, kontra.line], [false, 'Re?'], 'the called Sau still lies at your place');
   const re = look(stateOf('named', named({ said: `${NAMED}, toni kontra, resi re`, stake: 4, turn: 1 })));
   assert.deepEqual([re.stake, each(re, 'words'), each(re, 'tag')], ['×4', ['', 'Re', '', 'Kontra'], ['', 'Re', '', 'Kontra']]);
   const state = stateOf('named', named({ said: `${NAMED}, toni kontra`, game: HERZ, declarer: 0, phase: 'tout', stake: 2, turn: 0, choices: [PASS, 55] })), tout = look(state);
@@ -136,7 +139,7 @@ test('5, before the lead somebody says Kontra or Re, and you may be asked for Re
 test('6, another plays: the card that led, the one that takes the trick so far, and who comes next', () => {
   const lead = look(stateOf('play', named({ phase: 'kontra', turn: 2, trick: trick('- GO - -', 1, 1), choices: [PASS, KONTRA], window: 1200 })));
   assert.deepEqual([each(lead, 'card'), each(lead, 'led'), each(lead, 'takes'), each(lead, 'next')], [[null, card('GO'), null, null], [false, true, false, false], [false, true, false, false], [false, false, true, false]]);
-  assert.deepEqual([buttons(lead), across(lead), lead.outline, each(lead, 'words'), lead.line], [['Nein', 'Kontra', true], NOTHING, false, ['', '', '', ''], '']);
+  assert.deepEqual([buttons(lead), across(lead), lead.outline, each(lead, 'words'), lead.line], [['Nein', 'Kontra', true], NOTHING, false, ['', '', '', ''], 'Kontra?']);
   const later = look(stateOf('play', named({ turn: 3, trick: trick('- - HK -', 2, 2), won: [1, 0, 1, 0], last: trick('G10 G8 GA G9', 0, 2), partner: 2 })));
   assert.deepEqual([buttons(later), later.left.id, each(later, 'tag'), each(later, 'won')], [['Letzter Stich', null, false], 'last', ['', 'spielt', 'spielt mit', ''], [1, 0, 1, 0]]);
   assert.deepEqual(buttons(look(stateOf('play', named({ turn: 3, trick: trick('- GO H7 -', 1, 1) })))), [null, null, false], 'there is no last trick during the first');
@@ -164,13 +167,27 @@ test('7, you play: an outline at your place, and the line says what to do or why
   assert.equal(look(turn({ trick: null })).line, 'Du kommst raus');
   const why = (reason, suit) => look(turn(), { lifted: card('HO'), why: { reason, suit } }).line;
   assert.deepEqual([why('trump', null), why('suit', 1), why('sought', 1), why('stays', 3), why('only', 0)],
-    ['Trumpf zugeben!', 'Gras zugeben!', 'Die Gras-Sau ist gesucht!', 'Die Schellen-Sau bleibt noch', 'Von Eichel nur die Sau']);
+    ['Trumpf zugeben!', 'Gras zugeben!', 'Die Gras-Sau ist gesucht!', 'Die Sau darf noch nicht weg', 'Von Eichel nur die Sau']);
   // With the first card you may still say Kontra, without a limit, or play.
   const asked = look(turn({ phase: 'kontra', said: NAMED, stake: 1, won: [0, 0, 0, 0], trick: trick('- - - GO', 3, 3), choices: [PASS, KONTRA, ...open] }));
-  assert.deepEqual([asked.line, asked.outline, buttons(asked)], ['Du bist dran', true, ['Nein', 'Kontra', true]]);
+  assert.deepEqual([asked.line, asked.outline, buttons(asked)], ['Kontra?', true, ['Nein', 'Kontra', true]]);
   // The eighth card goes by itself, so nothing asks for it.
   const eighth = look(turn({ choices: [], hand: [card('S9')], won: [3, 2, 1, 1] }));
   assert.deepEqual([eighth.line, eighth.outline, eighth.seats[0].next], ['', false, true]);
+});
+
+test('7, where one card may go the game has lifted it, and the line says so, or that the called Sau is sought', () => {
+  const line = (names, more, held) => look(stateOf('play', named({ turn: 0, choices: cards(names), ...more })), { lifted: card(names.split(' ').at(-1)), ...held }).line;
+  assert.equal(line('S9', { trick: trick('- - - SA', 3, 3) }), 'Du bist dran: nur Schellen-Neun');
+  const gras = { partner: 0, trick: trick('- - G9 G7', 2, 2) };
+  assert.equal(line('GA', gras), 'Die Gras-Sau ist gesucht!');
+  assert.equal(line('GA', { ...gras, trick: null }), 'Du kommst raus: nur Gras-Sau', 'you lead, and may not lead another Gras');
+  assert.equal(line('GA', { ...gras, trick: trick('- - - GO', 3, 3) }), 'Du bist dran: nur Gras-Sau', 'a Gras-Ober is a trump, and seeks nobody');
+  assert.equal(line('G10', { trick: gras.trick }), 'Du bist dran: nur Gras-Zehn');
+  assert.equal(line('GA', { ...gras, choices: [PASS, KONTRA, card('GA')], phase: 'kontra' }), 'Kontra?', 'the question comes first');
+  assert.equal(line('GA G10', { trick: gras.trick }), 'Nochmal tippen: Gras-Zehn', 'a card that you have lifted yourself');
+  const taken = look(stateOf('full', named({ turn: 0, last: trick('HO H9 HK S10', 2, 0), won: [2, 0, 1, 0], choices: cards('GA') })), { lifted: card('GA') });
+  assert.equal(taken.line, 'Dein Stich', 'the trick is seen first');
 });
 
 test('7, the tags: one for each, the last that applies, and what only you know of yourself', () => {
