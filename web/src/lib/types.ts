@@ -199,12 +199,12 @@ export interface Face {
 }
 export interface CardSet { id: string; name: string; by: string; preview: string | null; pictures: Pictures | null }
 
-/** What the session shows. `window`: the milliseconds left for Kontra; `anew`: dealt again, because the saved deal could not be read; `at`: another number
- * after every move and with every deal, and the same for all pictures between two moves. */
+/** What the session shows. `window`: the milliseconds left for Kontra, and `stands`: something holds that time; `anew`: dealt again, because the saved deal
+ * could not be read; `at`: another number after every move and with every deal, and the same for all pictures between two moves. */
 export interface State {
   stage: 'dealt' | 'say' | 'named' | 'play' | 'full' | 'thrown' | 'sie' | 'bill';
   view: View; choices: number[]; bill: Bill | null;
-  deal: number; totals: number[]; window: number | null; anew: boolean; at?: number;
+  deal: number; totals: number[]; window: number | null; stands?: boolean; anew: boolean; at?: number;
 }
 
 /** The deal as it is kept. The totals are by place, and those before this deal. `tipped`: a tip was shown in it. */
@@ -224,12 +224,15 @@ export interface Flag { kind: 'tip' | 'share'; words: string; spoken: string }
 /** The button for a tip, then for what stands behind it, and before all that the offer of help: in the lower right corner of the table where the foot asks a
  * question, else on this side of the foot. */
 export interface Ask extends Button { id: 'tip' | 'more' | 'help'; place: 'corner' | 'left' | 'right' }
-/** What is drawn. `seats` begins with you. `help`: some of it is on. `flags` are by move; that of a Tout is for its switch. */
+/** What is drawn. `seats` begins with you. `help`: some of it is on. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes. */
 export interface Picture {
   bar: string; stake: string; line: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
-  help: boolean; ask: Ask | null; flags: Record<number, Flag>;
+  help: boolean; ask: Ask | null; flags: Record<number, Flag>; tip: string;
 }
+/** What stands behind a tip: what is said of it, one paragraph after another, and how sure the KI is of each move, but for those that it hardly thinks of.
+ * `card` is null for a word. */
+export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }
