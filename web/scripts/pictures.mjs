@@ -20,8 +20,9 @@ const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
 
-// What shows cards in the hand, in a trick, in all tricks and in the settings: that is enough to see that another set is at home everywhere.
-const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
+// What shows cards in the hand, in a trick, in all tricks, in the settings, as small as they get and in a line of words: that is enough to see that another
+// set is at home everywhere.
+const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'more'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
 /** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
  * card is, and that of a trick. */
 const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
