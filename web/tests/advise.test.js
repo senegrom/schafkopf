@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { advise } from '../src/lib/advise.js';
 import { strong } from '../src/lib/players.js';
@@ -8,6 +9,7 @@ import { cards } from './fixtures/cards.js';
 import { Deal } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { MadeUpNetwork, rated } from './fixtures/made-up-network.js';
+import { networkInNode } from './fixtures/network-in-node.js';
 
 const PASS = 32, PLAY = 33, RUF_EICHEL = 34, WENZ = 37, RUFE = [34, 35, 36];
 const { signal } = new AbortController();
@@ -99,4 +101,22 @@ test('the strong opponent has no move where the network has no answer, and the q
   asked.stand('failed');
   await assert.rejects(strong(asked)(deal([PASS]), signal), { missing: 'failed' });
   assert.equal(asked.asked.length, 1);
+});
+
+test('with the page\'s own network the first of the shares is the move that it made in the training', async () => {
+  const { ratings } = await networkInNode();
+  const deals = JSON.parse(readFileSync(new URL('./fixtures/network-deals.json', import.meta.url))).slice(0, 6);
+  let asked = 0;
+  for (const { seed, decisions } of deals) {
+    const table = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = [...decisions];
+    while (table.turn() >= 0) {
+      const open = openIn(table.question().mask), [, played] = open.length > 1 ? left.shift() : [null, open[0]], advice = await advise(ratings, table);
+      assert.deepEqual([advice.alone, advice.shares[0].move, advice.shares.length], [played, played, open.length], `deal ${seed}`);
+      assert.ok(Math.abs(advice.shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
+      asked += 1;
+      table.play(played);
+    }
+    table.free();
+  }
+  assert.ok(asked > 200, `${asked} questions`);
 });
