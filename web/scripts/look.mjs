@@ -3,7 +3,7 @@
 export function look(large) {
   const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501;
   const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
-  const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.className || element.tagName).slice(0, 40)}"`;
+  const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.getAttribute('class') || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
   const isOut = (element, box) => [[element.closest('.list'), true], [element.closest('.content'), mayScroll]].some(([frame, scrolls]) => frame && scrolls && !within(box, frame.getBoundingClientRect(), .5));

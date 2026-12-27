@@ -103,6 +103,9 @@ test('a flag lies on its card or button, and is heard with the name of it', () =
       else assert.ok(own.some(button => plain(button).endsWith(`, ${spoken}`)), `${name}: ${words}`);
     }
   }
+  // Once the game of the tip is picked the button that names it has no flag: that is on the panel.
+  const { held, ...naming } = pictures['tip-name'], named = table(drawn({ ...naming, held: { ...held, picked: 1 } }));
+  assert.deepEqual([named, named.slice(named.indexOf('<footer'))].map(html => each(html, /(class="flag)/g).length), [1, 0]);
   assert.match(drawn(pictures['tip-shares']), /aria-label="Gras-Unter, Trumpf, Tipp, 57 Prozent"/);
   assert.match(drawn(pictures.tip), /aria-label="Gras-Unter, Trumpf, Tipp"/);
 });

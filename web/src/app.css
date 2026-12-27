@@ -41,7 +41,7 @@
   --size-button: min(1.0625rem, 5vw);
   --size-small: min(.8125rem, 4.1vw);
   /* On a flag, which is as wide as the card. */
-  --size-flag: min(.6875rem, .4 * var(--card));
+  --size-flag: min(.6875rem, .36 * var(--card));
   color-scheme: dark;
 }
 
@@ -57,7 +57,7 @@
     --above-hand: 15px;
     --button-high: 52px;
     --foot-high: 68px;
-    --size-flag: min(.75rem, .4 * var(--card));
+    --size-flag: min(.75rem, .36 * var(--card));
   }
 }
 

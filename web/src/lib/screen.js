@@ -254,8 +254,8 @@ const askFor = (id, words, place, faint = false) => ({ id, words, small: '', fai
 /** The flag of the tip. A card has no room for the word beside the number. @param {number} move @param {number | null} part @returns {Flag} */
 const flagOf = (move, part) => ({ kind: 'tip', words: part === null ? TIP : isCard(move) ? percent(part) : tipPercent(part), spoken: tipSpoken(part) });
 
-/** The move that names the same game without the Tout. @param {number} move */
-const withoutTout = move => (move >= NAME + WENZ + ALSO_TOUT && move < KONTRA ? move - ALSO_TOUT : move);
+/** The move that names the same game without the Tout. @param {number} move that names one */
+const withoutTout = move => (move >= NAME + WENZ + ALSO_TOUT ? move - ALSO_TOUT : move);
 
 /** A move in the words of its card or button.
  * @param {number} move @param {State} state */
@@ -273,11 +273,11 @@ function wordsOf(move, { view: { phase, yes } }) {
  * do; and your hand, where something is said. The shares of the auction stand on its buttons alone.
  * @param {State} state @param {Tip | null} tip @returns {import('./types.ts').More | null} */
 export function moreOf(state, tip) {
-  if (tip?.state !== 'there' || !tip.advice) return null;
+  if (!tip?.advice) return null;
   const { advice, game, facts, hand } = tip, { move, shares, by, alone } = advice, { view } = state;
   const isAgainst = view.declarer !== 0 && view.partner !== 0, named = view.game ?? gameIn(game ?? advice), [first, second] = shares;
   const words = (/** @type {number} */ other) => wordsOf(other, state), hundredths = (/** @type {number} */ part) => Math.round(part * 100);
-  const isNear = by === 'ki' && second !== undefined && hundredths(first.part) - hundredths(second.part) <= NEAR;
+  const isNear = second !== undefined && hundredths(first.part) - hundredths(second.part) <= NEAR;
   return {
     title: tipFor(words(move)),
     says: [

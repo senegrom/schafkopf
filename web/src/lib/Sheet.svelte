@@ -40,9 +40,10 @@
   .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain; }
   .lists { display: flex; flex-direction: column; }
   .lists > :global(*) { flex: none; }
-  /* Where the list goes on beyond its edge a shadow lies there: under covers that move with the list, so that they are over it at either end. */
+  /* Where the list goes on beyond its edge a shadow lies there: under covers that move with the list, so that they are over it at either end. It keeps a
+     point away from the edge, as a list may be a part of one longer than its box. */
   .lists > :global(.list) { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
-    linear-gradient(#000b, transparent) top / 100% 12px, linear-gradient(transparent, #000b) bottom / 100% 12px; background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
+    linear-gradient(#000b, transparent) 0 1px / 100% 12px, linear-gradient(transparent, #000b) 0 calc(100% - 1px) / 100% 12px; background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
   .buttons { flex: none; display: flex; gap: 10px; padding: 8px 16px 14px; }
   .buttons > :global(*) { flex: 1; }
   .tall { width: min(100vw, 560px); }

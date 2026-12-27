@@ -382,10 +382,10 @@ test('a card that the last to play is spared or gives is told without counting, 
   assert.equal(why('S10', 'S9', '- EU EA E9', 1), SPARED, 'and given to your own side');
   assert.equal(why('SU', 'GU', '- SO G7 EK', 1), COUNTED, 'neither is a Sau or a Zehn');
   assert.equal(why('SA', 'S10', '- EU EA E9', 1), COUNTED, 'both are');
-  assert.equal(why('H8', 'H10', '- - EA E9', 2), COUNTED, 'somebody plays after you');
+  assert.equal(why('H8', 'H10', '- EU EA -', 1), COUNTED, 'somebody plays after you');
   assert.equal(why('H8', 'H10', '- EK EA E9', 2), COUNTED, 'a trump takes a plain suit');
   assert.equal(why('H8', 'HA', '- H9 E9 G9', 1), COUNTED, 'the Sau would take the trick, and the Acht does not');
-  assert.equal(why('E7', 'EA', '- E10 E9 G9', 1), COUNTED, 'as in a plain suit');
+  assert.deepEqual([why('E7', 'EA', '- E10 E9 G9', 1), why('EA', 'E7', '- E10 E9 G9', 1)], [COUNTED, COUNTED], 'as in a plain suit, and the other way round');
   assert.equal(why('S7', 'SA', '- E10 E9 G9', 1), SPARED, 'a Sau of another suit takes nothing');
   // In a Wenz the Herz are a plain suit like the others, and the Ober stands below the König.
   const wenz = { game: { kind: 'wenz', suit: null, tout: false }, trumps: cards('EU GU HU SU') };

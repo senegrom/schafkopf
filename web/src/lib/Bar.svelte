@@ -22,12 +22,12 @@
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   strong { color: var(--gold-words); font-weight: 700; }
   p { display: none; }
-  .menu { position: relative; display: grid; place-items: center; }
+  .menu { container-type: inline-size; position: relative; display: grid; place-items: center; }
   svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   /* The word finds room under the strokes in the same button, and they move up for it with their dot. */
   .help { place-content: center; }
   .help svg { height: 18px; }
-  .help span { color: var(--gold-words); font-size: min(.75rem, .86 * var(--size-bar)); font-weight: 700; line-height: 1.15; }
+  .help span { color: var(--gold-words); font-size: min(.75rem, .86 * var(--size-bar), 40cqi); font-weight: 700; line-height: 1.15; }
   /* On a small phone the longest sentence needs a little of the room around the menu. */
   .opens { flex: none; width: 10px; height: 10px; margin-right: -4px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }

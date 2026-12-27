@@ -51,7 +51,7 @@
           {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
         </div>
       </div>
-      <div class="help"><Button words={HELP_IS(help)} opens onpress={onhelp} /><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5L8.5 6L4 10.5" /></svg></div>
+      <div class="help"><Button words={HELP_IS(help)} opens arrow onpress={onhelp} /></div>
       {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if note}<p class="note" role="alert">{note}</p>{:else if !saved}<p class="note">{NOT_SAVED}</p>{/if}
       <div class="pair">
         {#if asking}
@@ -95,8 +95,7 @@
   .choice { flex: 1 1 8em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .paces { flex-basis: 12em; }
   .stands { flex: 1 0 100%; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
-  .help { position: relative; margin-block: 14px 12px; }
-  .help svg { position: absolute; top: calc(50% - 6px); right: 14px; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .help { margin-block: 14px 12px; }
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -117,6 +116,8 @@
   }
   @media (max-height: 600px) and (orientation: portrait) {
     :global(dialog):has(.halves) { --button-high: 48px; }
+    /* What has to be said takes the place of the title, which a screen reader has all the same. */
+    h2:has(+ .halves :is(.note, .question)) { display: none; }
     .row { row-gap: 2px; }
     .stands { min-height: 1.25em; font-size: .8125em; line-height: 1.25; }
     .help { margin-block: 6px; }
