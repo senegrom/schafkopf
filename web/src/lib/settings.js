@@ -22,8 +22,8 @@ function stored(storage) {
 /** Each setting is looked at by itself, so that one that cannot be read costs only itself.
  * @param {Storage | null} storage @returns {Settings} */
 export function readSettings(storage) {
-  const { pace, twice, cards } = stored(storage);
-  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, rules: RULES };
+  const { pace, twice, cards, opponent } = stored(storage);
+  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'einfach' ? opponent : 'stark', rules: RULES };
 }
 
 /** Writes what the player has chosen into the record as it stands now, and nothing else: another window may have set the rest meanwhile, and what

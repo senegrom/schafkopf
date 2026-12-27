@@ -168,6 +168,15 @@ export const SETTINGS = 'Einstellungen';
 export const PACE = 'Tempo';
 export const PACES = { ruhig: 'ruhig', normal: 'normal', flott: 'flott' };
 export const TWICE = 'Karte zweimal antippen';
+export const OPPONENT = 'Gegner';
+/** The network, or the engine's own player. */
+export const OPPONENTS = { stark: 'stark', einfach: 'einfach' };
+/** How it stands with the network, under the choice of the opponents; `part` of it has come. */
+export const NETWORK = {
+  loading: (/** @type {number} */ part) => `Netz lädt: ${Math.floor(part * 100)} %`,
+  ready: () => 'Netz bereit',
+  failed: () => 'Netz nicht geladen, es spielt der einfache',
+};
 /** Over the sets of cards, whose own names stand in cards/sets.js. */
 export const CARDS = 'Karten';
 export const RESTART = 'Neu anfangen';

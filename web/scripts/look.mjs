@@ -62,7 +62,8 @@ export function look(large) {
 
   if (!large) for (const card of over.querySelectorAll('.card')) {
     if (!shown(card)) continue;
-    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0;
+    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0, content = card.closest('.content');
+    if (content && mayScroll && !within(box, content.getBoundingClientRect(), 1)) continue;
     if (!within({ left: box.left - ring, right: box.right + ring, top: box.top - ring, bottom: box.bottom + ring }, all, .5)) wrong.add(`a card leaves the window at ${box.left.toFixed()} ${box.top.toFixed()}`);
     // The mark on the card that led is its own.
     const cover = coverOf(card.closest('.lying, button, td') ?? card, box, [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]]);

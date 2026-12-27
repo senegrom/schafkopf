@@ -13,7 +13,8 @@
 </script>
 
 {#if signs}
-  {@const from = withRim(signs.boxes[suit], signs.rim)}
+  <!-- As the page is looked at again the game may go on at once. The sign over the table then has no suit any more, and is still asked to draw itself. -->
+  {@const from = withRim(signs.boxes[suit ?? 0], signs.rim)}
   <span><Canvas paint={context => draw(context, { prints: [{ url: signs.url, from, to: fit([4, 0, 92, 92], from[2], from[3]) }] }, [100, 100])} /></span>
 {:else}<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#sign-{suit}" /></svg>
 {/if}

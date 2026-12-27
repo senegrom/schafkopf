@@ -175,7 +175,7 @@ test('the rules are those of RULES.md: Kontra, a Re also by the partner, none of
 
 const [CARDS, OTHERS] = SETS.map(set => set.id);
 
-test('the settings begin at a normal pace with two taps and the first set of cards, and each is read by itself', () => {
+test('the settings begin at a normal pace with two taps, the first set of cards and the strong opponents, and each is read by itself', () => {
   const read = text => {
     const storage = browser().window();
     if (text !== undefined) storage.setItem(SETTINGS_KEY, text);
@@ -183,11 +183,13 @@ test('the settings begin at a normal pace with two taps and the first set of car
     assert.equal(rules, RULES, 'the rules are no setting');
     return settings;
   };
-  const normal = { pace: 'normal', twice: true, cards: CARDS };
+  const normal = { pace: 'normal', twice: true, cards: CARDS, opponent: 'stark' };
   for (const text of [undefined, '', '{', 'null', '7', '[]', '{}', '{"pace":"quick","twice":1,"cards":0}', '{"cards":"a set that is no more"}', '{"rules":{"klopfen":true}}']) assert.deepEqual(read(text), normal, text);
   assert.deepEqual(read('{"pace":"flott"}'), { ...normal, pace: 'flott' });
   assert.deepEqual(read('{"pace":4,"twice":false}'), { ...normal, twice: false });
-  assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}"}`), { pace: 'ruhig', twice: false, cards: OTHERS });
+  assert.deepEqual(read('{"opponent":"einfach"}'), { ...normal, opponent: 'einfach' });
+  assert.deepEqual(read('{"opponent":"strong"}'), normal);
+  assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}","opponent":"einfach"}`), { pace: 'ruhig', twice: false, cards: OTHERS, opponent: 'einfach' });
   assert.deepEqual(readSettings(null), { ...normal, rules: RULES });
   assert.deepEqual(readSettings({ getItem() { throw new Error('denied'); } }), { ...normal, rules: RULES });
 });
@@ -202,6 +204,8 @@ test('only what the player has chosen is written, over what another window or a 
   one.setItem(SETTINGS_KEY, JSON.stringify({ ...kept(), another: 'setting' }));
   writeSettings(one, { twice: true });
   assert.deepEqual(kept(), { pace: 'flott', cards: OTHERS, twice: true, another: 'setting' });
+  writeSettings(one, { opponent: 'einfach' });
+  assert.deepEqual([kept().opponent, readSettings(other).opponent], ['einfach', 'einfach']);
 });
 
 test('settings that cannot be written break nothing, and the page is told', () => {
