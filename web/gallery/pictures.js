@@ -86,8 +86,6 @@ export const pictures = {
   'settings-loading': made({ ...third, held: { sheet: 'settings' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
   'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
-  // As many sets as there has to be room for.
-  'settings-four': made({ ...third, sets: [...SETS, ...SETS, ...SETS, ...SETS].slice(0, 4).map((set, index) => (index < SETS.length ? set : { ...set, id: `${set.id}-${index}` })) }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
 

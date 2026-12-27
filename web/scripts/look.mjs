@@ -108,11 +108,11 @@ export async function lookAtPictures(shot) {
   return [...wrong];
 }
 
-/** What is wrong with the rows of cards on a page of the gallery, as sentences, by a photograph of it: every card has something light on it and its dark
- * edge all around, a trump a dark line over a lighter bar right across its foot, which is seen without colour too, and no other card one, and a ring has
- * its colour; and a veil darkens. Runs in the page. */
+/** What is wrong with the rows of cards on a page of the gallery, as sentences, by a photograph of it: every card has something light on it, a trump a gold
+ * border all around and every other card a dark edge, which are told from each other without colour too, a ring has its colour, and a veil darkens. Runs in
+ * the page. */
 export async function lookAtCards(shot) {
-  const image = new Image(), wrong = [], INK = [29, 26, 22];
+  const image = new Image(), wrong = [], INK = [29, 26, 22], GOLD = [224, 165, 38], VEIL = [27, 66, 48];
   image.src = shot;
   await image.decode();
   const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
@@ -125,16 +125,25 @@ export async function lookAtCards(shot) {
     row.querySelectorAll('[data-trump]').forEach((slot, card) => {
       const { left, top, width, height } = slot.firstElementChild.getBoundingClientRect(), { ring } = slot.firstElementChild.dataset, called = `card ${card} of row ${number}`;
       const lights = high => across.map(x => light(at(left + x * width, top + high / 180 * height)));
-      const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172), isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
-      if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours ${called} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
       if ([20, 60, 100, 140].every(high => lights(high).every(v => v < .06))) wrong.push(`${called} is empty`);
-      // On each side in three places, and there within the first point; a card on a broken point is put on a whole one. The edge of the drawn cards is
+      // On each side in three places, and there within the first two points; a card on a broken point is put on a whole one. The edge of the drawn cards is
       // 3 parts of 100 wide, which on the smallest is 1.7 points of the photograph: where it lies between two of them, either has 15 parts of 100 of
       // what is beside it, and is up to 34 lighter. The felt is 62 away from the ink, and the paper much more.
-      const sides = [.2, .5, .8].flatMap(part => [[0, part, 1, 0], [1, part, -1, 0], [part, 0, 0, 1], [part, 1, 0, -1]]);
-      if (number < 3 && !sides.every(([x, y, dx, dy]) => [-.25, .25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 45)))) wrong.push(`${called} has no edge`);
+      const sides = [.2, .5, .8].flatMap(part => [[0, part, 1, 0], [1, part, -1, 0], [part, 0, 0, 1], [part, 1, 0, -1]]), isVeiled = number === 3;
+      const goesAround = (colour, depths) => {
+        const seen = isVeiled ? colour.map((v, i) => .38 * v + .62 * VEIL[i]) : colour;
+        return sides.every(([x, y, dx, dy]) => depths.some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), seen, isVeiled ? 20 : 45)));
+      };
+      const isGold = goesAround(GOLD, [.75, 1.25]);
+      if (isGold !== (slot.dataset.trump === 'true')) wrong.push(`${called} ${isGold ? 'looks like a trump' : 'has no gold border'}`);
+      if (!isGold && !isVeiled && !goesAround(INK, [-.25, .25, .75])) wrong.push(`${called} has no edge`);
+      if (isGold && !isVeiled) {
+        // Not below it, where its shadow on the felt is nearly as dark.
+        if (sides.some(([x, y, dx, dy]) => dy >= 0 && isNear(at(left + x * width + dx * .25, top + y * height + dy * .25), INK, 30))) wrong.push(`${called} has a dark line outside its border`);
+        if ([[0, 0], [1, 0], [0, 1], [1, 1]].some(([x, y]) => isNear(at(left + x * width + (x ? -.4 : .4), top + y * height + (y ? -.4 : .4)), GOLD, 45))) wrong.push(`${called} has square corners`);
+      }
       for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
-      const colour = { takes: [240, 200, 105], lifted: [109, 179, 255] }[ring];
+      const colour = { takes: [247, 242, 228], lifted: [109, 179, 255] }[ring];
       if (colour && !isNear(at(left - 1.5, top + height / 2), colour, 40)) wrong.push(`${called} has no ring`);
     });
     return sum;

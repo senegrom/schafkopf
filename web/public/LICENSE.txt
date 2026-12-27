@@ -731,10 +731,30 @@ The logarithm in the Rust standard library has a notice of its own:
 
 ==============================================================================
 
-Kartenbilder „Fränkisch 1860“: Georg Martin Neumann, Würzburg 1860 (gemeinfrei),
-für diese App bearbeitet. Vorlage: Sammlung Dr. Jürgen Kranich, Inv.-Nr. K 278,
-über Wikimedia Commons.
-https://commons.wikimedia.org/wiki/Special:PrefixIndex?prefix=SPKW-Q9072&namespace=6
+Kartenbilder „Bayerisch“: Bayerisches Einfachbild „Wappen“ Nr. 245, Vereinigte
+Stralsunder Spielkartenfabriken, Abteilung Altenburg, 1920er Jahre.
+Scans: Bruno Pellier (Glazfab), http://gkards.com/en/decks/000210, CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/, für diese App bearbeitet.
+
+Kartenbilder „Dondorf“: Einköpfige Deutsche Spielkarte Nr. 303, B. Dondorf,
+Frankfurt am Main, um 1900 (gemeinfrei). Quelle: Bibliothèque nationale de
+France, http://gallica.bnf.fr/ark:/12148/btv1b10537190g, über Wikimedia
+Commons, für diese App bearbeitet. Wer diese Bilder verkaufen will, muss die
+Bibliothek fragen.
+
+Kartenbilder „Schmid“: Bayerisches Einfachbild, F. X. Schmid, Münchener
+Spielkartenfabrik, 1903-1918. Scans: Bruno Pellier (Glazfab),
+http://gkards.com/en/decks/000435, CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/, für diese App bearbeitet und
+doppelköpfig gemacht.
+
+Kartenbilder „Nürnberg“: Altdeutsche Nürnberger Karte, J. L. Dietz, Nürnberg,
+vor 1876 (gemeinfrei). British Museum, London, 1896,0501.327, über Wikimedia
+Commons, für diese App bearbeitet.
+
+Kartenbilder „Fränkisch“: Fränkisches Bild, Georg Martin Neumann, Würzburg 1846
+(gemeinfrei). Sammlung Manfred Hausler, über Wikimedia Commons, für diese App
+bearbeitet.
 
 ==============================================================================
 

@@ -19,13 +19,13 @@ export function watchOffline(listener) {
 }
 
 /** Asks a service worker and waits for its answer. */
-function ask(worker, type, ms = 3 * MINUTE) {
+function ask(worker, type, ms = 3 * MINUTE, more = {}) {
   return new Promise((resolve, reject) => {
     const { port1, port2 } = new MessageChannel();
     const finish = settle => { clearInterval(timer); port1.close(); settle(); };
     const timer = deadline(ms, () => finish(() => reject(new Error('The service worker did not answer'))));
     port1.onmessage = ({ data }) => finish(() => (data.error ? reject(Object.assign(new Error(data.error), { storage: data.storage })) : resolve(data.value)));
-    worker.postMessage({ type }, [port2]);
+    worker.postMessage({ type, ...more }, [port2]);
   });
 }
 /** The worker that serves this version, once its install is over, which takes
@@ -64,6 +64,9 @@ async function lookForUpdate(registration) {
   await registration.update().catch(() => { lookedAt = -Infinity; });
 }
 
+/** What this player needs beyond the game itself. */
+let also = [];
+
 /** Stores what is missing of the game. The registration is the device's own: a
  * page that starts without a connection finds it all the same. One of another
  * scope is another app's at the same address. */
@@ -77,7 +80,9 @@ async function keep() {
   watchUpdates(registration);
   update({ saved: await ask(worker, 'SCHAFKOPF_SAVED') });
   if (!state.saved) update({ saved: await ask(worker, 'SCHAFKOPF_SAVE') });
+  // Last, as these files may not come, and the worker of an earlier version does not know the question: nobody waits for a new version because of that.
   await lookForUpdate(registration);
+  if (also.length) await ask(worker, 'SCHAFKOPF_KEEP', 3 * MINUTE, { files: also });
 }
 
 // A download that failed is tried again by itself after five seconds, then
@@ -105,6 +110,13 @@ async function look() {
     }
   }
   running = false;
+}
+
+/** Has these files stored too, by their addresses, which only some players need: the pictures of the cards that are chosen. */
+export function keepAlso(files) {
+  if (files.join() === also.join()) return;
+  also = files;
+  if (started) look();
 }
 
 let started = false;

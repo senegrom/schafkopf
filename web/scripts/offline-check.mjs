@@ -10,11 +10,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOAD_UPDATE, MENU, PAGE } from '../src/lib/words.de.js';
 import { beforeLoad, browserChecks, CARDS_THERE, launchChrome, ownPress, until, WEBKIT } from './browser-harness.mjs';
+import { inventory, untilStored } from './inventory.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), pictures = join(web, 'test-results');
-const worker = await readFile(join(web, 'dist/sw.js'), 'utf8'), html = await readFile(join(web, 'dist/index.html'), 'utf8');
-const LIST = /^const FILES = (.*);$/m, files = JSON.parse(LIST.exec(worker)[1]);
+const html = await readFile(join(web, 'dist/index.html'), 'utf8'), { worker, always: files } = await inventory();
+const LIST = /^const FILES = (.*);$/m;
 const count = new Map(), refused = [], replaced = new Map(), headers = {};
 let away = false, dropped = null;
 const site = await serveSite({ headers, intercept(name, request) {
@@ -70,15 +71,8 @@ async function open(browser, { offline = false, browserCache = false, opponent =
 const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
 /** Your cards as they are read out, and all that is kept of the evening. */
 const evening = page => page.evaluate(() => ({ cards: [...document.querySelectorAll('.hand button')].map(card => card.ariaLabel), record: JSON.parse(localStorage.getItem('schafkopf.table.v1')) }));
-/** Waits until the whole game is on the device. The page is asked again and again from here: not every driver waits for a promise in it. */
-async function stored(page) {
-  const isStored = () => page.evaluate(async hashes => {
-    if (!(await navigator.serviceWorker.getRegistration())?.active) return false;
-    const cache = await caches.open('schafkopf-offline-v1:/schafkopf/');
-    return (await Promise.all(hashes.map(hash => cache.match(new URL(`__offline_content__/${hash}`, location.href).href)))).every(Boolean);
-  }, files.map(file => file.hash));
-  for (const end = Date.now() + 60000; !await isStored(); await new Promise(done => setTimeout(done, 100))) assert.ok(Date.now() < end, 'the game is stored within a minute');
-}
+/** Waits until the whole game is on the device. */
+const stored = page => untilStored(page, files);
 
 try {
   await mkdir(pictures, { recursive: true });

@@ -102,6 +102,8 @@
 </div>
 
 <style>
+  /* Gold around a card is for trumps, so what the keys are on has the blue of the lifted card. */
+  button:focus-visible { outline-color: var(--blue); }
   .hand { display: flex; justify-content: center; width: min(100%, var(--wide)); height: calc(var(--above-hand) + var(--card) * 1.8 + 6px); margin-inline: auto; padding: var(--above-hand) calc(var(--side) - var(--gap) / 2) 0;
     touch-action: none; }
   /* A card's share of the row takes the finger, not the card alone. */

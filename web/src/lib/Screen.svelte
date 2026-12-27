@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Held, NetworkStatus, Picture, Settings, State } from './types';
+  import type { CardSet, Held, NetworkStatus, Picture, Settings, State } from './types';
   import Bar from './Bar.svelte';
   import BillSheet from './BillSheet.svelte';
   import Foot from './Foot.svelte';
@@ -24,7 +24,10 @@
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void; restart(): void; update(): void; next(): void };
   } = $props();
 
-  let cards = $derived(setOf(settings.cards));
+  // A set that was just chosen takes the place of the last one as soon as its pictures are there.
+  let chosen = $derived(setOf(settings.cards)), isThere = $derived(!chosen.pictures || $ready.includes(chosen.pictures)), last = $state.raw<CardSet | null>(null);
+  $effect.pre(() => { if (isThere) last = chosen; });
+  let cards = $derived(isThere ? chosen : last ?? chosen);
   showSet(() => cards);
 
   const NAME_A_GAME = 34;

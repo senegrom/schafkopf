@@ -2,13 +2,16 @@
  * starts without a connection. The build puts the inventory of the site, each
  * file with its SHA-256, in the place of null (scripts/offline-build.mjs). */
 const FILES = /* OFFLINE_SITE */ null;
+// Those that only some players need, the pictures of each set of cards. They
+// are stored once a page asks for them, and stay.
+const LATER = /* OFFLINE_LATER */ null;
 const scope = new URL(self.registration.scope);
 // GitHub Pages projects share an origin. Never touch another app's caches.
 const CACHE = `schafkopf-offline-v1:${scope.pathname}`;
 // Stored under the hash of its content, once that has been checked: a new
 // version fetches only the files that have changed.
 const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href;
-const entries = new Map(FILES.map(entry => [new URL(entry.url, scope).pathname, entry]));
+const entries = new Map([...FILES, ...LATER].map(entry => [new URL(entry.url, scope).pathname, entry]));
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
   ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
 
@@ -95,7 +98,7 @@ async function takeOver(asking) {
 /** Lets go of the files of earlier versions, but while a newer one arrives or
  * waits: it has counted its files as stored, and never looks again. */
 async function prune() {
-  const cache = await caches.open(CACHE), keep = new Set(FILES.map(keyFor));
+  const cache = await caches.open(CACHE), keep = new Set([...FILES, ...LATER].map(keyFor));
   for (const request of await cache.keys()) {
     if (self.registration.installing || self.registration.waiting) return;
     if (!keep.has(request.url)) await cache.delete(request);
@@ -111,16 +114,21 @@ self.addEventListener('install', event => {
   }));
 });
 self.addEventListener('activate', event => { event.waitUntil(prune().finally(() => self.clients.claim())); });
-const QUESTIONS = ['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVE', 'SCHAFKOPF_TAKE_OVER'];
+const QUESTIONS = ['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVE', 'SCHAFKOPF_KEEP', 'SCHAFKOPF_TAKE_OVER'];
 /** What a page is answered (offline.js). */
-async function answer(question, asking) {
+async function answer(question, asking, files) {
+  if (question === 'SCHAFKOPF_KEEP') {
+    const asked = files.map(url => entries.get(new URL(url, scope).pathname)).filter(Boolean);
+    await Promise.all(asked.map(entry => ensure(entry, true)));
+    return true;
+  }
   if (question === 'SCHAFKOPF_SAVE') await prepare();
   return question === 'SCHAFKOPF_TAKE_OVER' ? takeOver(asking) : saved();
 }
 self.addEventListener('message', event => {
   const question = event.data?.type, port = event.ports[0];
   if (event.origin !== scope.origin || !port || !QUESTIONS.includes(question)) return;
-  event.waitUntil(answer(question, event.source).then(value => port.postMessage({ value }), error => port.postMessage({ error: error.message, storage: Boolean(error.storage) })));
+  event.waitUntil(answer(question, event.source, event.data.files).then(value => port.postMessage({ value }), error => port.postMessage({ error: error.message, storage: Boolean(error.storage) })));
 });
 self.addEventListener('fetch', event => {
   const request = event.request, url = new URL(request.url);

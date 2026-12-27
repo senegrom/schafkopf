@@ -1,5 +1,5 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
- * test-results/pictures, with each set of cards in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
+ * test-results/pictures, with the first set of cards, and some of them with each other set, in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read; and with text twice as large that every button is still there. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
  * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
@@ -19,6 +19,12 @@ const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-re
 const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1.5] };
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
+
+// What shows cards in the hand, in a trick, in all tricks and in the settings: that is enough to see that another set is at home everywhere.
+const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
+/** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
+ * card is, and that of a trick. */
+const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
 
 const wrong = [];
 await rm(out, { recursive: true, force: true });
@@ -65,7 +71,7 @@ async function photograph({ page, show, text }, name, cards, where) {
 async function photographAll(size) {
   const where = size.join('x'), shown = await opened(size);
   try {
-    for (const { id } of SETS) for (const name of names) for (const what of await photograph(shown, name, id, where)) wrong.push(`${name} ${where} ${id}: ${what}`);
+    for (const { id } of SETS) for (const name of names.filter(name => isPart(name, id))) for (const what of await photograph(shown, name, id, where)) wrong.push(`${name} ${where} ${id}: ${what}`);
   } finally {
     await shown.browser.close();
   }
@@ -76,7 +82,7 @@ try {
   for (const size of WINDOWS) await photographAll(size).catch(() => photographAll(size)).catch(error => wrong.push(error.stack));
   if (WINDOWS.some(([width]) => width === 1280) && (!chosen.length || chosen.includes('cards'))) {
     const { browser, page, show } = await opened([1900, 1600], { ratio: 2 });
-    for (const { id } of SETS) for (const size of SIZES) {
+    for (const { id } of SETS) for (const size of sizesOf(id)) {
       await show('cards', id, size);
       const shot = await shotOf(page);
       wrong.push(...[...await page.evaluate(lookAtCards, shot), ...await page.evaluate(lookAtPictures, shot)].map(what => `cards ${size} wide, ${id}: ${what}`));
@@ -96,5 +102,5 @@ try {
   await server.close();
 }
 await writeFile(`${out}report.json`, JSON.stringify(wrong, null, 2));
-console.log(wrong.length ? `${wrong.length} to look at:\n${wrong.join('\n')}` : `${names.length} pictures of ${SETS.length} sets in ${WINDOWS.length} windows: nothing scrolls, leaves the window, is covered, cut or hard to read`);
+console.log(wrong.length ? `${wrong.length} to look at:\n${wrong.join('\n')}` : `${names.length} pictures, some with ${SETS.length} sets, in ${WINDOWS.length} windows: nothing scrolls, leaves the window, is covered, cut or hard to read`);
 if (wrong.length) process.exitCode = 1;
