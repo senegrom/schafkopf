@@ -96,18 +96,19 @@ test('a check can add headers and count, refuse, hold or replace requests', asyn
       if (name === 'refused.js') return { status: 503 };
       if (name === 'held.html') { await held; return { body: 'released' }; }
       if (name === 'app.js') return { body: 'replaced' };
+      if (name === 'cut.bin') return { body: 'the beginning and the rest', cut: 13 };
     } }));
   t.after(async () => {
     await new Promise((done, reject) => server.close(error => error ? reject(error) : done()));
     await rm(temp, { recursive: true, force: true });
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const get = path => new Promise((done, reject) => {
-    const req = request({ host: '127.0.0.1', port: server.address().port, path }, res => {
-      const chunks = [];
+  const get = (path, headers = {}) => new Promise((done, reject) => {
+    const req = request({ host: '127.0.0.1', port: server.address().port, path, headers }, res => {
+      const chunks = [], body = () => Buffer.concat(chunks).toString();
       res.on('data', chunk => chunks.push(chunk));
-      res.on('end', () => done({ status: res.statusCode, body: Buffer.concat(chunks).toString(), headers: res.headers }));
-      res.on('error', reject);
+      res.on('end', () => done({ status: res.statusCode, body: body(), headers: res.headers }));
+      res.on('error', error => reject(Object.assign(error, { body: body() })));
     });
     req.on('error', reject);
     req.end();
@@ -120,11 +121,15 @@ test('a check can add headers and count, refuse, hold or replace requests', asyn
   assert.equal(replaced.body, 'replaced');
   assert.equal(replaced.headers['content-type'], 'text/javascript');
   assert.equal(Number(replaced.headers['content-length']), 'replaced'.length);
+  // From some byte on, as after a connection that broke.
+  const rest = await get('/schafkopf/app.js', { Range: 'bytes=3-' });
+  assert.deepEqual([rest.status, rest.body, rest.headers['content-range'], rest.headers['content-length']], [206, 'laced', 'bytes 3-7/8', '5']);
+  await assert.rejects(get('/schafkopf/cut.bin'), { code: 'ECONNRESET', body: 'the beginning' });
   let answered = false;
   const pending = get('/schafkopf/held.html').then(result => { answered = true; return result; });
   await new Promise(done => setTimeout(done, 50));
   assert.equal(answered, false, 'held until the check releases it');
   release();
   assert.equal((await pending).body, 'released');
-  assert.deepEqual(seen, ['index.html', 'refused.js', 'app.js', 'held.html']);
+  assert.deepEqual(seen, ['index.html', 'refused.js', 'app.js', 'app.js', 'cut.bin', 'held.html']);
 });

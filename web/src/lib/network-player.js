@@ -7,11 +7,11 @@ import { deadline } from './awake.js';
 
 /** Who waits for longer than this gets the careful player's move. A phone needs a second or so for a large network. */
 const PATIENCE = 5000;
-/** So many answers in a row that failed or came too late, and the network is let go for this visit. */
+/** So many answers in a row that failed or came too late, and the network is let go. */
 const TOO_OFTEN = 3;
-/** Where it did not start it is tried again at the next move after this time: always if its files were not to be had, and otherwise, as on a phone that has
- * too little memory for it just now, until it has failed so many times. */
-const AGAIN = 60000, TRIES = 3;
+/** Whatever it was that failed, files that were not to be had, a phone with too little memory just now or with too much to do, may be over later. So it is
+ * tried again at the next move after this time, and after twice as long each time that it fails once more, up to the longest. */
+const AGAIN = 60000, LONGEST = 30 * AGAIN;
 /** On its way it says how much of its files has come. If nothing is heard for so long, it stands still. A download may be silent for a minute
  * (kept-files.js), and to make itself ready a slow phone needs some seconds. */
 const STANDSTILL = 90000;
@@ -25,10 +25,11 @@ export class NetworkPlayer {
   /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (move: number) => void, fail: (error: Error) => void } | null} */
   #asked = null;
   #questions = 0;
+  /** How many of its answers in a row failed or came too late. One that was let go for them has a single chance when it is tried again. */
+  #late = 0;
+  /** How often in a row it has failed as a whole, and when it did last; null while it is there, on its way or not wanted. */
   #failures = 0;
-  /** How often it did not start, or broke, though its files were there. */
-  #tries = 0;
-  /** When that was, or its files were not to be had; null if there is nothing to be tried again. @type {number | null} */
+  /** @type {number | null} */
   #failedAt = null;
   /** @type {ReturnType<typeof setInterval> | undefined} */
   #silence;
@@ -46,13 +47,12 @@ export class NetworkPlayer {
   /** Loads the network, unless it is there or on its way. */
   start() {
     if (this.#worker) return;
-    this.#tries = 0;
+    this.#late = this.#failures = 0;
     this.#begin();
   }
 
   #begin() {
     this.#failedAt = null;
-    this.#failures = 0;
     this.#say('loading', 0);
     this.#listen();
     try {
@@ -60,11 +60,12 @@ export class NetworkPlayer {
       this.#worker = worker;
       worker.onmessage = ({ data }) => { if (this.#worker === worker) this.#hear(data); };
       // The worker's own files did not come, or the browser is too old for it.
-      worker.onerror = event => { event.preventDefault?.(); if (this.#worker === worker) this.#breakDown(new Error(event.message || 'The worker did not start')); };
-      worker.onmessageerror = () => { if (this.#worker === worker) this.#breakDown(new Error('The worker was not understood')); };
-      worker.postMessage({ files: FILES, base: document.baseURI, loader: new URL('../../runtime/ort-wasm-simd-threaded.mjs', import.meta.url).href });
+      worker.onerror = event => { event.preventDefault?.(); if (this.#worker === worker) this.#fail(new Error(event.message || 'The worker did not start')); };
+      worker.onmessageerror = () => { if (this.#worker === worker) this.#fail(new Error('The worker was not understood')); };
+      const loader = new URL('../../runtime/ort-wasm-simd-threaded.mjs', import.meta.url).href;
+      worker.postMessage({ files: FILES, base: document.baseURI, loader, isAlone: !globalThis.navigator?.serviceWorker });
     } catch (error) {
-      this.#breakDown(error instanceof Error ? error : new Error(String(error)));
+      this.#fail(error instanceof Error ? error : new Error(String(error)));
     }
   }
 
@@ -75,15 +76,17 @@ export class NetworkPlayer {
     this.#say('off', 0);
   }
 
-  /** What it lacked may be there again, as when the connection comes back. */
+  /** What it lacked may be there again, as when the connection or the player comes back. */
   retry() {
-    if (this.#failedAt !== null) this.#begin();
+    if (this.#failedAt === null) return;
+    this.#failures = 0;
+    this.#begin();
   }
 
   /** The network's move for the player whose turn it is, or NaN at once while it has none.
-   * @type {import('./types.ts').Player} */
+   * @param {Pick<import('./types.ts').Deal, 'question'>} deal @param {AbortSignal} signal @returns {number | Promise<number>} */
   play = (deal, signal) => {
-    if (this.#failedAt !== null && Date.now() - this.#failedAt > AGAIN) this.#begin();
+    if (this.#failedAt !== null && Date.now() - this.#failedAt > Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST)) this.#begin();
     if (this.#status.state !== 'ready' || !this.#worker) return NaN;
     const { planes, mask } = deal.question(), open = mask.slice(), id = ++this.#questions, worker = this.#worker;
     return new Promise((resolve, reject) => {
@@ -110,11 +113,11 @@ export class NetworkPlayer {
     } else if (data.ready) {
       clearInterval(this.#silence);
       this.#say('ready', 1);
-    } else if (data.failed !== undefined) this.#breakDown(new Error(data.failed), data.isMissing);
+    } else if (data.failed !== undefined) this.#fail(new Error(data.failed));
     else if (data.id === this.#asked?.id) {
       const { open, take, fail } = this.#asked, error = data.error ?? (open[data.move] ? null : `Move ${data.move} is not open`);
       if (error === null) {
-        this.#failures = 0;
+        this.#late = this.#failures = 0;
         take(data.move);
       } else {
         this.#miss(error);
@@ -126,27 +129,22 @@ export class NetworkPlayer {
   /** An answer that failed or did not come in time.
    * @param {string} why */
   #miss(why) {
-    if (++this.#failures >= TOO_OFTEN) this.#fail(new Error(why));
+    if (++this.#late >= TOO_OFTEN) this.#fail(new Error(why));
   }
 
   /** From now on something has to be heard of it, until it is ready. */
   #listen() {
     clearInterval(this.#silence);
-    this.#silence = deadline(STANDSTILL, () => this.#breakDown(new Error('It stands still')));
+    this.#silence = deadline(STANDSTILL, () => this.#fail(new Error('It stands still')));
   }
 
-  /** It did not start, or broke, and may work another time.
+  /** It is let go for now.
    * @param {Error} error */
-  #breakDown(error, isMissing = false) {
-    if (!isMissing) this.#tries++;
-    this.#fail(error);
-    if (this.#tries < TRIES) this.#failedAt = Date.now();
-  }
-
-  /** @param {Error} error */
   #fail(error) {
     console.warn(`The network does not play: ${error.message}`);
     this.#end(error);
+    this.#failures++;
+    this.#failedAt = Date.now();
     this.#say('failed', 0);
   }
 

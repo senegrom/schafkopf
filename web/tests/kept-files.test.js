@@ -6,27 +6,38 @@ import { cacheStorage } from './fixtures/cache-storage.js';
 import { clockFor, settled } from './fixtures/clock.js';
 
 const base = 'https://test.invalid/schafkopf/', CACHE = 'schafkopf-network-v1:/schafkopf/';
-const bytesOf = text => new TextEncoder().encode(text);
+const bytesOf = text => (typeof text === 'string' ? new TextEncoder().encode(text) : text);
 const fileOf = (url, text) => ({ url, bytes: bytesOf(text).length, sha256: createHash('sha256').update(text).digest('hex') });
 const RUNTIME = 'the runtime', NETWORK = 'the network, which is longer';
 const files = [fileOf('network/runtime.wasm', RUNTIME), fileOf('network/network.bin', NETWORK)];
 const keyOf = file => new URL(`__network__/${file.sha256}`, base).href;
 const text = bytes => new TextDecoder().decode(bytes);
 
-/** A browser with this room for what it keeps, and a server with these files, each sent in pieces of five bytes. It counts what it is asked for. */
-function browser(t, { room, has = { 'network/runtime.wasm': RUNTIME, 'network/network.bin': NETWORK }, keeps = true } = {}) {
-  const count = {}, caches = cacheStorage({ room });
+/** A browser with this room for what it keeps, and a server with these files, each sent in pieces of five bytes. It counts what it is asked for, and
+ * `froms` notes from which byte on. `parts` is what it makes of a request for a part: it sends it, like the site's own; it knows none and sends the whole;
+ * or it sends a part of the compressed file, or has none so far back. The connection breaks once after each number of bytes in `cuts`. */
+function browser(t, { room, has = { 'network/runtime.wasm': RUNTIME, 'network/network.bin': NETWORK }, keeps = true, parts = 'sent', cuts = [], size = 5 } = {}) {
+  const count = {}, froms = [], caches = cacheStorage({ room });
   if (keeps) globalThis.caches = caches;
   t.after(() => { delete globalThis.caches; });
-  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
-    const name = String(url).slice(base.length);
+  t.mock.method(globalThis, 'fetch', async (url, { signal, headers = {} }) => {
+    const name = String(url).slice(base.length), asked = headers.Range ? Number(/^bytes=(\d+)-$/.exec(headers.Range)[1]) : 0;
     count[name] = (count[name] ?? 0) + 1;
+    froms.push(asked);
     if (!(name in has)) return new Response(null, { status: 404 });
     if (has[name] === null) return new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); });
-    const body = bytesOf(has[name]), pieces = Array.from({ length: Math.ceil(body.length / 5) }, (_, at) => body.slice(5 * at, 5 * at + 5));
-    return new Response(new ReadableStream({ pull(stream) { if (pieces.length) stream.enqueue(pieces.shift()); else stream.close(); } }));
+    const all = bytesOf(has[name]), from = parts === 'unknown' ? 0 : asked, { length } = parts === 'compressed' && asked ? all.slice(3) : all;
+    if (asked && parts === 'beyond') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${length}` } });
+    const body = all.subarray(from), cut = cuts.shift() ?? Infinity;
+    let at = 0;
+    const stream = new ReadableStream({ pull(stream) {
+      if (at >= cut) stream.error(new TypeError('network error'));
+      else if (at >= body.length) stream.close();
+      else stream.enqueue(body.slice(at, at += size));
+    } }, { highWaterMark: 0 });
+    return new Response(stream, from ? { status: 206, headers: { 'Content-Range': `bytes ${from}-${length - 1}/${length}` } } : {});
   });
-  return { count, caches, has };
+  return { count, froms, caches, has };
 }
 
 test('each file is fetched once and kept by its content, and the progress runs over all of them', async t => {
@@ -41,14 +52,58 @@ test('each file is fetched once and kept by its content, and the progress runs o
   assert.deepEqual([again.at(-1), count], [1, { 'network/runtime.wasm': 1, 'network/network.bin': 1 }]);
 });
 
-test('what an earlier version kept goes once the new files are there', async t => {
+test('what another version keeps stays, since that one may be waiting, and goes only where no service worker sees to it', async t => {
   const { count, caches, has } = browser(t);
   await keptFiles(files, base, () => {});
   has['network/better.bin'] = 'a better network';
   const newer = [files[0], fileOf('network/better.bin', 'a better network')];
   await keptFiles(newer, base, () => {});
-  assert.deepEqual(caches.held(CACHE).toSorted(), newer.map(keyOf).toSorted());
-  assert.equal(count['network/runtime.wasm'], 1);
+  assert.deepEqual(caches.held(CACHE), [...files, newer[1]].map(keyOf));
+  await keptFiles(files, base, () => {});
+  assert.deepEqual(count, { 'network/runtime.wasm': 1, 'network/network.bin': 1, 'network/better.bin': 1 });
+  await keptFiles(newer, base, () => {}, true);
+  assert.deepEqual(caches.held(CACHE), newer.map(keyOf));
+});
+
+test('a connection that breaks costs what has come no second time: only the rest is asked for, and the progress goes on from there', async t => {
+  const { count, froms, caches } = browser(t, { cuts: [Infinity, 10, 5] }), parts = [], network = keyOf(files[1]);
+  for (const kept of [[network], [network, `${network}/10`]]) {
+    await assert.rejects(keptFiles(files, base, () => {}), /network\/network\.bin was not loaded: network error/);
+    assert.deepEqual(caches.held(CACHE), [keyOf(files[0]), ...kept]);
+  }
+  assert.deepEqual((await keptFiles(files, base, part => parts.push(part))).map(text), [RUNTIME, NETWORK]);
+  assert.deepEqual([froms, count], [[0, 0, 10, 15], { 'network/runtime.wasm': 1, 'network/network.bin': 3 }]);
+  assert.deepEqual([parts[1], parts.at(-1)], [(files[0].bytes + 15) / (files[0].bytes + files[1].bytes), 1]);
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  assert.equal(count['network/network.bin'], 3, 'and is kept in its pieces');
+});
+
+test('a large file is kept piece by piece while it comes, so that a page that is closed loses little of it', async t => {
+  const large = Uint8Array.from({ length: 2.5 * 2 ** 20 }, (_, at) => at * at % 251), file = fileOf('network/large.bin', large), key = keyOf(file);
+  const { caches, froms } = browser(t, { has: { 'network/large.bin': large }, size: 2 ** 16 });
+  let held = [];
+  await keptFiles([file], base, part => { if (part < .95) held = caches.held(CACHE); });
+  assert.deepEqual(held, [key, `${key}/${2 ** 20}`], 'before the end');
+  assert.deepEqual(caches.held(CACHE), [key, `${key}/${2 ** 20}`, `${key}/${2 ** 21}`]);
+  const [again] = await keptFiles([file], base, () => {});
+  assert.deepEqual([Buffer.compare(again, large), froms], [0, [0]]);
+});
+
+test('a server that does not send the part that is asked for sends the whole, at once', async t => {
+  for (const [parts, asked] of [['unknown', [0, 0, 10]], ['compressed', [0, 0, 10, 0]], ['beyond', [0, 0, 10, 0]]]) {
+    const { froms, caches } = browser(t, { parts, cuts: [Infinity, 10] });
+    await assert.rejects(keptFiles(files, base, () => {}));
+    assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK], parts);
+    assert.deepEqual([froms, caches.held(CACHE)], [asked, files.map(keyOf)], parts);
+  }
+});
+
+test('a beginning that has changed on the device is noticed at the end, and then all of it is fetched', async t => {
+  const { froms } = browser(t, { cuts: [Infinity, 10] });
+  await assert.rejects(keptFiles(files, base, () => {}));
+  await (await caches.open(CACHE)).put(keyOf(files[1]), new Response('spoilt!!!!'));
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  assert.deepEqual(froms, [0, 0, 10, 0]);
 });
 
 test('a file that is not the one named is refused and not kept, and what came before it stays', async t => {
@@ -66,6 +121,39 @@ test('a kept file that has changed on the device is fetched again', async t => {
   await (await caches.open(CACHE)).put(keyOf(files[1]), new Response('spoilt on the device, as long'));
   assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
   assert.deepEqual(count, { 'network/runtime.wasm': 1, 'network/network.bin': 2 });
+});
+
+test('a kept file that cannot be read any more is fetched again and written over', async t => {
+  const { count, caches } = browser(t), { open } = caches;
+  await keptFiles(files, base, () => {});
+  let isBroken = true;
+  caches.open = async name => {
+    const cache = await open(name);
+    return { ...cache, match: async key => (isBroken && key === keyOf(files[1]) ? { arrayBuffer: () => Promise.reject(new DOMException('The file could not be read.', 'NotReadableError')) } : cache.match(key)) };
+  };
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  isBroken = false;
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  assert.deepEqual(count, { 'network/runtime.wasm': 1, 'network/network.bin': 2 });
+});
+
+test('one window after another loads, and where the browser refuses the lock the files come all the same', async t => {
+  let answer = (_, load) => load();
+  const names = [], locks = { request(name, load) { names.push(name); return answer(name, load); } };
+  Object.defineProperty(globalThis.navigator, 'locks', { value: locks, configurable: true });
+  t.after(() => { delete globalThis.navigator.locks; });
+  const { count, has } = browser(t);
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  // As Chrome does where the player lets the site keep nothing.
+  answer = async () => { throw new DOMException('Access to the Locks API is denied in this context.', 'SecurityError'); };
+  delete globalThis.caches;
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  assert.deepEqual([names, count], [[CACHE, CACHE], { 'network/runtime.wasm': 2, 'network/network.bin': 2 }]);
+  // What fails under the lock is not done a second time without it.
+  answer = (_, load) => load();
+  delete has['network/runtime.wasm'];
+  await assert.rejects(keptFiles(files, base, () => {}), /HTTP 404/);
+  assert.equal(count['network/runtime.wasm'], 3);
 });
 
 test('a browser that keeps nothing, or has no room for it, still gets the files', async t => {

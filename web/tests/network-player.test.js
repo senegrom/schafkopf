@@ -147,7 +147,7 @@ test('one that fails now and then stays', async t => {
 });
 
 test('files that do not come are asked for again after a minute, at once as the connection comes back, and no more once they are there', async t => {
-  const missing = { loads: [{ loading: .5 }, { failed: 'network/x was not loaded', isMissing: true }] };
+  const missing = { loads: [{ loading: .5 }, { failed: 'network/x was not loaded' }] };
   const { network, states, made, pass } = await evening(t, [missing, missing, {}, {}]);
   assert.deepEqual(states, ['loading', 'loading', 'failed']);
   await pass(55000);
@@ -162,20 +162,62 @@ test('files that do not come are asked for again after a minute, at once as the 
   assert.equal(made.length, 3);
 });
 
-test('one that did not start is tried again after a minute, three times in all, and then not before the player picks it anew', async t => {
-  const poor = { loads: [{ failed: 'no memory', isMissing: false }] };
-  const { network, made, pass } = await evening(t, [poor, poor, poor, poor, {}]);
-  await pass(55000);
-  assert.equal(made.length, 1);
-  await pass(10000);
-  assert.equal(made.length, 2);
-  await pass(200000);
+test('whatever kept it from starting, it is tried again after a minute, after two more, after four, and so on up to half an hour', async t => {
+  const clock = clockFor(t), born = [], kinds = [new Error('module workers are not supported'), { loads: [{ failed: 'no memory' }] }, { loads: [] }];
+  t.mock.method(console, 'warn', () => {});
+  let isWell = false;
+  const network = new NetworkPlayer(() => {}, () => {
+    const kind = isWell ? {} : kinds[born.length % 3];
+    born.push(clock.now);
+    if (kind instanceof Error) throw kind;
+    const worker = new MadeUpWorker(kind);
+    // Its script did not come: the browser says no more than that.
+    if (!worker.loads.length) queueMicrotask(() => worker.onerror({}));
+    return worker;
+  });
+  /** Somebody at the table asks for a move every ten seconds. */
+  const pass = async minutes => {
+    for (let turn = 0; turn < 6 * minutes; turn++) {
+      clock.pass(10000);
+      Promise.resolve(network.play({ question: () => ({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }) }, new AbortController().signal)).catch(() => {});
+      await settled();
+    }
+  };
+  /** After how many minutes each time. */
+  const waits = from => born.slice(from).map((at, index, all) => Math.floor((at - all[index - 1]) / 60000)).slice(1);
+  network.start();
+  await settled();
+  await pass(125);
+  assert.deepEqual([waits(0), network.status.state], [[1, 2, 4, 8, 16, 30, 30, 30].slice(0, born.length - 1), 'failed']);
+  assert.ok(born.length > 7);
+  // As the connection comes back it is tried at once, and the waits begin anew.
+  const before = born.length;
   network.retry();
   await settled();
-  assert.deepEqual([made.length, network.status.state], [3, 'failed']);
-  network.start();
+  assert.equal(born.length, before + 1);
+  await pass(8);
+  assert.deepEqual(waits(before), [1, 2, 4]);
+  isWell = true;
+  await pass(9);
+  assert.equal(network.status.state, 'ready');
+});
+
+test('one that was let go for its late answers is tried again, and has one chance only until it has made a move', async t => {
+  const { network, made, pass } = await evening(t, [{ ms: 5300 }, { ms: 5300 }, {}]);
+  await pass(20000);
+  assert.deepEqual([made.length, made[0].asked, network.status.state], [1, 3, 'failed']);
   await pass(70000);
-  assert.deepEqual([made.length, network.status.state], [5, 'ready'], 'whoever picks it anew has all tries again');
+  assert.deepEqual([made.length, made[1].asked, network.status.state], [2, 1, 'failed']);
+  await pass(130000);
+  assert.deepEqual([made.length, network.status.state], [3, 'ready']);
+  assert.ok(made[2].asked > 4);
+  // From then on three have to be late in a row again.
+  made[2].ms = 5300;
+  const { asked } = made[2];
+  await pass(12000);
+  assert.deepEqual([made[2].asked - asked, network.status.state], [3, 'ready']);
+  await pass(6000);
+  assert.equal(network.status.state, 'failed');
 });
 
 test('one that stands still on its way is let go after a minute and a half in which nothing was heard of it, and tried again', async t => {

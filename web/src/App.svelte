@@ -145,7 +145,7 @@
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
-    const away = () => { session?.hold('away', document.hidden); if (!document.hidden) loadCards(); };
+    const away = () => { session?.hold('away', document.hidden); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
     const leave = () => { left = true; session?.dispose(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
@@ -153,13 +153,13 @@
       store?.changed(event);
       if (event.key === SETTINGS_KEY) { settings = readSettings(storage); if (session) seat(); }
     };
-    // Whatever did not come without a connection is asked for again as soon as there is one.
-    const online = () => { loadCards(); network.retry(); };
+    // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
+    const askAgain = () => { loadCards(); network.retry(); };
     document.addEventListener('visibilitychange', away);
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', back);
     window.addEventListener('storage', changed);
-    window.addEventListener('online', online);
+    window.addEventListener('online', askAgain);
     return () => {
       leave();
       clearInterval(late);
@@ -169,7 +169,7 @@
       window.removeEventListener('pagehide', leave);
       window.removeEventListener('pageshow', back);
       window.removeEventListener('storage', changed);
-      window.removeEventListener('online', online);
+      window.removeEventListener('online', askAgain);
     };
   });
 
