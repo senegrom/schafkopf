@@ -166,6 +166,10 @@ class Combined(nn.Module):
         """The logits played; all that a move needs."""
         return self._play(planes, legal)[-1]
 
+    def moves(self, planes: torch.Tensor, legal: torch.Tensor, hidden: torch.Tensor) -> tuple[torch.Tensor]:
+        """The logits alone, asked for like `decide`, so that a network which only plays can stand in for one that learns."""
+        return (self(planes, legal),)
+
     def _judge(self, x: torch.Tensor, hidden: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
         """What each move is worth to each of the four, the one to move first, as `(positions, 4, moves)`, to a judge who sees every hand.
         What a deal pays adds up to nothing over the four, and so does this."""
@@ -188,18 +192,34 @@ class Combined(nn.Module):
         hands = self.ours.hands(torch.cat([features, self.ours.belief(x)], 1)) + self.fuse.hands_fix(phi).unflatten(-1, (OPPONENTS, CARDS))
         return logits, self._judge(x, hidden, features), value, hands.float()
 
+    def take(self, saved: dict) -> None:
+        """Takes on the numbers of a saved network, where its own lie."""
+        if shape_of(saved) != self.shape:
+            raise ValueError(f"a network of {saved['shape']} does not fit into one of {self.shape}")
+        missing, unexpected = self.load_state_dict(saved["net"], strict=False)
+        # The judge only serves the training, and is of another kind in the run `first`: a network plays as well without it.
+        if strange := [key for key in (*missing, *unexpected) if not key.startswith("ours.oracle")]:
+            raise ValueError(f"the saved network does not fit this one: {strange[:4]}")
+
 
 def save(net: Combined, path, **notes) -> None:
     torch.save({"shape": asdict(net.shape), "planes": PLANES, "actions": ACTIONS, "net": {k: v.cpu() for k, v in net.state_dict().items()}, **notes}, path)
 
 
-def load(path, device: str = "cuda") -> Combined:
+def read(path) -> dict:
+    """What `save` has written, if this engine can play it."""
     saved = torch.load(path, map_location="cpu", weights_only=True)
     if (saved["planes"], saved["actions"]) != (PLANES, ACTIONS):
         raise ValueError(f"{path} reads {saved['planes']} planes and plays {saved['actions']} moves; the engine has {PLANES} and {ACTIONS}")
-    net = Combined(Shape(**{key: tuple(value) for key, value in saved["shape"].items()}))
-    missing, unexpected = net.load_state_dict(saved["net"], strict=False)
-    # The judge only serves the training, and is of another kind in the run `first`: a network plays as well without it.
-    if strange := [key for key in (*missing, *unexpected) if not key.startswith("ours.oracle")]:
-        raise ValueError(f"{path} does not fit this network: {strange[:4]}")
+    return saved
+
+
+def shape_of(saved: dict) -> Shape:
+    return Shape(**{key: tuple(value) for key, value in saved["shape"].items()})
+
+
+def load(path, device: str = "cuda") -> Combined:
+    saved = read(path)
+    net = Combined(shape_of(saved))
+    net.take(saved)
     return net.to(device).eval()

@@ -27,7 +27,13 @@ class _Memory(ctypes.Structure):
     _fields_ += [(name, ctypes.c_uint64) for name in ("all", "free", "reserve", "reserve_free", "own", "own_free", "extended")]
 
 
+class _Used(ctypes.Structure):
+    _fields_ = [("length", wintypes.DWORD), ("faults", wintypes.DWORD)]
+    _fields_ += [(name, ctypes.c_size_t) for name in ("most_in_memory", "in_memory", "most_paged", "paged", "most_other", "other", "reserved", "most_reserved")]
+
+
 _kernel = ctypes.WinDLL("kernel32")
+_kernel.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_Used), wintypes.DWORD]
 _kernel.OpenProcess.restype, _kernel.OpenProcess.argtypes = wintypes.HANDLE, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 _kernel.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
 _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -71,6 +77,10 @@ def who_wants_the_card() -> str | None:
         return ", ".join(others_on_the_card()) or None
 
 
+class GiveWay(Exception):
+    """Somebody else wants the card."""
+
+
 class Guard:
     """Asked as often as one likes, looks twice a minute whether somebody else wants the card, and remembers who."""
 
@@ -81,6 +91,10 @@ class Guard:
         if self.reason is None and time.monotonic() - self.looked >= PAUSE:
             self.looked, self.reason = time.monotonic(), who_wants_the_card()
         return self.reason
+
+    def check(self) -> None:
+        if self.wanted():
+            raise GiveWay
 
 
 #: How much all programs of this PC may have reserved together before a run is not added to them, in GB. Windows widens its page file as
@@ -96,11 +110,20 @@ def memory() -> tuple[float, float]:
     return memory.free / 2**30, (memory.reserve - memory.reserve_free) / 2**30
 
 
+def own_memory() -> tuple[float, float, float]:
+    """What this program has in memory, what it has reserved, with what it holds on the card, and the most it ever had reserved, in GB. The limit it
+    runs under counts what is reserved."""
+    used = _Used(length=ctypes.sizeof(_Used))
+    _kernel.K32GetProcessMemoryInfo(-1, ctypes.byref(used), used.length)
+    return used.in_memory / 2**30, used.reserved / 2**30, used.most_reserved / 2**30
+
+
 def too_little_memory(card_gb: float) -> str | None:
     """Why a run that takes this much of the card should not start now, if so: it holds about 2.5 GB in memory, and reserves 3.5 more than it
-    takes of the card."""
+    takes of the card. Asked by the run itself, what it has taken so far is a part of that."""
     free, reserved = memory()
-    if free < 4.5 or reserved + card_gb + 3.5 > RESERVED_AT_MOST:
+    mine, mine_reserved, _ = own_memory()
+    if free + mine < 4.5 or reserved - mine_reserved + card_gb + 3.5 > RESERVED_AT_MOST:
         return f"this PC has {free:.1f} GB of memory free and {reserved:.0f} GB reserved"
     return None
 
