@@ -176,7 +176,7 @@ function otherwise(evening) {
 
 /** Makes the move that the game waits for. `show` photographs what comes up on the way. */
 async function answer(table, asked, show) {
-  const { page, phone, press, move: play } = table, evening = await record(page), deal = dealOf(evening), view = deal.view(), choices = deal.choices();
+  const { page, phone, press, move: play } = table, deal = dealOf(await record(page)), view = deal.view(), choices = deal.choices();
   const move = table.says[view.phase]?.(view, choices) ?? deal.plain(.5);
   if (move === SILENCE) return goOn(page);
   if (asked === 'name') {
@@ -184,7 +184,7 @@ async function answer(table, asked, show) {
     await press(gameButton(move - NAME));
     return play(RIGHT);
   }
-  if (!evening.moves.length && move !== NO) await ownPress(true);
+  if (move === YES) await ownPress(true);
   if (!isCard(move)) return play(move === NO ? LEFT : RIGHT);
   if (show) await pressClosed(table, view.hand.filter(card => !choices.includes(card)), deal, show);
   if (phone && await page.$eval(cardButton(move), card => card.dataset.lifted === undefined)) {

@@ -154,6 +154,8 @@
     };
   });
 
+  // Below, no blank stands between the game and the notice: until one of them is there, the page is empty, and index.html says that it loads.
+
   // Enter held down presses a button once, and the space bar does what a tap on the table does.
   function key(event: KeyboardEvent) {
     if (heldPress(event)) event.preventDefault();
@@ -165,5 +167,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} {saved} {note} {on} />{/if}
-{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} {saved} {note} {on} />{/if}{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
