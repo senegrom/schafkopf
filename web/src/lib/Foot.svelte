@@ -21,7 +21,7 @@
   let latest = $derived(deal), dealt = 0;
   $effect.pre(() => { void latest; dealt = performance.now(); });
   const chosen = (choice: Choice) => (event: MouseEvent) => {
-    if (cameTooSoon(event, since) || wide && choice === right && event.timeStamp - dealt < DEALING) return;
+    if (cameTooSoon(event, since) || choice.id === 'yes' && event.timeStamp - dealt < DEALING) return;
     onpress(choice.id);
   };
 

@@ -35,8 +35,8 @@
       // browsers that stumble over new.
       (function () {
         var app = document.getElementById('app'), boot = document.getElementById('boot'), words = document.getElementById('boot-words'), button = document.getElementById('boot-reload');
-        // As the style above sees it: while the engine is on its way, only empty pieces of text are there.
-        function drawn() { return !app.matches(':empty'); }
+        // Elements, as the style above counts them: while the engine is on its way, only empty pieces of text are there.
+        function drawn() { return app.children.length > 0; }
         function say(name) { if (drawn()) return; if (name) words.textContent = boot.getAttribute(name); button.hidden = false; }
         // main.js does not begin a game that could not be drawn.
         function stop(name) { boot.setAttribute('data-stopped', ''); say(name); }

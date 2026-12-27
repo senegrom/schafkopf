@@ -10,7 +10,7 @@ const script = page.split('<script>')[1].split('</script>')[0];
 
 /** The shell's own script on a page as small as it needs, its clock moved by hand. The style is linked and has `come`, or was `lost`, or is not linked at all. */
 function shell({ registration = null, modules = true, workers = true, style = 'come', units = true } = {}) {
-  const heard = {}, timers = [], app = { isDrawn: false, matches: selector => selector === ':empty' && !app.isDrawn }, words = { textContent: PAGE.loading }, button = { hidden: true };
+  const heard = {}, timers = [], app = { childNodes: [''], children: [] }, words = { textContent: PAGE.loading }, button = { hidden: true };
   const marks = [], boot = { getAttribute: name => new RegExp(` ${name}="([^"]*)"`).exec(page)?.[1] ?? null, setAttribute: name => marks.push(name) };
   const serviceWorker = { getRegistration: async () => registration, addEventListener: (type, body) => { heard[type] = body; } };
   let reloads = 0;
@@ -47,9 +47,9 @@ test('where the game could not be drawn it is not begun: without its style, and 
   }
 });
 
-test('a script that stalls gets the button after ten seconds, and a game that is there gets nothing', async () => {
+test('a script or an engine that stalls gets the button after ten seconds, and a game that is there gets nothing', async () => {
   const s = shell(); await s.pass(10000); assert.equal(s.words.textContent, PAGE.loading); assert.equal(s.button.hidden, false);
-  const fine = shell(); fine.app.isDrawn = true; await fine.pass(15000); fine.heard.error({ target: fine.window });
+  const fine = shell(); fine.app.children.push({}); await fine.pass(15000); fine.heard.error({ target: fine.window });
   assert.equal(fine.button.hidden, true);
 });
 
@@ -61,5 +61,5 @@ test('a version that does not start asks the one that waits to take over, once',
   asked[0][1].port1.onmessage({ data: { value: false } }); assert.equal(s.words.textContent, PAGE.otherWindows);
   await shell({ workers: false }).pass(15000);
   const none = shell({ registration: { waiting: null } }); await none.pass(15000); assert.equal(none.heard.controllerchange, undefined);
-  const drawn = shell({ registration: { waiting } }); drawn.app.isDrawn = true; await drawn.pass(15000); assert.equal(asked.length, 1);
+  const drawn = shell({ registration: { waiting } }); drawn.app.children.push({}); await drawn.pass(15000); assert.equal(asked.length, 1);
 });

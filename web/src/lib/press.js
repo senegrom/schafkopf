@@ -112,10 +112,10 @@ const seconds = new WeakSet();
  * @type {{ timeStamp: number, clientX: number, clientY: number } | null} */
 let lastPress = null;
 /** How long before a press the one before it came, whatever that did. @type {WeakMap<MouseEvent, number>} */
-const waits = new WeakMap();
+const gaps = new WeakMap();
 let before = -Infinity;
 globalThis.window?.addEventListener?.('click', event => {
-  waits.set(event, event.timeStamp - before);
+  gaps.set(event, event.timeStamp - before);
   before = event.timeStamp;
   if (!event.detail) return;
   if (followsPress(lastPress, event)) {
@@ -129,7 +129,7 @@ globalThis.window?.addEventListener?.('click', event => {
 /** Whether a press on something that came at `since` may have been meant for what stood there before: it comes close upon both the change and the press
  * before it. Whoever has made up his mind may press at once.
  * @param {MouseEvent} event @param {number} since */
-export const cameTooSoon = (event, since) => event.timeStamp - since < SETTLING && (waits.get(event) ?? Infinity) < SETTLING;
+export const cameTooSoon = (event, since) => event.timeStamp - since < SETTLING && (gaps.get(event) ?? Infinity) < SETTLING;
 
 /** `act` for each press but the second of a double one.
  * @template {MouseEvent} E
