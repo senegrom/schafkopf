@@ -20,7 +20,9 @@ function browser(t, { room, has = { 'network/runtime.wasm': RUNTIME, 'network/ne
   const count = {}, froms = [], caches = cacheStorage({ room });
   if (keeps) globalThis.caches = caches;
   t.after(() => { delete globalThis.caches; });
-  t.mock.method(globalThis, 'fetch', async (url, { signal, headers = {} }) => {
+  t.mock.method(globalThis, 'fetch', async (url, { signal, headers = {}, cache = 'default' }) => {
+    // What the browser's own cache makes of a part of a broken, compressed download is nothing to rely on.
+    assert.equal(cache, headers.Range ? 'no-store' : 'default');
     const name = String(url).slice(base.length), asked = headers.Range ? Number(/^bytes=(\d+)-$/.exec(headers.Range)[1]) : 0;
     count[name] = (count[name] ?? 0) + 1;
     froms.push(asked);
@@ -90,9 +92,10 @@ test('a large file is kept piece by piece while it comes, so that a page that is
 });
 
 test('a server that does not send the part that is asked for sends the whole, at once', async t => {
-  for (const [parts, asked] of [['unknown', [0, 0, 10]], ['compressed', [0, 0, 10, 0]], ['beyond', [0, 0, 10, 0]]]) {
+  for (const [parts, asked] of [['unknown', [0, 0, 15]], ['compressed', [0, 0, 15, 0]], ['beyond', [0, 0, 15, 0]]]) {
     const { froms, caches } = browser(t, { parts, cuts: [Infinity, 10] });
     await assert.rejects(keptFiles(files, base, () => {}));
+    await (await caches.open(CACHE)).put(`${keyOf(files[1])}/10`, new Response(NETWORK.slice(10, 15)));
     assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK], parts);
     assert.deepEqual([froms, caches.held(CACHE)], [asked, files.map(keyOf)], parts);
   }
@@ -113,6 +116,16 @@ test('a file that is not the one named is refused and not kept, and what came be
     assert.deepEqual(caches.held(CACHE), [keyOf(files[0])]);
     assert.equal(count['network/runtime.wasm'], 1);
   }
+});
+
+test('over http, where a browser computes no SHA-256, a file has to have the right length at least', async t => {
+  const { crypto } = globalThis;
+  Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true });
+  t.after(() => { Object.defineProperty(globalThis, 'crypto', { value: crypto, configurable: true }); });
+  browser(t, { has: { 'network/runtime.wasm': RUNTIME, 'network/network.bin': NETWORK.slice(1) } });
+  await assert.rejects(keptFiles(files, base, () => {}), /network\/network\.bin was not loaded: it is incomplete/);
+  browser(t);
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
 });
 
 test('a kept file that has changed on the device is fetched again', async t => {
