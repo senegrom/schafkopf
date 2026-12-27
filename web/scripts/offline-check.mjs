@@ -48,7 +48,7 @@ async function open(browser, { offline = false, browserCache = false } = {}) {
   const page = await browser.newPage();
   page.errors = [];
   page.on('pageerror', error => page.errors.push(error.message));
-  // Safari's engine, told by its driver that it is offline, does not even ask the worker for the page: there a server that refuses everything has to do.
+  // In Safari's engine only the server, which refuses everything, makes the flight mode.
   if (!WEBKIT) {
     await page.setViewport({ width: 390, height: 664, hasTouch: true, isMobile: true });
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -62,18 +62,15 @@ async function open(browser, { offline = false, browserCache = false } = {}) {
 const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
 /** Your cards as they are read out, and all that is kept of the evening. */
 const evening = page => page.evaluate(() => ({ cards: [...document.querySelectorAll('.hand button')].map(card => card.ariaLabel), record: JSON.parse(localStorage.getItem('schafkopf.table.v1')) }));
-const stored = page => until(page, async hashes => {
-  if (!(await navigator.serviceWorker.getRegistration())?.active) return false;
-  const cache = await caches.open('schafkopf-offline-v1:/schafkopf/');
-  return (await Promise.all(hashes.map(hash => cache.match(new URL(`__offline_content__/${hash}`, location.href).href)))).every(Boolean);
-}, files.map(file => file.hash));
-
-/** What the browser says of its worker, for the log. */
-const say = async (page, when) => WEBKIT && console.log(when, await page.evaluate(async () => {
-  const all = await navigator.serviceWorker.getRegistrations(), found = await navigator.serviceWorker.getRegistration();
-  const update = await found?.update().then(() => 'updates', String);
-  return JSON.stringify({ controlled: navigator.serviceWorker.controller?.state, all: all.map(({ active, waiting, installing, scope }) => [scope, active?.state, waiting?.state, installing?.state]), update, caches: await caches.keys() });
-}).catch(String), JSON.stringify([...count]), JSON.stringify(refused));
+/** Waits until the whole game is on the device. The page is asked again and again from here: not every driver waits for a promise in it. */
+async function stored(page) {
+  const isStored = () => page.evaluate(async hashes => {
+    if (!(await navigator.serviceWorker.getRegistration())?.active) return false;
+    const cache = await caches.open('schafkopf-offline-v1:/schafkopf/');
+    return (await Promise.all(hashes.map(hash => cache.match(new URL(`__offline_content__/${hash}`, location.href).href)))).every(Boolean);
+  }, files.map(file => file.hash));
+  for (const end = Date.now() + 60000; !await isStored(); await new Promise(done => setTimeout(done, 100))) assert.ok(Date.now() < end, 'the game is stored within a minute');
+}
 
 try {
   await mkdir(pictures, { recursive: true });
@@ -81,11 +78,9 @@ try {
     const folder = await profile(), first = await launch(folder), page = await open(first), before = await evening(page);
     await stored(page);
     if (!WEBKIT) await (await page.createCDPSession()).send('Network.clearBrowserCache');
-    await say(page, 'stored');
-    // The driver of Safari's engine keeps no worker from one start of the browser to the next.
-    if (!WEBKIT) await close(first);
+    await close(first);
     away = true; count.clear();
-    const cold = await open(WEBKIT ? first : await launch(folder), { offline: true }).catch(async error => { await say(page, 'refused'); throw error; });
+    const cold = await open(await launch(folder), { offline: true });
     assert.deepEqual(await evening(cold), before, 'the same cards');
     await cold.waitForSelector(CARDS_THERE);
     await cold.waitForSelector('footer.wide .left button', { timeout: 60000 });
@@ -96,6 +91,7 @@ try {
     // The browser may ask for the worker itself; the game must not ask for anything.
     assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.errors], [[], []]);
   });
+  // Only Chrome's driver can switch the browser's own cache.
   if (!WEBKIT) await check('a first visit asks the server for each file once: the worker takes what the page has just loaded from the browser\'s cache', async () => {
     Object.assign(headers, { 'Cache-Control': 'max-age=600' }); // As GitHub Pages sends it.
     const page = await open(await launch(await profile()), { browserCache: true });
@@ -122,22 +118,13 @@ try {
       window.dispatchEvent(new Event('online'));
     }, lost.map(file => file.hash));
     await stored(page);
-    // Safari's engine has them in a cache of its own, which its driver cannot turn off.
-    if (!WEBKIT) for (const file of files) assert.equal(count.get(file.url) ?? 0, (before.get(file.url) ?? 0) + (lost.includes(file) ? 1 : 0), file.url);
+    for (const file of files) assert.equal(count.get(file.url) ?? 0, (before.get(file.url) ?? 0) + (lost.includes(file) ? 1 : 0), file.url);
   });
   await check('a new version waits for the player\'s word and for the other windows to close, and goes on with the same cards', async () => {
     const browser = await launch(await profile()), page = await open(browser), old = await page.title(), before = await evening(page);
     await stored(page);
     publishNext();
-    if (WEBKIT) {
-      await say(page, 'published');
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await started(page);
-      await new Promise(done => setTimeout(done, 5000));
-      await say(page, 'loaded again');
-    } else {
-      await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-    }
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
     const menu = `header button[aria-label="${MENU(true)}"]`, load = 'dialog[open] .buttons button:first-child';
     await page.waitForSelector(menu, { timeout: 60000 });
     await page.reload({ waitUntil: 'domcontentloaded' });
