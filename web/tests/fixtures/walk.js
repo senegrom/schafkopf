@@ -57,8 +57,8 @@ export async function walk(clock, evening, seen, Deal) {
     thinking.push({ resolve, reject, signal, move: move(deal) });
   });
   const mixed = (deal, signal) => (random() < 0.5 ? quick(deal) : slow(deal, signal));
-  /** The network of the page plays, unless the simple ones are chosen. */
-  const network = page => (deal, signal) => (page.settings.opponent === 'klein' ? strong(page.network)(deal, signal) : quick(deal));
+  /** The network of the page plays, the large or the small one, unless the simple ones are chosen. */
+  const network = page => (deal, signal) => (page.settings.opponent === 'einfach' ? quick(deal) : strong(page.network)(deal, signal));
   const players = [1, 2, 3].map(() => pick([quick, quick, mixed, slow, network, network]));
 
   /** Opens a window. Its first picture has nothing before it. */
@@ -67,7 +67,7 @@ export async function walk(clock, evening, seen, Deal) {
     let page = null;
     page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? network(mine) : player))], network: mine.network, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal,
       onChange: held(state => { if (page) watch(page, state); }), onTip: held(onTip) });
-    Object.assign(page, { held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), asks: { at: page.state.at, open: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false });
+    Object.assign(page, { held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), asks: { at: page.state.at, open: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false, loads: 'network' });
     mine.settings = page.settings;
     page.settings.opponent = 'klein';
     pages.push(page);
@@ -180,11 +180,12 @@ export async function walk(clock, evening, seen, Deal) {
     return undefined;
   }
 
-  /** What the settings of the page need of its network. */
+  /** What the settings of the page need of its network: none, or this one, for which the other has to go. */
   function serve(page) {
-    const { settings: { tips, opponent }, network } = page, isNeeded = tips !== 'aus' || opponent === 'klein';
-    if (!isNeeded) network.stand('off');
-    else if (network.status.state === 'off') network.stand('loading', 0);
+    const { settings: { tips, opponent }, network } = page, needed = tips === 'aus' && opponent === 'einfach' ? null : opponent === 'gross' ? 'large' : 'network';
+    if (!needed) network.stand('off');
+    else if (network.status.state === 'off' || page.loads !== needed) network.stand('loading', 0);
+    page.loads = needed;
   }
 
   const alive = () => pages.filter(page => page.isOpen && !page.told.includes('conflict'));
@@ -296,14 +297,14 @@ export async function walk(clock, evening, seen, Deal) {
       serve(page);
     },
     opponents(page) {
-      const { settings: { opponent, tips } } = page, out = asked(page).length;
-      page.settings.opponent = opponent === 'klein' ? 'einfach' : 'klein';
+      const { settings: { opponent, tips } } = page, [question] = asked(page), next = pick(['gross', 'klein', 'einfach'].filter(other => other !== opponent));
+      page.settings.opponent = next;
       serve(page);
       page.look();
-      if (out && tips !== 'aus' && opponent === 'klein') {
-        count('simple');
-        assert.equal(asked(page).length, out, 'your tip does not need them');
-      }
+      if (!question || tips === 'aus') return;
+      const isOther = next === 'gross' || opponent === 'gross';
+      count(isOther ? 'other network' : 'simple');
+      assert.equal(asked(page).includes(question), !isOther, 'your tip needs its network, and not the opponents');
     },
     network({ network }) {
       const { state, part } = network.status;
