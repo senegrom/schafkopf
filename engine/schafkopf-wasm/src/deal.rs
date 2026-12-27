@@ -176,6 +176,7 @@ pub struct Record {
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
+#[derive(PartialEq, Debug)]
 pub struct Bytes(Vec<u8>);
 
 impl Serialize for Bytes {
@@ -184,7 +185,7 @@ impl Serialize for Bytes {
     }
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Debug, Serialize)]
 pub struct Question {
     planes: Bytes,
     mask: Bytes,
@@ -282,8 +283,8 @@ impl Deal {
         let is_sie = game.contract.is_some_and(|contract| contract.kind == Kind::Sie);
         View {
             phase: code(game.phase),
-            dealer: self.place(3),
             repeats: self.repeats(),
+            dealer: self.place(3),
             turn: self.next().map(|seat| self.place(seat)),
             hidden: game.hands[self.seat].count_ones() as usize - hand.len(),
             hand,
@@ -336,12 +337,12 @@ impl Deal {
         }
     }
 
-    /// Whether the person sees that this seat holds the called Sau: it is their own, or it has been played, or its holder said Re (R38, R40).
     /// Whether what is asked now has been asked before the lead already: Kontra always, and Re if the Kontra came then (R43).
     fn repeats(&self) -> bool {
         self.game.on_table > 0 && (self.game.phase == Phase::Kontra || self.game.phase == Phase::Re && self.game.kontra_before_lead)
     }
 
+    /// Whether the person sees that this seat holds the called Sau: it is their own, or it has been played, or its holder said Re (R38, R40).
     /// What could be concluded beyond that is left to them.
     fn is_open(&self, partner: usize) -> bool {
         let played = self.game.called().is_some_and(|sau| self.game.played & bit(sau) != 0);
@@ -408,10 +409,31 @@ impl Deal {
 
     pub fn question(&self) -> Result<Question, String> {
         self.turn().ok_or("the deal is over")?;
-        let mut planes = vec![0; PLANES * CARDS];
-        observe(&self.game, self.game.turn, &mut planes);
-        let mask = (0..ACTIONS).map(|action| (self.game.legal() >> action & 1) as u8).collect();
-        Ok(Question { planes: Bytes(planes), mask: Bytes(mask) })
+        Ok(asked(&self.game))
+    }
+
+    /// For a network that wants to play: whoever would be the first to play, with a hand on which nobody calls a Sau, is asked what the game would be
+    /// if all the others passed. None for every other hand, and at every other turn.
+    pub fn doubt(&self) -> Option<Question> {
+        let may_be_thin = self.game.phase == Phase::Say && self.game.auction.holder.is_none();
+        if !may_be_thin || !bot::is_too_thin(self.game.hands[self.game.turn]) {
+            return None;
+        }
+        let mut game = self.game.clone();
+        game.apply(PLAY);
+        while game.phase == Phase::Say {
+            game.apply(PASS);
+        }
+        Some(asked(&game))
+    }
+
+    /// The move to be made in place of the one that a network has chosen: in the last tricks another card, if counting finds a better one.
+    pub fn counted(&self, action: usize) -> usize {
+        if action < PASS {
+            endgame::counted(&self.game, action as Card).into()
+        } else {
+            action
+        }
     }
 
     pub fn bill(&self) -> Option<Bill> {
@@ -422,6 +444,14 @@ impl Deal {
         let all = self.game.tricks.iter().zip(&self.takers).map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) });
         Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: all.collect() })
     }
+}
+
+/// What whoever has the turn knows, and which moves are open to him.
+fn asked(game: &Game) -> Question {
+    let mut planes = vec![0; PLANES * CARDS];
+    observe(game, game.turn, &mut planes);
+    let mask = (0..ACTIONS).map(|action| (game.legal() >> action & 1) as u8).collect();
+    Question { planes: Bytes(planes), mask: Bytes(mask) }
 }
 
 /// The page's codes are the engine's names in small letters.
@@ -532,11 +562,63 @@ mod tests {
                 assert_eq!((world.choices(), world.turn(), world.bill()), (deal.choices(), deal.turn(), deal.bill()));
                 assert!((0..ACTIONS).all(|action| world.why(action) == deal.why(action)));
                 assert!((0..NAMES).all(|name| world.sorted(name) == deal.sorted(name)));
+                // Nor would another player at that seat, who is asked and corrected as here.
+                if deal.is_asked() {
+                    assert_eq!((world.question(), world.doubt()), (deal.question(), deal.doubt()));
+                    assert!((0..ACTIONS).all(|action| world.counted(action) == deal.counted(action)));
+                }
                 worlds += 1;
                 other_partner += usize::from(world.game.partner != deal.game.partner);
             }
         });
         assert!(worlds > 10_000 && other_partner > 1_000, "{worlds} worlds, in {other_partner} of them another partner");
+    }
+
+    #[test]
+    fn whoever_would_be_the_first_to_play_with_a_thin_hand_is_asked_for_the_game_ahead() {
+        let mut doubts = 0;
+        every_state(|deals, _| {
+            let deal = &deals[0];
+            let is_first = deal.game.phase == Phase::Say && deal.game.auction.holder.is_none();
+            let Some(Question { planes, mask }) = deal.doubt() else {
+                assert!(!is_first || !bot::is_too_thin(deal.game.hands[deal.game.turn]));
+                return;
+            };
+            assert!(is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
+            // It is the question that comes if the others do pass.
+            let mut played = Deal::restore(deal.game.rules, 0, &deal.record().cards, &deal.moves).unwrap();
+            played.play(PLAY).unwrap();
+            while played.game.phase == Phase::Say {
+                played.play(PASS).unwrap();
+            }
+            assert_eq!((played.game.phase, played.game.turn), (Phase::Name, deal.game.turn));
+            assert_eq!(played.question().unwrap(), Question { planes, mask });
+            doubts += 1;
+        });
+        assert!(doubts > 200, "{doubts}");
+    }
+
+    #[test]
+    fn only_a_card_of_the_last_tricks_is_changed_and_only_for_an_open_one() {
+        let (mut kept, mut changed) = (0, 0);
+        every_state(|deals, _| {
+            let deal = &deals[0];
+            for action in 0..ACTIONS {
+                let better = deal.counted(action);
+                let is_late = deal.game.phase == Phase::Play && deal.game.trick >= 4;
+                if better == action {
+                    kept += 1;
+                    continue;
+                }
+                assert!(
+                    is_late && deal.game.legal() >> action & 1 == 1 && deal.game.legal() >> better & 1 == 1,
+                    "{action} becomes {better} after {:?}",
+                    deal.moves
+                );
+                changed += 1;
+            }
+        });
+        assert!(kept > 100_000 && changed > 1_000, "{kept} kept, {changed} changed");
     }
 
     #[test]
@@ -748,6 +830,7 @@ mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
+        assert_eq!((deal.doubt(), deal.counted(5), deal.counted(usize::MAX)), (None, 5, usize::MAX));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 
@@ -809,6 +892,7 @@ mod tests {
                 let mut deal = Deal::restore(Rules::default(), seat, &dealt, &[PASS, PASS, PLAY, PASS, RUF_GRAS]).unwrap();
                 let place = |other: usize| (other + 4 - seat) % 4;
                 let mut heard = deal.view().said;
+                let mut before = HashSet::new();
                 assert_eq!(heard.len(), 5, "four words and the game");
                 for (leads, questions) in [(0, lead), (1, second)] {
                     for question in questions.split_whitespace() {
@@ -816,6 +900,7 @@ mod tests {
                         let may = if is_kontra { [1, 3] } else { [0, 2] }.contains(&asked);
                         let view = deal.view();
                         assert_eq!((view.phase.as_str(), view.turn), (if is_kontra { "kontra" } else { "re" }, Some(place(leads))));
+                        assert_eq!(view.repeats, before.contains(&question[..2]), "{lead} | {second}: {question}");
                         assert_eq!((&view.said, deal.turn()), (&heard, Some(place(asked))), "no \"no\" is heard, and nobody sees who is asked");
                         let choices = deal.choices();
                         let answers: Vec<usize> = choices.iter().copied().filter(|action| *action >= PASS).collect();
@@ -893,7 +978,6 @@ mod tests {
         assert_eq!((names(&view.hand).as_str(), view.gap), ("HA H10 EA E9 GK G7 SA S8", 2), "sorted as for a Ruf");
         assert_eq!((view.sie.as_deref().map(names), names(&view.trumps)), (Some(all_eight.into()), all_eight.into()));
         assert_eq!((view.phase.as_str(), view.turn, view.declarer, view.holder, view.said), ("over", None, Some(1), None, vec![]));
-                let mut before = HashSet::new();
     }
 
     #[test]
@@ -901,7 +985,6 @@ mod tests {
         let mut deal = Deal::fresh(everything(), 0, 5).unwrap();
         let view = deal.view();
         assert_eq!((view.hand.len(), view.hidden, deal.choices()), (4, 4, vec![PASS, KNOCK]));
-                        assert_eq!(view.repeats, before.contains(&question[..2]), "{lead} | {second}: {question}");
         deal.play(KNOCK).unwrap();
         for _ in 0..3 {
             deal.play(PASS).unwrap();

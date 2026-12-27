@@ -6,7 +6,7 @@
   import { loadSet, loadSets } from './lib/card-pictures.js';
   import { NetworkPlayer } from './lib/network-player.js';
   import { startOffline, takeUpdate, watchOffline } from './lib/offline.js';
-  import { opponents } from './lib/players.js';
+  import { advised, opponents } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
@@ -34,7 +34,7 @@
   // The network plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
   const network = new NetworkPlayer(status => { networkStatus = status; });
-  const opponent = opponents(() => settings.opponent, network.play);
+  const opponent = opponents(() => settings.opponent, advised(network.play));
   /** Loads the network, or lets it go, as the opponents are chosen. */
   const seat = () => { if (settings.opponent === 'stark') network.start(); else network.stop(); };
 

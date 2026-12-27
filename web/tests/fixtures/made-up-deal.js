@@ -97,6 +97,10 @@ export class MadeUpDeal {
     return playsNext ? [...legal, ...this.#follows(this.#seat)] : legal;
   }
 
+  /** The engine alone knows better than a network. */
+  doubt() { this.#use(); return null; }
+  counted(move) { this.#use(); return move; }
+
   /** Without the planes, which only the engine can draw. */
   question() {
     this.#use();

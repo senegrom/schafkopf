@@ -36,6 +36,16 @@ fn decide(game: &Game, rng: &mut Rng, careful: bool) -> usize {
     }
 }
 
+/// Whether nobody at a table would call a Sau with this hand: with three trumps or fewer, or with four and no Ober.
+pub fn is_too_thin(hand: u32) -> bool {
+    let trumps = Contract { kind: Kind::Ruf(EICHEL), tout: false }.trumps();
+    match (hand & trumps).count_ones() {
+        0..=3 => true,
+        4 => hand & OBERS == 0,
+        _ => false,
+    }
+}
+
 /// The game this hand is good for, if any.
 fn wish(game: &Game, rng: &mut Rng) -> Option<usize> {
     let hand = game.hands[game.turn];
@@ -163,4 +173,29 @@ fn card(game: &Game, careful: bool) -> usize {
         }
     }
     least(open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Cards as RULES.md writes them: E G H S, then A 10 K O U 9 8 7.
+    fn set(text: &str) -> u32 {
+        let rank = |name: &str| ["7", "8", "9", "U", "O", "K", "10", "A"].iter().position(|rank| *rank == name).expect("a rank") as u8;
+        text.split_whitespace().map(|name| bit("EGHS".find(&name[..1]).expect("a suit") as u8 * 8 + rank(&name[1..]))).sum()
+    }
+
+    #[test]
+    fn a_hand_is_too_thin_to_call_with_three_trumps_or_four_without_an_ober() {
+        for (hand, thin) in [
+            ("EA GA E10 G10 EK GK E9 G9", true),
+            ("H9 H8 H7 E8 GK G8 S10 S7", true),
+            ("EO GO HO E8 GK G8 S10 S7", true),
+            ("EU GU HA H10 E8 GK S10 S7", true),
+            ("SO GU H8 H7 E8 GK S10 S7", false),
+            ("EU HA H10 H8 H7 GK S10 S7", false),
+        ] {
+            assert_eq!(is_too_thin(set(hand)), thin, "{hand}");
+        }
+    }
 }

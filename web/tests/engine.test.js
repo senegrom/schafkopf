@@ -4,6 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import init, { Deal } from '../src/wasm/schafkopf.js';
+import { cards } from './fixtures/cards.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 
@@ -59,8 +60,8 @@ test('asked for Kontra, whoever plays the next card may pick it, and nobody sees
   assert.deepEqual([opponent.choices(), opponent.turn(), opponent.view().turn], [[], 2, 2]);
   partner.play(NO);
   assert.deepEqual([partner.turn(), partner.view().turn, partner.choices()], [1, 0, []], 'still the next to play, and not asked any more');
-  partner.free(); opponent.free();
   assert.deepEqual([Deal.restore(RULES, 1, CARDS, AUCTION.slice(0, 5)).view().repeats, partner.view().repeats], [false, true], 'before the lead, and once more when the first card lies');
+  partner.free(); opponent.free();
 });
 
 let state = 1;
@@ -137,5 +138,26 @@ test('the network is asked with the cards and the open moves of whoever is next'
   assert.ok(planes instanceof Uint8Array && mask instanceof Uint8Array && planes.length % 32 === 0);
   const set = bytes => [...bytes.keys()].filter(at => bytes[at]);
   assert.deepEqual([set(planes.subarray(0, 32)), set(mask), mask.length], [[11, 17, 20, 22, 26, 27], [11, 17, 20, 22, 27], 59]);
+  assert.equal(deal.doubt(), null, 'nothing is to be said any more');
   deal.free();
+});
+
+test('a network that would be the first to play with a thin hand is asked for its game, and in the last tricks the engine counts', () => {
+  // The first to speak has H9 H8 H7 and nothing beside them, the second EO GO HO GU HA H10 HK and could play anything.
+  const hands = cards('H9 H8 H7 E8 GK G8 S10 S7 EO GO HO GU HA H10 HK E7 EU HU SU SO EA GA SA E9 E10 EK G10 G9 G7 SK S9 S8');
+  const deal = Deal.restore(RULES, 2, hands, []), { planes, mask } = deal.doubt();
+  assert.deepEqual([[...planes.keys()].filter(at => at < 32 && planes[at]), [...mask.keys()].filter(move => mask[move])],
+    [hands.slice(0, 8).toSorted((a, b) => a - b), [34, 35, 36, 37, 43, 44, 45, 46, 47, 53, 54, 55, 56]]);
+  deal.play(NO);
+  assert.equal(deal.doubt(), null, 'a good hand');
+  deal.play(NO); deal.play(NO);
+  assert.notEqual(deal.doubt(), null, 'the last one has no trump at all');
+  deal.play(YES);
+  assert.equal(deal.doubt(), null, 'he has said it');
+  deal.free();
+  // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out: a network leads the G10 and loses it.
+  const wenz = 'GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7', first = [NO, YES, NO, NO, 37, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO];
+  const lost = Deal.restore(RULES, 0, cards(wenz), [...first, ...cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8')]);
+  assert.deepEqual([...cards('G10 G7 EU'), NO, YES, 99].map(move => lost.counted(move)), [...cards('EU EU EU'), NO, YES, 99]);
+  lost.free();
 });

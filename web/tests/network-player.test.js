@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { NetworkPlayer } from '../src/lib/network-player.js';
-import { opponents } from '../src/lib/players.js';
+import { advised, opponents } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
@@ -29,7 +29,7 @@ const last = open => open.lastIndexOf(1), closed = open => open.indexOf(0);
 
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
-async function evening(t, workers, { chosen = () => 'stark' } = {}) {
+async function evening(t, workers, { chosen = () => 'stark', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
   const network = new NetworkPlayer(({ state }) => states.push(state), () => {
@@ -40,8 +40,8 @@ async function evening(t, workers, { chosen = () => 'stark' } = {}) {
   });
   network.start();
   await settled();
-  const opponent = opponents(chosen, network.play);
-  const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(3), Deal });
+  const opponent = opponents(chosen, advised(network.play));
+  const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
   let known = '';
   const pass = async ms => {
     for (const end = clock.now + ms; clock.now < end;) {
@@ -69,13 +69,26 @@ function theirs({ saved }, answer) {
   return made;
 }
 
-test('the network makes every move of the three, asked once for each of them, also where a single one is open', async t => {
-  const { page, made, states, pass } = await evening(t, [{}]);
-  while (page.state.stage !== 'bill') await pass(20);
-  const all = theirs(page, deal => last([...deal.question().mask]));
-  assert.ok(all.length > 24, `${all.length} moves`);
-  assert.deepEqual(all.filter(([move, wanted]) => move !== wanted), []);
-  assert.deepEqual([made.length, made[0].asked, states], [1, all.length, ['loading', 'ready']]);
+test('the network is asked for every move of the three, once for each of them, also where a single one is open, and the engine counts the last tricks', async t => {
+  let counted = 0;
+  for (const seed of [3, 4, 5, 6]) {
+    const { page, made, states, pass } = await evening(t, [{}], { seed });
+    while (page.state.stage !== 'bill') await pass(20);
+    let doubts = 0;
+    const all = theirs(page, deal => {
+      const move = last([...deal.question().mask]), better = deal.counted(move);
+      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the network.
+      if (move === 33 && deal.doubt()) doubts++;
+      if (better !== move) counted++;
+      return better;
+    });
+    assert.ok(all.length > 24, `${all.length} moves`);
+    assert.deepEqual(all.filter(([move, wanted]) => move !== wanted), []);
+    assert.deepEqual([made.length, made[0].asked, states], [1, all.length + doubts, ['loading', 'ready']]);
+    page.session.dispose();
+    t.mock.restoreAll();
+  }
+  assert.ok(counted > 0, 'some of the cards are the engine\'s');
 });
 
 test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
