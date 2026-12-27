@@ -21,7 +21,8 @@
 </svg>
 
 <style>
-  svg { display: block; width: 100%; height: 100%; color: #1d1a16; }
+  /* Round like the card (Card.svelte), or the border would fill its corners. */
+  svg { display: block; width: 100%; height: 100%; border-radius: 11% / 6.1%; overflow: hidden; color: #1d1a16; }
   .herz { color: #c8201c; }
   .light { color: #fbf6e8; }
   .ground { fill: #fbf6e8; stroke: #1d1a16; stroke-width: 3; }

@@ -122,15 +122,15 @@
     .sets { --small: 21px; gap: 6px; }
     .set { padding-block: 5px 4px; }
     .chosen { padding-block: 4px 3px; }
-    /* What these are is seen; a screen reader still says it. */
-    #cards { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+    /* What these are is seen, and a screen reader says it all the same. */
+    #cards { display: none; }
   }
   /* On its side the cards stand beside the rest. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     h2 { margin-bottom: 2px; }
     p { margin-bottom: 4px; }
     .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .set { font-size: min(.9375rem, 2.6vw); }
+    .set { font-size: min(.9375rem, 2.1vw); }
     .twice { margin-block: 4px; }
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }

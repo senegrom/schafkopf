@@ -95,7 +95,7 @@ export function draw(context, { ground, edge = 0, gold = 0, prints, fields = [],
   /** The outline of the card so far within its own. @param {number} within */
   const outline = within => {
     const shape = new Path2D();
-    shape.roundRect(within, within, width - 2 * within, height - 2 * within, 11 * across - within);
+    shape.roundRect(within, within, width - 2 * within, height - 2 * within, Math.max(0, 11 * across - within));
     return shape;
   };
   if (ground) {
