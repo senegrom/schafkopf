@@ -28,6 +28,9 @@
   --group: 5px;
   --above-hand: 13px;
   --lift: 12px;
+  /* How high the flag of a tip is, and what the hand needs for it above the cards: nothing until there are tips (Screen.svelte). */
+  --flag: 13px;
+  --flags: 0px;
   --button-high: 48px;
   --foot-high: 60px;
   --card: min((var(--wide) - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .12 * var(--high), 96px);
@@ -37,6 +40,8 @@
   --size-line: min(1.125rem, 5.6vw);
   --size-button: min(1.0625rem, 5vw);
   --size-small: min(.8125rem, 4.1vw);
+  /* The flag is as wide as the card, so its words do not grow. */
+  --size-flag: 11px;
   color-scheme: dark;
 }
 
@@ -52,6 +57,7 @@
     --above-hand: 15px;
     --button-high: 52px;
     --foot-high: 68px;
+    --size-flag: 12px;
   }
 }
 
@@ -60,6 +66,8 @@
     --gap: 7px;
     --group: 12px;
     --above-hand: 18px;
+    --flag: 17px;
+    --size-flag: 14px;
     --button-high: 56px;
     --foot-high: 72px;
     --size-bar: min(1.125rem, max(16px, 2.6vh));
@@ -161,10 +169,10 @@ dd {
   }
 }
 
-/* Windows' high contrast draws no shadow and no background of the page's: the cards keep theirs, with their rings and veils, as do the bars that
+/* Windows' high contrast draws no shadow and no background of the page's: the cards keep theirs, with their rings, veils and flags, as do the bars that
    show a time or a share, and what is chosen gets an outline. */
 @media (forced-colors: active) {
-  .card, .spot, .time, .scale { forced-color-adjust: none; }
+  .card, .spot, .time, .scale, .flag, .bar { forced-color-adjust: none; }
   :is([aria-pressed='true'], [aria-checked='true'], .chosen):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 

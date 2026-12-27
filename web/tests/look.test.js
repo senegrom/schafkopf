@@ -8,7 +8,7 @@ import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-compon
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
 const face = await svelteModule('<script>let { card = null, trump = false } = $props();</script><u data-card={card} data-trump={trump}></u>');
-const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign } from ${JSON.stringify(face)};`) });
+const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
 const Screen = await load('Screen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
 const drawn = ({ state, held, picture, hand, settings, network, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, saved, note, on } }).body;

@@ -100,7 +100,7 @@ const PLAIN = {
   'longest-say': made({ view: { turn: 0, holder: 1, promised: 9, said: said([1, 'haette', 8], [2, 'selbst', 8], [3, 'game', 1, { ...GRAS, suit: 3 }], [0, 'haette', 8]), yes: { word: 'selbst', class: 8, least: 8 } },
     choices: [NO, YES], held: { waits: true }, words: { line: 'Neu gegeben, der Stand bleibt' }, seats: [{ total: FAR }, { total: FAR, tag: 'spielt mit', won: 8, next: true }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
   'longest-have': made({ view: { turn: 0, holder: 0, promised: 9, yes: { word: 'haette', class: 8, least: 8 } }, choices: [NO, YES], held: { why: { reason: 'sought', suit: 3 } } }),
-  'longest-play': made({ ...third, held: { lifted: c('HO') }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4', line: only('follow', c('S7')), right: { id: 'hint', words: 'Tipp', small: '', faint: false } },
+  'longest-play': made({ ...third, held: { lifted: c('HO') }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4', line: only('follow', c('S7')) },
     seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8, card: c('S10'), led: true, takes: true }, { total: FAR, tag: 'spielt mit', won: 8, led: false, takes: false }, { total: FAR, tag: 'spielt mit', won: 8, card: c('E10') }] }),
   'longest-bill': billed({ declarer: 0, trumps: SOLO, stake: 4, won: [8, 0, 0, 0], game: SCHELLEN_SOLO },
     { side: [0], won: true, points: [120, 0], tricks: [8, 0], parts: [part('game', 50), part('schwarz', 20), part('laufende', 140, 1, 14), part('re', 0, 4)], value: 840, paid: [2520, -840, -840, -840] }, { totals: [-1340, -1340, -1340, -1340] }),
@@ -226,6 +226,6 @@ export const HELPED = {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),
   },
 };
-const THERE = [];
+const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet'];
 
 export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component])) };

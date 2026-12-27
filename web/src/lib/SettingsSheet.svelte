@@ -4,13 +4,13 @@
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Sheet from './Sheet.svelte';
-  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, STRONG, TWICE } from './words.de.js';
+  import { CANCEL, CARDS, DONE, HELP_IS, LICENCE, LOAD_UPDATE, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, STRONG } from './words.de.js';
 
-  // Which cards lie on the table, who plays against you, how fast the three play and how a card is played, and what else belongs to the page. Starting
-  // anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new version, `note` why it could
-  // not be loaded, and `network` how it stands with the strong opponents.
-  let { settings, network = { state: 'off', part: 0 }, saved = true, waits = false, note = '', onpace, ontwice, oncards, onopponent, onrestart, onupdate, onclose }:
-    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
+  // Which cards lie on the table, who plays against you, how fast the three play and whether some help is on, which has a sheet of its own; and what else
+  // belongs to the page. Starting anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new
+  // version, `note` why it could not be loaded, and `network` how it stands with the strong opponents.
+  let { settings, network = { state: 'off', part: 0 }, saved = true, help = false, waits = false, note = '', onpace, onhelp, oncards, onopponent, onrestart, onupdate, onclose }:
+    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; help?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; onhelp: () => void;
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
   let stands = $derived(settings.opponent !== 'stark' ? '' : network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? STRONG.failed() : '');
   let asking = $state(false);
@@ -51,7 +51,7 @@
           {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
         </div>
       </div>
-      <label class="twice"><input type="checkbox" checked={settings.twice} onchange={event => ontwice(event.currentTarget.checked)} /><span>{TWICE}</span></label>
+      <div class="help"><Button words={HELP_IS(help)} opens onpress={onhelp} /><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5L8.5 6L4 10.5" /></svg></div>
       {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if note}<p class="note" role="alert">{note}</p>{:else if !saved}<p class="note">{NOT_SAVED}</p>{/if}
       <div class="pair">
         {#if asking}
@@ -73,7 +73,6 @@
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   p { margin-bottom: 6px; }
-  .halves { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d1a16' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.5 8 15 16.5 5'/%3E%3C/svg%3E"); }
 
   /* The sets stand side by side, three in a row, with their cards at one height. The chosen one is light, like every button that is on. */
   .sets { --small: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 6px; }
@@ -96,9 +95,8 @@
   .choice { flex: 1 1 8em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .paces { flex-basis: 12em; }
   .stands { flex: 1 0 100%; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
-  .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .twice input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
-  .twice input:checked { border-color: var(--gold-words); background-color: var(--gold-words); background-image: var(--tick); }
+  .help { position: relative; margin-block: 14px 12px; }
+  .help svg { position: absolute; top: calc(50% - 6px); right: 14px; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -110,17 +108,21 @@
     .sets { --small: 24px; }
     .by { margin-bottom: 6px; }
     .row { margin-bottom: 4px; }
-    .twice { margin-block: 2px; }
+    .help { margin-block: 8px; }
   }
-  @media (max-height: 600px) and (orientation: portrait) {
+  @media (max-height: 640px) and (orientation: portrait) {
     .by { margin-bottom: 4px; font-size: .8125em; line-height: 1.25; }
-    .row { row-gap: 2px; }
-    .twice { min-height: 44px; margin-block: 0; }
-    .sets { --small: 21px; gap: 6px; }
-    .set { padding-block: 5px 4px; }
-    .chosen { padding-block: 4px 3px; }
     /* What these are is seen, and a screen reader says it all the same. */
     #cards { display: none; }
+  }
+  @media (max-height: 600px) and (orientation: portrait) {
+    :global(dialog):has(.halves) { --button-high: 48px; }
+    .row { row-gap: 2px; }
+    .stands { min-height: 1.25em; font-size: .8125em; line-height: 1.25; }
+    .help { margin-block: 6px; }
+    .sets { --small: 20px; gap: 6px; }
+    .set { padding-block: 5px 4px; }
+    .chosen { padding-block: 4px 3px; }
   }
   /* On its side the cards stand beside the rest. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -131,7 +133,7 @@
     .set { padding-inline: 3px; font-size: min(.9375rem, 2vw); }
     .chosen { padding-inline: 2px; }
     .by { font-size: .8125em; line-height: 1.25; }
-    .twice { margin-block: 4px; }
+    .help { margin-block: 8px; }
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }
     .choice { order: 1; flex-basis: 100%; }

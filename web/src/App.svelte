@@ -8,12 +8,12 @@
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { advised, opponents } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
-  import { moveOf, pick, show } from './lib/screen.js';
+  import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Held, NetworkStatus, Open, Settings, State, Why } from './lib/types';
+  import type { Adviser, Held, NetworkStatus, Open, Settings, State, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import Screen from './lib/Screen.svelte';
 
@@ -33,12 +33,16 @@
 
   // The network plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
-  const network = new NetworkPlayer(status => { networkStatus = status; });
+  const network = new NetworkPlayer(status => { networkStatus = status; advise(); });
   const opponent = opponents(() => settings.opponent, advised(network.play));
-  /** Loads the network, or lets it go, as the opponents are chosen. */
-  const seat = () => { if (settings.opponent === 'stark') network.start(); else network.stop(); };
+  /** Loads the network, or lets it go: somebody needs it as long as the opponents are strong or there are tips. */
+  const seat = () => { if (settings.opponent === 'stark' || (settings.tips ?? 'aus') !== 'aus') network.start(); else network.stop(); };
 
-  let picture = $derived(now && show(now, held));
+  // Your tips come from the adviser, who is told of every picture, and of what else there is that they hang on, and who tells of each change.
+  const adviser = null as Adviser | null;
+  const advise = () => { if (now && session) adviser?.look(now, session as unknown as Parameters<Adviser['look']>[1]); };
+
+  let picture = $derived(now && show(now, held, settings));
   let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);
   const change = (part: Partial<Held>) => { held = { ...held, ...part }; };
 
@@ -48,6 +52,30 @@
     const sheet = stage === 'bill' ? held.sheet ?? 'bill' : held.sheet === 'bill' || held.sheet === 'tricks' ? null : held.sheet;
     now = next;
     change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout });
+    // How often help was offered is counted once the deal is over, or the offer would go in the middle of the last one.
+    if (offeredIn !== null && offeredIn !== next.deal) { set({ offered: (settings.offered ?? 0) + 1 }); offeredIn = null; }
+    if (picture?.ask?.id === 'help') offeredIn = next.deal;
+    advise();
+  }
+  /** The deal in which help is offered. */
+  let offeredIn: number | null = null;
+
+  /** Another tip, or another reason why there is none. Whoever has asked for one hears why it does not come, and nothing stays open behind one that is gone. */
+  function tell(tip: Tip | null) {
+    change({ tip });
+    if (held.sheet === 'more' && tip?.state !== 'there') openSheet(null);
+    if (tip && askedAt !== null && tip.at === askedAt) sayMissing(tip);
+  }
+  /** The position for which you have asked for a tip yourself. */
+  let askedAt: State['at'] | null = null;
+  function askForTip() {
+    askedAt = now?.at ?? null;
+    adviser?.want();
+    if (held.tip) sayMissing(held.tip);
+  }
+  /** That it is not your turn, or that a single card may go, is seen. */
+  function sayMissing({ state, missing }: Tip) {
+    if (state === 'none' && missing && missing !== 'single' && missing !== 'turn' && missing !== 'dropped') say({ missing, part: networkStatus.part });
   }
 
   /** The last trick lies on the table again, and nobody plays on until it goes. */
@@ -58,24 +86,29 @@
 
   function press(id: string) {
     if (id === 'last' || id === 'back') return showLast(id === 'last');
+    if (id === 'help' || id === 'more') return openSheet(id);
+    if (id === 'tip') return askForTip();
     const move = now && moveOf(id, now, held);
     if (move !== null) session?.choose(move);
   }
 
-  /** Nothing goes on under a sheet. The bill holds the game by itself. */
+  /** Nothing goes on under a sheet. The bill holds the game by itself. Whoever has found the help needs no more offers of it. */
   function openSheet(sheet: Open) {
     note = '';
     change({ sheet });
-    session?.hold('sheet', sheet === 'said' || sheet === 'settings');
+    session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
+    if (sheet === 'help') { offeredIn = null; if ((settings.offered ?? 0) < OFFERS) set({ offered: OFFERS }); }
   }
 
   let standing: ReturnType<typeof setTimeout>;
-  /** The line says for a moment why a card or a game is closed. The engine knows no reason for a Tout by itself, but there are words for it. */
-  function explain(move: number | null) {
-    change({ why: move === null ? { reason: 'tout', suit: null } as unknown as Why : session?.why(move) ?? null });
+  /** The line says something for a moment. */
+  function say(why: Held['why']) {
+    change({ why });
     clearTimeout(standing);
     standing = setTimeout(() => change({ why: null }), WHY_STANDS);
   }
+  /** Why a card or a game is closed. The engine knows no reason for a Tout by itself, but there are words for it. */
+  const explain = (move: number | null) => say(move === null ? { reason: 'tout', suit: null } as unknown as Why : session?.why(move) ?? null);
 
   function set(part: Partial<Settings>) {
     settings = { ...settings, ...part };
@@ -96,6 +129,8 @@
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
     opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
+    tips: (tips: NonNullable<Settings['tips']>) => { set({ tips }); seat(); advise(); },
+    shares: (shares: boolean) => set({ shares }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
@@ -109,6 +144,7 @@
 
   function stopHere() {
     session?.dispose();
+    adviser?.drop();
     network.stop();
     change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
@@ -152,11 +188,11 @@
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
     const away = () => { session?.hold('away', document.hidden); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); store?.close(); network.stop(); };
+    const leave = () => { left = true; session?.dispose(); adviser?.drop(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) seat(); }
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) { seat(); advise(); } }
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
     const askAgain = () => { loadCards(); network.retry(); };
@@ -180,9 +216,12 @@
 
   // Below, no blank stands between the game and the notice: until one of them is there, the page is empty, and index.html says that it loads.
 
-  // Enter held down presses a button once, and the space bar does what a tap on the table does.
+  // Enter held down presses a button once, and the space bar does what a tap on the table does. T asks for a tip, and G opens what stands behind it.
+  const LETTERS: Record<string, string> = { t: 'tip', g: 'more' };
   function key(event: KeyboardEvent) {
     if (heldPress(event)) event.preventDefault();
+    const meant = event.ctrlKey || event.altKey || event.metaKey || event.repeat || held.sheet ? undefined : LETTERS[event.key.toLowerCase()];
+    if (meant && picture?.ask?.id === meant) { event.preventDefault(); return press(meant); }
     if (event.key !== ' ' || event.target instanceof Element && event.target.closest('button, a, input, dialog')) return;
     event.preventDefault();
     if (!event.repeat) session?.hurry();
