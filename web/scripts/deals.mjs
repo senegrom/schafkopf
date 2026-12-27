@@ -101,7 +101,7 @@ const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurr
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
   const evening = eveningOf(DEALS[name]), { network = false } = DEALS[name], set = SETS[moves ? 0 : (Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
-  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id, opponent: network ? 'stark' : 'einfach' }, font: FONT, moves };
+  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id, opponent: network ? 'klein' : 'einfach' }, font: FONT, moves };
   const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });

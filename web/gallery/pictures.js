@@ -29,6 +29,8 @@ const RESI = [1, 'spiele', 1], PASSED = [[2, 'weiter'], [3, 'weiter'], [0, 'weit
 const NAME = 34, NO = 32, YES = 33, KONTRA = 57;
 const games = (...numbers) => numbers.map(game => NAME + game);
 
+const SET = { pace: 'normal', twice: true, cards: SETS[0].id };
+
 /** One picture from what is special about it. `hand` is yours sorted for a game that is being named; `words` are put over what `show` says, by the
  * parts of a picture, and `seats` over what it says of each place. */
 function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, deal = 12, words = {}, seats = [], ...rest }) {
@@ -36,7 +38,7 @@ function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = 
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
   const all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...held }, picture = { ...show(state, all), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
-  return { state, held: all, hand: hand ?? state.view, picture, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'stark' }, network: { state: 'ready', part: 1 }, saved: true, note: '', ...rest };
+  return { state, held: all, hand: hand ?? state.view, picture, settings: { ...SET, opponent: 'klein' }, network: { state: 'ready', part: 1 }, saved: true, note: '', ...rest };
 }
 
 const called = { phase: 'kontra', trumps: RUF, game: GRAS, declarer: 1, holder: 1, promised: 1, turn: 1, said: said(RESI, ...PASSED, CALLED) };
@@ -54,6 +56,7 @@ export const pictures = {
   dealt: made({ stage: 'dealt', view: { turn: 1 } }),
   others: made({ view: { turn: 2, holder: 1, promised: 1, said: said(RESI) } }),
   speak: made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES] }),
+  'speak-no-call': made({ view: { turn: 0, said: said([1, 'weiter'], [2, 'weiter']), yes: { word: 'spiele', class: 1, least: 4 } }, choices: [NO, YES] }),
   name: made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1]) }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22),
     hand: { ...MINE, trumps: RUF }, held: { picked: 1 } }),
   'name-first': made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1 }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22) }),
@@ -83,9 +86,10 @@ export const pictures = {
   settings: made({ ...third, held: { sheet: 'settings' } }),
   'settings-update': made({ ...third, held: { sheet: 'settings', waits: true }, note: PAGE.otherWindows }),
   'settings-unsaved': made({ ...third, held: { sheet: 'settings' }, saved: false }),
-  'settings-loading': made({ ...third, held: { sheet: 'settings' }, network: { state: 'loading', part: 0.4 } }),
+  'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'gross' } }),
+  'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
-  'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
+  'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
 

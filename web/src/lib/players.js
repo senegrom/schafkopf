@@ -26,6 +26,6 @@ export function advised(network) {
   };
 }
 
-/** Whoever the player has chosen as opponents moves: `strong` is the network, and is asked before every move, so that a choice holds from the next one on.
+/** Whoever the player has chosen as opponents moves: `strong` is the chosen network. It is asked before every move, so that a choice holds from the next one on.
  * @param {() => import('./types.ts').Settings['opponent']} chosen @param {import('./types.ts').Player} strong @returns {import('./types.ts').Player} */
-export const opponents = (chosen, strong) => (deal, signal) => (chosen() === 'stark' ? strong(deal, signal) : plain(deal, signal));
+export const opponents = (chosen, strong) => (deal, signal) => (chosen() === 'einfach' ? plain(deal, signal) : strong(deal, signal));

@@ -1,7 +1,7 @@
 /** The built site with its real service worker: it is stored by itself, starts
  * in flight mode after the browser was closed, and a new version waits for the
- * player and brings its network along. The server counts every request and can
- * refuse, drop or replace any.
+ * player and brings along the network that was played with last. The server
+ * counts every request and can refuse, drop or replace any.
  * ENGINE=webkit asks for Safari's engine, as far as its driver can do this. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -19,12 +19,13 @@ const web = fileURLToPath(new URL('../', import.meta.url)), pictures = join(web,
 const html = await readFile(join(web, 'dist/index.html'), 'utf8'), { worker, always: files } = await inventory();
 const LIST = /^const FILES = (.*);$/m;
 const count = new Map(), refused = [], replaced = new Map(), headers = {};
-let away = false, dropped = null, gone = null;
+const gone = new Set();
+let away = false, dropped = null;
 const site = await serveSite({ headers, intercept(name, request) {
   count.set(name, (count.get(name) ?? 0) + 1);
   if (name === dropped) request.socket.destroy();
   if (away) { refused.push(request.url.slice(new URL(site.url).pathname.length)); return { status: 503 }; }
-  if (name === gone) return { status: 404 };
+  if (gone.has(name)) return { status: 404 };
   if (replaced.has(name)) return { body: replaced.get(name) };
 } });
 /** What stands behind the site's address when a page is opened here. */
@@ -34,29 +35,29 @@ const OPENED = '?from=home-screen';
  * aside once the worker has given its own (WebKit, ServiceWorkerFetchTask.cpp). The worker would ask for the page by its file's name. */
 const askedInVain = () => refused.filter(address => address !== 'sw.js' && !(WEBKIT && address === OPENED));
 const sha = body => createHash('sha256').update(body).digest('hex');
-/** The next version of the site: this one with another title and, if one is given, with another network in place of its own, which the server then has no
- * longer. */
-async function publishNext(network = null) {
+/** The next version of the site: this one with another title and, where some are given by their names, with other networks in place of its own, which the
+ * server then has no longer. */
+async function publishNext(networks = {}) {
   const bodies = { 'index.html': html.replace('</title>', ' 2</title>') };
-  const renamed = text => (network ? text.replaceAll(PLAYED.network.sha256, network.sha256).replaceAll(PLAYED.network.url, network.url) : text);
+  const renamed = text => Object.entries(networks).reduce((text, [name, { sha256, url }]) => text.replaceAll(PLAYED[name].sha256, sha256).replaceAll(PLAYED[name].url, url), text);
   for (const { url } of files) {
     const text = url.endsWith('.js') ? await readFile(join(web, 'dist', url), 'utf8') : '';
     if (renamed(text) !== text) bodies[url] = renamed(text);
   }
-  if (network) {
-    assert.ok(Object.keys(bodies).length > 1, 'the page names its network');
-    replaced.set(network.url, network.body);
-    gone = PLAYED.network.url;
+  for (const [name, { url, body }] of Object.entries(networks)) {
+    assert.ok(Object.keys(bodies).length > 1, 'the page names its networks');
+    replaced.set(url, body);
+    gone.add(PLAYED[name].url);
   }
   for (const [url, body] of Object.entries(bodies)) replaced.set(url, body);
   const list = files.map(file => (file.url in bodies ? { ...file, hash: sha(bodies[file.url]), bytes: Buffer.byteLength(bodies[file.url]) } : file));
   replaced.set('sw.js', renamed(worker).replace(LIST, () => `const FILES = ${JSON.stringify(list)};`));
 }
 /** Another network that plays: this one with the last bit of its first weight turned. Where that lies says lib/network-pack.js. */
-async function anotherNetwork() {
-  const { url } = PLAYED.network, body = /^https:/.test(url) ? Buffer.from(await (await fetch(url)).arrayBuffer()) : await readFile(join(web, url));
+async function anotherNetwork(name) {
+  const { url } = PLAYED[name], body = /^https:/.test(url) ? Buffer.from(await (await fetch(url)).arrayBuffer()) : await readFile(join(web, url));
   body[8 + 8 * body.readUInt32LE(4) + body.readUInt32LE(8)] ^= 1;
-  return { body, sha256: sha(body), url: `network/network-${sha(body).slice(0, 12)}.bin` };
+  return { body, sha256: sha(body), url: `network/${name}-${sha(body).slice(0, 12)}.bin` };
 }
 
 const { check: run, report } = browserChecks(), browsers = new Set(), folders = [];
@@ -69,7 +70,7 @@ async function launch(userDataDir) {
 const close = async browser => { browsers.delete(browser); await browser.close(); };
 const profile = async () => { folders.push(await mkdtemp(join(tmpdir(), 'schafkopf-offline-'))); return folders.at(-1); };
 const check = (name, body) => run(name, async () => {
-  away = false; dropped = gone = null; count.clear(); replaced.clear(); refused.length = 0;
+  away = false; dropped = null; gone.clear(); count.clear(); replaced.clear(); refused.length = 0;
   Object.assign(headers, { 'Cache-Control': 'no-store' });
   try { await body(); } finally { for (const browser of [...browsers]) await close(browser); }
 });
@@ -122,7 +123,7 @@ try {
     assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
   await check('the network is there in flight mode too, once it has come', async () => {
-    const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'stark' });
+    const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'klein' });
     await plays(page);
     await stored(page);
     await close(first);
@@ -186,21 +187,30 @@ try {
     await page.waitForSelector(`header button[aria-label="${MENU(false)}"]`);
     assert.deepEqual([page.errors, other.errors], [[], []]);
   });
-  await check('a new version with another network brings it along, and plays with it though its first start is in flight mode', async () => {
-    const page = await open(await launch(await profile()), { opponent: 'stark' }), old = await page.title(), next = await anotherNetwork();
-    /** Which files of a network are kept, in one piece or in many. */
+  // Whom somebody has played with, one after another, and what the page has kept of it. Before there were two networks it noted nothing.
+  for (const [played, isNoted] of [[['network'], false], [['large'], true], [['large', 'network'], true]]) await check(`a new version with other networks brings only the one that was played with last, and plays with it though its first start is in flight mode: ${played.join(', then ')}${isNoted ? '' : ', without a note'}`, async () => {
+    const opponents = { network: 'klein', large: 'gross' }, last = played.at(-1), other = last === 'large' ? 'network' : 'large';
+    const page = await open(await launch(await profile()), { opponent: opponents[played[0]] }), old = await page.title(), next = { network: await anotherNetwork('network'), large: await anotherNetwork('large') };
+    /** Which files of a network are kept, in one piece or in many, and whether there is a note. */
     const held = async () => new Set(await page.evaluate(async () => (await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys()).map(({ url }) => url.split('/__network__/')[1].split('/')[0])));
-    const { network, runtime } = PLAYED;
+    const { runtime } = PLAYED, before = [runtime, ...played.map(name => PLAYED[name])].map(({ sha256 }) => sha256);
     await plays(page);
+    for (const name of played.slice(1)) {
+      await page.evaluate(opponent => localStorage.setItem('schafkopf.settings.v1', JSON.stringify({ opponent })), opponents[name]);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await started(page);
+      await plays(page);
+    }
     await stored(page);
-    assert.deepEqual(await held(), new Set([runtime.sha256, network.sha256]));
+    assert.deepEqual(await held(), new Set([...before, 'played']));
+    if (!isNoted) await page.evaluate(async () => { await (await caches.open('schafkopf-network-v1:/schafkopf/')).delete(new URL('__network__/played', location.href).href); });
     await publishNext(next);
     await looksForNext(page);
     // Until the new version takes over, the old one plays with its own, also when it is loaded again, and leaves the new one alone.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await started(page);
     await plays(page);
-    assert.deepEqual(await held(), new Set([runtime.sha256, network.sha256, next.sha256]));
+    assert.deepEqual(await held(), new Set([...before, next[last].sha256, 'played']));
     away = true;
     if (!WEBKIT) await page.setOfflineMode(true);
     await (await page.waitForSelector(NEXT_WAITS, { timeout: 60000 })).click();
@@ -209,8 +219,8 @@ try {
     await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click(LOAD)]);
     await started(page);
     await plays(page);
-    assert.deepEqual([await page.title(), await held()], [`${old} 2`, new Set([runtime.sha256, next.sha256])]);
-    assert.deepEqual([count.get(next.url), askedInVain(), page.errors], [1, [], []]);
+    assert.deepEqual([await page.title(), await held()], [`${old} 2`, new Set([runtime.sha256, next[last].sha256, 'played'])]);
+    assert.deepEqual([count.get(next[last].url), count.get(next[other].url), askedInVain(), page.errors], [1, undefined, [], []]);
   });
 } finally {
   for (const browser of [...browsers]) await close(browser);

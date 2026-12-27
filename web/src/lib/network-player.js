@@ -3,7 +3,8 @@
 import { FILES } from '../../network/files.js';
 import { deadline } from './awake.js';
 
-/** @typedef {{ state: 'off' | 'loading' | 'ready' | 'failed', part: number }} NetworkStatus `part` is how much of its files has come. */
+/** @typedef {{ state: 'off' | 'loading' | 'ready' | 'failed', part: number }} NetworkStatus `part` is how much of its files has come.
+ * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one. */
 
 /** Who waits for longer than this gets the careful player's move. A phone needs a second or so for a large network. */
 const PATIENCE = 5000;
@@ -20,6 +21,8 @@ export class NetworkPlayer {
   #create; #onStatus;
   /** @type {Worker | null} */
   #worker = null;
+  /** @type {Name} */
+  #name = 'network';
   /** @type {NetworkStatus} */
   #status = { state: 'off', part: 0 };
   /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (move: number) => void, fail: (error: Error) => void } | null} */
@@ -44,9 +47,12 @@ export class NetworkPlayer {
     return this.#status;
   }
 
-  /** Loads the network, unless it is there or on its way. */
-  start() {
-    if (this.#worker) return;
+  /** Loads this network, unless it is there or on its way. Another one is let go first: a phone has hardly room for two.
+   * @param {Name} name */
+  start(name) {
+    if (this.#worker && this.#name === name) return;
+    this.#end(new Error('Another network was chosen'));
+    this.#name = name;
     this.#late = this.#failures = 0;
     this.#begin();
   }
@@ -63,7 +69,7 @@ export class NetworkPlayer {
       worker.onerror = event => { event.preventDefault?.(); if (this.#worker === worker) this.#fail(new Error(event.message || 'The worker did not start')); };
       worker.onmessageerror = () => { if (this.#worker === worker) this.#fail(new Error('The worker was not understood')); };
       const loader = new URL('../../runtime/ort-wasm-simd-threaded.mjs', import.meta.url).href;
-      worker.postMessage({ files: FILES, base: document.baseURI, loader, isAlone: !globalThis.navigator?.serviceWorker });
+      worker.postMessage({ files: FILES, name: this.#name, base: document.baseURI, loader, isAlone: !globalThis.navigator?.serviceWorker });
     } catch (error) {
       this.#fail(error instanceof Error ? error : new Error(String(error)));
     }

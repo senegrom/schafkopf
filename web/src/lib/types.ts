@@ -101,9 +101,9 @@ export declare class Deal {
 }
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
-/** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the network, or the engine's own player. */
-export interface Settings { pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'stark' | 'einfach'; rules: Rules }
-/** How it stands with the network: `part` of its files has come. */
+/** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. */
+export interface Settings { pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach'; rules: Rules }
+/** How it stands with the network that is chosen: `part` of its files has come. */
 export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number }
 
 /** Pictures of one size in columns and rows; `size` is that of the whole sheet. */
