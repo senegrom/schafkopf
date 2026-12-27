@@ -4,7 +4,7 @@ import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
-async function look(name, width, height) {
+async function look(name, width, height, opponent = null) {
   const page = await (await browser.createBrowserContext()).newPage(), said = [], began = Date.now();
   page.on('console', message => message.type() === 'error' && said.push(message.text()));
   page.on('pageerror', error => said.push(String(error)));
@@ -26,6 +26,17 @@ async function look(name, width, height) {
   await page.tap('header button[aria-label^="Einstellungen"]');
   await wait(1200);
   await shot('settings');
+  if (opponent) {
+    const chosen = Date.now();
+    console.log(name, 'chooses', opponent, await tap(`^${opponent}$`));
+    await wait(700);
+    await shot('it loads');
+    await page.waitForSelector('main[data-network="ready"]', { timeout: 120000 }).then(() => console.log(name, opponent, 'ready after', Date.now() - chosen, 'ms'), () => console.log(name, opponent, 'NOT READY'));
+    await wait(500);
+    await shot('it is there');
+    const kept = await page.evaluate(async () => (await Promise.all((await caches.keys()).filter(key => key.includes('network')).map(async key => (await (await caches.open(key)).keys()).length))).join());
+    console.log(name, 'pieces kept:', kept, 'setting:', await page.evaluate(() => localStorage.getItem('schafkopf.settings.v1')));
+  }
   await tap('^Fertig$');
   await wait(600);
   // No to every question, and the first card that is open whenever it is our turn.
@@ -52,5 +63,5 @@ async function look(name, width, height) {
   console.log(name, 'errors:', JSON.stringify(said), 'network:', await page.$eval('main', main => main.dataset.network), 'worker:', worker);
 }
 
-await Promise.all([look('390', 390, 664), look('320', 320, 568)]);
+await Promise.all([look('390', 390, 664, 'stark'), look('320', 320, 568)]);
 await browser.close();
