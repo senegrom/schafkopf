@@ -127,9 +127,11 @@ export async function lookAtCards(shot) {
       const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172), isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
       if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours ${called} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
       if ([20, 60, 100, 140].every(high => lights(high).every(v => v < .06))) wrong.push(`${called} is empty`);
-      // On each side in three places, and there within the first point; a card on a broken point is put on a whole one.
+      // On each side in three places, and there within the first point; a card on a broken point is put on a whole one. The edge of the drawn cards is
+      // 3 parts of 100 wide, which on the smallest is 1.7 points of the photograph: where it lies between two of them, either has 15 parts of 100 of
+      // what is beside it, and is up to 34 lighter. The felt is 62 away from the ink, and the paper much more.
       const sides = [.2, .5, .8].flatMap(part => [[0, part, 1, 0], [1, part, -1, 0], [part, 0, 0, 1], [part, 1, 0, -1]]);
-      if (number < 3 && !sides.every(([x, y, dx, dy]) => [-.25, .25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 20)))) wrong.push(`${called} has no edge`);
+      if (number < 3 && !sides.every(([x, y, dx, dy]) => [-.25, .25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 45)))) wrong.push(`${called} has no edge`);
       for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
       const colour = { takes: [240, 200, 105], lifted: [109, 179, 255] }[ring];
       if (colour && !isNear(at(left - 1.5, top + height / 2), colour, 40)) wrong.push(`${called} has no ring`);
