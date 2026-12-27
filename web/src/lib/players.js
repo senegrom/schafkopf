@@ -10,8 +10,8 @@ const PASS = 32, PLAY = 33, RUFE = [34, 35, 36];
 
 /** The network with the engine at its side, for what it does and nobody at a table would. It learned from payments alone, without counting. So with hardly
  * a trump it calls a Sau, which brings it nothing more than "Weiter" and vexes whoever has her: where the engine finds a hand too thin for that, the
- * network says first what it would name, and passes if it is a Rufspiel. And in the last tricks the engine counts, and has the last word on every card.
- * Where the network has no move, neither has this one.
+ * network says first what it would name, and passes if it is a Rufspiel. And on every card the engine has the last word: it counts in the last tricks, and
+ * gives no points to the wrong side for nothing. Where the network has no move, neither has this one.
  * @param {(deal: Pick<import('./types.ts').Deal, 'question'>, signal: AbortSignal) => number | Promise<number>} network @returns {import('./types.ts').Player} */
 export function advised(network) {
   /** @param {import('./types.ts').Deal} deal @param {AbortSignal} signal @param {number} move */

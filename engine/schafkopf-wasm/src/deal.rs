@@ -427,7 +427,8 @@ impl Deal {
         Some(asked(&game))
     }
 
-    /// The move to be made in place of the one that a network has chosen: in the last tricks another card, if counting finds a better one.
+    /// The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the
+    /// last to play one that gives the other side less or his own more.
     pub fn counted(&self, action: usize) -> usize {
         if action < PASS {
             endgame::counted(&self.game, action as Card).into()
@@ -599,22 +600,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_card_of_the_last_tricks_is_changed_and_only_for_an_open_one() {
+    fn only_a_card_is_changed_and_only_for_an_open_one() {
         let (mut kept, mut changed) = (0, 0);
         every_state(|deals, _| {
             let deal = &deals[0];
             for action in 0..ACTIONS {
                 let better = deal.counted(action);
-                let is_late = deal.game.phase == Phase::Play && deal.game.trick >= 4;
                 if better == action {
                     kept += 1;
                     continue;
                 }
-                assert!(
-                    is_late && deal.game.legal() >> action & 1 == 1 && deal.game.legal() >> better & 1 == 1,
-                    "{action} becomes {better} after {:?}",
-                    deal.moves
-                );
+                let open = deal.game.legal();
+                assert!(action < PASS && open >> action & 1 == 1 && open >> better & 1 == 1, "{action} becomes {better} after {:?}", deal.moves);
                 changed += 1;
             }
         });

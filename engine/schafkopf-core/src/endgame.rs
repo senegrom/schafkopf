@@ -1,8 +1,10 @@
 //! The last tricks, counted out. A network plays them by what it has learned from other deals and does not count: it leaves a trump out that it
 //! could draw, or trumps where it should throw its only loser away, and loses games that are won. So in the last tricks its card is held against
 //! the others that are open. A few of the deals that fit all that its player knows are drawn, and each is played to its end by everybody at his
-//! best, with all hands open. Another card goes in place of the network's only if over these deals it pays more; or if it pays as much and
-//! brings more points, since a network that learns from payments alone gives points away where they no longer count, and people see that.
+//! best, with all hands open. Another card goes in place of the network's if over these deals it pays more.
+//!
+//! What pays the same is all one to a network that learns from payments alone, but not to whoever sees it: in every trick the last to play gives
+//! no Sau or Zehn away to the others while he has less to give, and keeps none from his own side.
 
 use std::cmp::Reverse;
 
@@ -15,48 +17,66 @@ const FROM: usize = 4;
 /// So many deals are counted out, if so many can be drawn, and fewer than the second number say nothing.
 const DEALS: usize = 16;
 const TOO_FEW: usize = 4;
-/// What another card has to bring more than the network's in one of them on average: in what is paid, or in points if it pays as much.
-const MORE_PAID: i32 = 2;
-const MORE_POINTS: i32 = 3;
+/// What another card has to be paid more than the network's in one of them on average.
+const MORE: i32 = 2;
 
 /// The card to be played in place of `card`, which a network has chosen for the seat whose turn it is; mostly that card itself. The same position
 /// always has the same answer, and what its player cannot know has no part in it (R38).
 pub fn counted(game: &Game, card: Card) -> Card {
     let open: Vec<Card> = if game.phase == Phase::Play { cards(game.legal() as u32).collect() } else { vec![] };
-    let (Some(mine), Some(contract)) = (open.iter().position(|other| *other == card), game.contract) else { return card };
-    if game.trick < FROM || open.len() < 2 {
+    if open.len() < 2 || !open.contains(&card) {
         return card;
     }
+    let paid = if game.trick < FROM { None } else { paid(game, &open) };
+    let of = |card: Card| paid.as_ref().map_or(0, |paid| paid[open.iter().position(|other| *other == card).expect("an open card")]);
+    let best = open.iter().copied().max_by_key(|other| (of(*other), Reverse(missed(game, *other)))).expect("two are open");
+    let card = if of(best) >= of(card) + MORE * DEALS as i32 { best } else { card };
+    seemly(game, card).filter(|other| of(*other) >= of(card)).unwrap_or(card)
+}
+
+/// What each of these cards pays the seat to move, over all the deals that are drawn; as if there were always as many of them, and nothing if there
+/// are too few.
+fn paid(game: &Game, open: &[Card]) -> Option<Vec<i32>> {
     let seat = game.turn;
     let mut rng = Rng(u64::from(game.played) << 32 | u64::from(game.hands[seat]));
-    let (unseen, mut table) = (Unseen::new(game), Table::new(contract));
-    let (mut paid, mut points, mut deals) = (vec![0; open.len()], vec![0; open.len()], 0);
+    let (unseen, mut table) = (Unseen::new(game), Table::new(game.contract?));
+    let (mut paid, mut deals) = (vec![0; open.len()], 0);
     for _ in 0..8 * DEALS {
         let Some(deal) = game.with_hands(unseen.draw(&mut rng)) else { continue };
         table.lay(&deal);
-        for (at, other) in open.iter().enumerate() {
-            let (taken, tricks) = table.after(&deal, *other);
-            paid[at] += deal.paid(seat, taken, tricks);
-            points[at] += (if deal.declares(seat) { taken } else { 120 - taken }) as i32;
+        for (paid, card) in paid.iter_mut().zip(open) {
+            let (points, tricks) = table.after(&deal, *card);
+            *paid += deal.paid(seat, points, tricks);
         }
         deals += 1;
         if deals == DEALS {
             break;
         }
     }
-    if deals < TOO_FEW {
-        return card;
+    (deals >= TOO_FEW).then(|| paid.iter().map(|paid| paid * DEALS as i32 / deals as i32).collect())
+}
+
+/// For the last to play, who knows whose trick it is and leaves it there: another card that does so too, if this one gives the others a Sau or a
+/// Zehn and that one no more than a König, or if the trick is his own side's and it is the other way round.
+fn seemly(game: &Game, card: Card) -> Option<Card> {
+    let (holder, above) = game.best().filter(|_| game.on_table == 3)?;
+    let is_ours = game.same_side(game.turn, holder)?;
+    let is_rich = |card: Card| points(card) >= 10;
+    if above & bit(card) != 0 || is_rich(card) == is_ours {
+        return None;
     }
-    let more = |of: &[i32], at: usize| of[at] - of[mine];
-    let pays = (0..open.len()).max_by_key(|at| (paid[*at], points[*at])).expect("two cards are open");
-    if more(&paid, pays) >= MORE_PAID * deals as i32 {
-        return open[pays];
+    let others = cards(game.legal() as u32 & !above).filter(|other| is_rich(*other) == is_ours);
+    if is_ours {
+        others.max_by_key(|other| (points(*other), Reverse(missed(game, *other))))
+    } else {
+        others.min_by_key(|other| missed(game, *other))
     }
-    let brings = (0..open.len()).filter(|at| more(&paid, *at) >= 0).max_by_key(|at| points[*at]).expect("the card itself is one of them");
-    if more(&points, brings) >= MORE_POINTS * deals as i32 {
-        return open[brings];
-    }
-    card
+}
+
+/// How much one misses a card, to compare it with others: least one that is no trump, then one with few points, then a low one.
+fn missed(game: &Game, card: Card) -> (bool, u8, u8) {
+    let contract = game.contract.expect("a game is named before a card is played");
+    (contract.trumps() & bit(card) != 0, points(card), contract.power(card))
 }
 
 /// The cards that the seat to move has not seen, and all the ways in which the other three may hold them as far as it can conclude.
@@ -398,13 +418,15 @@ mod tests {
         ("EGHS".find(&name[..1]).expect("a suit") * 8 + rank) as Card
     }
 
-    /// A deal by its seed after these moves: "-" is no or "Weiter", "+" is "Ich spiele", a number the game that is named, and the rest are cards.
+    /// A deal by its seed after these moves: "-" is no or "Weiter", "+" is "Ich spiele" or Kontra, a number the game that is named, and the rest are
+    /// cards.
     fn after(seed: u64, moves: &str) -> Game {
         let mut game = Game::new(Rules::default(), seed);
         for word in moves.split_whitespace() {
             game.apply(match word {
                 "-" => PASS,
-                "+" => PLAY,
+                "+" if game.phase == Phase::Say => PLAY,
+                "+" => KONTRA,
                 _ => word.parse().map_or_else(|_| card(word).into(), |name: usize| NAME + name),
             });
         }
@@ -515,33 +537,71 @@ mod tests {
         assert!(positions > 100 && most > 300, "{positions} positions with up to {most} deals");
     }
 
+    /// The same deal with the cards that the seat to move has not seen dealt anew; none if somebody could not have done then what he did.
+    fn dealt_anew(game: &Game, rng: &mut Rng) -> Option<Game> {
+        let mut unseen: Vec<Card> = cards(!game.played & !game.hands[game.turn]).collect();
+        for i in (1..unseen.len()).rev() {
+            unseen.swap(i, rng.below(i + 1));
+        }
+        let mut dealt = unseen.into_iter();
+        game.with_hands(std::array::from_fn(|seat| match game.hands[seat] {
+            own if seat == game.turn => own,
+            hand => dealt.by_ref().take(hand.count_ones() as usize).map(bit).sum(),
+        }))
+    }
+
     /// R38.
     #[test]
     fn what_a_seat_cannot_know_has_no_part_in_its_card() {
         let (mut changed, mut worlds) = (0, 0);
-        late(500, FROM, |game, rng| {
+        late(500, 0, |game, rng| {
             let open: Vec<Card> = cards(game.legal() as u32).collect();
             let card = open[rng.below(open.len())];
             let better = counted(game, card);
             assert!(open.contains(&better));
             changed += i32::from(better != card);
-            let Some(world) = game.with_hands(Unseen::new(game).draw(rng)) else { return };
+            let Some(world) = dealt_anew(game, rng) else { return };
             assert_eq!(counted(&world, card), better, "card {card} in {game:?}");
             worlds += 1;
         });
-        assert!(changed > 300 && worlds > 1_000, "{changed} cards changed, {worlds} worlds");
+        assert!(changed > 300 && worlds > 2_000, "{changed} cards changed, {worlds} worlds");
+    }
+
+    /// In the first tricks a card is changed only for one that leaves the trick to the same seat, and only from rich to poor or back, by whoever is
+    /// the last to play and knows whose trick it is.
+    #[test]
+    fn in_the_first_tricks_only_the_last_to_play_is_corrected_and_only_where_he_gives_the_wrong_side_too_much() {
+        let (mut kept, mut spared, mut given, mut unknown) = (0, 0, 0, 0);
+        late(400, 0, |game, _| {
+            if game.trick >= FROM {
+                return;
+            }
+            let open: Vec<Card> = cards(game.legal() as u32).collect();
+            for card in &open {
+                let (other, rich) = (counted(game, *card), points(*card) >= 10);
+                if other == *card {
+                    kept += 1;
+                    continue;
+                }
+                let (holder, above) = game.best().unwrap();
+                assert_eq!((game.on_table, game.same_side(game.turn, holder)), (3, Some(!rich)), "card {card} in {game:?}");
+                assert!(open.contains(&other) && (points(other) >= 10) != rich && above & (bit(*card) | bit(other)) == 0);
+                spared += i32::from(rich);
+                given += i32::from(!rich);
+            }
+            if game.on_table == 3 && game.same_side(game.turn, game.best().unwrap().0).is_none() {
+                unknown += 1;
+                assert!(open.iter().all(|card| counted(game, *card) == *card));
+            }
+        });
+        assert!(
+            kept > 5_000 && spared > 100 && given > 100 && unknown > 20,
+            "{kept} kept, {spared} spared, {given} given, {unknown} times unknown whose"
+        );
     }
 
     #[test]
-    fn the_first_tricks_and_a_single_card_are_left_as_they_are() {
-        let mut early = 0;
-        late(100, 0, |game, _| {
-            if game.trick < FROM {
-                assert!(cards(game.legal() as u32).all(|card| counted(game, card) == card));
-                early += 1;
-            }
-        });
-        assert!(early > 500);
+    fn a_single_card_is_left_as_it_is() {
         let game = after(
             9_000_000_000_056,
             "- + - - 3 - - - - SA - - - - GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8 EU H10 HU SU G10 EO HO G9 G7",
@@ -565,8 +625,22 @@ mod tests {
             assert_eq!(counted(&game, card(network)), card(better), "deal {seed}");
             assert_eq!(counted(&game, card(better)), card(better), "deal {seed}");
         }
-        // Last in a trick that the other side has, with SA SK S7, where the payment is the same whatever he plays: not the Sau.
-        let game = after(9_000_000_000_203, "- + - - 0 - - - - GA - - - - H10 G9 G7 H7 HU H8 GU G8 E7 SO G10 EA E8 E9 HK SU S8 EU HA E10 EK S10");
-        assert_ne!(counted(&game, card("SA")), card("SA"));
+    }
+
+    /// Cards that change nothing in the payment, and at which whoever sees them shakes his head.
+    #[test]
+    fn the_last_to_play_gives_the_others_no_more_than_he_must_and_his_own_side_all_he_can() {
+        for (seed, moves, network, better) in [
+            // The declarers have the sixth trick, and the called one has SA SK S7 for it.
+            (203, "- + - - 0 - - - - GA - - - - H10 G9 G7 H7 HU H8 GU G8 E7 SO G10 EA E8 E9 HK SU S8 EU HA E10 EK S10", "SA", "S7"),
+            // The first trick is the declarer's, with SA S7 E7, and the last to play has S10 SK.
+            (170, "+ - - - 0 - + - - - - SA - - - - S7 E7", "S10", "SK"),
+            // The second trick is his own side's, as the called Sau has shown, and he holds the HA back.
+            (80, "- + - - 1 - - - - G7 - - - - G9 G8 GA HK EO SU", "H8", "HA"),
+        ] {
+            let game = after(9_000_000_000_000 + seed, moves);
+            assert_eq!((game.on_table, counted(&game, card(network))), (3, card(better)), "deal {seed}");
+            assert_eq!(counted(&game, card(better)), card(better), "deal {seed}");
+        }
     }
 }

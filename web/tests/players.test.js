@@ -40,8 +40,9 @@ test('in the last tricks the engine has the last word', async () => {
   const no = [PASS, PASS, PASS, PASS], first = [PASS, PLAY, PASS, PASS, WENZ, ...no, ...cards('SA'), ...no], played = cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8');
   const [ace, ten] = cards('EU G10');
   assert.equal(await network(ten).player(Deal.restore(RULES, 0, hands, [...first, ...played]), signal), ace);
-  // Two tricks earlier its card is played as it says.
+  // Earlier its card is played as it says.
   const early = Deal.restore(RULES, 0, hands, [...first, ...played.slice(0, 7)]), open = [...early.question().mask].flatMap((can, move) => (can ? [move] : []));
+  assert.ok(open.length > 1);
   for (const card of open) assert.equal(await network(card).player(early, signal), card);
 });
 

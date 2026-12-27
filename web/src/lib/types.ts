@@ -94,7 +94,8 @@ export declare class Deal {
   /** For a network that wants to play: if that place would be the first, with a hand too thin for a Rufspiel, the question which game it would name;
    * null for every other hand, and at every other turn. */
   doubt(): Question | null;
-  /** The move to be made in place of the one that a network has chosen: in the last tricks another card, if counting finds a better one. */
+  /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
+   * play one that gives the other side less or his own more. */
   counted(move: number): number;
   free(): void;
 }

@@ -230,6 +230,15 @@ impl Game {
         (seat == partner || shown || self.re == Some(partner) || only_one).then_some(partner)
     }
 
+    /// Whether another seat is on the side of this one, if this one can know it.
+    pub fn same_side(&self, seat: usize, other: usize) -> Option<bool> {
+        if self.partner.is_none() || self.known_partner(seat).is_some() {
+            return Some(self.declares(seat) == self.declares(other));
+        }
+        // Who does not know the partner is not the partner itself, and so plays against the declarer or is the declarer.
+        (Some(other) == self.declarer && seat != other).then_some(false)
+    }
+
     /// What a seat sees of its own cards: only the first four when it is asked to knock.
     pub fn own_cards(&self, seat: usize) -> u32 {
         if self.phase == Phase::Knock {
@@ -846,6 +855,36 @@ mod tests {
                 assert_eq!(game.refusal(card), refused.filter(|_| closed), "{holds}, led {led:?}, ran away {ran}: card {card}");
             }
         }
+    }
+
+    /// Who is on whose side is known to nobody before he can conclude it, and then it is so.
+    #[test]
+    fn a_seat_knows_its_own_side_as_far_as_it_knows_the_partner() {
+        // Seat 0 has called the Gras-Sau, and seat 2 has it.
+        let mut game = named(QUIET, ["GO HO SO GU HU H10 HK G9", "", "GA G10 G8 EU HA S7 S8 S9", ""], RUF_GRAS);
+        let sides = |game: &Game| -> Vec<String> {
+            let sign = |seat: usize, other: usize| match game.same_side(seat, other) {
+                _ if seat == other => '.',
+                Some(is_ours) => {
+                    if is_ours {
+                        '+'
+                    } else {
+                        '-'
+                    }
+                }
+                None => '?',
+            };
+            (0..4).map(|seat| (0..4).map(|other| sign(seat, other)).collect()).collect()
+        };
+        assert_eq!(sides(&game), [".???", "-.??", "+-.-", "-??."], "the declarer knows nobody, the others know the declarer, and the partner all");
+        for name in ["G9", "EA", "GA", "SA"] {
+            // Whoever has nothing of the suit throws something away.
+            let open = game.legal() as u32;
+            game.apply(if open & bit(card(name) as Card) != 0 { card(name) } else { open.trailing_zeros() as usize });
+        }
+        assert_eq!(sides(&game), [".-+-", "-.-+", "+-.-", "-+-."], "the Sau has been played");
+        let solo = named(QUIET, ["EO GO HO SO EU GU EA E10", "", "", ""], SOLO_EICHEL);
+        assert_eq!(sides(&solo), [".---", "-.++", "-+.+", "-++."]);
     }
 
     /// R38: seat 1 runs away; seats 2 and 3 follow, and the declarer on seat 0 plays last.
