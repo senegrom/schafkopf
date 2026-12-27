@@ -72,46 +72,69 @@ export function look(large) {
   return [...wrong];
 }
 
-/** Which pictures on the cards are missing in a photograph of the screen, as sentences: a browser may leave one out until it has loaded it. The place of
- * a picture has many colours, and an empty one has a single one. Runs in the page. */
+/** What a photograph of the screen does not show of the cards that are drawn from pictures, as sentences: each has to be there as it was drawn, point for
+ * point. A browser may leave one out, or a part of it, and one that is stretched by a single point is blurred. Runs in the page. */
 export async function lookAtPictures(shot) {
-  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), missing = new Set();
+  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = new Set(), VEIL = [27, 66, 48], VEILED = .62;
   image.src = shot;
   await image.decode();
-  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
-  context.drawImage(image, 0, 0);
-  for (const picture of over.querySelectorAll('.card canvas')) {
-    const { left, top, right, bottom } = picture.getBoundingClientRect(), seen = picture.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-    if (right - left < 4 || left < seen.left || right > seen.right || top < seen.top || bottom > seen.bottom) continue;
-    const [x, y] = [left, top].map(edge => Math.ceil(edge * scale) + 1), { data } = context.getImageData(x, y, Math.floor(right * scale) - x - 1, Math.floor(bottom * scale) - y - 1), points = [];
-    for (let at = 0; at < data.length; at += 4 * 7) points.push([data[at], data[at + 1], data[at + 2]]);
-    const middle = [0, 1, 2].map(part => points.map(point => point[part]).toSorted((a, b) => a - b)[points.length >> 1]);
-    if (points.filter(point => point.some((value, part) => Math.abs(value - middle[part]) > 24)).length < .1 * points.length) missing.add(`${picture.closest('[aria-label]')?.getAttribute('aria-label')} has no picture`);
+  const surface = (width, height) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });
+  // A photograph that is kept as a JPEG is a little off everywhere.
+  const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/jpeg') ? 12 : 3;
+  photograph.drawImage(image, 0, 0);
+  for (const canvas of over.querySelectorAll('.card canvas')) {
+    const { left, top, right, bottom } = canvas.getBoundingClientRect(), frame = canvas.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    if (right - left < 4 || left < frame.left || right > frame.right || top < frame.top || bottom > frame.bottom) continue;
+    const { width, height } = canvas, copy = surface(width, height), veil = canvas.closest('.veiled') ? VEILED : 0, called = canvas.closest('[aria-label]')?.getAttribute('aria-label') ?? `the card at ${left.toFixed()} ${top.toFixed()}`;
+    copy.drawImage(canvas, 0, 0);
+    const drawn = copy.getImageData(0, 0, width, height).data, luma = (data, at) => .299 * data[at] + .587 * data[at + 1] + .114 * data[at + 2], veiled = luma(VEIL, 0) * veil;
+    // The mark of the card that led lies on it. The corners outside the edge are clear.
+    const mark = canvas.closest('.lying, td')?.querySelector('b')?.getBoundingClientRect(), points = [];
+    for (let y = 0; y < height; y += 2) for (let x = y % 4 / 2; x < width; x += 2) {
+      const [across, down] = [left + (x + .5) / scale, top + (y + .5) / scale], at = 4 * (y * width + x);
+      if (drawn[at + 3] === 255 && !(mark && across > mark.left - 2 && across < mark.right + 2 && down > mark.top - 2 && down < mark.bottom + 2)) points.push(at);
+    }
+    const middle = points.map(at => luma(drawn, at)).toSorted((a, b) => a - b)[points.length >> 1];
+    if (points.filter(at => Math.abs(luma(drawn, at) - middle) > 24).length < .1 * points.length || !points.length) { wrong.add(`${called} is empty`); continue; }
+    // Where the browser has put it, to the point.
+    let off = Infinity;
+    for (const dx of [0, -1, 1]) for (const dy of [0, -1, 1]) {
+      const { data } = photograph.getImageData(Math.round(left * scale) + dx, Math.round(top * scale) + dy, width, height);
+      off = Math.min(off, points.reduce((sum, at) => sum + Math.abs(luma(data, at) - luma(drawn, at) * (1 - veil) - veiled), 0) / points.length);
+    }
+    if (off > LIMIT) wrong.add(`${called} is not on the screen as it was drawn, ${off.toFixed(1)} off`);
   }
-  return [...missing];
+  return [...wrong];
 }
 
-/** What is wrong with a row of cards of the gallery, as sentences, by a picture of it: a trump has a dark line over a lighter bar right across its foot,
- * which is seen without colour too, and no other card has one; and a ring has its colour. `light` is how light the row is as a whole. Runs in the page. */
-export async function lookAtCards(row, shot) {
-  const image = new Image(), all = row.getBoundingClientRect(), wrong = [];
-  image.src = `data:image/png;base64,${shot}`;
+/** What is wrong with the rows of cards on a page of the gallery, as sentences, by a photograph of it: every card has its dark edge all around, a trump
+ * a dark line over a lighter bar right across its foot, which is seen without colour too, and no other card one, and a ring has its colour; and a veil
+ * darkens. Runs in the page. */
+export async function lookAtCards(shot) {
+  const image = new Image(), wrong = [], INK = [29, 26, 22];
+  image.src = shot;
   await image.decode();
-  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), context = canvas.getContext('2d', { willReadFrequently: true }), scale = image.width / all.width;
+  const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
   context.drawImage(image, 0, 0);
-  const at = (x, y) => [...context.getImageData(Math.round((x - all.left) * scale), Math.round((y - all.top) * scale), 1, 1).data].slice(0, 3);
+  const at = (x, y) => [...context.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data].slice(0, 3), isNear = (colour, other, by) => colour.every((v, i) => Math.abs(v - other[i]) < by);
   const light = rgb => rgb.map(v => v / 255).map(v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
   const across = Array.from({ length: 20 }, (_, step) => .12 + step * .04);
-  let sum = 0;
-  row.querySelectorAll('[data-trump]').forEach((slot, number) => {
-    const card = slot.firstElementChild, { left, top, width, height } = card.getBoundingClientRect(), { ring } = card.dataset;
-    const lights = high => across.map(x => light(at(left + x * width, top + high / 180 * height)));
-    const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172);
-    const isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
-    if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours card ${number} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
-    for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
-    const colour = { takes: [240, 200, 105], lifted: [109, 179, 255] }[ring];
-    if (colour && at(left - 1.5, top + height / 2).some((v, i) => Math.abs(v - colour[i]) > 40)) wrong.push(`card ${number} has no ring`);
+  const rows = [...document.querySelectorAll('.row')].map((row, number) => {
+    let sum = 0;
+    row.querySelectorAll('[data-trump]').forEach((slot, card) => {
+      const { left, top, width, height } = slot.firstElementChild.getBoundingClientRect(), { ring } = slot.firstElementChild.dataset, called = `card ${card} of row ${number}`;
+      const lights = high => across.map(x => light(at(left + x * width, top + high / 180 * height)));
+      const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172), isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
+      if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours ${called} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
+      // On each side in three places, and there within the first point.
+      const sides = [.2, .5, .8].flatMap(part => [[0, part, 1, 0], [1, part, -1, 0], [part, 0, 0, 1], [part, 1, 0, -1]]);
+      if (number < 3 && !sides.every(([x, y, dx, dy]) => [.25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 20)))) wrong.push(`${called} has no edge`);
+      for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
+      const colour = { takes: [240, 200, 105], lifted: [109, 179, 255] }[ring];
+      if (colour && !isNear(at(left - 1.5, top + height / 2), colour, 40)) wrong.push(`${called} has no ring`);
+    });
+    return sum;
   });
-  return { wrong, light: sum };
+  if (rows[3] > .5 * rows[1]) wrong.push('the veil is hardly seen');
+  return wrong;
 }

@@ -5,10 +5,10 @@
   import SettingsSheet from '../src/lib/SettingsSheet.svelte';
   import Cards from './Cards.svelte';
   import { PAGE } from '../src/lib/words.de.js';
-  import { pictures } from './pictures.js';
+  import { pictures, SIZES } from './pictures.js';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
-  // gallery.html?picture=...&cards=... shows one as the game would, with this set of cards. It is no part of the site.
+  // gallery.html?picture=...&cards=... shows one as the game would, with this set of cards; with &size=... all cards of the set. It is no part of the site.
   const asked = new URLSearchParams(location.search), name = asked.get('picture');
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
@@ -18,7 +18,7 @@
 </script>
 
 {#if name === 'cards'}
-  <Cards set={setOf(cards)} />
+  <Cards set={setOf(cards)} size={Number(asked.get('size'))} />
 {:else if shown}
   <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} saved={shown.saved} note={shown.note} {on} />
   {#if shown.sets}<SettingsSheet settings={{ ...shown.settings, cards }} sets={shown.sets} waits note={PAGE.otherWindows} onpace={nothing} ontwice={nothing} oncards={on.cards} onrestart={nothing} onupdate={nothing} onclose={nothing} />{/if}
@@ -26,7 +26,8 @@
 {:else}
   <ul>
     {#each SETS as set (set.id)}
-      {#each ['cards', ...Object.keys(pictures)] as listed (listed)}<li><a href="?picture={listed}&cards={set.id}">{listed}, {set.name}</a></li>{/each}
+      {#each SIZES as size (size)}<li><a href="?picture=cards&cards={set.id}&size={size}">all cards {size} wide, {set.name}</a></li>{/each}
+      {#each Object.keys(pictures) as listed (listed)}<li><a href="?picture={listed}&cards={set.id}">{listed}, {set.name}</a></li>{/each}
     {/each}
   </ul>
 {/if}
