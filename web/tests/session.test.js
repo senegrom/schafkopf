@@ -162,7 +162,7 @@ test('while the last trick is looked at nobody plays, not even you', async t => 
   assert.deepEqual([page.state.stage, choices.length], ['play', 7]);
   page.session.hold('last', true);
   page.session.choose(choices[0]);
-  assert.deepEqual([page.state.choices, page.saved.moves.length], [[], moves.length]);
+  assert.deepEqual([page.state.choices, page.saved.moves.length, page.state.stands], [[], moves.length, false], 'and there is no time that could stand');
   page.session.hold('last', false);
   assert.deepEqual(page.state.choices, choices);
   page.session.choose(choices[0]);

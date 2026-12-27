@@ -52,9 +52,10 @@ export class Adviser {
       if (tips === 'immer' && isUntried && (missing === null || missing === 'failed')) this.#ask();
     }
     // The time for Kontra begins with the tip that comes by itself. The session answers with another picture, for which this is called again.
-    const isAwaited = position.abort !== null && !position.isWanted && !position.most && network === 'ready' && state.window !== null;
-    if (isAwaited) position.most = setTimeout(() => session.hold('tip', false), MOST);
-    if (isAwaited || position.isWanted) session.hold('tip', true);
+    if (position.abort && !position.isWanted && !position.most && network === 'ready' && state.window !== null) {
+      position.most = setTimeout(() => session.hold('tip', false), MOST);
+      session.hold('tip', true);
+    }
   }
 
   /** You ask for a tip. Your time for Kontra stands from then on until you have answered, whatever comes of it. */
@@ -63,7 +64,11 @@ export class Adviser {
     if (!this.#tip || !this.#state || position.isThere || needless(this.#state)) return;
     position.isWanted = true;
     clearTimeout(position.most);
-    if (!position.abort && (network === 'ready' || network === 'failed')) this.#ask();
+    if (!position.abort && (network === 'ready' || network === 'failed')) {
+      // Why the last question brought nothing says nothing of this one.
+      this.#tell(tipOf(this.#state, {}));
+      this.#ask();
+    }
     this.#session?.hold('tip', true);
   }
 
@@ -73,9 +78,10 @@ export class Adviser {
     this.#isOver = true;
   }
 
-  /** Asks about the position that is on the screen. */
+  /** Asks about the position that is on the screen, once at a time. */
   #ask() {
     const position = this.#position, state = /** @type {State} */ (this.#state), session = /** @type {Session} */ (this.#session);
+    if (position.abort) return;
     const { signal } = position.abort = new AbortController();
     position.soon = setTimeout(() => this.#tell(tipOf(state, { state: 'asked' })), SOON);
     /** @param {Partial<Tip>} tip */
