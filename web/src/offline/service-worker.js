@@ -2,12 +2,18 @@
  * starts without a connection. The build puts the inventory of the site, each
  * file with its SHA-256, in the place of null (scripts/offline-build.mjs). */
 const FILES = /* OFFLINE_SITE */ null;
+/** The network that plays against you, and its runtime. Only a page that needs
+ * them asks for them, and keeps them by itself (lib/kept-files.js). */
+const NETWORK = /* OFFLINE_NETWORK */ null;
 const scope = new URL(self.registration.scope);
 // GitHub Pages projects share an origin. Never touch another app's caches.
-const CACHE = `schafkopf-offline-v1:${scope.pathname}`;
+const CACHE = `schafkopf-offline-v1:${scope.pathname}`, NETWORK_CACHE = `schafkopf-network-v1:${scope.pathname}`;
 // Stored under the hash of its content, once that has been checked: a new
 // version fetches only the files that have changed.
 const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href;
+const networkKey = entry => new URL(`__network__/${entry.hash}`, scope).href;
+// A file of the network may be kept in pieces, whose addresses begin alike.
+const isOfNetwork = url => NETWORK.some(entry => url.startsWith(networkKey(entry)));
 const entries = new Map(FILES.map(entry => [new URL(entry.url, scope).pathname, entry]));
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
   ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
@@ -81,6 +87,15 @@ function prepare() {
   })().finally(() => { preparing = null; });
   return preparing;
 }
+/** Brings this version's network along where another one is kept: else the
+ * first start after the update would be without any if it has no connection. */
+async function bringNetwork() {
+  try {
+    const cache = await caches.open(NETWORK_CACHE);
+    if ((await cache.keys()).every(({ url }) => isOfNetwork(url))) return;
+    for (const entry of NETWORK) if (!await cache.match(networkKey(entry))) await cache.put(networkKey(entry), new Response(await download(entry, { cache: 'no-store' })));
+  } catch { /* That is no reason to do without the update: the page asks for it once more. */ }
+}
 
 /** This installation's windows, controlled or not; other projects' pages on
  * the same origin are none of them. */
@@ -95,17 +110,20 @@ async function takeOver(asking) {
 /** Lets go of the files of earlier versions, but while a newer one arrives or
  * waits: it has counted its files as stored, and never looks again. */
 async function prune() {
-  const cache = await caches.open(CACHE), keep = new Set(FILES.map(keyFor));
-  for (const request of await cache.keys()) {
-    if (self.registration.installing || self.registration.waiting) return;
-    if (!keep.has(request.url)) await cache.delete(request);
+  const files = new Set(FILES.map(keyFor));
+  for (const name of [CACHE, NETWORK_CACHE]) {
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) {
+      if (self.registration.installing || self.registration.waiting) return;
+      if (!files.has(request.url) && !isOfNetwork(request.url)) await cache.delete(request);
+    }
   }
 }
 
 self.addEventListener('install', event => {
   // The page is told why before this worker is gone: storage that refused the
   // game refuses it again, and is not asked every few minutes (offline.js).
-  event.waitUntil(prepare().catch(async error => {
+  event.waitUntil(prepare().then(bringNetwork, async error => {
     for (const client of await windows()) client.postMessage({ type: 'SCHAFKOPF_INSTALL_FAILED', storage: Boolean(error.storage) });
     throw error;
   }));

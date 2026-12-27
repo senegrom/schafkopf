@@ -1,11 +1,12 @@
-/** Content-addressed inventory of the actual production output, written into its service worker. The network and its runtime are not on it: only those who play
- * against the network load them, and the page keeps them by itself (src/lib/kept-files.js). */
+/** Content-addressed inventory of the actual production output, written into its service worker. The network and its runtime are on a list of their own: only
+ * those who play against the network load them, and the page keeps them by itself (src/lib/kept-files.js). */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
+import { FILES as NETWORK } from '../network/files.js';
 import { copyNetwork, copyRuntimeAssets } from './runtime-assets.mjs';
 
-export async function buildOffline(root) {
+export async function buildOffline(root, network = Object.values(NETWORK)) {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(entry => !entry.isDirectory())
     .map(entry => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).filter(url => url !== 'sw.js' && !url.startsWith('network/')).sort();
   for (const needed of [/^index\.html$/, /^assets\/schafkopf_bg-[^/]+\.wasm$/]) if (!files.some(url => needed.test(url))) throw new Error(`Offline build has no file ${needed}`);
@@ -14,7 +15,8 @@ export async function buildOffline(root) {
     return { url, hash: createHash('sha256').update(data).digest('hex'), bytes: data.length };
   }));
   const worker = await readFile(new URL('../src/offline/service-worker.js', import.meta.url), 'utf8');
-  await writeFile(join(root, 'sw.js'), worker.replace('/* OFFLINE_SITE */ null', JSON.stringify(entries)));
+  const listed = network.map(({ url, bytes, sha256 }) => ({ url, hash: sha256, bytes }));
+  await writeFile(join(root, 'sw.js'), worker.replace('/* OFFLINE_SITE */ null', JSON.stringify(entries)).replace('/* OFFLINE_NETWORK */ null', JSON.stringify(listed)));
   return entries;
 }
 
