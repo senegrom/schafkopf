@@ -65,6 +65,15 @@ export class Store {
     }
   }
 
+  /** Takes the game from the window that has it, for this page to go on with it once it is loaded again. The same record with a blank after it is another
+   * text, so the other window stops at once and makes no move meanwhile. What a newer version has written is left alone here too. */
+  take() {
+    try {
+      const text = this.#storage?.getItem(SAVE_KEY);
+      if (text && !(parsed(text)?.format > FORMAT)) this.#storage?.setItem(SAVE_KEY, `${text} `);
+    } catch { /* Nothing is kept here, so no other window has the game. */ }
+  }
+
   close() {
     this.#open = false;
   }
