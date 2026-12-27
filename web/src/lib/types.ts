@@ -78,7 +78,7 @@ export type Does = 'seeks' | 'draws' | 'runs' | 'smears' | 'gives' | 'lowest' | 
 /** `who` are the places that `about` speaks of, else none; `count` is how many higher trumps are out if it speaks of them, else 0; `there` are the Augen of
  * the trick with this card. Of what it `does` at most two, in the order of the type, with the `suit` that it is about, or the `points` that it gives. */
 export interface Facts { about: About | null; who: Place[]; count: number; there: number; does: { what: Does; suit: number | null; points: number }[] }
-/** A hand in one game: its trumps, the Ober and the Unter among them, the Sauen beside them, and the suits of which it has no plain card. */
+/** A hand in one game: its trumps, the Ober and the Unter among them, the Sauen beside them, and the plain suits of which it has no card. */
 export interface Strength { trumps: number; ober: number; unter: number; saus: number; free: number[] }
 
 /** One deal. Moves: 0 to 31 a card, suit x 8 + rank (Eichel, Gras, Herz, Schellen; 7 8 9 U O K 10 A); 32 "Weiter" or "Nein"; 33 "Ich spiele"; 34 + n
@@ -221,12 +221,14 @@ export interface Button { id: string; words: string; small: string; faint: boole
 export interface SeatView { name: string; total: string; tag: string; won: number; next: boolean; words: string; card: number | null; led: boolean; takes: boolean }
 /** What stands over a card or on a button: the tip, or the network's share of another move; `spoken` goes with the name of the card. */
 export interface Flag { kind: 'tip' | 'share'; words: string; spoken: string }
-/** What is drawn. `seats` begins with you. `help`: some of it is on. `ask` is the button for a tip and what stands behind it, or the offer of help: in the
- * lower right corner of the table where the foot asks a question, else on this side of the foot. `flags` are by move; that of a Tout is for its switch. */
+/** The button for a tip, then for what stands behind it, and before all that the offer of help: in the lower right corner of the table where the foot asks a
+ * question, else on this side of the foot. */
+export interface Ask extends Button { id: 'tip' | 'more' | 'help'; place: 'corner' | 'left' | 'right' }
+/** What is drawn. `seats` begins with you. `help`: some of it is on. `flags` are by move; that of a Tout is for its switch. */
 export interface Picture {
   bar: string; stake: string; line: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
-  help: boolean; ask: (Button & { place: 'corner' | 'left' | 'right' }) | null; flags: Record<number, Flag>;
+  help: boolean; ask: Ask | null; flags: Record<number, Flag>;
 }
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
