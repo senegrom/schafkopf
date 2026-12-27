@@ -123,7 +123,7 @@ def too_little_memory(card_gb: float) -> str | None:
     takes of the card. Asked by the run itself, what it has taken so far is a part of that."""
     free, reserved = memory()
     mine, mine_reserved, _ = own_memory()
-    if free + mine < 4.5 or reserved - mine_reserved + card_gb + 3.5 > RESERVED_AT_MOST:
+    if free + mine < 4.0 or reserved - mine_reserved + card_gb + 3.5 > RESERVED_AT_MOST:
         return f"this PC has {free:.1f} GB of memory free and {reserved:.0f} GB reserved"
     return None
 
