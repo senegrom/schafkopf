@@ -87,13 +87,14 @@
   .by span { grid-area: 1 / 1; }
   .hidden { visibility: hidden; }
 
-  /* What can be chosen stands beside its name, and under it, if there is more to say, how it stands. That line keeps its place while it is empty, so
-     that nothing moves as the network comes. */
-  .row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
+  /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands, if there is more to
+     say; that line keeps its place while it is empty, so that nothing moves as the network comes. */
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
   .row p { margin: 0; }
   .row > p:first-child { min-width: 3.3em; }
-  .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-  .row .stands { grid-column: 1 / -1; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
+  .choice { flex: 1 1 8em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .paces { flex-basis: 12em; }
+  .stands { flex: 1 0 100%; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
   .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .twice input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
   .twice input:checked { border-color: var(--gold-words); background-color: var(--gold-words); background-image: var(--tick); }
@@ -104,8 +105,6 @@
     .sets { --small: 42px; }
     .many { --small: 30px; }
   }
-  /* Three buttons need more room than a very narrow phone has beside a name. */
-  @media (max-width: 319.98px) { .paces { grid-column: 1 / -1; } }
   /* Four sets of cards and all the rest have room on a phone, and in the window of a laptop, only so close together. */
   @media (max-height: 680px) and (orientation: portrait), (min-width: 761px) and (max-height: 760px) {
     h2 { margin-bottom: 2px; }
@@ -116,6 +115,9 @@
     .twice { margin-block: 2px; }
   }
   @media (max-height: 600px) and (orientation: portrait) {
+    .by { margin-bottom: 4px; }
+    .row { row-gap: 2px; }
+    .twice { min-height: 44px; margin-block: 0; }
     .many { --small: 21px; gap: 6px; }
     .many .set { padding-block: 5px 4px; }
     .many .chosen { padding-block: 4px 3px; }
@@ -129,8 +131,8 @@
     .twice { margin-block: 4px; }
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }
-    .choice { grid-column: 1 / -1; }
-    .row .stands { grid-area: 1 / 2; min-height: 0; font-size: .8125em; line-height: 1.25; }
+    .choice { order: 1; flex-basis: 100%; }
+    .stands { flex: 1; min-height: 0; font-size: .8125em; line-height: 1.25; }
   }
   /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
