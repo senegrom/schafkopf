@@ -84,7 +84,7 @@ const told = async page => yours(await record(page)).filter(({ phase, move }) =>
 /** Taps twice on what makes one move, or says one no. */
 async function moveOnce(page, selector) {
   const evening = await record(page), before = await told(page), { phase } = dealOf(evening).view(), isQuietNo = selector === LEFT && phase !== 'say';
-  if (selector === RIGHT && !evening.moves.length) await ownPress(true);
+  if (selector === RIGHT && phase === 'say') await ownPress(true);
   await doubleTap(page, selector);
   assert.equal((await record(page)).deal, evening.deal);
   const after = await told(page), what = `a double tap on ${selector}, asked for ${phase}`;

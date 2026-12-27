@@ -13,7 +13,7 @@ import { NETWORK, OPPONENTS, SETTINGS } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
-import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, waitsFor } from './game-page.mjs';
+import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, waitsFor, YES } from './game-page.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
@@ -101,7 +101,7 @@ async function play(page, isDone) {
     const now = await record(page), deal = dealOf(now);
     if (deal.turn() !== 0) continue;
     const move = deal.plain(.5);
-    if (!now.moves.length && move !== NO) await ownPress(true);
+    if (move === YES) await ownPress(true);
     if (what === 'name') await tap(page, gameButton(move - NAME));
     if (isCard(move)) await tap(page, cardButton(move)).catch(() => {});
     else if (await page.$(RIGHT) || move === NO) await tap(page, move === NO ? LEFT : RIGHT);

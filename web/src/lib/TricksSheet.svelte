@@ -44,7 +44,7 @@
   tbody :is(th, .points) { font-weight: 700; font-variant-numeric: tabular-nums; text-align: left; }
   tr .points { text-align: right; }
   div { --ring-wide: 2px; position: relative; width: min(48px, (100cqh / 8 - 6px) / 1.8); margin: auto; }
-  b { position: absolute; top: -4px; right: calc(100% - 1px); padding: 1px .3em; border: 1px solid var(--gold-words); border-radius: 5px; background: var(--felt-deep); font-size: max(.75em, 10.5px); line-height: 1.2; }
+  b { position: absolute; top: -4px; right: calc(100% - 1px); padding: 1px .3em; border: 1px solid var(--gold-words); border-radius: 5px; background: var(--felt-deep); font-size: .8em; line-height: 1.2; }
   @media (max-height: 500.98px) and (orientation: landscape) {
     table { --size-tricks: min(1rem, max(13px, 2.3vw)); }
     thead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }

@@ -85,9 +85,9 @@ export const CARDS_THERE = 'main[data-cards]';
 
 /** Waits until a press is one of its own: new buttons in the foot take none that
  * comes within 0.4 s of another, so that a double tap answers no second
- * question. `first` is for the first word of a deal, where "Ich spiele" takes
- * none for 1.6 s, as it comes where the button to the next deal was. */
-export const ownPress = (first = false) => new Promise(done => setTimeout(done, first ? 1700 : 450));
+ * question. `plays` is for "Ich spiele", which takes none in the first 1.6 s of
+ * a deal, as it comes where the button to the next deal was. */
+export const ownPress = (plays = false) => new Promise(done => setTimeout(done, plays ? 1700 : 450));
 
 /** Waits until a page is at rest: four frames in a row in which nothing moves
  * but the line that runs down over a question. Counted in the page, for a slow
