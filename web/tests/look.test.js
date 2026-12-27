@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { pictures } from '../gallery/pictures.js';
+import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { cardName, OPPONENTS, STRONG } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
@@ -73,14 +74,16 @@ test('a tap on the table is for the finger alone, and the menu is read with what
   assert.notEqual(menu(pictures.turn), menu(pictures['longest-say']));
 });
 
-test('the settings say who plays against you, and more of the strong ones only while they do not play', () => {
+test('the settings say who plays against you, how it stands with them while they do not play yet, and else what the strong ones cost', () => {
   const chosen = name => {
     const html = drawn(pictures[name]), group = html.slice(html.indexOf('aria-labelledby="opponent"')), [choice, line] = group.split(/<p class="stands[^>]*>/);
-    return [each(choice, /<button[^>]*aria-pressed="(true|false)"/g), plain(line.slice(0, line.indexOf('</p>')))];
+    assert.deepEqual(plain(choice).match(/stark|mittel|einfach/g), ['stark', 'mittel', 'einfach']);
+    return [Object.keys(OPPONENTS)[each(choice, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true')], plain(line.slice(0, line.indexOf('</p>')))];
   };
-  assert.deepEqual(chosen('settings'), [['true', 'false'], '']);
-  assert.deepEqual(chosen('settings-loading'), [['true', 'false'], STRONG.loading(0.4)]);
-  assert.deepEqual(chosen('settings-failed'), [['true', 'false'], STRONG.failed()]);
-  assert.deepEqual(chosen('settings-simple'), [['false', 'true'], '']);
-  assert.deepEqual(Object.keys(OPPONENTS), ['stark', 'einfach']);
+  const costs = STRONG.costs(FILES.large.bytes);
+  assert.deepEqual(chosen('settings'), ['klein', costs]);
+  assert.deepEqual(chosen('settings-simple'), ['einfach', costs]);
+  assert.deepEqual(chosen('settings-large'), ['gross', '']);
+  assert.deepEqual(chosen('settings-loading'), ['gross', STRONG.loading(0.4)]);
+  assert.deepEqual(chosen('settings-failed'), ['klein', STRONG.failed()]);
 });

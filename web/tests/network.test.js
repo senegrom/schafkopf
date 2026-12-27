@@ -6,6 +6,7 @@ import { FILES } from '../network/files.js';
 import { unpack } from '../src/lib/network-pack.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
+import { cacheStorage } from './fixtures/cache-storage.js';
 import { networkInNode } from './fixtures/network-in-node.js';
 
 const read = path => readFile(new URL(path, import.meta.url));
@@ -29,7 +30,8 @@ test('every half becomes the float of the same value, wherever it lies in the fi
   for (let half = 1; half < 0x7c00; half++) assert.ok(floats[half] > floats[half - 1] && floats[half | 0x8000] === -floats[half], `half ${half.toString(16)}`);
 });
 
-test('the files of the network are those on its list', async () => {
+test('the files of the networks are those on their list', async () => {
+  assert.deepEqual(Object.keys(FILES).sort(), ['large', 'network', 'runtime']);
   for (const listed of Object.values(FILES)) {
     const file = await fetched(listed);
     assert.deepEqual([file.length, sha256(file)], [listed.bytes, listed.sha256], listed.url);
@@ -49,10 +51,17 @@ test('the runtime is of the same release as the JavaScript that calls it, and th
   }
 });
 
-test('the worker plays every decision of the recorded deals as the training did, from the same planes', async t => {
-  const network = await networkInNode();
+for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker plays every decision of the recorded deals as the training did, from the same planes: ${name}`, async t => {
+  // The page notes which one has played last, once it is there and not before.
+  const kept = cacheStorage(), CACHE = `schafkopf-network-v1:${new URL('../', import.meta.url).pathname}`, note = new URL('../__network__/played', import.meta.url).href;
+  globalThis.caches = kept;
+  t.after(() => { delete globalThis.caches; });
+  await assert.rejects(networkInNode(name, { ...FILES, [name]: { ...FILES[name], url: 'network/none.bin' } }), /none\.bin was not loaded/);
+  assert.equal(kept.held(CACHE).includes(note), false);
+  const network = await networkInNode(name);
+  assert.equal(await (await (await kept.open(CACHE)).match(note)).text(), name);
   assert.equal(network.said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');
-  const deals = JSON.parse(await read('./fixtures/network-deals.json'));
+  const deals = JSON.parse(await read(`./fixtures/${name}-deals.json`)), learned = FILES[name].planes * 32;
   let asked = 0, kontra = 0, took = 0;
   for (const { seed, decisions } of deals) {
     const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = [...decisions];
@@ -62,8 +71,11 @@ test('the worker plays every decision of the recorded deals as the training did,
       // A move with nothing to choose is not in the sample.
       if (open.length > 1) {
         const [seen, played] = left.shift(), which = `deal ${seed}, decision ${decisions.length - left.length}`, begun = performance.now();
-        assert.equal(sha256(planes), seen, `${which}: the planes`);
-        move = await network.ask(deal);
+        assert.equal(sha256(planes.subarray(0, learned)), seen, `${which}: the planes`);
+        // An engine that makes more planes than the network has learned from has them at the end.
+        const more = new Uint8Array(learned + 3 * 32).fill(255);
+        more.set(planes.subarray(0, learned));
+        move = await network.ask({ question: () => ({ planes: more, mask }) });
         took += performance.now() - begun;
         asked++;
         assert.equal(move, played, `${which}, open are ${open}`);
@@ -74,6 +86,6 @@ test('the worker plays every decision of the recorded deals as the training did,
     assert.equal(left.length, 0, `deal ${seed} has no more decisions`);
     deal.free();
   }
-  assert.ok(kontra > 0, 'somebody says Kontra in the sample');
+  assert.ok(asked > least && (kontra > 0 || name === 'large'), 'there are enough of them, and in the longer sample somebody says Kontra');
   t.diagnostic(`${asked} decisions, ${(took / asked).toFixed(1)} ms each`);
 });

@@ -27,7 +27,7 @@ const SAID = [
   ...CLASSES.slice(1).map(level => words.said({ word: 'haette', class: level })),
   ...GAMES.flatMap(game => [words.gameName(game), words.called(game), words.said({ word: 'game', class: 1, game }), ...codes('Part').map(what => words.part({ what, count: 3 }, game))]),
   ...[...codes('reason'), 'tout'].flatMap(reason => SUITS.map(suit => words.why({ reason, suit: ['trump', 'less', 'tout'].includes(reason) ? null : suit }, 4))),
-  words.STRONG.loading(.41), words.STRONG.failed(), ...CLASSES.map(words.atLeast), ...codes('pace').map(pace => words.PACES[pace]), ...[0, 1, 2, 8].map(words.TRICKS), words.STAKE('×2'), words.MENU(false), words.MENU(true), words.names([0, 3]), words.names([1, 2, 3]), words.names([0]),
+  words.STRONG.loading(.41), words.STRONG.failed(), words.STRONG.costs(53e6), ...codes('opponent').map(opponent => words.OPPONENTS[opponent]), ...CLASSES.map(words.atLeast), ...codes('pace').map(pace => words.PACES[pace]), ...[0, 1, 2, 8].map(words.TRICKS), words.STAKE('×2'), words.MENU(false), words.MENU(true), words.names([0, 3]), words.names([1, 2, 3]), words.names([0]),
 ];
 const constants = Object.values(words).flatMap(value => (typeof value === 'function' ? [] : typeof value === 'string' ? value : Object.values(value))).filter(value => typeof value === 'string');
 /** A set of cards brings its own name and its maker's, so they stand with it. */
@@ -52,6 +52,7 @@ test('the sentences are those of the table', () => {
     ['Resi spielt mit der Gras-Sau', 'Du spielst ein Herz-Solo-Tout', 'Sepp spielt einen Wenz', 'Du hast einen Sie']);
   assert.deepEqual([words.called(gras), words.called(herz), words.names([1, 2, 3]), words.names([0, 3])], ['Mit der Gras-Sau', 'Herz-Solo-Tout', 'Resi, Sepp und Toni', 'Du und Toni']);
   assert.deepEqual([words.TRICKS(1), words.TRICKS(3), words.STAKE('×2')], ['1 Stich', '3 Stiche', 'Einsatz ×2']);
+  assert.deepEqual([words.STRONG.costs(53012345), words.STRONG.costs(52499999)], ['stark braucht 53 MB', 'stark braucht 52 MB']);
   assert.deepEqual([words.said({ word: 'haette', class: 5 }), words.said({ word: 'haette', class: 8 })], ['Ich hätte ein Solo', 'Ich hätte einen Wenz-Tout']);
   // A Tout and a Sie are lines of their own, so the game before them is named without.
   assert.deepEqual([['game', 1], ['laufende', 3], ['tout', 1]].map(([what, count]) => words.part({ what, count }, herz)), ['Herz-Solo', '3 Laufende', 'Tout']);

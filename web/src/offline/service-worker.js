@@ -5,8 +5,8 @@ const FILES = /* OFFLINE_SITE */ null;
 // Those that only some players need, the pictures of each set of cards. They
 // are stored once a page asks for them, and stay.
 const LATER = /* OFFLINE_LATER */ null;
-/** The network that plays against you, and its runtime. Only a page that needs
- * them asks for them, and keeps them by itself (lib/kept-files.js). */
+/** The networks that play against you, and their runtime. Only a page that
+ * needs them asks for them, and keeps them by itself (lib/kept-files.js). */
 const NETWORK = /* OFFLINE_NETWORK */ null;
 const scope = new URL(self.registration.scope);
 // GitHub Pages projects share an origin. Never touch another app's caches.
@@ -17,6 +17,8 @@ const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href
 const networkKey = entry => new URL(`__network__/${entry.hash}`, scope).href;
 // A file of the network may be kept in pieces, whose addresses begin alike.
 const isOfNetwork = url => NETWORK.some(entry => url.startsWith(networkKey(entry)));
+// Beside them the page notes which network this device has played with last.
+const PLAYED = new URL('__network__/played', scope).href;
 const entries = new Map([...FILES, ...LATER].map(entry => [new URL(entry.url, scope).pathname, entry]));
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
   ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
@@ -91,13 +93,26 @@ function prepare() {
   return preparing;
 }
 /** Brings this version's network along where another one is kept: else the
- * first start after the update would be without any if it has no connection. */
+ * first start after the update would be without any if it has no connection.
+ * Of two only the one that was played with last; earlier versions had the
+ * small one alone, and noted nothing. */
+async function bring() {
+  const cache = await caches.open(NETWORK_CACHE);
+  if ((await cache.keys()).every(({ url }) => url === PLAYED || isOfNetwork(url))) return;
+  const played = await (await cache.match(PLAYED))?.text() ?? 'network';
+  for (const entry of NETWORK.filter(({ name }) => name === 'runtime' || name === played)) {
+    if (!await cache.match(networkKey(entry))) await cache.put(networkKey(entry), new Response(await download(entry, { cache: 'no-store' })));
+  }
+}
+// Chrome ends an install after five minutes, and the update with it. On a slow
+// link the large network needs longer.
+const BRING_MS = 240000;
+/** That it does not come, or not in time, is no reason to do without the
+ * update: the page asks for it once more. */
 async function bringNetwork() {
-  try {
-    const cache = await caches.open(NETWORK_CACHE);
-    if ((await cache.keys()).every(({ url }) => isOfNetwork(url))) return;
-    for (const entry of NETWORK) if (!await cache.match(networkKey(entry))) await cache.put(networkKey(entry), new Response(await download(entry, { cache: 'no-store' })));
-  } catch { /* That is no reason to do without the update: the page asks for it once more. */ }
+  let timer;
+  await Promise.race([bring().catch(() => {}), new Promise(done => { timer = setTimeout(done, BRING_MS); })]);
+  clearTimeout(timer);
 }
 
 /** This installation's windows, controlled or not; other projects' pages on
@@ -113,7 +128,7 @@ async function takeOver(asking) {
 /** Lets go of the files of earlier versions, but while a newer one arrives or
  * waits: it has counted its files as stored, and never looks again. */
 async function prune() {
-  const files = new Set([...FILES, ...LATER].map(keyFor));
+  const files = new Set([PLAYED, ...[...FILES, ...LATER].map(keyFor)]);
   for (const name of [CACHE, NETWORK_CACHE]) {
     const cache = await caches.open(name);
     for (const request of await cache.keys()) {
