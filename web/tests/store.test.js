@@ -192,32 +192,25 @@ test('the settings begin at a normal pace with two taps and the first set of car
   assert.deepEqual(readSettings({ getItem() { throw new Error('denied'); } }), { ...normal, rules: RULES });
 });
 
-test('a window writes only the settings it has changed, over those another window has set meanwhile', () => {
+test('only what the player has chosen is written, over what another window or a newer version has set', () => {
   const site = browser(), one = site.window(), other = site.window(), kept = () => JSON.parse(site.records.get(SETTINGS_KEY));
-  const settings = readSettings(one);
-  let mine = writeSettings(one, settings, null);
-  assert.deepEqual(kept(), { pace: 'normal', twice: true, cards: CARDS });
-  writeSettings(other, { ...settings, pace: 'flott', cards: OTHERS }, writeSettings(other, readSettings(other), null));
-  mine = writeSettings(one, { ...settings, twice: false }, mine);
-  assert.deepEqual(kept(), { pace: 'flott', twice: false, cards: OTHERS });
-  const { setItem } = one;
-  one.setItem = () => assert.fail('nothing has changed');
-  assert.equal(writeSettings(one, { ...settings, twice: false }, mine), mine);
-  one.setItem = setItem;
-  mine = writeSettings(one, settings, mine);
-  assert.deepEqual(kept(), { pace: 'flott', twice: true, cards: OTHERS }, 'taken back');
-  // What a newer version has added stays, and nothing of the rules is ever written.
-  one.setItem(SETTINGS_KEY, JSON.stringify({ ...kept(), opponents: 'strong' }));
-  writeSettings(one, { ...settings, pace: 'ruhig' }, mine);
-  assert.deepEqual(kept(), { pace: 'ruhig', twice: true, cards: OTHERS, opponents: 'strong' });
+  assert.equal(writeSettings(one, { pace: 'flott' }), true);
+  assert.deepEqual(kept(), { pace: 'flott' }, 'nobody has chosen the cards, so another first set would be his');
+  writeSettings(other, { cards: OTHERS });
+  writeSettings(one, { twice: false });
+  assert.deepEqual(kept(), { pace: 'flott', cards: OTHERS, twice: false });
+  one.setItem(SETTINGS_KEY, JSON.stringify({ ...kept(), another: 'setting' }));
+  writeSettings(one, { twice: true });
+  assert.deepEqual(kept(), { pace: 'flott', cards: OTHERS, twice: true, another: 'setting' });
 });
 
-test('settings that cannot be written are tried again at the next change', () => {
-  const site = browser(), storage = site.window(), { setItem } = storage, settings = readSettings(storage);
+test('settings that cannot be written break nothing, and the page is told', () => {
+  const site = browser(), storage = site.window(), { setItem } = storage;
   storage.setItem = () => { throw new Error('QuotaExceededError'); };
-  assert.equal(writeSettings(storage, settings, null), null);
+  assert.equal(writeSettings(storage, { twice: false }), false);
   storage.setItem = setItem;
-  writeSettings(storage, { ...settings, twice: false }, null);
-  assert.deepEqual(JSON.parse(site.records.get(SETTINGS_KEY)), { pace: 'normal', twice: false, cards: CARDS });
-  assert.doesNotThrow(() => writeSettings(null, settings, null));
+  storage.setItem(SETTINGS_KEY, '{');
+  assert.equal(writeSettings(storage, { twice: false }), true);
+  assert.deepEqual(JSON.parse(site.records.get(SETTINGS_KEY)), { twice: false });
+  assert.doesNotThrow(() => writeSettings(null, { twice: false }));
 });
