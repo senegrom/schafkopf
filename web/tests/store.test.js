@@ -175,7 +175,7 @@ test('the rules are those of RULES.md: Kontra, a Re also by the partner, none of
 
 const [CARDS, OTHERS] = SETS.map(set => set.id);
 
-test('the settings begin at a normal pace with two taps, the first set of cards and the strong opponents, and each is read by itself', () => {
+test('the settings begin at a normal pace with two taps, the first set of cards, the strong opponents and no help, and each is read by itself', () => {
   const read = text => {
     const storage = browser().window();
     if (text !== undefined) storage.setItem(SETTINGS_KEY, text);
@@ -183,13 +183,17 @@ test('the settings begin at a normal pace with two taps, the first set of cards 
     assert.equal(rules, RULES, 'the rules are no setting');
     return settings;
   };
-  const normal = { pace: 'normal', twice: true, cards: CARDS, opponent: 'stark' };
+  const normal = { pace: 'normal', twice: true, cards: CARDS, opponent: 'stark', tips: 'aus', shares: false, offered: 0 };
   for (const text of [undefined, '', '{', 'null', '7', '[]', '{}', '{"pace":"quick","twice":1,"cards":0}', '{"cards":"a set that is no more"}', '{"rules":{"klopfen":true}}']) assert.deepEqual(read(text), normal, text);
   assert.deepEqual(read('{"pace":"flott"}'), { ...normal, pace: 'flott' });
   assert.deepEqual(read('{"pace":4,"twice":false}'), { ...normal, twice: false });
   assert.deepEqual(read('{"opponent":"einfach"}'), { ...normal, opponent: 'einfach' });
   assert.deepEqual(read('{"opponent":"strong"}'), normal);
-  assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}","opponent":"einfach"}`), { pace: 'ruhig', twice: false, cards: OTHERS, opponent: 'einfach' });
+  for (const tips of ['wunsch', 'immer', 'aus']) assert.deepEqual(read(JSON.stringify({ tips })), { ...normal, tips });
+  // A choice that only a later version has is none here.
+  for (const text of ['{"tips":"warnen"}', '{"tips":true}', '{"shares":"true"}', '{"shares":1}', '{"offered":-1}', '{"offered":1.5}', '{"offered":"2"}', '{"offered":null}', '{"offered":1e99}']) assert.deepEqual(read(text), normal, text);
+  assert.deepEqual(read('{"shares":true,"tips":"immer","offered":3}'), { ...normal, tips: 'immer', shares: true, offered: 3 });
+  assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}","opponent":"einfach"}`), { ...normal, pace: 'ruhig', twice: false, cards: OTHERS, opponent: 'einfach' });
   assert.deepEqual(readSettings(null), { ...normal, rules: RULES });
   assert.deepEqual(readSettings({ getItem() { throw new Error('denied'); } }), { ...normal, rules: RULES });
 });
@@ -206,6 +210,9 @@ test('only what the player has chosen is written, over what another window or a 
   assert.deepEqual(kept(), { pace: 'flott', cards: OTHERS, twice: true, another: 'setting' });
   writeSettings(one, { opponent: 'einfach' });
   assert.deepEqual([kept().opponent, readSettings(other).opponent], ['einfach', 'einfach']);
+  writeSettings(other, { tips: 'wunsch' });
+  writeSettings(one, { offered: 2 });
+  assert.deepEqual(kept(), { pace: 'flott', cards: OTHERS, twice: true, another: 'setting', opponent: 'einfach', tips: 'wunsch', offered: 2 });
 });
 
 test('settings that cannot be written break nothing, and the page is told', () => {

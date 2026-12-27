@@ -20,10 +20,15 @@ function stored(storage) {
 }
 
 /** Each setting is looked at by itself, so that one that cannot be read costs only itself.
- * @param {Storage | null} storage @returns {Settings} */
+ * @param {Storage | null} storage @returns {Required<Settings>} */
 export function readSettings(storage) {
-  const { pace, twice, cards, opponent } = stored(storage);
-  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'einfach' ? opponent : 'stark', rules: RULES };
+  const { pace, twice, cards, opponent, tips, shares, offered } = stored(storage);
+  return {
+    pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'einfach' ? opponent : 'stark',
+    // All help is off until it is chosen.
+    tips: tips === 'wunsch' || tips === 'immer' ? tips : 'aus', shares: shares === true, offered: Number.isSafeInteger(offered) ? Math.max(0, Number(offered)) : 0,
+    rules: RULES,
+  };
 }
 
 /** Writes what the player has chosen into the record as it stands now, and nothing else: another window may have set the rest meanwhile, and what
