@@ -46,6 +46,34 @@ test('a second window takes the game over with its first move, and the first one
   assert.deepEqual([saved(site).moves, first.told, second.told], [[33, 32, 32, 32], ['conflict'], ['conflict']]);
 });
 
+test('a window that is asked to go on takes the game at once, before it has made a move, and as often as it is asked', () => {
+  const site = browser(), first = open(site.window()), second = open(site.window());
+  first.store.read();
+  first.store.save(record([33]));
+  second.store.read();
+  second.store.save(record([33, 32]));
+  assert.deepEqual([first.told, second.told], [['conflict'], []]);
+  first.store.take();
+  assert.deepEqual(second.told, ['conflict'], 'the other one stops');
+  second.store.save(record([33, 32, 32]));
+  assert.deepEqual(first.store.read(), record([33, 32]), 'and makes no move any more');
+  second.store.take();
+  assert.deepEqual([first.told, second.store.read()], [['conflict', 'conflict'], record([33, 32])], 'there and back without a move');
+  second.store.save(record([33, 32, 32]));
+  assert.deepEqual([saved(site).moves, second.told], [[33, 32, 32], ['conflict']]);
+});
+
+test('there is nothing to take without a record, from a newer version, or where nothing is kept', () => {
+  const site = browser(), { store } = open(site.window()), newer = JSON.stringify(record([], { format: 2 }));
+  store.take();
+  assert.equal(site.records.size, 0);
+  site.records.set(SAVE_KEY, newer);
+  store.take();
+  assert.equal(site.records.get(SAVE_KEY), newer);
+  const refuse = () => { throw new Error('SecurityError'); };
+  for (const storage of [null, { getItem: refuse, setItem: refuse }]) assert.doesNotThrow(() => open(storage).store.take());
+});
+
 test('a window that heard nothing of the other one finds it out before it writes', () => {
   const site = browser(), deaf = open({ ...site.window(), listeners: null }), other = open(site.window());
   deaf.store.read();

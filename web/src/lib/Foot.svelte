@@ -3,19 +3,27 @@
   import type { Button as Choice, SeatView } from './types';
   import Button from './Button.svelte';
   import Tricks from './Tricks.svelte';
+  import { cameTooSoon } from './press.js';
 
   // Under the hand: the buttons when something is to be said, the harmless one left and the costly one right and red, and else you, between
   // the buttons of the play. A gold line over them runs down while a question waits only `window` milliseconds; it stands while the game does.
-  let { left = null, right = null, wide = false, window: time = null, paused = false, you, onpress }:
-    { left?: Choice | null; right?: Choice | null; wide?: boolean; window?: number | null; paused?: boolean; you: SeatView; onpress: (id: string) => void } = $props();
+  // `question` is another one with every question, also where the buttons are the same, and `deal` counts the deals.
+  let { left = null, right = null, wide = false, window: time = null, paused = false, question = '', deal = 0, you, onpress }:
+    { left?: Choice | null; right?: Choice | null; wide?: boolean; window?: number | null; paused?: boolean; question?: string; deal?: number; you: SeatView; onpress: (id: string) => void } = $props();
 
-  // New buttons take nothing at first: the second half of a double tap would answer a question nobody has read. One whose words change with the
-  // game you pick is not new.
-  const SETTLING = 400;
-  let shown = $derived(`${left?.id} ${right?.id}`);
+  // The second half of a double tap would answer a question nobody has read. A button whose words change with the game you pick is not new.
+  let shown = $derived(`${question} ${left?.id} ${right?.id}`);
   let since = 0;
   $effect.pre(() => { void shown; since = performance.now(); });
-  const chosen = (choice: Choice) => () => { if (performance.now() - since >= SETTLING) onpress(choice.id); };
+  // "Ich spiele" comes where "Nächstes Spiel" was: whoever taps there once too often would have to play. The deal is derived, for an effect that reads
+  // a prop itself runs with every picture.
+  const DEALING = 1600;
+  let latest = $derived(deal), dealt = 0;
+  $effect.pre(() => { void latest; dealt = performance.now(); });
+  const chosen = (choice: Choice) => (event: MouseEvent) => {
+    if (cameTooSoon(event, since) || choice.id === 'yes' && event.timeStamp - dealt < DEALING) return;
+    onpress(choice.id);
+  };
 
   // The line begins as long as the time that was left when the question came, and goes on from there after a pause.
   let asked = '', whole = $state(0);
@@ -35,7 +43,7 @@
       {#if you.tag || you.won}<p class="more">{#if you.tag}<b>{you.tag}</b>{/if}<Tricks won={you.won} /></p>{/if}
     </section>
   {/if}
-  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} main={wide} onpress={chosen(right)} /></div>{/if}
+  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} costs={wide} onpress={chosen(right)} /></div>{/if}
 </footer>
 
 <style>
@@ -66,6 +74,6 @@
     footer, .wide { display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
     footer:not(.wide) { --button-inner: 6px; }
     .you { display: none; }
-    .time { top: 1px; left: 8px; right: 8px; }
+    .time { position: static; flex: none; }
   }
 </style>

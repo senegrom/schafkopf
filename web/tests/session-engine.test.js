@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
+import { cards } from './fixtures/cards.js';
 import { clockFor } from './fixtures/clock.js';
-import { assertReloads, chance, doubles } from './fixtures/evening.js';
+import { assertReloads, chance, doubles, record, sitDown } from './fixtures/evening.js';
 import { walk } from './fixtures/walk.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
@@ -26,6 +27,30 @@ test('a page loaded again in any picture shows that picture', async t => {
   for (const seed of [3, 4, 5]) {
     const seen = await assertReloads(clock, { players: [null, plain, doubles, plain], random: chance(seed), Deal });
     assert.deepEqual(seen, ['bill -> full', 'play -> full', 'play -> named', 'say -> dealt']);
+  }
+});
+
+// Seat 3 plays with the Gras-Sau, which seat 1 has. Who doubles, with which word, whether the first card lies by then, and what the deal is multiplied by.
+const HANDS = 'E8 G8 GA H10 G9 S7 S9 S10 E7 GK H7 H8 E9 EK GU H9 G7 HK SO SK EO EA HO SA GO G10 HU SU EU E10 HA S8';
+const EXAMPLE_7 = [[2, [[2, 'kontra', true]]], [4, [[2, 'kontra', false], [1, 're', true]]], [4, [[4, 'kontra', false], [3, 're', false]]], [1, []]];
+
+test('example 7 of the rules comes out right from every seat, whichever way you say no before', async t => {
+  const clock = clockFor(t), KONTRA = 57, NO = 32;
+  for (const [stake, says] of EXAMPLE_7) for (const you of [1, 2, 3, 4]) for (const how of ['button', 'silence', 'card']) {
+    const doublesNow = (seat, { phase, trick }) => says.some(([who, word, lies]) => who === seat && word === phase && lies === (trick !== null));
+    const player = place => deal => (deal.question().mask[KONTRA] && doublesNow((you - 1 + place) % 4 + 1, deal.view()) ? KONTRA : deal.plain(0.5));
+    const saved = record({ seat: you - 1, cards: cards(HANDS), moves: [32, 32, 33, 32, 35] });
+    const page = await sitDown(clock, { saved, players: [null, player(1), player(2), player(3)], Deal });
+    for (let step = 0; !page.state.view.last && step < 100; step += 1) {
+      const { choices, view } = page.state, card = choices.find(move => move < NO);
+      if (choices.includes(KONTRA) && doublesNow(you, view)) page.session.choose(KONTRA);
+      else if (choices.includes(KONTRA) && how === 'button') page.session.choose(NO);
+      else if (card !== undefined && (how === 'card' || !choices.includes(KONTRA))) page.session.choose(card);
+      else if (card !== undefined) page.session.choose(NO);
+      else clock.pass(500);
+    }
+    assert.equal(page.state.view.stake, stake, `x ${stake} from seat ${you}, no by ${how}`);
+    page.session.dispose();
   }
 });
 

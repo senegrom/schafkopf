@@ -109,7 +109,7 @@ export async function walk(clock, evening, seen, Deal) {
     assert.deepEqual([anew, totals.reduce((sum, total) => sum + total, 0)], [false, 0]);
     assert.equal(bill !== null, stage === 'bill');
     const isQuestion = ['kontra', 're'].includes(view.phase);
-    if (window !== null) assert.ok(isQuestion && choices.includes(57) && !choices.some(isCard) && window > 0 && window <= 3000, `${window} ms for ${choices}`);
+    if (window !== null) assert.ok(isQuestion && choices.includes(57) && !choices.some(isCard) && window > 0 && window <= 6000, `${window} ms for ${choices}`);
     if (choices.length) assert.ok(!['dealt', 'thrown', 'sie', 'bill'].includes(stage));
     if (stage === 'full' || stage === 'thrown' || stage === 'bill') assert.equal(view.trick, null);
     if (stage === 'thrown') assert.equal(view.game, null);
@@ -117,7 +117,7 @@ export async function walk(clock, evening, seen, Deal) {
 
   const alive = () => pages.filter(page => page.isOpen && !page.told.includes('conflict'));
   const acts = {
-    time(_, ms = pick([50, 300, 700, 1500, 3200])) {
+    time(_, ms = pick([50, 300, 700, 1500, 6200])) {
       // The time of a held game stands still. Several windows live by one clock.
       for (let passed = 0; passed < ms; passed += STEP) {
         const asked = alive().filter(({ state }) => state.window !== null);
