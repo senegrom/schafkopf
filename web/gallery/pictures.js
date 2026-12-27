@@ -60,6 +60,7 @@ const PLAIN = {
   dealt: made({ stage: 'dealt', view: { turn: 1 } }),
   others: made({ view: { turn: 2, holder: 1, promised: 1, said: said(RESI) } }),
   speak: made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES] }),
+  'speak-no-call': made({ view: { turn: 0, said: said([1, 'weiter'], [2, 'weiter']), yes: { word: 'spiele', class: 1, least: 4 } }, choices: [NO, YES] }),
   name: made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1]) }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22),
     hand: { ...MINE, trumps: RUF }, held: { picked: 1 } }),
   'name-first': made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1 }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22) }),
