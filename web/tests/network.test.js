@@ -9,6 +9,8 @@ import init, { Deal } from '../src/wasm/schafkopf.js';
 import { networkInNode } from './fixtures/network-in-node.js';
 
 const read = path => readFile(new URL(path, import.meta.url));
+/** A file of the network, here or wherever it is hosted. */
+const fetched = async ({ url }) => (/^https:/.test(url) ? Buffer.from(await (await fetch(url)).arrayBuffer()) : read(`../${url}`));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 await init({ module_or_path: await read('../src/wasm/schafkopf_bg.wasm') });
 
@@ -28,15 +30,15 @@ test('every half becomes the float of the same value, wherever it lies in the fi
 });
 
 test('the files of the network are those on its list', async () => {
-  for (const { url, bytes, sha256: hash } of Object.values(FILES)) {
-    const file = await read(`../${url}`);
-    assert.deepEqual([file.length, sha256(file)], [bytes, hash], url);
+  for (const listed of Object.values(FILES)) {
+    const file = await fetched(listed);
+    assert.deepEqual([file.length, sha256(file)], [listed.bytes, listed.sha256], listed.url);
   }
 });
 
 test('the runtime is of the same release as the JavaScript that calls it', async () => {
   const { version } = JSON.parse(await read('../node_modules/onnxruntime-web/package.json')), { dependencies } = JSON.parse(await read('../package.json'));
-  assert.ok((await read(`../${FILES.runtime.url}`)).includes(`\0${version}\0`), `web/network has another runtime than ${version}`);
+  assert.ok((await fetched(FILES.runtime)).includes(`\0${version}\0`), `the runtime is not of ${version}`);
   assert.equal(dependencies['onnxruntime-web'], version, 'pinned, since a newer one would not fit');
 });
 
