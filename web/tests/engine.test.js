@@ -77,7 +77,7 @@ function next(deal, phase) {
 /** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
 function complaints(lines) {
   const file = fileURLToPath(new URL('../src/lib/engine-values.ts', import.meta.url)).replaceAll('\\', '/');
-  const source = ['import type { Bill, Deal, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
+  const source = ['import type { Bill, Deal, Facts, Strength, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
   const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler };
   const host = ts.createCompilerHost(options), read = host.getSourceFile;
@@ -93,11 +93,15 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
     keep('number[]', deal.choices());
     keep('Bill | null', deal.bill());
     for (let move = 0; move <= 58; move++) if (deal.why(move)) keep('Why', deal.why(move));
+    for (let card = 0; card < 32; card++) if (deal.facts(card)) keep('Facts', deal.facts(card));
+    const yes = deal.ifYes();
+    if (yes) assert.deepEqual(Object.entries(yes).map(([key, value]) => [key, value.constructor.name]), [['planes', 'Uint8Array'], ['mask', 'Uint8Array'], ['thin', 'Boolean']]);
   };
   for (let seat = 0; seat < 8; seat++) {
     const rules = seat < 4 ? RULES : { ...RULES, klopfen: true, farbwenz: true, geier: true };
     const deal = Deal.fresh(rules, seat % 4, random(), random());
     for (let game = 0; game < 23; game++) keep('ReturnType<Deal[\'sorted\']>', deal.sorted(game));
+    for (let game = 0; game < 23; game++) keep('Strength', deal.strength(game));
     for (look(deal); deal.turn() >= 0; look(deal)) deal.play(next(deal, deal.view().phase));
     const record = deal.record(), again = Deal.restore(rules, seat % 4, record.cards, record.moves);
     keep('ReturnType<Deal[\'record\']>', record);
@@ -125,7 +129,8 @@ test('what cannot be is an Error, and the engine plays on', () => {
     () => Deal.fresh(RULES, 4, 1, 2), () => Deal.fresh(RULES, undefined, 1, 2), () => Deal.fresh(RULES, 0, Math.PI / 4, 2), () => Deal.fresh(RULES, 0, 1, 2 ** 32),
     () => Deal.restore(RULES, 0, cards.slice(1), []), () => Deal.restore(RULES, 0, [...cards.slice(1), 32], []), () => Deal.restore(RULES, 0, null, []),
     () => Deal.restore(RULES, 0, cards, [99]), () => Deal.restore(RULES, 0, cards, [null]), () => Deal.restore(RULES, 0, cards, [YES, 1.5]),
-    () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23),
+    () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23), () => deal.strength(23), () => deal.strength(undefined),
+    () => deal.facts(undefined), () => deal.facts(-1),
   ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
   assert.deepEqual(deal.view(), before);
   deal.play(YES);
