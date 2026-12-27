@@ -4,7 +4,7 @@
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Sheet from './Sheet.svelte';
-  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NETWORK, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, TWICE } from './words.de.js';
+  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, STRONG, TWICE } from './words.de.js';
 
   // Which cards lie on the table, who plays against you, how fast the three play and how a card is played, and what else belongs to the page. Starting
   // anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new version, `note` why it could
@@ -12,7 +12,7 @@
   let { settings, network = { state: 'off', part: 0 }, saved = true, waits = false, note = '', onpace, ontwice, oncards, onopponent, onrestart, onupdate, onclose }:
     { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
-  let stands = $derived(settings.opponent === 'stark' && network.state !== 'off' ? NETWORK[network.state](network.part) : '');
+  let stands = $derived(settings.opponent !== 'stark' ? '' : network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? STRONG.failed() : '');
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau, in one small picture, as the others of a set come only when it is chosen.
@@ -88,8 +88,8 @@
   .by span { grid-area: 1 / 1; }
   .hidden { visibility: hidden; }
 
-  /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands, if there is more to
-     say; that line keeps its place while it is empty, so that nothing moves as the network comes. */
+  /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands with the strong
+     opponents until they are there; that line keeps its place while it is empty, so that nothing moves as they come. */
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
   .row p { margin: 0; }
   .row > p:first-child { min-width: 3.3em; }

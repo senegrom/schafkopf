@@ -100,10 +100,10 @@ export const NO = 'Nein';
 /** On the button that names your game, before you have picked one. */
 export const YOUR_GAME = 'Ich spiele …';
 
-// The line over the hand. Kontra is asked for once more when the first card lies.
+// The line over the hand. Kontra and Re are asked for once more when the first card lies.
 export const LINE = {
   speak: 'Spielst du?', higher: 'Hast du ein höheres Spiel?', name: 'Was spielst du?', lead: 'Du kommst raus', follow: 'Du bist dran',
-  kontra: 'Kontra?', stillKontra: 'Doch Kontra?', re: 'Re?', tout: 'Doch Tout?',
+  kontra: 'Kontra?', stillKontra: 'Doch Kontra?', re: 'Re?', stillRe: 'Doch Re?', tout: 'Doch Tout?',
   anew: 'Neu gegeben, der Stand bleibt',
 };
 /** @param {number} card */
@@ -171,11 +171,10 @@ export const TWICE = 'Karte zweimal antippen';
 export const OPPONENT = 'Gegner';
 /** The network, or the engine's own player. */
 export const OPPONENTS = { stark: 'stark', einfach: 'einfach' };
-/** How it stands with the network, under the choice of the opponents; `part` of it has come. */
-export const NETWORK = {
-  loading: (/** @type {number} */ part) => `Netz lädt: ${Math.floor(part * 100)} %`,
-  ready: () => 'Netz bereit',
-  failed: () => 'Netz nicht geladen, es spielt der einfache',
+/** Under that choice, where the strong ones do not play yet, or not now; `part` of what they need has come. Nobody has to know that it is a network. */
+export const STRONG = {
+  loading: (/** @type {number} */ part) => `Lädt: ${Math.floor(part * 100)} %, bis dahin einfach`,
+  failed: () => 'Nicht geladen, es spielen die einfachen',
 };
 /** Over the sets of cards, whose own names stand in cards/sets.js. */
 export const CARDS = 'Karten';

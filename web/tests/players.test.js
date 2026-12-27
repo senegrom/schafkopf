@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { advised } from '../src/lib/players.js';
+import { RULES } from '../src/lib/settings.js';
+import init, { Deal } from '../src/wasm/schafkopf.js';
+import { cards } from './fixtures/cards.js';
+
+await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
+
+const PASS = 32, PLAY = 33, RUF_EICHEL = 34, WENZ = 37;
+const { signal } = new AbortController();
+/** A network that says these moves one after another, and what it was asked: the open moves of each question. */
+function network(...says) {
+  const asked = [], ask = async deal => { asked.push([...deal.question().mask].flatMap((can, move) => (can ? [move] : []))); return says[asked.length - 1]; };
+  return { asked, player: advised(ask) };
+}
+// The first to speak has three small trumps and no Sau, the second a hand full of trumps.
+const HANDS = cards('H9 H8 H7 E8 GK G8 S10 S7 EO GO HO GU HA H10 HK E7 EU HU SU SO EA GA SA E9 E10 EK G10 G9 G7 SK S9 S8');
+const deal = moves => Deal.restore(RULES, 0, HANDS, moves);
+
+test('with hardly a trump the network names its game before it says that it plays, and passes if it is a Rufspiel', async () => {
+  for (const [named, said] of [[RUF_EICHEL, PASS], [RUF_EICHEL + 1, PASS], [RUF_EICHEL + 2, PASS], [WENZ, PLAY], [45, PLAY], [47, PLAY]]) {
+    const { asked, player } = network(PLAY, named);
+    assert.equal(await player(deal([]), signal), said, `game ${named}`);
+    assert.deepEqual([asked[0], asked[1][0], asked.length], [[PASS, PLAY], RUF_EICHEL, 2]);
+  }
+});
+
+test('a hand that is good enough is asked once, and so is one that passes, or that speaks after somebody who plays', async () => {
+  for (const [moves, says] of [[[PASS], PLAY], [[], PASS], [[PASS, PLAY, PASS], PLAY]]) {
+    const { asked, player } = network(says, RUF_EICHEL);
+    assert.deepEqual([await player(deal(moves), signal), asked.length], [says, 1]);
+  }
+});
+
+test('in the last tricks the engine has the last word', async () => {
+  // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out.
+  const hands = cards('GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7');
+  const no = [PASS, PASS, PASS, PASS], first = [PASS, PLAY, PASS, PASS, WENZ, ...no, ...cards('SA'), ...no], played = cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8');
+  const [ace, ten] = cards('EU G10');
+  assert.equal(await network(ten).player(Deal.restore(RULES, 0, hands, [...first, ...played]), signal), ace);
+  // Earlier its card is played as it says.
+  const early = Deal.restore(RULES, 0, hands, [...first, ...played.slice(0, 7)]), open = [...early.question().mask].flatMap((can, move) => (can ? [move] : []));
+  assert.ok(open.length > 1);
+  for (const card of open) assert.equal(await network(card).player(early, signal), card);
+});
+
+test('where the network has no move there is none, at once or once it has failed', async () => {
+  assert.ok(Number.isNaN(advised(() => NaN)(deal([]), signal)));
+  await assert.rejects(advised(() => Promise.reject(new Error('It answers too late')))(deal([]), signal), /too late/);
+  let turn = 0;
+  await assert.rejects(advised(async () => { if (turn++) throw new Error('The deal has changed'); return PLAY; })(deal([]), signal), /has changed/);
+});

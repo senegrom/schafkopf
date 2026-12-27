@@ -36,10 +36,17 @@ test('the files of the network are those on its list', async () => {
   }
 });
 
-test('the runtime is of the same release as the JavaScript that calls it', async () => {
+test('the runtime is of the same release as the JavaScript that calls it, and the licence says where its sources are and what else is in it', async () => {
   const { version } = JSON.parse(await read('../node_modules/onnxruntime-web/package.json')), { dependencies } = JSON.parse(await read('../package.json'));
-  assert.ok((await fetched(FILES.runtime)).includes(`\0${version}\0`), `the runtime is not of ${version}`);
+  const runtime = await fetched(FILES.runtime), licence = (await read('../public/LICENSE.txt')).toString();
+  assert.ok(runtime.includes(`\0${version}\0`), `the runtime is not of ${version}`);
   assert.equal(dependencies['onnxruntime-web'], version, 'pinned, since a newer one would not fit');
+  assert.ok(licence.includes(`https://github.com/microsoft/onnxruntime/tree/v${version}\n`));
+  // What gives each away inside the runtime, and what the licence has to say of it.
+  for (const [trace, notice] of [['Eigen', /^ {2}- Eigen, .*:\n {4}https:\/\/gitlab\.com\/libeigen\/eigen\/-\/tree\/[0-9a-f]{40}$/m], ['\0Result not representable\0Not a tty\0', /^ {2}- musl, .*: Copyright \(c\) 2005-2020 Rich\n {4}Felker, et al\.$/m]]) {
+    assert.ok(runtime.includes(trace), trace);
+    assert.match(licence, notice);
+  }
 });
 
 test('the worker plays every decision of the recorded deals as the training did, from the same planes', async t => {

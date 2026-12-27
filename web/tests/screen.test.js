@@ -19,7 +19,7 @@ const trick = (names, led, best) => ({ cards: cards(names), led, best });
 
 function stateOf(stage, { said = '', choices = [], window = null, bill = null, anew = false, deal = 12, ...view } = {}) {
   return { stage, choices, window, bill, anew, deal, totals: [-80, 120, -220, 180],
-    view: { phase: 'say', dealer: 0, turn: null, hand: MINE, gap: 6, hidden: 0, trumps: [], said: saidOf(said), holder: null, promised: 0, yes: null, game: null, declarer: null, partner: null,
+    view: { phase: 'say', repeats: false, dealer: 0, turn: null, hand: MINE, gap: 6, hidden: 0, trumps: [], said: saidOf(said), holder: null, promised: 0, yes: null, game: null, declarer: null, partner: null,
       stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
 }
 const named = more => ({ phase: 'play', said: NAMED, holder: 1, promised: 1, game: GRAS, declarer: 1, trumps: RUF, ...more });
@@ -130,6 +130,8 @@ test('5, before the lead somebody says Kontra or Re, and you may be asked for Re
   const kontra = look(stateOf('named', named({ said: `${NAMED}, toni kontra`, phase: 're', stake: 2, turn: 0, choices: [PASS, KONTRA, ...MINE], partner: 0 })));
   assert.deepEqual([kontra.stake, each(kontra, 'words'), each(kontra, 'tag'), buttons(kontra), kontra.right.id], ['×2', ['', 'Mit der Gras-Sau', '', 'Kontra'], ['gerufen', 'spielt', '', 'Kontra'], ['Nein', 'Re', true], 're']);
   assert.deepEqual([kontra.outline, kontra.line], [false, 'Re?'], 'the called Sau still lies at your place');
+  const once = repeats => look(stateOf('play', named({ said: `${NAMED}, toni kontra`, phase: 're', repeats, stake: 2, turn: 2, trick: trick('- GO - -', 1, 1), choices: [PASS, KONTRA], partner: 0 }))).line;
+  assert.deepEqual([once(false), once(true)], ['Re?', 'Doch Re?'], 'after a Kontra on the first card, and after one before it, to which you have said no');
   const re = look(stateOf('named', named({ said: `${NAMED}, toni kontra, resi re`, stake: 4, turn: 1 })));
   assert.deepEqual([re.stake, each(re, 'words'), each(re, 'tag')], ['×4', ['', 'Re', '', 'Kontra'], ['', 'Re', '', 'Kontra']]);
   const state = stateOf('named', named({ said: `${NAMED}, toni kontra`, game: HERZ, declarer: 0, phase: 'tout', stake: 2, turn: 0, choices: [PASS, 55] })), tout = look(state);
@@ -137,7 +139,7 @@ test('5, before the lead somebody says Kontra or Re, and you may be asked for Re
 });
 
 test('6, another plays: the card that led, the one that takes the trick so far, and who comes next', () => {
-  const lead = look(stateOf('play', named({ phase: 'kontra', turn: 2, trick: trick('- GO - -', 1, 1), choices: [PASS, KONTRA], window: 1200 })));
+  const lead = look(stateOf('play', named({ phase: 'kontra', repeats: true, turn: 2, trick: trick('- GO - -', 1, 1), choices: [PASS, KONTRA], window: 1200 })));
   assert.deepEqual([each(lead, 'card'), each(lead, 'led'), each(lead, 'takes'), each(lead, 'next')], [[null, card('GO'), null, null], [false, true, false, false], [false, true, false, false], [false, false, true, false]]);
   assert.deepEqual([buttons(lead), across(lead), lead.outline, each(lead, 'words'), lead.line], [['Nein', 'Kontra', true], NOTHING, false, ['', '', '', ''], 'Doch Kontra?'], 'asked for the second time');
   const later = look(stateOf('play', named({ turn: 3, trick: trick('- - HK -', 2, 2), won: [1, 0, 1, 0], last: trick('G10 G8 GA G9', 0, 2), partner: 2 })));
@@ -169,7 +171,7 @@ test('7, you play: an outline at your place, and the line says what to do or why
   assert.deepEqual([why('trump', null), why('suit', 1), why('sought', 1), why('stays', 3), why('only', 0)],
     ['Trumpf zugeben!', 'Gras zugeben!', 'Die Gras-Sau ist gesucht!', 'Die Sau darf noch nicht weg', 'Von Eichel nur die Sau']);
   // With the first card you may still say Kontra, without a limit, or play.
-  const asked = look(turn({ phase: 'kontra', said: NAMED, stake: 1, won: [0, 0, 0, 0], trick: trick('- - - GO', 3, 3), choices: [PASS, KONTRA, ...open] }));
+  const asked = look(turn({ phase: 'kontra', repeats: true, said: NAMED, stake: 1, won: [0, 0, 0, 0], trick: trick('- - - GO', 3, 3), choices: [PASS, KONTRA, ...open] }));
   assert.deepEqual([asked.line, asked.outline, buttons(asked)], ['Doch Kontra?', true, ['Nein', 'Kontra', true]]);
   // The eighth card goes by itself, so nothing asks for it.
   const eighth = look(turn({ choices: [], hand: [card('S9')], won: [3, 2, 1, 1] }));
@@ -184,7 +186,7 @@ test('7, where one card may go the game has lifted it, and the line says so, or 
   assert.equal(line('GA', { ...gras, trick: null }), 'Du kommst raus: nur Gras-Sau', 'you lead, and may not lead another Gras');
   assert.equal(line('GA', { ...gras, trick: trick('- - - GO', 3, 3) }), 'Du bist dran: nur Gras-Sau', 'a Gras-Ober is a trump, and seeks nobody');
   assert.equal(line('G10', { trick: gras.trick }), 'Du bist dran: nur Gras-Zehn');
-  assert.equal(line('GA', { ...gras, choices: [PASS, KONTRA, card('GA')], phase: 'kontra' }), 'Doch Kontra?', 'the question comes first');
+  assert.equal(line('GA', { ...gras, choices: [PASS, KONTRA, card('GA')], phase: 'kontra', repeats: true }), 'Doch Kontra?', 'the question comes first');
   assert.equal(line('GA G10', { trick: gras.trick }), 'Nochmal tippen: Gras-Zehn', 'a card that you have lifted yourself');
   const taken = look(stateOf('full', named({ turn: 0, last: trick('HO H9 HK S10', 2, 0), won: [2, 0, 1, 0], choices: cards('GA') })), { lifted: card('GA') });
   assert.equal(taken.line, 'Dein Stich', 'the trick is seen first');

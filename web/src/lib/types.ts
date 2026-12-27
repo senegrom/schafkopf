@@ -17,6 +17,8 @@ export interface Trick { cards: (number | null)[]; led: Place; best: Place }
 /** All that the person at the screen may know. */
 export interface View {
   phase: 'knock' | 'say' | 'name' | 'kontra' | 're' | 'tout' | 'play' | 'over';
+  /** Kontra or Re is asked for once more: before the first card it has been already. */
+  repeats: boolean;
   dealer: Place;
   /** Who speaks or plays next. In kontra, re and tout who plays the next card: who is asked shows nowhere. */
   turn: Place | null;
@@ -61,6 +63,9 @@ export interface Bill {
  * your own; no plain card of `suit` is in your hand; you promised more. */
 export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 'own' | 'missing' | 'less'; suit: number | null }
 
+/** What a network is asked: what its player knows, and which moves are open. */
+export interface Question { planes: Uint8Array; mask: Uint8Array }
+
 /** One deal. Moves: 0 to 31 a card, suit x 8 + rank (Eichel, Gras, Herz, Schellen; 7 8 9 U O K 10 A); 32 "Weiter" or "Nein"; 33 "Ich spiele"; 34 + n
  * the game n; 57 Kontra or Re; 58 Klopfen. Games n: 0 to 2 Rufspiel (Eichel, Gras, Schellen), 3 Wenz, 4 Geier, 5 to 8 Farbwenz, 9 to 12 Solo, n + 10 the
  * same as Tout. Classes: 1 Rufspiel, 2 Farbwenz, 3 Geier, 4 Wenz, 5 Solo, 6 to 9 the last four as Tout. What cannot be is thrown as an Error. */
@@ -85,7 +90,13 @@ export declare class Deal {
   /** null for a deal thrown in, and until the deal is over. */
   bill(): Bill | null;
   /** What that place knows, for the network, which divides by 255 itself. */
-  question(): { planes: Uint8Array; mask: Uint8Array };
+  question(): Question;
+  /** For a network that wants to play: if that place would be the first, with a hand too thin for a Rufspiel, the question which game it would name;
+   * null for every other hand, and at every other turn. */
+  doubt(): Question | null;
+  /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
+   * play one that gives the other side less or his own more. */
+  counted(move: number): number;
   free(): void;
 }
 

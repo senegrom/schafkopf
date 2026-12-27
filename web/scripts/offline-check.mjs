@@ -1,6 +1,7 @@
 /** The built site with its real service worker: it is stored by itself, starts
  * in flight mode after the browser was closed, and a new version waits for the
- * player. The server counts every request and can refuse, drop or replace any.
+ * player and brings its network along. The server counts every request and can
+ * refuse, drop or replace any.
  * ENGINE=webkit asks for Safari's engine, as far as its driver can do this. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -8,6 +9,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FILES as PLAYED } from '../network/files.js';
 import { LOAD_UPDATE, MENU, PAGE } from '../src/lib/words.de.js';
 import { beforeLoad, browserChecks, CARDS_THERE, launchChrome, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { inventory, untilStored } from './inventory.mjs';
@@ -17,11 +19,12 @@ const web = fileURLToPath(new URL('../', import.meta.url)), pictures = join(web,
 const html = await readFile(join(web, 'dist/index.html'), 'utf8'), { worker, always: files } = await inventory();
 const LIST = /^const FILES = (.*);$/m;
 const count = new Map(), refused = [], replaced = new Map(), headers = {};
-let away = false, dropped = null;
+let away = false, dropped = null, gone = null;
 const site = await serveSite({ headers, intercept(name, request) {
   count.set(name, (count.get(name) ?? 0) + 1);
   if (name === dropped) request.socket.destroy();
   if (away) { refused.push(request.url.slice(new URL(site.url).pathname.length)); return { status: 503 }; }
+  if (name === gone) return { status: 404 };
   if (replaced.has(name)) return { body: replaced.get(name) };
 } });
 /** What stands behind the site's address when a page is opened here. */
@@ -30,11 +33,30 @@ const OPENED = '?from=home-screen';
  * Safari's engine asks for the page that is opened, by its address, while a worker that is not running yet is started, and leaves the answer
  * aside once the worker has given its own (WebKit, ServiceWorkerFetchTask.cpp). The worker would ask for the page by its file's name. */
 const askedInVain = () => refused.filter(address => address !== 'sw.js' && !(WEBKIT && address === OPENED));
-/** The next version of the site: this one with another title. */
-function publishNext() {
-  const body = html.replace('</title>', ' 2</title>'), hash = createHash('sha256').update(body).digest('hex');
-  replaced.set('index.html', body);
-  replaced.set('sw.js', worker.replace(LIST, () => `const FILES = ${JSON.stringify(files.map(file => (file.url === 'index.html' ? { ...file, hash, bytes: Buffer.byteLength(body) } : file)))};`));
+const sha = body => createHash('sha256').update(body).digest('hex');
+/** The next version of the site: this one with another title and, if one is given, with another network in place of its own, which the server then has no
+ * longer. */
+async function publishNext(network = null) {
+  const bodies = { 'index.html': html.replace('</title>', ' 2</title>') };
+  const renamed = text => (network ? text.replaceAll(PLAYED.network.sha256, network.sha256).replaceAll(PLAYED.network.url, network.url) : text);
+  for (const { url } of files) {
+    const text = url.endsWith('.js') ? await readFile(join(web, 'dist', url), 'utf8') : '';
+    if (renamed(text) !== text) bodies[url] = renamed(text);
+  }
+  if (network) {
+    assert.ok(Object.keys(bodies).length > 1, 'the page names its network');
+    replaced.set(network.url, network.body);
+    gone = PLAYED.network.url;
+  }
+  for (const [url, body] of Object.entries(bodies)) replaced.set(url, body);
+  const list = files.map(file => (file.url in bodies ? { ...file, hash: sha(bodies[file.url]), bytes: Buffer.byteLength(bodies[file.url]) } : file));
+  replaced.set('sw.js', renamed(worker).replace(LIST, () => `const FILES = ${JSON.stringify(list)};`));
+}
+/** Another network that plays: this one with the last bit of its first weight turned. Where that lies says lib/network-pack.js. */
+async function anotherNetwork() {
+  const { url } = PLAYED.network, body = /^https:/.test(url) ? Buffer.from(await (await fetch(url)).arrayBuffer()) : await readFile(join(web, url));
+  body[8 + 8 * body.readUInt32LE(4) + body.readUInt32LE(8)] ^= 1;
+  return { body, sha256: sha(body), url: `network/network-${sha(body).slice(0, 12)}.bin` };
 }
 
 const { check: run, report } = browserChecks(), browsers = new Set(), folders = [];
@@ -47,7 +69,7 @@ async function launch(userDataDir) {
 const close = async browser => { browsers.delete(browser); await browser.close(); };
 const profile = async () => { folders.push(await mkdtemp(join(tmpdir(), 'schafkopf-offline-'))); return folders.at(-1); };
 const check = (name, body) => run(name, async () => {
-  away = false; dropped = null; count.clear(); replaced.clear(); refused.length = 0;
+  away = false; dropped = gone = null; count.clear(); replaced.clear(); refused.length = 0;
   Object.assign(headers, { 'Cache-Control': 'no-store' });
   try { await body(); } finally { for (const browser of [...browsers]) await close(browser); }
 });
@@ -69,6 +91,13 @@ async function open(browser, { offline = false, browserCache = false, opponent =
   return page;
 }
 const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
+const plays = page => page.waitForSelector('main[data-network="ready"]', { timeout: 60000 });
+/** Until a new version waits, which the page is told to look for. */
+async function looksForNext(page) {
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+  await page.waitForSelector(NEXT_WAITS, { timeout: 60000 });
+}
+const NEXT_WAITS = `header button[aria-label="${MENU(true)}"]`, LOAD = 'dialog[open] .buttons button:first-child';
 /** Your cards as they are read out, and all that is kept of the evening. */
 const evening = page => page.evaluate(() => ({ cards: [...document.querySelectorAll('.hand button')].map(card => card.ariaLabel), record: JSON.parse(localStorage.getItem('schafkopf.table.v1')) }));
 /** Waits until the whole game is on the device. */
@@ -93,13 +122,13 @@ try {
     assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
   await check('the network is there in flight mode too, once it has come', async () => {
-    const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'stark' }), ready = 'main[data-network="ready"]';
-    await page.waitForSelector(ready, { timeout: 60000 });
+    const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'stark' });
+    await plays(page);
     await stored(page);
     await close(first);
     away = true; count.clear();
     const cold = await open(await launch(folder), { offline: true });
-    await cold.waitForSelector(ready, { timeout: 60000 });
+    await plays(cold);
     assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
   // Only Chrome's driver can switch the browser's own cache.
@@ -134,30 +163,54 @@ try {
   await check('a new version waits for the player\'s word and for the other windows to close, and goes on with the same cards', async () => {
     const browser = await launch(await profile()), page = await open(browser), old = await page.title(), before = await evening(page);
     await stored(page);
-    publishNext();
-    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-    const menu = `header button[aria-label="${MENU(true)}"]`, load = 'dialog[open] .buttons button:first-child';
-    await page.waitForSelector(menu, { timeout: 60000 });
+    await publishNext();
+    await looksForNext(page);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await started(page);
     assert.equal(await page.title(), old, 'loading again brings nothing new by itself');
     const other = await open(browser);
     await page.bringToFront();
-    await (await page.waitForSelector(menu, { timeout: 60000 })).click();
-    await page.waitForSelector(load);
-    assert.equal(await page.$eval(load, button => button.textContent.trim()), LOAD_UPDATE);
-    await page.click(load);
+    await (await page.waitForSelector(NEXT_WAITS, { timeout: 60000 })).click();
+    await page.waitForSelector(LOAD);
+    assert.equal(await page.$eval(LOAD, button => button.textContent.trim()), LOAD_UPDATE);
+    await page.click(LOAD);
     await until(page, words => document.querySelector('dialog[open] .note')?.textContent === words, PAGE.otherWindows);
     await page.screenshot({ path: join(pictures, 'offline-update.png') });
     assert.deepEqual([await page.title(), await other.title()], [old, old]);
     await other.close();
     await ownPress();
-    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click(load)]);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click(LOAD)]);
     await started(page);
     assert.equal(await page.title(), `${old} 2`);
     assert.deepEqual(await evening(page), before);
     await page.waitForSelector(`header button[aria-label="${MENU(false)}"]`);
     assert.deepEqual([page.errors, other.errors], [[], []]);
+  });
+  await check('a new version with another network brings it along, and plays with it though its first start is in flight mode', async () => {
+    const page = await open(await launch(await profile()), { opponent: 'stark' }), old = await page.title(), next = await anotherNetwork();
+    /** Which files of a network are kept, in one piece or in many. */
+    const held = async () => new Set(await page.evaluate(async () => (await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys()).map(({ url }) => url.split('/__network__/')[1].split('/')[0])));
+    const { network, runtime } = PLAYED;
+    await plays(page);
+    await stored(page);
+    assert.deepEqual(await held(), new Set([runtime.sha256, network.sha256]));
+    await publishNext(next);
+    await looksForNext(page);
+    // Until the new version takes over, the old one plays with its own, also when it is loaded again, and leaves the new one alone.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await started(page);
+    await plays(page);
+    assert.deepEqual(await held(), new Set([runtime.sha256, network.sha256, next.sha256]));
+    away = true;
+    if (!WEBKIT) await page.setOfflineMode(true);
+    await (await page.waitForSelector(NEXT_WAITS, { timeout: 60000 })).click();
+    await page.waitForSelector(LOAD);
+    await ownPress();
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click(LOAD)]);
+    await started(page);
+    await plays(page);
+    assert.deepEqual([await page.title(), await held()], [`${old} 2`, new Set([runtime.sha256, next.sha256])]);
+    assert.deepEqual([count.get(next.url), askedInVain(), page.errors], [1, [], []]);
   });
 } finally {
   for (const browser of [...browsers]) await close(browser);

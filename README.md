@@ -4,9 +4,9 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 <https://senegrom.github.io/schafkopf/>.
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
-- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; and
-  two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever the network does not
-  come. `engine/schafkopf-ffi` serves many deals at once to
+- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; the last
+  tricks counted out; and two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever
+  the network does not come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
   [the riichi mahjong player](https://github.com/senegrom/mahjong), which joins the network of [Mortal](https://github.com/Equim-chan/Mortal)
@@ -40,13 +40,21 @@ the open move it rates highest: in the bidding, for Kontra and Re, and for every
 seats, with a judge beside it that saw every hand and said what each move was worth. Alone against three of the careful player it wins 5.5 points a deal,
 against three of the plain one 6.8, give or take 0.4, where a Rufspiel costs 20 and a Solo 50.
 
+In the page the engine stands at its side (`web/src/lib/players.js`), for what a network that learns from payments alone does badly. It does not count, so
+from the fifth trick on the engine does (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the player knows, plays each to its end
+with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep
+one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it nothing
+and spares its partner. With all this it wins 7.5 points a deal against three of the careful player, and 3.3 against three of itself without it, give or
+take 0.5 and 0.4.
+
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
 python -m neural.web network.onnx web                     # into web/network, its weights at half their size, with deals for the page's tests
 ```
 
 The page loads it in a worker with ONNX Runtime, built with only the operators that such networks need, once for all; both are checked by their SHA-256 and
-kept for play without a connection. Until they are there, and wherever they fail, the careful player moves.
+kept for play without a connection, piece by piece as they come, and a new version of the page brings its network along. Until they are there, and wherever
+they fail, the careful player moves.
 
 ## Licence
 

@@ -62,6 +62,14 @@ impl Deal {
     pub fn question(&self) -> Result<JsValue, JsError> {
         js(&told(self.0.question())?)
     }
+
+    pub fn doubt(&self) -> Result<JsValue, JsError> {
+        js(&self.0.doubt())
+    }
+
+    pub fn counted(&self, action: f64) -> Result<usize, JsError> {
+        Ok(self.0.counted(whole(action)?))
+    }
 }
 
 /// A number from the page. Taken as a `usize`, one that is missing would arrive as 0, and that is a card.

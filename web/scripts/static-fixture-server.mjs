@@ -12,10 +12,11 @@ const types = {
 };
 const MOUNT = '/schafkopf/';
 
-/** Serves root under /schafkopf/, as GitHub Pages does; headers are added to
- * every file served. intercept(name, request) runs first for every request
- * there. It may wait, to hold a response; return { status } to answer with
- * that status and no body, or { body } to serve those bytes under that name.
+/** Serves root under /schafkopf/, as GitHub Pages does, also from some byte of a
+ * file on; headers are added to every file served. intercept(name, request)
+ * runs first for every request there. It may wait, to hold a response; return
+ * { status } to answer with that status and no body, { body } to serve those
+ * bytes under that name, or { cut } to break the connection after so many.
  * Returning nothing serves the file. */
 export function createFixtureHandler({ root, headers = {}, intercept }) {
   return async (request, response) => {
@@ -57,13 +58,16 @@ export function createFixtureHandler({ root, headers = {}, intercept }) {
         // Read first: missing files must not become empty HTTP 200 responses.
         body = await readFile(actualFile);
       }
-      response.writeHead(200, {
+      const all = Buffer.from(body), from = Number(/^bytes=(\d+)-$/.exec(request.headers.range)?.[1] ?? 0), part = all.subarray(from);
+      response.writeHead(from ? 206 : 200, {
         'Content-Type': types[extname(file)] ?? 'application/octet-stream',
-        'Content-Length': Buffer.byteLength(body),
+        'Content-Length': part.length,
+        ...(from ? { 'Content-Range': `bytes ${from}-${all.length - 1}/${all.length}` } : {}),
         'X-Content-Type-Options': 'nosniff',
         ...headers,
       });
-      response.end(request.method === 'HEAD' ? undefined : body);
+      if (answer?.cut === undefined) response.end(request.method === 'HEAD' ? undefined : part);
+      else response.write(part.subarray(0, answer.cut), () => request.socket.destroySoon());
     } catch (error) {
       const status = ['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code) ? 404
         : ['EACCES', 'EPERM'].includes(error.code) ? 403 : 500;

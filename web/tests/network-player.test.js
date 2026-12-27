@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { NetworkPlayer } from '../src/lib/network-player.js';
-import { opponents } from '../src/lib/players.js';
+import { advised, opponents } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
@@ -29,7 +29,7 @@ const last = open => open.lastIndexOf(1), closed = open => open.indexOf(0);
 
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
-async function evening(t, workers, { chosen = () => 'stark' } = {}) {
+async function evening(t, workers, { chosen = () => 'stark', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
   const network = new NetworkPlayer(({ state }) => states.push(state), () => {
@@ -40,8 +40,8 @@ async function evening(t, workers, { chosen = () => 'stark' } = {}) {
   });
   network.start();
   await settled();
-  const opponent = opponents(chosen, network.play);
-  const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(3), Deal });
+  const opponent = opponents(chosen, advised(network.play));
+  const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
   let known = '';
   const pass = async ms => {
     for (const end = clock.now + ms; clock.now < end;) {
@@ -69,13 +69,26 @@ function theirs({ saved }, answer) {
   return made;
 }
 
-test('the network makes every move of the three, asked once for each of them, also where a single one is open', async t => {
-  const { page, made, states, pass } = await evening(t, [{}]);
-  while (page.state.stage !== 'bill') await pass(20);
-  const all = theirs(page, deal => last([...deal.question().mask]));
-  assert.ok(all.length > 24, `${all.length} moves`);
-  assert.deepEqual(all.filter(([move, wanted]) => move !== wanted), []);
-  assert.deepEqual([made.length, made[0].asked, states], [1, all.length, ['loading', 'ready']]);
+test('the network is asked for every move of the three, once for each of them, also where a single one is open, and the engine counts the last tricks', async t => {
+  let counted = 0;
+  for (const seed of [3, 4, 5, 6]) {
+    const { page, made, states, pass } = await evening(t, [{}], { seed });
+    while (page.state.stage !== 'bill') await pass(20);
+    let doubts = 0;
+    const all = theirs(page, deal => {
+      const move = last([...deal.question().mask]), better = deal.counted(move);
+      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the network.
+      if (move === 33 && deal.doubt()) doubts++;
+      if (better !== move) counted++;
+      return better;
+    });
+    assert.ok(all.length > 24, `${all.length} moves`);
+    assert.deepEqual(all.filter(([move, wanted]) => move !== wanted), []);
+    assert.deepEqual([made.length, made[0].asked, states], [1, all.length + doubts, ['loading', 'ready']]);
+    page.session.dispose();
+    t.mock.restoreAll();
+  }
+  assert.ok(counted > 0, 'some of the cards are the engine\'s');
 });
 
 test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
@@ -134,7 +147,7 @@ test('one that fails now and then stays', async t => {
 });
 
 test('files that do not come are asked for again after a minute, at once as the connection comes back, and no more once they are there', async t => {
-  const missing = { loads: [{ loading: .5 }, { failed: 'network/x was not loaded', isMissing: true }] };
+  const missing = { loads: [{ loading: .5 }, { failed: 'network/x was not loaded' }] };
   const { network, states, made, pass } = await evening(t, [missing, missing, {}, {}]);
   assert.deepEqual(states, ['loading', 'loading', 'failed']);
   await pass(55000);
@@ -149,20 +162,68 @@ test('files that do not come are asked for again after a minute, at once as the 
   assert.equal(made.length, 3);
 });
 
-test('one that did not start is tried again after a minute, three times in all, and then not before the player picks it anew', async t => {
-  const poor = { loads: [{ failed: 'no memory', isMissing: false }] };
-  const { network, made, pass } = await evening(t, [poor, poor, poor, poor, {}]);
-  await pass(55000);
-  assert.equal(made.length, 1);
-  await pass(10000);
-  assert.equal(made.length, 2);
-  await pass(200000);
+test('whatever kept it from starting, it is tried again after a minute, after two more, after four, and so on up to half an hour', async t => {
+  const clock = clockFor(t), born = [], kinds = [new Error('module workers are not supported'), { loads: [{ failed: 'no memory' }] }, { loads: [] }];
+  t.mock.method(console, 'warn', () => {});
+  let isWell = false, worker = null;
+  const network = new NetworkPlayer(() => {}, () => {
+    const kind = isWell ? {} : kinds[born.length % 3];
+    born.push(clock.now);
+    if (kind instanceof Error) throw kind;
+    worker = new MadeUpWorker(kind);
+    // Its script did not come: the browser says no more than that.
+    if (!worker.loads.length) queueMicrotask(() => worker.onerror({}));
+    return worker;
+  });
+  /** Somebody at the table asks for a move every ten seconds. */
+  const pass = async minutes => {
+    for (let turn = 0; turn < 6 * minutes; turn++) {
+      clock.pass(10000);
+      Promise.resolve(network.play({ question: () => ({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }) }, new AbortController().signal)).catch(() => {});
+      await settled();
+    }
+  };
+  /** After how many minutes each time. */
+  const waits = from => born.slice(from).map((at, index, all) => Math.floor((at - all[index - 1]) / 60000)).slice(1);
+  network.start();
+  await settled();
+  await pass(125);
+  assert.deepEqual([waits(0), network.status.state], [[1, 2, 4, 8, 16, 30, 30, 30].slice(0, born.length - 1), 'failed']);
+  assert.ok(born.length > 7);
+  // As the connection comes back it is tried at once, and the waits begin anew.
+  const before = born.length;
   network.retry();
   await settled();
-  assert.deepEqual([made.length, network.status.state], [3, 'failed']);
-  network.start();
+  assert.equal(born.length, before + 1);
+  await pass(8);
+  assert.deepEqual(waits(before), [1, 2, 4]);
+  isWell = true;
+  await pass(9);
+  assert.equal(network.status.state, 'ready');
+  // It has made its moves since, so that whatever comes next is the first time again.
+  const workers = born.length;
+  isWell = false;
+  worker.onerror({ message: 'the script is gone' });
+  await pass(4);
+  assert.deepEqual([born.length - workers, network.status.state], [2, 'failed']);
+});
+
+test('one that was let go for its late answers is tried again, and has one chance only until it has made a move', async t => {
+  const { network, made, pass } = await evening(t, [{ ms: 5300 }, { ms: 5300 }, {}]);
+  await pass(20000);
+  assert.deepEqual([made.length, made[0].asked, network.status.state], [1, 3, 'failed']);
   await pass(70000);
-  assert.deepEqual([made.length, network.status.state], [5, 'ready'], 'whoever picks it anew has all tries again');
+  assert.deepEqual([made.length, made[1].asked, network.status.state], [2, 1, 'failed']);
+  await pass(130000);
+  assert.deepEqual([made.length, network.status.state], [3, 'ready']);
+  assert.ok(made[2].asked > 4);
+  // From then on three have to be late in a row again.
+  made[2].ms = 5300;
+  const { asked } = made[2];
+  await pass(12000);
+  assert.deepEqual([made[2].asked - asked, network.status.state], [3, 'ready']);
+  await pass(6000);
+  assert.equal(network.status.state, 'failed');
 });
 
 test('one that stands still on its way is let go after a minute and a half in which nothing was heard of it, and tried again', async t => {

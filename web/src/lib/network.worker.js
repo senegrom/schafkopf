@@ -15,15 +15,9 @@ let session;
 /** @type {Promise<void>} */
 let last = Promise.resolve();
 
-/** @param {{ files: { network: import('./kept-files.js').KeptFile & { planes: number, moves: number }, runtime: import('./kept-files.js').KeptFile }, base: string, loader: string }} said */
-async function load({ files: { network, runtime }, base, loader }) {
-  let contents;
-  try {
-    contents = await keptFiles([runtime, network], base, part => self.postMessage({ loading: part }));
-  } catch (error) {
-    throw Object.assign(error, { isMissing: true });
-  }
-  const [wasm, packed] = contents;
+/** @param {{ files: { network: import('./kept-files.js').KeptFile & { planes: number, moves: number }, runtime: import('./kept-files.js').KeptFile }, base: string, loader: string, isAlone?: boolean }} said */
+async function load({ files: { network, runtime }, base, loader, isAlone }) {
+  const [wasm, packed] = await keptFiles([runtime, network], base, part => self.postMessage({ loading: part }), isAlone);
   ort.env.wasm.wasmPaths = { mjs: loader };
   ort.env.wasm.wasmBinary = wasm;
   session = await ort.InferenceSession.create(unpack(packed), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
@@ -51,7 +45,7 @@ self.onmessage = ({ data }) => {
         self.postMessage({ ready: true });
       } else self.postMessage({ id: data.id, move: await best(data.planes, data.mask) });
     } catch (error) {
-      self.postMessage(data.files ? { failed: String(error), isMissing: Boolean(error?.isMissing) } : { id: data.id, error: String(error) });
+      self.postMessage(data.files ? { failed: String(error) } : { id: data.id, error: String(error) });
     }
   });
 };

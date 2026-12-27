@@ -73,7 +73,7 @@ function bar({ stage, view, deal }) {
 
 /** @param {State} state @param {Held} held */
 function line({ stage, view, choices, anew }, held) {
-  const { phase, trick, last, promised, said } = view, cards = choices.filter(isCard);
+  const { phase, repeats, trick, last, promised, said } = view, cards = choices.filter(isCard);
   if (held.why) return why(held.why, promised);
   if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
   if (held.lifted !== null && hasLifted(cards, held)) return again(held.lifted);
@@ -81,7 +81,7 @@ function line({ stage, view, choices, anew }, held) {
   if (!choices.length) return '';
   if (stage === 'say') return phase === 'name' ? LINE.name : said.some(({ place }) => place === 0) ? LINE.higher : LINE.speak;
   if (phase === 'tout') return LINE.tout;
-  if (choices.includes(KONTRA)) return phase === 're' ? LINE.re : trick ? LINE.stillKontra : LINE.kontra;
+  if (choices.includes(KONTRA)) return phase === 're' ? (repeats ? LINE.stillRe : LINE.re) : repeats ? LINE.stillKontra : LINE.kontra;
   if (stage !== 'play') return '';
   if (cards.length > 1) return trick ? LINE.follow : LINE.lead;
   return isSought(view, cards[0]) ? why({ reason: 'sought', suit: cards[0] >> 3 }, promised) : only(trick ? 'follow' : 'lead', cards[0]);
