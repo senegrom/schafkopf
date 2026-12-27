@@ -34,7 +34,7 @@ npm run verify      # all that GitHub checks of the page before main is publishe
 
 ## The strong opponents
 
-The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.5 million,
+The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.3 million,
 `stark`, whose 53 MB are loaded only by those who choose it. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
 layers that weigh what both say of every move. It sees what its player knows, 205 planes made by `engine/schafkopf-core/src/observe.rs`, and plays the
 open move it rates highest: in the bidding, for Kontra and Re, and for every card. Both learned from nothing, by playing at all four seats, the small one

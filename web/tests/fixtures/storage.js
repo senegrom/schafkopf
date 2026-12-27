@@ -18,6 +18,7 @@ export function browser({ isSlow = false } = {}) {
           records.set(key, String(text));
           tell(window, key);
         },
+        removeItem(key) { if (records.delete(key)) tell(window, key); },
       };
       windows.push(window);
       return window;

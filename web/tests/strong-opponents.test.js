@@ -307,6 +307,17 @@ test('a large network that has failed is the one that is tried again', async t =
   assert.deepEqual([made.map(({ name }) => name), network.status.state], [['network', 'large', 'large', 'large'], 'ready']);
 });
 
+test('another choice begins anew: it is tried again after a minute, however often the one before has failed', async t => {
+  const fails = { loads: [{ failed: 'no memory' }] }, { network, made, pass } = await evening(t, [fails, fails, fails, fails, {}]);
+  await pass(190000);
+  assert.deepEqual([made.length, network.status.state], [3, 'failed'], 'after a minute, and after two more');
+  network.start('large');
+  await settled();
+  assert.deepEqual([made.length, network.status.state], [4, 'failed']);
+  await pass(65000);
+  assert.deepEqual([made.at(-1).name, network.status.state], ['large', 'ready']);
+});
+
 test('an answer to a deal that is over moves nobody in the next one', async t => {
   const { page, made, pass, clock } = await evening(t, [{ ms: 300 }]);
   while (!made[0].asked) await pass(20);

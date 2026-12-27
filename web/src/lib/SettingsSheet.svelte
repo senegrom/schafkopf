@@ -44,7 +44,7 @@
         <div class="choice">
           {#each Object.keys(OPPONENTS) as Settings['opponent'][] as id (id)}<Button words={OPPONENTS[id]} pressed={settings.opponent === id} onpress={() => onopponent(id)} />{/each}
         </div>
-        <p class="stands">{stands}</p>
+        <p class="stands" data-room={STRONG.failed()}><span>{stands}</span></p>
       </div>
     </section>
     <section>
@@ -91,12 +91,14 @@
   .hidden { visibility: hidden; }
 
   /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands with the chosen
-     opponents until they are there, or what the strong ones cost; that line keeps its place while it is empty, so that nothing moves as they come. */
+     opponents until they are there, or what the strong ones cost; it always has room for the longest of its sentences, so that nothing moves as they come. */
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
   .row p { margin: 0; }
   .row > p:first-child { min-width: 3.3em; }
   .choice { flex: 1 1 12em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-  .stands { flex: 1 0 100%; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
+  .stands { flex: 1 0 100%; display: grid; font-size: .9375em; line-height: 1.35; }
+  .stands span, .stands::after { grid-area: 1 / 1; }
+  .stands::after { content: attr(data-room); visibility: hidden; }
   .help { margin-block: 14px 12px; }
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
@@ -121,7 +123,7 @@
     /* What has to be said takes the place of the title, which a screen reader has all the same. */
     h2:has(+ .halves :is(.note, .question)) { display: none; }
     .row { row-gap: 2px; }
-    .stands { min-height: 1.25em; font-size: .8125em; line-height: 1.25; }
+    .stands { font-size: .8125em; line-height: 1.25; }
     .help { margin-block: 6px; }
     .sets { --small: 20px; gap: 6px; }
     .set { padding-block: 5px 4px; }
@@ -140,9 +142,13 @@
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }
     .choice { order: 1; flex-basis: 100%; }
-    .stands { flex: 1; min-height: 0; font-size: .8125em; line-height: 1.25; }
+    .stands { flex: 1 1 9em; align-items: center; font-size: .8125em; line-height: 1.25; }
   }
   /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
-  @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
+  @media (max-height: 300px) and (orientation: landscape) {
+    h2 { display: none; }
+    .sets { margin-bottom: 4px; }
+    .by { margin-bottom: 0; }
+  }
   a { display: grid; place-items: center; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); color: inherit; font-size: var(--size-button); font-weight: 700; text-decoration: none; }
 </style>

@@ -6,6 +6,8 @@
   import { Adviser } from './lib/adviser.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
+  import { markStart, wasCutOff } from './lib/heavy-start.js';
+  import { notePlayed } from './lib/kept-files.js';
   import { NetworkClient } from './lib/network-client.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { opponents, strong } from './lib/players.js';
@@ -35,11 +37,14 @@
 
   // The network that is chosen plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
-  const network = new NetworkClient(status => { networkStatus = status; look(); });
+  /** Marks that the large network has come and gets ready, but not on a page that nobody sees: that may be closed at any time, and not for want of memory alone. */
+  const mark = ({ state, part }: NetworkStatus) => markStart(storage, settings.opponent === 'gross' && state === 'loading' && part === 1 && !document.hidden);
+  const network = new NetworkClient(status => { networkStatus = status; mark(status); look(); });
   const opponent = opponents(() => settings.opponent, strong(network));
-  /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one. */
+  /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one; without them a new
+   * version of the game has no large one to bring either. */
   const seat = () => {
-    if (settings.opponent === 'einfach' && settings.tips === 'aus') network.stop();
+    if (settings.opponent === 'einfach' && settings.tips === 'aus') { network.stop(); notePlayed('network', document.baseURI); }
     else network.start(settings.opponent === 'gross' ? 'large' : 'network');
   };
 
@@ -134,7 +139,8 @@
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
     opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
-    tips: (tips: Settings['tips']) => { set({ tips }); seat(); look(); },
+    // No tip brings back a large network over which the browser has closed the page: that is for whoever chooses it again.
+    tips: (tips: Settings['tips']) => { set({ tips }); if (settings.opponent === 'einfach') seat(); else network.retry(); look(); },
     shares: (shares: boolean) => set({ shares }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
@@ -151,6 +157,8 @@
     session?.dispose();
     adviser.drop();
     network.stop();
+    // Whatever is set in the other window, nothing is loaded here any more.
+    session = null;
     change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
   }
@@ -163,7 +171,8 @@
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
     session.hold('away', document.hidden);
-    seat();
+    if (settings.opponent === 'gross' && wasCutOff(storage)) networkStatus = { state: 'failed', part: 0 };
+    else seat();
   }
 
   /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */
@@ -191,7 +200,7 @@
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
-    const away = () => { session?.hold('away', document.hidden); if (!document.hidden) askAgain(); };
+    const away = () => { session?.hold('away', document.hidden); if (network.status.state === 'loading') mark(network.status); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
     const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
