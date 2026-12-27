@@ -10,7 +10,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { SETS } from '../src/cards/sets.js';
 import { RULES } from '../src/lib/settings.js';
-import { ALL_TRICKS, said as spoken, SAID, SETTINGS, TIP } from '../src/lib/words.de.js';
+import { ALL_TRICKS, MORE, said as spoken, SAID, SETTINGS, TIP } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, until, WEBKIT, WINDOWS } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
@@ -272,6 +272,16 @@ async function lookAround({ page, press, wrong, where }, show) {
   if (!before.equals(await points(page))) wrong.push(`${where}: the table is another after a look around`);
 }
 
+/** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. */
+async function lookBehind({ page, press, wrong, where }, show) {
+  if (await page.evaluate(() => document.querySelector('.ask button')?.textContent.trim()) !== MORE) return;
+  const before = await points(page);
+  await press('.ask button');
+  await show('more');
+  await press('.buttons button');
+  if (!before.equals(await points(page))) wrong.push(`${where}: the table is another after a look behind the tip`);
+}
+
 /** From the bill over all tricks to the next deal. */
 async function settle({ page, press, evening }, show) {
   const { paid, all } = dealOf(await record(page)).bill();
@@ -300,6 +310,7 @@ async function playStill(table) {
       await comesAgain(table, evening, 'loading again');
     }
     if (kind === 'bill') return settle(table, show);
+    await lookBehind(table, show);
     if (kind === 'card' && kinds.has('full') && !kinds.has('last')) await lookAround(table, show);
     if (asked) await answer(table, asked, show);
     else await goOn(page);
