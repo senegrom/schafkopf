@@ -58,7 +58,16 @@ for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker 
   t.after(() => { delete globalThis.caches; });
   await assert.rejects(networkInNode(name, { ...FILES, [name]: { ...FILES[name], url: 'network/none.bin' } }), /none\.bin was not loaded/);
   assert.equal(kept.held(CACHE).includes(note), false);
-  const network = await networkInNode(name);
+  // Nor is one noted that has come but does not run, as on a phone with too little memory.
+  const broken = Buffer.from([4, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]), url = `data:application/octet-stream;base64,${broken.toString('base64')}`;
+  await assert.rejects(networkInNode(name, { ...FILES, [name]: { ...FILES[name], url, bytes: broken.length, sha256: sha256(broken) } }));
+  const itsKey = sha => new URL(`../__network__/${sha}`, import.meta.url).href;
+  assert.deepEqual(kept.held(CACHE), [itsKey(FILES.runtime.sha256), itsKey(sha256(broken))]);
+  // Without a service worker the page itself lets go of what an earlier version has kept, but not of the other network of this one.
+  const other = itsKey(FILES[name === 'large' ? 'network' : 'large'].sha256), cache = await kept.open(CACHE);
+  await cache.put(other, new Response('the other one'));
+  const network = await networkInNode(name, FILES, name === 'network');
+  assert.deepEqual([kept.held(CACHE).includes(other), kept.held(CACHE).includes(itsKey(sha256(broken)))], [true, name === 'large']);
   assert.equal(await (await (await kept.open(CACHE)).match(note)).text(), name);
   assert.equal(network.said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');
   const deals = JSON.parse(await read(`./fixtures/${name}-deals.json`)), learned = FILES[name].planes * 32;

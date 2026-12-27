@@ -17,7 +17,7 @@
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
   // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, and `network` how it stands with
-  // the strong opponents; `on` holds what every press leads to, with the engine's numbers for cards and games.
+  // the opponents that are chosen; `on` holds what every press leads to, with the engine's numbers for cards and games.
   let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, saved = true, note = '', on }: {
     state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;

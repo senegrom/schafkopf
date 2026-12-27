@@ -9,8 +9,9 @@ const web = new URL('../../', import.meta.url).href;
 const waiting = new Map();
 let workers = 0, id = 0;
 
-/** Loads a worker with one of the networks and asks it one question after another. The next one is only loaded once this one is there. */
-export async function networkInNode(name = 'network', files = FILES) {
+/** Loads a worker with one of the networks and asks it one question after another. The next one is only loaded once this one is there. `isAlone` is for a
+ * browser without a service worker. */
+export async function networkInNode(name = 'network', files = FILES, isAlone = false) {
   const said = [];
   let settle;
   const ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
@@ -28,7 +29,7 @@ export async function networkInNode(name = 'network', files = FILES) {
   globalThis.fetch = async (url, options) => (String(url).startsWith('file:') ? new Response(await readFile(fileURLToPath(url))) : real(url, options));
   await import(`../../src/lib/network.worker.js?${++workers}`);
   const { onmessage } = self;
-  onmessage({ data: { files, name, base: web, loader: new URL('runtime/ort-wasm-simd-threaded.mjs', web).href } });
+  onmessage({ data: { files, name, base: web, loader: new URL('runtime/ort-wasm-simd-threaded.mjs', web).href, isAlone } });
   await ready;
   return {
     said,
