@@ -79,8 +79,8 @@ export async function lookAtPictures(shot) {
   image.src = shot;
   await image.decode();
   const surface = (width, height) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });
-  // A photograph that is kept as a JPEG is a little off everywhere.
-  const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/jpeg') ? 12 : 3;
+  // One that is kept as a JPEG is a little off everywhere, and so is a card where one point of the page has no whole number of the screen's.
+  const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/png') && Number.isInteger(devicePixelRatio) ? 3 : 12;
   photograph.drawImage(image, 0, 0);
   for (const canvas of over.querySelectorAll('.card canvas')) {
     const { left, top, right, bottom } = canvas.getBoundingClientRect(), frame = canvas.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
