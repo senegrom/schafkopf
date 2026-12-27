@@ -11,9 +11,9 @@
  * another way, the deal is played once more from there, by the rule. Here no other cards have to be imagined: everybody has played as he always does, so
  * that the cards lie as often in any way as he could have thought. Up to the fourth trick the network decides alone; from the fifth on the engine counts.
  *
- *     node scripts/measure-help.mjs [--deals 512] [--played 20000] [--processes 4]
+ *     node scripts/measure-help.mjs [--network large] [--deals 512] [--played 20000] [--processes 4]
  *
- * Each way takes an hour or two on a machine of GitHub's, where a push to the branch "measure" starts them (.github/workflows/measure.yml). With 0 deals the
+ * Each way takes an hour or two for the small network, and for the large one with a tenth of the deals, on a machine of GitHub's, where a push to the branch "measure" starts them (.github/workflows/measure.yml). With 0 deals the
  * positions are only asked for their tips, and with 0 played nothing is. It is written to test-results/help-measured.json and, to be read, to
  * help-measured.md. The engine has to be built (npm run wasm). */
 import { fork } from 'node:child_process';
@@ -42,6 +42,8 @@ const moveOf = name => WORDS[name] ?? cards(name)[0];
 const openOf = deal => [...deal.question().mask].flatMap((can, move) => (can ? [move] : []));
 /** So many deals make a lot, each with a chance of its own. Those that are played begin here, where no training has been. */
 const LOT = 64, FIRST = 5 * 10 ** 12;
+/** Which of the page's networks it is about, as network/files.js calls them. */
+const given = process.argv.slice(2), option = (name, other) => (given.includes(name) ? given[given.indexOf(name) + 1] : other), NETWORK = option('--network', 'network');
 
 /** Numbers by chance from 0 to 1, the same for the same beginning. */
 export function chanceFrom(seed) {
@@ -224,7 +226,7 @@ export const isWorse = ({ mean, error }) => mean < -2 * error;
 let decided;
 /** The strong opponent as the page has him: his move, and what the network says of all moves where he is asked. The engine is there already. */
 async function sitDown() {
-  const network = await networkInNode(), { signal } = new AbortController();
+  const network = await networkInNode(NETWORK), { signal } = new AbortController();
   return async deal => {
     // Before it calls a Sau with a thin hand he asks the network once more, for the game.
     let ratings = null;
@@ -260,7 +262,7 @@ async function allDone(jobs, processes) {
     return done;
   }
   await Promise.all(Array.from({ length: Math.min(processes, jobs.length) }, () => new Promise((resolve, reject) => {
-    const child = fork(self, ['--works']);
+    const child = fork(self, ['--works', '--network', NETWORK]);
     let at;
     const more = () => {
       const { value, done: isEnd } = next.next();
@@ -356,12 +358,11 @@ function written({ network, deals, played, kinds, positions, bySureness }) {
 }
 
 async function main() {
-  const given = process.argv.slice(2), option = (name, other) => Number(given.includes(name) ? given[given.indexOf(name) + 1] : other);
-  const deals = option('--deals', 512), played = option('--played', 20000), processes = option('--processes', availableParallelism());
+  const [deals, played, processes] = [option('--deals', 512), option('--played', 20000), option('--processes', availableParallelism())].map(Number);
   const begun = performance.now(), say = text => console.log(`${((performance.now() - begun) / 1000).toFixed(0)} s: ${text}`);
   decided = await sitDown();
   const { kinds, positions } = await inPositions(deals, processes, say), play = played ? await inPlay(played, processes, say) : { kinds: new Map(), bySureness: [] };
-  const all = { network: FILES.network.sha256.slice(0, 12), deals, played, kinds: kinds.map(kind => ({ ...kind, play: play.kinds.get(kind.kind) ?? null })), bySureness: play.bySureness, positions }, text = written(all);
+  const all = { network: `${NETWORK} ${FILES[NETWORK].sha256.slice(0, 12)}`, deals, played, kinds: kinds.map(kind => ({ ...kind, play: play.kinds.get(kind.kind) ?? null })), bySureness: play.bySureness, positions }, text = written(all);
   await mkdir(results, { recursive: true });
   await writeFile(`${results}help-measured.json`, `${JSON.stringify(all, null, 2)}\n`);
   await writeFile(`${results}help-measured.md`, text);
