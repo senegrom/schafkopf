@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Held, Picture, Settings, State } from './types';
+  import type { Held, NetworkStatus, Picture, Settings, State } from './types';
   import Bar from './Bar.svelte';
   import BillSheet from './BillSheet.svelte';
   import Foot from './Foot.svelte';
@@ -16,12 +16,12 @@
   import { ready, showSet } from './card-pictures.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
-  // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say; `on` holds what every
-  // press leads to, with the engine's numbers for cards and games.
-  let { state: now, held, picture, hand, settings, saved = true, note = '', on }: {
-    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; saved?: boolean; note?: string;
+  // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, and `network` how it stands with
+  // the strong opponents; `on` holds what every press leads to, with the engine's numbers for cards and games.
+  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, saved = true, note = '', on }: {
+    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
-      pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; restart(): void; update(): void; next(): void };
+      pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void; restart(): void; update(): void; next(): void };
   } = $props();
 
   let cards = $derived(setOf(settings.cards));
@@ -31,9 +31,13 @@
   let view = $derived(now.view);
   let mine = $derived(now.choices.filter(move => move < 32));
   let games = $derived(view.phase === 'name' && view.turn === 0 ? now.choices.filter(move => move >= NAME_A_GAME).map(move => move - NAME_A_GAME) : null);
-  let played = $derived((now.stage === 'full' ? view.last : view.trick)?.cards[0] ?? null);
+  // The place of your card stays empty until the trick is gone, and where you lead the next one until then, so that no card moves as you press it.
+  let leads = $derived(view.turn === 0 && !view.trick);
+  let played = $derived((now.stage === 'full' || leads ? view.last : view.trick)?.cards[0] ?? null);
   // Another number with every deal, every card of yours and every turn.
   let turn = $derived(now.deal * 100 + view.hand.length * 2 + (mine.length ? 1 : 0));
+  // Kontra is asked for twice, before the lead and with the first card.
+  let question = $derived(`${now.deal} ${view.said.length} ${view.trick !== null}`);
 
   // Going to the last trick and back changes the cards on the table without anybody playing them.
   let still = $state.raw(false), looked = false;
@@ -59,19 +63,19 @@
 {#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
-<main class="screen" data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} bind:this={screen}>
-  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
+<main class="screen" data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} bind:this={screen}>
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
-  <Foot left={picture.left} right={picture.right} wide={picture.wide} window={now.window} paused={held.sheet !== null} you={picture.seats[0]} onpress={on.press} />
+  <Foot left={picture.left} right={picture.right} wide={picture.wide} window={now.window} paused={held.sheet !== null} {question} deal={now.deal} you={picture.seats[0]} onpress={on.press} />
 </main>
 <p class="visually-hidden" role="status">{told}</p>
 
 {#if held.sheet === 'said'}<SaidSheet said={view.said} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} totals={now.totals} ontricks={() => on.sheet('tricks')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
-{#if held.sheet === 'settings'}<SettingsSheet {settings} {saved} {note} waits={held.waits} onpace={on.pace} ontwice={on.twice} oncards={on.cards} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} waits={held.waits} onpace={on.pace} ontwice={on.twice} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
 
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */

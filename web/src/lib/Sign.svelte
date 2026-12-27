@@ -12,7 +12,8 @@
 </script>
 
 {#if signs}
-  {@const part = withRim(signs.boxes[suit], signs.rim)}
+  <!-- As the page is looked at again the game may go on at once. The sign over the table then has no suit any more, and is still asked to draw itself. -->
+  {@const part = withRim(signs.boxes[suit ?? 0], signs.rim)}
   <span><Part url={signs.url} {part} place={fit([4, 0, 92, 92], part[2], part[3])} field={FIELD} /></span>
 {:else}<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#sign-{suit}" /></svg>
 {/if}

@@ -24,6 +24,10 @@ updates:
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # The runtime in web/network is built from this very release of ONNX
+      # Runtime, and its loader in web/runtime comes with it: all three move
+      # together, by hand.
+      - dependency-name: onnxruntime-web
     # These peer dependencies must move together, including major upgrades.
     groups:
       svelte-vite:

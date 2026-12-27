@@ -46,6 +46,34 @@ test('a second window takes the game over with its first move, and the first one
   assert.deepEqual([saved(site).moves, first.told, second.told], [[33, 32, 32, 32], ['conflict'], ['conflict']]);
 });
 
+test('a window that is asked to go on takes the game at once, before it has made a move, and as often as it is asked', () => {
+  const site = browser(), first = open(site.window()), second = open(site.window());
+  first.store.read();
+  first.store.save(record([33]));
+  second.store.read();
+  second.store.save(record([33, 32]));
+  assert.deepEqual([first.told, second.told], [['conflict'], []]);
+  first.store.take();
+  assert.deepEqual(second.told, ['conflict'], 'the other one stops');
+  second.store.save(record([33, 32, 32]));
+  assert.deepEqual(first.store.read(), record([33, 32]), 'and makes no move any more');
+  second.store.take();
+  assert.deepEqual([first.told, second.store.read()], [['conflict', 'conflict'], record([33, 32])], 'there and back without a move');
+  second.store.save(record([33, 32, 32]));
+  assert.deepEqual([saved(site).moves, second.told], [[33, 32, 32], ['conflict']]);
+});
+
+test('there is nothing to take without a record, from a newer version, or where nothing is kept', () => {
+  const site = browser(), { store } = open(site.window()), newer = JSON.stringify(record([], { format: 2 }));
+  store.take();
+  assert.equal(site.records.size, 0);
+  site.records.set(SAVE_KEY, newer);
+  store.take();
+  assert.equal(site.records.get(SAVE_KEY), newer);
+  const refuse = () => { throw new Error('SecurityError'); };
+  for (const storage of [null, { getItem: refuse, setItem: refuse }]) assert.doesNotThrow(() => open(storage).store.take());
+});
+
 test('a window that heard nothing of the other one finds it out before it writes', () => {
   const site = browser(), deaf = open({ ...site.window(), listeners: null }), other = open(site.window());
   deaf.store.read();
@@ -147,7 +175,7 @@ test('the rules are those of RULES.md: Kontra, a Re also by the partner, none of
 
 const [CARDS, OTHERS] = SETS.map(set => set.id);
 
-test('the settings begin at a normal pace with two taps and the first set of cards, and each is read by itself', () => {
+test('the settings begin at a normal pace with two taps, the first set of cards and the strong opponents, and each is read by itself', () => {
   const read = text => {
     const storage = browser().window();
     if (text !== undefined) storage.setItem(SETTINGS_KEY, text);
@@ -155,11 +183,13 @@ test('the settings begin at a normal pace with two taps and the first set of car
     assert.equal(rules, RULES, 'the rules are no setting');
     return settings;
   };
-  const normal = { pace: 'normal', twice: true, cards: CARDS };
+  const normal = { pace: 'normal', twice: true, cards: CARDS, opponent: 'stark' };
   for (const text of [undefined, '', '{', 'null', '7', '[]', '{}', '{"pace":"quick","twice":1,"cards":0}', '{"cards":"a set that is no more"}', '{"rules":{"klopfen":true}}']) assert.deepEqual(read(text), normal, text);
   assert.deepEqual(read('{"pace":"flott"}'), { ...normal, pace: 'flott' });
   assert.deepEqual(read('{"pace":4,"twice":false}'), { ...normal, twice: false });
-  assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}"}`), { pace: 'ruhig', twice: false, cards: OTHERS });
+  assert.deepEqual(read('{"opponent":"einfach"}'), { ...normal, opponent: 'einfach' });
+  assert.deepEqual(read('{"opponent":"strong"}'), normal);
+  assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}","opponent":"einfach"}`), { pace: 'ruhig', twice: false, cards: OTHERS, opponent: 'einfach' });
   assert.deepEqual(readSettings(null), { ...normal, rules: RULES });
   assert.deepEqual(readSettings({ getItem() { throw new Error('denied'); } }), { ...normal, rules: RULES });
 });
@@ -168,20 +198,20 @@ test('a window writes only the settings it has changed, over those another windo
   const site = browser(), one = site.window(), other = site.window(), kept = () => JSON.parse(site.records.get(SETTINGS_KEY));
   const settings = readSettings(one);
   let mine = writeSettings(one, settings, null);
-  assert.deepEqual(kept(), { pace: 'normal', twice: true, cards: CARDS });
+  assert.deepEqual(kept(), { pace: 'normal', twice: true, cards: CARDS, opponent: 'stark' });
   writeSettings(other, { ...settings, pace: 'flott', cards: OTHERS }, writeSettings(other, readSettings(other), null));
   mine = writeSettings(one, { ...settings, twice: false }, mine);
-  assert.deepEqual(kept(), { pace: 'flott', twice: false, cards: OTHERS });
+  assert.deepEqual(kept(), { pace: 'flott', twice: false, cards: OTHERS, opponent: 'stark' });
   const { setItem } = one;
   one.setItem = () => assert.fail('nothing has changed');
   assert.equal(writeSettings(one, { ...settings, twice: false }, mine), mine);
   one.setItem = setItem;
   mine = writeSettings(one, settings, mine);
-  assert.deepEqual(kept(), { pace: 'flott', twice: true, cards: OTHERS }, 'taken back');
+  assert.deepEqual(kept(), { pace: 'flott', twice: true, cards: OTHERS, opponent: 'stark' }, 'taken back');
   // What a newer version has added stays, and nothing of the rules is ever written.
   one.setItem(SETTINGS_KEY, JSON.stringify({ ...kept(), opponents: 'strong' }));
-  writeSettings(one, { ...settings, pace: 'ruhig' }, mine);
-  assert.deepEqual(kept(), { pace: 'ruhig', twice: true, cards: OTHERS, opponents: 'strong' });
+  writeSettings(one, { ...settings, pace: 'ruhig', opponent: 'einfach' }, mine);
+  assert.deepEqual(kept(), { pace: 'ruhig', twice: true, cards: OTHERS, opponent: 'einfach', opponents: 'strong' });
 });
 
 test('settings that cannot be written are tried again at the next change', () => {
@@ -190,6 +220,6 @@ test('settings that cannot be written are tried again at the next change', () =>
   assert.equal(writeSettings(storage, settings, null), null);
   storage.setItem = setItem;
   writeSettings(storage, { ...settings, twice: false }, null);
-  assert.deepEqual(JSON.parse(site.records.get(SETTINGS_KEY)), { pace: 'normal', twice: false, cards: CARDS });
+  assert.deepEqual(JSON.parse(site.records.get(SETTINGS_KEY)), { pace: 'normal', twice: false, cards: CARDS, opponent: 'stark' });
   assert.doesNotThrow(() => writeSettings(null, settings, null));
 });
