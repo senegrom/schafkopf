@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RANKS } from './Signs.svelte';
+  import { RANKS } from './ranks.js';
 
   // A face that the page draws itself: the rank over the sign of the suit. As on Bavarian cards the sign is above on an Ober and below on an Unter,
   // and here their other half is dark, so that they are seen at once and not mistaken for each other. A trump has gold ground, and a bar along its

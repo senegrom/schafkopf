@@ -4,8 +4,9 @@ import test from 'node:test';
 import { render } from 'svelte/server';
 import { get } from 'svelte/store';
 import { SETS, setOf } from '../src/cards/sets.js';
-import { at, fit, pictureAt } from '../src/lib/cut.js';
+import { fit, pictureAt } from '../src/lib/cut.js';
 import { held, loadSet, loadSets, ready } from '../src/lib/card-pictures.js';
+import { draw, faceOf, WHOLE } from '../src/lib/print.js';
 import { componentLoader } from './fixtures/load-component.js';
 
 const PRINTED = SETS.filter(set => set.pictures), sheets = ({ pictures: { whole, figures, signs } }) => [whole, figures, signs];
@@ -52,38 +53,70 @@ test('beside the pictures of a set stands where they are from and how they are m
 test('a picture is fitted into its place, and cut out of its sheet to the point', () => {
   assert.deepEqual(fit([10, 20, 40, 60], 10, 10), [10, 30, 40, 40]);
   assert.deepEqual(fit([10, 20, 40, 60], 10, 30), [20, 20, 20, 60]);
-  assert.deepEqual(fit([10, 20, 40, 60], 10, 10, true), [10, 20, 40, 40]);
+  assert.deepEqual([0, 1].map(down => fit([10, 20, 40, 60], 10, 10, down)), [[10, 20, 40, 40], [10, 40, 40, 40]]);
   const sheet = { url: 'x.webp', size: [440, 220], wide: 100, high: 100, gap: 5 };
   assert.deepEqual([pictureAt(sheet, 0, 0), pictureAt(sheet, 3, 1)], [[5, 5, 100, 100], [335, 115, 100, 100]]);
-  assert.equal(at([10, 90, 50, 45], [100, 180]), 'left:10%;top:50%;width:50%;height:25%');
 });
 
-test('nothing of a card lies outside of it, small or whole, as a trump or not', async () => {
-  const Printed = await componentLoader()('Printed.svelte'), number = (tag, name) => Number(new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? 0);
-  for (const { id, pictures } of PRINTED) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
-    const html = render(Printed, { props: { card, trump, pictures } }).body, what = `${id}, card ${card}${trump ? ', trump' : ''}`;
-    const parts = [...html.matchAll(/<canvas [^>]*style="left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%/g)].map(([, ...edges]) => edges.map(Number)), letters = html.match(/<use [^>]*>/g);
-    assert.deepEqual([parts.length, letters.length], [[3, 4, 5, 7].includes(card & 7) ? 3 : 2, 2], what);
-    // A trump's picture ends over the dark line of its bar, which begins at 161 of 180.
-    for (const [left, top, width, height] of parts) assert.ok(left >= 0 && left + width <= 100 && top >= 0 && top + height <= (trump ? 100 * 161 / 180 + .01 : 100), `${what}: ${[left, top, width, height]}`);
-    for (const letter of letters) assert.ok(number(letter, 'x') >= 0 && number(letter, 'x') + number(letter, 'width') <= 100 && number(letter, 'y') >= 0 && number(letter, 'y') + number(letter, 'height') <= (trump ? 161 : 180), `${what}: ${letter}`);
+/** Every card of every set from pictures, small and whole, as a trump or not. */
+function* faces() {
+  for (const { id, pictures } of PRINTED) for (const points of [WHOLE - .1, WHOLE]) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
+    yield { card, trump, pictures, isWhole: points === WHOLE, face: faceOf(card, trump, pictures, points), what: `${id}, card ${card} at ${points}${trump ? ', trump' : ''}` };
+  }
+}
+const isNumber = card => ![3, 4, 5, 7].includes(card & 7);
+
+test('nothing of a card lies outside of it, and nothing of a trump on its bar', () => {
+  for (const { card, trump, isWhole, face: { ground, prints, letter }, what } of faces()) {
+    assert.equal(prints.length, isWhole || isNumber(card) ? 1 : 2, what);
+    assert.equal(ground, trump ? '#f3d58a' : '#fbf6e8', what);
+    // The dark line of the bar begins at 161 of 180.
+    for (const [x, y, wide, high] of [...prints.map(({ to }) => to), letter.box]) assert.ok(x >= 0 && x + wide <= 100 && y >= 0 && y + high <= (trump ? 161.01 : 180), `${what}: ${[x, y, wide, high]}`);
+  }
+});
+
+test('the letter hides no sign: on a whole number card the first one begins below it, and on a small card they stand apart', () => {
+  for (const { card, isWhole, pictures, face: { prints, letter: { box: [left, top, wide, high] } }, what } of faces()) {
+    const [x, y, , tall] = prints.at(-1).to;
+    if (isWhole && isNumber(card)) assert.ok(y + pictures.pips * tall >= Math.max(top + high, pictures.tab[1]), what);
+    if (!isWhole) assert.ok(isNumber(card) ? y >= top + high : x >= left + wide, what);
+  }
+});
+
+test('a card is drawn in whole points of the screen, from its ground to its edge, and a picture that gets very small in two steps', t => {
+  const steps = [], record = (canvas, name) => new Proxy({ canvas }, { get: (known, what) => known[what] ?? ((...given) => { steps.push([name, what, ...given]); }), set: (known, what, value) => { known[what] = value; return true; } });
+  globalThis.Path2D = class { roundRect() {} };
+  globalThis.document = { createElement: () => { const canvas = { getContext: () => record(canvas, 'sketch') }; return canvas; } };
+  t.after(() => { delete globalThis.Path2D; delete globalThis.document; });
+  // A card of the hand on a small phone, which has two points for one of the page, and one of a trick on a common phone, which has three.
+  for (const [points, wide, high, sketches] of [[36.6, 73, 132, 2], [96.3, 289, 520, 0]]) {
+    steps.length = 0;
+    draw(record({ width: wide, height: high }, 'card'), faceOf(4, true, PRINTED[0].pictures, points), [100, 180]);
+    const pictures = steps.filter(([name, what]) => name === 'card' && what === 'drawImage').map(step => step.slice(-4));
+    assert.ok(pictures.length && pictures.flat().every(Number.isInteger), `${pictures}`);
+    assert.equal(steps.filter(([name, what]) => name === 'sketch' && what === 'drawImage').length, sketches);
+    assert.deepEqual([steps.find(([, what]) => what.startsWith('fill'))[1], steps.at(-1)[1]], ['fillRect', 'stroke']);
   }
 });
 
 test('the drawn cards stand in until all pictures of a set are there, and one that did not come is asked for again', async t => {
-  const Face = await componentLoader()('Face.svelte'), faces = set => render(Face, { props: { card: 4, trump: true, set } }).body, [set] = PRINTED;
-  const asked = [];
+  const Face = await componentLoader()('Face.svelte'), shown = set => render(Face, { props: { card: 4, trump: true, set } }).body, [set] = PRINTED;
+  const asked = [], decoded = [];
   let lost = '';
-  globalThis.Image = class { async decode() { asked.push(this.src); if (this.src === lost) throw new Error('lost on the way'); } };
+  globalThis.Image = class {
+    set src(url) { asked.push(this.url = url); setTimeout(() => (url === lost ? this.onerror() : this.onload())); }
+    async decode() { decoded.push(this.url); }
+  };
   t.after(() => { delete globalThis.Image; });
-  assert.doesNotMatch(faces(set), /<canvas/);
+  assert.doesNotMatch(shown(set), /<canvas/);
   lost = set.pictures.signs.url;
-  await loadSet(set);
-  assert.deepEqual([asked.length, get(ready)], [3, []]);
-  assert.doesNotMatch(faces(set), /<canvas/);
+  await loadSet(set, true);
+  assert.deepEqual([asked.length, decoded, get(ready)], [3, [], []]);
+  assert.doesNotMatch(shown(set), /<canvas/);
   lost = '';
-  await Promise.all([loadSets(), loadSets()]);
-  assert.deepEqual([asked.length, get(ready)], [3 + 3 * PRINTED.length, PRINTED.map(set => set.pictures)]);
-  for (const { url } of sheets(set)) assert.equal(held.get(url).src, url);
-  for (const other of SETS) assert.equal(faces(other).includes('<canvas'), Boolean(other.pictures), other.id);
+  await Promise.all([loadSets(set), loadSets(set)]);
+  assert.deepEqual([asked.length, get(ready)], [3 * PRINTED.length + 1, PRINTED.map(({ pictures }) => pictures)], 'only what was missing');
+  assert.deepEqual(new Set(decoded), new Set(sheets(set).map(({ url }) => url)), 'those of the set that is played with, and no other');
+  for (const { url } of sheets(set)) assert.equal(held.get(url).url, url);
+  for (const other of SETS) assert.equal(shown(other).includes('<canvas'), Boolean(other.pictures), other.id);
 });
