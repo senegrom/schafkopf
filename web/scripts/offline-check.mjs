@@ -20,9 +20,15 @@ let away = false, dropped = null;
 const site = await serveSite({ headers, intercept(name, request) {
   count.set(name, (count.get(name) ?? 0) + 1);
   if (name === dropped) request.socket.destroy();
-  if (away) { refused.push(name); return { status: 503 }; }
+  if (away) { refused.push(request.url.slice(new URL(site.url).pathname.length)); return { status: 503 }; }
   if (replaced.has(name)) return { body: replaced.get(name) };
 } });
+/** What stands behind the site's address when a page is opened here. */
+const OPENED = '?from=home-screen';
+/** All that the game and its worker have asked for in vain. Browsers may ask for the worker itself, to see whether there is a newer one. And
+ * Safari's engine asks for the page that is opened, by its address, while a worker that is not running yet is started, and leaves the answer
+ * aside once the worker has given its own (WebKit, ServiceWorkerFetchTask.cpp). The worker would ask for the page by its file's name. */
+const askedInVain = () => refused.filter(address => address !== 'sw.js' && !(WEBKIT && address === OPENED));
 /** The next version of the site: this one with another title. */
 function publishNext() {
   const body = html.replace('</title>', ' 2</title>'), hash = createHash('sha256').update(body).digest('hex');
@@ -57,7 +63,7 @@ async function open(browser, { offline = false, browserCache = false, opponent =
   }
   // What the network needs is kept by the page itself, so most of these checks leave it out.
   await beforeLoad(page, opponent => localStorage.setItem('schafkopf.settings.v1', localStorage.getItem('schafkopf.settings.v1') ?? JSON.stringify({ opponent })), opponent);
-  await page.goto(`${site.url}?from=home-screen`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${site.url}${OPENED}`, { waitUntil: 'domcontentloaded' });
   await started(page);
   return page;
 }
@@ -90,8 +96,7 @@ try {
     await cold.click('footer.wide .left button');
     await until(cold, count => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > count + 1, before.record.moves.length);
     await cold.screenshot({ path: join(pictures, 'offline-flight-mode.png') });
-    // The browser may ask for the worker itself; the game must not ask for anything.
-    assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.errors], [[], []]);
+    assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
   await check('the network is there in flight mode too, once it has come', async () => {
     const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'stark' }), ready = 'main[data-network="ready"]';
@@ -101,7 +106,7 @@ try {
     away = true; count.clear();
     const cold = await open(await launch(folder), { offline: true });
     await cold.waitForSelector(ready, { timeout: 60000 });
-    assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.errors], [[], []]);
+    assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
   // Only Chrome's driver can switch the browser's own cache.
   if (!WEBKIT) await check('a first visit asks the server for each file once: the worker takes what the page has just loaded from the browser\'s cache', async () => {
