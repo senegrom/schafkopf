@@ -98,7 +98,6 @@ export class MadeUpDeal {
   }
 
   /** The engine alone knows better than a network. */
-  doubt() { this.#use(); return null; }
   counted(move) { this.#use(); return move; }
   /** Every game is open after a yes. Too thin is a hand without an Ober. */
   ifYes() {

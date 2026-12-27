@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
-import { advised } from '../src/lib/players.js';
+import { strong as strongBy } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import { OPPONENTS, SETTINGS, STRONG } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
@@ -21,7 +21,7 @@ import { serveSite } from './static-fixture-server.mjs';
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 const { check: run, report } = browserChecks(), wait = ms => new Promise(done => setTimeout(done, ms));
 await mkdir(results, { recursive: true });
-const network = await networkInNode(), strong = advised(deal => network.ask(deal)), NETWORKS = [FILES.network.url, FILES.large.url];
+const network = await networkInNode(), strong = strongBy(network), NETWORKS = [FILES.network.url, FILES.large.url];
 /** What the settings say while the opponents that are chosen play, unless they are the strong ones. */
 const COSTS = STRONG.costs(FILES.large.bytes);
 
@@ -336,7 +336,7 @@ try {
   });
 
   await check('the large network comes only as it is chosen, plays as in Node, and there is one worker at a time', async () => {
-    const node = await networkInNode('large'), large = advised(deal => node.ask(deal));
+    const large = strongBy(await networkInNode('large'));
     hold(FILES.large);
     const page = await open(await launch(), { deal: DEALS.re, isAway: true });
     await stands(page, 'ready');

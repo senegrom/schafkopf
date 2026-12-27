@@ -21,8 +21,7 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
-import { best } from '../src/lib/network-client.js';
-import { advised } from '../src/lib/players.js';
+import { strong as strongBy } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
@@ -220,11 +219,11 @@ async function sitDown() {
   return async deal => {
     // Before it calls a Sau with a thin hand he asks the network once more, for the game.
     let ratings = null;
-    const player = advised(async asked => {
-      const question = asked.question(), numbers = await network.ratings(question);
+    const player = strongBy({ ratings: async question => {
+      const numbers = await network.ratings(question);
       ratings ??= numbers;
-      return best(numbers, question.mask);
-    });
+      return numbers;
+    } });
     return { move: await player(deal, signal), ratings };
   };
 }
@@ -333,7 +332,7 @@ async function main() {
     return came.length ? { ...kind, play: { count: came.length, same: came.length - count, better, tricks: { first, middle, late } } } : kind;
   });
   const bySureness = rows.length ? [[0, .5], [.5, .8], [.8, .95], [.95, 1]].map(([from, to]) => ({ from, to, ...inPlay(([, , share]) => share > from && share <= to) })).filter(({ better }) => better) : [];
-  const all = { network: FILES.network.sha256.slice(0, 12), deals, played: rows.length, kinds, bySureness, positions: positions.map(({ at, ...position }) => position) }, text = written(all);
+  const all = { network: FILES.network.sha256.slice(0, 12), deals, played: rows.length, kinds, bySureness, positions: positions.map(({ at: _at, ...position }) => position) }, text = written(all);
   await mkdir(results, { recursive: true });
   await writeFile(`${results}help-measured.json`, `${JSON.stringify(all, null, 2)}\n`);
   await writeFile(`${results}help-measured.md`, text);

@@ -27,12 +27,14 @@ const isCard = (/** @type {number} */ move) => move < PASS;
 
 /** In so many deals the page offers its help. */
 export const OFFERS = 3;
+/** @type {Help} */
+const NO_HELP = { tips: 'aus', shares: false, offered: OFFERS };
 /** The least share that is told, one in a hundred, and how many hundredths behind the first the second is still nearly as good. */
 const LEAST = .01, NEAR = 10;
 
 /** Without its settings there is no help, and none is offered.
  * @param {State} state @param {Held} held @param {Help} settings @returns {Picture} */
-export function show(state, held, settings = { offered: OFFERS }) {
+export function show(state, held, settings = NO_HELP) {
   const { stage, view, choices } = state, buttons = foot(state, held);
   return {
     bar: bar(state),
@@ -212,7 +214,7 @@ const button = (id, words, small = '', faint = false) => ({ id, words, small, fa
 /** What help adds: the button for a tip, or the offer of help where that would stand; and once the tip is there, its flag, and what is heard of it.
  * @param {State} state @param {Held} held @param {Help} settings @param {Pick<Picture, 'left' | 'wide'>} buttons
  * @returns {Pick<Picture, 'help' | 'ask' | 'flags' | 'tip'>} */
-function helpOf(state, held, { tips = 'aus', shares: isWithShares = false, offered = 0 }, { left, wide }) {
+function helpOf(state, held, { tips, shares: isWithShares, offered }, { left, wide }) {
   if (tips === 'aus') return { help: false, ask: offered < OFFERS && left?.id === 'pass' ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
   // A tip for another position is none.
   const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide);

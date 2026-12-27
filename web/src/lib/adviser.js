@@ -36,7 +36,7 @@ export class Adviser {
   /** @param {State} state @param {Session} session */
   look(state, session) {
     if (this.#isOver) return;
-    const tips = this.#parts.when() ?? 'aus';
+    const tips = this.#parts.when();
     if (tips === 'aus' || session !== this.#session || state.at !== this.#state?.at) this.#leave();
     [this.#state, this.#session] = [state, session];
     if (tips === 'aus') {

@@ -13,7 +13,7 @@ declare const storage: Storage | null, store: Store, network: NetworkClient, Eng
 const parts: (ratings: Float32Array, mask: Uint8Array) => Share[] = shares;
 const advice: (ratings: (asked: Question) => Promise<Float32Array>, seen: Seen) => Promise<Advice> = advise;
 const forYou: Advise = (seen, how) => advise(asked => network.ratings(asked, how), seen);
-const settings: Required<Settings> = readSettings(storage);
+const settings: Settings = readSettings(storage);
 const isKept: boolean = writeSettings(storage, { tips: 'wunsch', shares: true, offered: settings.offered + 1 });
 const player: Player = opponents(() => settings.opponent, strong(network));
 

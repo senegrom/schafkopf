@@ -38,7 +38,7 @@ export function look(large) {
   }
 
   // A box may not grow over its neighbour.
-  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, .line, .ask')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
+  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, p.line, .ask')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
   for (const [element, box] of boxes) {
     if (!within(box, all, .5)) wrong.add(`${called(element)} leaves the window`);
     for (const [other, its] of boxes) if (element !== other && box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5) wrong.add(`${called(element)} lies on ${called(other)}`);

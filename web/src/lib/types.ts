@@ -106,16 +106,13 @@ export declare class Deal {
   bill(): Bill | null;
   /** What that place knows, for the network, which divides by 255 itself. */
   question(): Question;
-  /** For a network that wants to play: if that place would be the first, with a hand too thin for a Rufspiel, the question which game it would name;
-   * null for every other hand, and at every other turn. It goes as soon as everybody asks `ifYes`. */
-  doubt(): Question | null;
   /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. `thin`: nobody holds the
-   * game yet, and the hand is too thin for a Rufspiel. The engine is still to get this one and the next two, and then they need no `?`. */
-  ifYes?(): (Question & { thin: boolean }) | null;
+   * game yet, and the hand is too thin for a Rufspiel. */
+  ifYes(): (Question & { thin: boolean }) | null;
   /** What an open card of yours would do, null for any other. */
-  facts?(card: number): Facts | null;
+  facts(card: number): Facts | null;
   /** Your hand in game n. */
-  strength?(game: number): Strength;
+  strength(game: number): Strength;
   /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
    * play one that gives the other side less or his own more. */
   counted(move: number): number;
@@ -124,11 +121,10 @@ export declare class Deal {
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
- * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. Where one of these is
- * missing there are no tips, no shares, and no offer yet. */
+ * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. */
 export interface Settings {
   pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
-  tips?: 'aus' | 'wunsch' | 'immer'; shares?: boolean; offered?: number; rules: Rules;
+  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; offered: number; rules: Rules;
 }
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
@@ -156,7 +152,7 @@ export declare class NetworkClient {
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see. */
-export type Seen = Required<Pick<Deal, 'question' | 'ifYes' | 'counted' | 'facts' | 'strength'>>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'counted' | 'facts' | 'strength'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
 export interface Share { move: number; part: number }
 /** What to do, and `by` whom: the network; or the engine, where a hand is too thin for a Rufspiel, or `counted` has given another card. `alone` is what the
@@ -206,7 +202,7 @@ export interface CardSet { id: string; name: string; by: string; preview: string
 export interface State {
   stage: 'dealt' | 'say' | 'named' | 'play' | 'full' | 'thrown' | 'sie' | 'bill';
   view: View; choices: number[]; bill: Bill | null;
-  deal: number; totals: number[]; window: number | null; stands?: boolean; anew: boolean; at?: number;
+  deal: number; totals: number[]; window: number | null; stands: boolean; anew: boolean; at: number;
 }
 
 /** The deal as it is kept. The totals are by place, and those before this deal. `tipped`: a tip was shown in it. */

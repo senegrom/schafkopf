@@ -44,7 +44,6 @@ const told = ({ tips }) => tips.map(({ tip }) => stands({ tip }));
 
 test('without help nothing is asked, nothing is told, and a wish for a tip is nothing', async t => {
   const clock = clockFor(t), page = await open(clock);
-  page.set({ tips: undefined });
   page.adviser.want();
   playOut(clock, page);
   assert.deepEqual([page.network.asked, page.tips], [[], []]);

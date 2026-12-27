@@ -481,11 +481,6 @@ impl Deal {
         Some(IfYes { question: asked(&named), thin })
     }
 
-    /// The same where he would be the first to play, and with a hand on which nobody calls a Sau. It goes as soon as the page asks for `if_yes`.
-    pub fn doubt(&self) -> Option<Question> {
-        self.if_yes().filter(|yes| yes.thin).map(|yes| yes.question)
-    }
-
     /// The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the
     /// last to play one that gives the other side less or his own more.
     pub fn counted(&self, action: usize) -> usize {
@@ -650,7 +645,7 @@ mod tests {
             let deal = &deals[0];
             let can_say_it = deal.game.phase == Phase::Say && deal.game.legal() >> PLAY & 1 == 1;
             let Some(yes) = deal.if_yes() else {
-                assert!(!can_say_it && deal.doubt().is_none());
+                assert!(!can_say_it);
                 return;
             };
             assert!(can_say_it);
@@ -664,7 +659,6 @@ mod tests {
             assert_eq!(yes.question, played.question().unwrap());
             let is_first = deal.game.auction.holder.is_none();
             assert_eq!(yes.thin, is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
-            assert_eq!(deal.doubt().is_some(), yes.thin);
             thin += usize::from(yes.thin);
             good += usize::from(is_first && !yes.thin);
             others += usize::from(!is_first);
@@ -943,7 +937,7 @@ mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.if_yes(), deal.doubt(), deal.facts(5), deal.counted(5), deal.counted(usize::MAX)), (None, None, None, 5, usize::MAX));
+        assert_eq!((deal.if_yes(), deal.facts(5), deal.counted(5), deal.counted(usize::MAX)), (None, None, 5, usize::MAX));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 

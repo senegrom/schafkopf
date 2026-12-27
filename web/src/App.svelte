@@ -39,7 +39,7 @@
   const opponent = opponents(() => settings.opponent, strong(network));
   /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one. */
   const seat = () => {
-    if (settings.opponent === 'einfach' && (settings.tips ?? 'aus') === 'aus') network.stop();
+    if (settings.opponent === 'einfach' && settings.tips === 'aus') network.stop();
     else network.start(settings.opponent === 'gross' ? 'large' : 'network');
   };
 
@@ -58,7 +58,7 @@
     now = next;
     change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout });
     // How often help was offered is counted once the deal is over, or the offer would go in the middle of the last one.
-    if (offeredIn !== null && offeredIn !== next.deal) { set({ offered: (settings.offered ?? 0) + 1 }); offeredIn = null; }
+    if (offeredIn !== null && offeredIn !== next.deal) { set({ offered: settings.offered + 1 }); offeredIn = null; }
     if (picture?.ask?.id === 'help') offeredIn = next.deal;
     look();
   }
@@ -102,7 +102,7 @@
     note = '';
     change({ sheet });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
-    if (sheet === 'help') { offeredIn = null; if ((settings.offered ?? 0) < OFFERS) set({ offered: OFFERS }); }
+    if (sheet === 'help') { offeredIn = null; if (settings.offered < OFFERS) set({ offered: OFFERS }); }
   }
 
   let standing: ReturnType<typeof setTimeout>;
@@ -134,7 +134,7 @@
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
     opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
-    tips: (tips: NonNullable<Settings['tips']>) => { set({ tips }); seat(); look(); },
+    tips: (tips: Settings['tips']) => { set({ tips }); seat(); look(); },
     shares: (shares: boolean) => set({ shares }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },

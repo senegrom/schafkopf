@@ -27,7 +27,7 @@
     state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
-      tips(when: NonNullable<Settings['tips']>): void; shares(on: boolean): void; restart(): void; update(): void; next(): void };
+      tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void };
   } = $props();
 
   // A set that was just chosen takes the place of the last one as soon as its pictures are there.
@@ -82,7 +82,7 @@
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
-  <Foot left={picture.left} right={picture.right} ask={picture.ask?.place === 'corner' ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands ?? held.sheet !== null} {question} deal={now.deal}
+  <Foot left={picture.left} right={picture.right} ask={picture.ask?.place === 'corner' ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
     you={picture.seats[0]} onpress={on.press} />
   {#if picture.ask?.place === 'corner'}{@const { id, words, faint } = picture.ask}<div class="ask" class:above={picture.seats[0].words !== ''}><Button {words} {faint} opens={id !== 'tip'} onpress={() => on.press(id)} /></div>{/if}
 </main>

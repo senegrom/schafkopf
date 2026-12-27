@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { NetworkPlayer } from '../src/lib/network-player.js';
-import { advised, opponents } from '../src/lib/players.js';
+import { NetworkClient } from '../src/lib/network-client.js';
+import { opponents, strong } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
@@ -16,7 +16,7 @@ globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
 async function evening(t, workers, { chosen = () => 'klein', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
-  const network = new NetworkPlayer(({ state }) => states.push(state), () => {
+  const network = new NetworkClient(({ state }) => states.push(state), () => {
     const next = workers[made.length];
     made.push(next instanceof Error ? null : new MadeUpWorker(next));
     if (next instanceof Error) throw next;
@@ -24,7 +24,7 @@ async function evening(t, workers, { chosen = () => 'klein', seed = 3 } = {}) {
   });
   network.start('network');
   await settled();
-  const opponent = opponents(chosen, advised(network.play));
+  const opponent = opponents(chosen, strong(network));
   const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
   let known = '';
   const pass = async ms => {
@@ -62,7 +62,7 @@ test('the network is asked for every move of the three, once for each of them, a
     const all = theirs(page, deal => {
       const move = last([...deal.question().mask]), better = deal.counted(move);
       // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the network.
-      if (move === 33 && deal.doubt()) doubts++;
+      if (move === 33 && deal.ifYes().thin) doubts++;
       if (better !== move) counted++;
       return better;
     });
@@ -150,7 +150,7 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   const clock = clockFor(t), born = [], kinds = [new Error('module workers are not supported'), { loads: [{ failed: 'no memory' }] }, { loads: [] }];
   t.mock.method(console, 'warn', () => {});
   let isWell = false, worker = null;
-  const network = new NetworkPlayer(() => {}, () => {
+  const network = new NetworkClient(() => {}, () => {
     const kind = isWell ? {} : kinds[born.length % 3];
     born.push(clock.now);
     if (kind instanceof Error) throw kind;
@@ -163,7 +163,7 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   const pass = async minutes => {
     for (let turn = 0; turn < 6 * minutes; turn++) {
       clock.pass(10000);
-      Promise.resolve(network.play({ question: () => ({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }) }, new AbortController().signal)).catch(() => {});
+      network.ratings({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }, { rank: 0, signal: new AbortController().signal }).catch(() => {});
       await settled();
     }
   };
@@ -267,19 +267,6 @@ test('the choice of the opponents holds from the next move on, lets the network 
   await settled();
   await pass(4000);
   assert.ok(made.length === 2 && made[1].asked > 4);
-});
-
-test('without a network the player has no move at once, and with one he goes before a tip that waits', async t => {
-  const clock = clockFor(t), { signal } = new AbortController(), worker = new MadeUpWorker(), network = new NetworkPlayer(() => {}, () => worker);
-  const asked = n => ({ planes: Uint8Array.of(n), mask: Uint8Array.of(1, 1) }), play = n => network.play({ question: () => asked(n) }, signal);
-  assert.ok(Number.isNaN(play(1)));
-  network.start('network');
-  assert.ok(Number.isNaN(play(1)));
-  await settled();
-  for (const n of [2, 3]) network.ratings(asked(n), { rank: 1, signal });
-  const move = play(4);
-  for (let answers = 0; answers < 3; answers++) { clock.pass(40); await settled(); }
-  assert.deepEqual([worker.questions.map(({ planes }) => planes[0]), await move], [[2, 4, 3], 1]);
 });
 
 test('there is one network at a time: another one lets the first go, also on its way, and what that one still says is taken for nothing', async t => {

@@ -8,9 +8,9 @@
   // What helps you to play: when the KI gives a tip, whether it says how sure it is, and how a card is played. All of it holds at once, also in the middle
   // of a trick. Below the tips stands how it is with the KI until that is there; the line keeps its place while it is empty.
   let { settings, network = { state: 'off', part: 0 }, ontips, onshares, ontwice, onguide, onclose }:
-    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ontips: (when: NonNullable<Settings['tips']>) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onguide: () => void; onclose: () => void } = $props();
+    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onguide: () => void; onclose: () => void } = $props();
 
-  let isOn = $derived((settings.tips ?? 'aus') !== 'aus');
+  let isOn = $derived(settings.tips !== 'aus');
   let isLoading = $derived(isOn && network.state === 'loading');
   // Whoever has just asked for a download is told first how large it is, for long enough to read it.
   const FIRST = 4000;
@@ -43,11 +43,11 @@
   <div role="group" aria-labelledby="tips">
     <p id="tips">{TIPS}</p>
     <div class="when">
-      {#each Object.keys(TIPS_WHEN) as NonNullable<Settings['tips']>[] as when (when)}<Button words={TIPS_WHEN[when]} pressed={(settings.tips ?? 'aus') === when} onpress={() => ontips(when)} />{/each}
+      {#each Object.keys(TIPS_WHEN) as Settings['tips'][] as when (when)}<Button words={TIPS_WHEN[when]} pressed={settings.tips === when} onpress={() => ontips(when)} />{/each}
     </div>
     <p class="stands">{stands}</p>
   </div>
-  {@render choice(SHARES, settings.shares ?? false, onshares, !isOn)}
+  {@render choice(SHARES, settings.shares, onshares, !isOn)}
   {@render choice(TWICE, settings.twice, ontwice)}
   <p class="visually-hidden" role="status">{told}</p>
   {#snippet buttons()}

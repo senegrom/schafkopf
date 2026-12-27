@@ -280,7 +280,7 @@ test('the buttons make the engine\'s moves, and the games have the engine\'s num
 const says = (...parts) => ({ move: parts[0][0], shares: parts.map(([move, part]) => ({ move, part })), by: 'ki', alone: parts[0][0] });
 const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, ...more });
 const at7 = (stage, more) => ({ ...stateOf(stage, more), at: 7 });
-const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', ...settings });
+const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', shares: false, offered: 0, ...settings });
 /** What is asked of you, one after another: whether you play, which game, Kontra before the lead and on the first card, where the next one is yours, Re, Tout, and a card. */
 const ASKED = {
   say: at7('say', { said: 'resi spiele 1', holder: 1, promised: 1, turn: 0, choices: [PASS, PLAY], yes: { word: 'auch', class: 4, least: 4 } }),
@@ -296,9 +296,10 @@ const NOBODY_ASKS = [at7('dealt', { turn: 0 }), at7('say', { turn: 2 }), at7('th
 test('help that is off is nowhere to be seen, but is offered at your question in the first deals', () => {
   const OFFER = { id: 'help', words: 'Hilfe?', small: '', faint: false, place: 'corner' };
   assert.equal(OFFERS, 3);
-  for (const offered of [undefined, 0, 1, 2]) assert.deepEqual(show(ASKED.say, heldOf(), { offered }).ask, OFFER);
-  for (const settings of [undefined, { offered: 3 }, { tips: 'aus', offered: 4 }]) assert.equal(show(ASKED.say, heldOf(), settings).ask, null);
-  const { ask, ...offering } = show(ASKED.say, heldOf(), { offered: 0 }), { ask: none, ...without } = look(ASKED.say);
+  const off = offered => ({ tips: 'aus', shares: false, offered });
+  for (const offered of [0, 1, 2]) assert.deepEqual(show(ASKED.say, heldOf(), off(offered)).ask, OFFER);
+  for (const settings of [undefined, off(3), off(4)]) assert.equal(show(ASKED.say, heldOf(), settings).ask, null);
+  const { ask, ...offering } = show(ASKED.say, heldOf(), off(0)), { ask: none, ...without } = look(ASKED.say);
   assert.deepEqual([offering, ask.id, none], [without, 'help', null], 'nothing else is another');
   // A tip that is left over from before is not shown, nor is help offered where nobody asks you whether you play.
   const tip = tipOf(says([card('HO'), 1])), { say, ...others } = ASKED;

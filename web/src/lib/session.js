@@ -3,8 +3,7 @@
 
 import { FORMAT } from './store.js';
 
-/** `stands`: something holds the time for Kontra, so its line does not run.
- * @typedef {Required<import('./types.ts').State> & { stands: boolean }} State
+/** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').View} View
  * @typedef {import('./types.ts').Player} Player
  * @typedef {import('./types.ts').Seen} Seen
@@ -146,7 +145,7 @@ export class TableSession {
    * @template T @param {(seen: Seen) => T} read @returns {T | null} */
   peek(read) {
     if (this.#isClosed || this.state.at !== this.#at || !this.#open().length) return null;
-    return read(/** @type {Seen} */ (this.#deal));
+    return read(this.#deal);
   }
 
   /** You have been shown a tip in this deal, which its record keeps. A page that nobody sees writes that down only with your next move, or it would take the

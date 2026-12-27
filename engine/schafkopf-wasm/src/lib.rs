@@ -63,10 +63,6 @@ impl Deal {
         js(&told(self.0.question())?)
     }
 
-    pub fn doubt(&self) -> Result<JsValue, JsError> {
-        js(&self.0.doubt())
-    }
-
     #[wasm_bindgen(js_name = ifYes)]
     pub fn if_yes(&self) -> Result<JsValue, JsError> {
         js(&self.0.if_yes())

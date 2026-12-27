@@ -122,14 +122,10 @@
   .sie p { color: var(--gold-words); }
   ul { display: grid; grid-template-columns: repeat(8, var(--card)); gap: var(--gap); }
 
-  /* On a low table the panel takes the place of the seats, which it would cover in part; and in a low window, as on a phone whose page is enlarged, the
-     large words that of the bubble which says the same. */
-  @container table (max-height: 332px) { .covered .places { display: none; } }
+  /* On a low table the panel takes the place of the seats, which it would cover in part, and the large words that of the bubble which says the same. */
+  @container table (max-height: 332px) { .covered .places, .shows .bubble { display: none; } }
   @media (min-width: 360px) {
     @container table (max-height: 366px) { .covered .places { display: none; } }
-  }
-  @media (max-height: 500.98px) {
-    .shows .bubble { display: none; }
   }
 
   /* On its side: the four in one row, name and total over the card, and beside it the tag, which may take two lines, and the tricks. What is shown

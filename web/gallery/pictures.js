@@ -36,8 +36,8 @@ const AT = 1;
 
 /** One picture from what is special about it. `hand` is yours sorted for a game that is being named; `words` are put over what `show` says, by the
  * parts of a picture, and `seats` over what it says of each place. */
-function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
-  const state = { stage, choices, bill, deal, totals, window, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
+function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
+  const state = { stage, choices, bill, deal, totals, window, stands, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
   const set = { ...SET, ...settings }, all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
@@ -200,7 +200,7 @@ export const HELPED = {
     'tip-name-ask': tipped(naming, noTip()),
     'tip-name': tipped(naming, tip(BEST, { hand: SIX_TRUMPS })),
     'tip-name-tout': tipped(higher, A_TOUT, { settings: WITH_SHARES }),
-    'tip-kontra': tipped(kontra, SAYS_KONTRA),
+    'tip-kontra': tipped(kontra, SAYS_KONTRA, { stands: true }),
     'tip-kontra-card': tipped(kontraOrCard, tip(ki([KONTRA, 88], [NO, 12]), { hand: SIX_TRUMPS }), { settings: WITH_SHARES }),
     'tip-re': tipped(re, SAYS_NO, { settings: WITH_SHARES }),
     'tip-tout': tipped(tout, SAYS_TOUT),
