@@ -49,7 +49,7 @@ test('the sentences are those of the table', () => {
     ['−1.340', '1.128', '1.234.567', '999', '+40', '0', '−20', '×4']);
   assert.deepEqual([words.cardName(20), words.cardName(0), words.cardName(31, true)], ['Herz-Ober', 'Eichel-Sieben', 'Schellen-Sau, Trumpf']);
   assert.deepEqual([words.plays(1, gras), words.plays(0, herz), words.plays(2, { kind: 'wenz', suit: null, tout: false }), words.plays(0, GAMES.at(-1))],
-    ['Resi spielt mit der Gras-Sau', 'Du spielst Herz-Solo-Tout', 'Sepp spielt Wenz', 'Du hast einen Sie']);
+    ['Resi spielt mit der Gras-Sau', 'Du spielst ein Herz-Solo-Tout', 'Sepp spielt einen Wenz', 'Du hast einen Sie']);
   assert.deepEqual([words.called(gras), words.called(herz), words.names([1, 2, 3]), words.names([0, 3])], ['Mit der Gras-Sau', 'Herz-Solo-Tout', 'Resi, Sepp und Toni', 'Du und Toni']);
   assert.deepEqual([words.TRICKS(1), words.TRICKS(3), words.STAKE('×2')], ['1 Stich', '3 Stiche', 'Einsatz ×2']);
   assert.deepEqual([words.said({ word: 'haette', class: 5 }), words.said({ word: 'haette', class: 8 })], ['Ich hätte ein Solo', 'Ich hätte einen Wenz-Tout']);
