@@ -249,6 +249,36 @@ impl Game {
         }
     }
 
+    /// The cards this seat has played.
+    fn played_by(&self, seat: usize) -> u32 {
+        self.tricks.iter().filter_map(|trick| trick.cards[seat]).map(bit).sum()
+    }
+
+    /// The deal as it stands, once a game is named, if these were the cards left in the four hands: for whoever thinks of where those may lie that
+    /// he has not seen. None if with them somebody could not have said or played what he did.
+    pub fn with_hands(&self, hands: [u32; 4]) -> Option<Game> {
+        let dealt = std::array::from_fn(|seat| hands[seat] | self.played_by(seat));
+        // Named again by whoever plays, and played again from the first card on; nothing is asked on the way.
+        let mut again = Game::with(Rules { kontra: false, klopfen: false, ..self.rules }, dealt.map(|hand| [hand, 0]));
+        let was_sie = again.phase == Phase::Over;
+        (again.phase, again.turn) = (Phase::Name, self.declarer?);
+        if was_sie || again.game_refused(self.contract?, 0).is_some() {
+            return None;
+        }
+        again.name(self.name?);
+        if self.kontra.is_some_and(|seat| again.declares(seat)) || self.re.is_some_and(|seat| !again.declares(seat)) {
+            return None;
+        }
+        for card in self.tricks.iter().flat_map(|trick| (0..4).map_while(|step| trick.cards[(trick.leader + step) % 4])) {
+            if again.legal_cards() & bit(card) == 0 {
+                return None;
+            }
+            again.play(card);
+        }
+        let Game { dealt, hands, partner, ran_away, cleared, .. } = again;
+        Some(Game { dealt, hands, partner, ran_away, cleared, ..self.clone() })
+    }
+
     /// What every knock, Kontra and Re make of the payment: each doubles it (R56, X1).
     pub fn stake(&self) -> i32 {
         let knocks = self.knocked.iter().filter(|knocked| **knocked).count();
@@ -565,6 +595,11 @@ impl Game {
         let side = |ours: bool| (0..4).filter(move |seat| self.declares(*seat) == ours);
         let points = [true, false].map(|ours| side(ours).map(|seat| self.taken[seat]).sum::<u32>());
         let tricks = [true, false].map(|ours| side(ours).map(|seat| self.won[seat]).sum::<u8>());
+        Some(self.bill_for(contract, points, tricks))
+    }
+
+    /// The bill if the declarers and the others end with these points and tricks.
+    fn bill_for(&self, contract: Contract, points: [u32; 2], tricks: [u8; 2]) -> Bill {
         let won = if contract.tout { tricks[0] == 8 } else { contract.kind == Kind::Sie || points[0] >= 61 };
         // The declarers are out of Schneider with 31 points, the others with 30 (R46).
         let schneider = if won { points[0] >= 91 } else { points[0] <= 30 };
@@ -574,7 +609,13 @@ impl Game {
         let each = if won { value } else { -value };
         let share = if self.partner.is_none() { 3 } else { 1 };
         let paid = std::array::from_fn(|seat| if self.declares(seat) { share * each } else { -each });
-        Some(Bill { won, points, tricks, parts, value, paid })
+        Bill { won, points, tricks, parts, value, paid }
+    }
+
+    /// What this seat gets if the declarers end with these points and tricks.
+    pub fn paid(&self, seat: usize, points: u32, tricks: u8) -> i32 {
+        let contract = self.contract.expect("a game is named before it is counted");
+        self.bill_for(contract, [points, 120 - points], [tricks, 8 - tricks]).paid[seat]
     }
 
     /// What the price of this deal is made of.
@@ -1040,6 +1081,50 @@ mod tests {
         );
     }
 
+    /// With other cards in the hands the deal is the one that the same moves would have made of them, or none where one of them was not open.
+    #[test]
+    fn a_deal_with_other_hands_is_as_if_it_had_been_dealt_so() {
+        let mut rng = Rng(9);
+        let (mut others, mut impossible, mut other_partner) = (0, 0, 0);
+        for seed in 0..600 {
+            let rules = Rules { farbwenz: seed % 2 == 0, geier: seed % 2 == 0, klopfen: seed % 3 == 0, ..Rules::default() };
+            let (mut game, mut moves) = (Game::new(rules, seed), vec![]);
+            while game.phase != Phase::Over {
+                if game.declarer.is_some() {
+                    assert_eq!(game.with_hands(game.hands).as_ref(), Some(&game), "after {moves:?}");
+                    // Three times two of the cards that are left change places, the first time the called Sau with another.
+                    let left: Vec<Card> = cards(!game.played).collect();
+                    let mut hands = game.hands;
+                    for first in [game.called().filter(|sau| left.contains(sau)), None, None] {
+                        let two = bit(first.unwrap_or(left[rng.below(left.len())])) | bit(left[rng.below(left.len())]);
+                        for hand in hands.iter_mut().filter(|hand| two.count_ones() == 2 && (**hand & two).count_ones() == 1) {
+                            *hand ^= two;
+                        }
+                    }
+                    let dealt: [u32; 4] = std::array::from_fn(|seat| hands[seat] | game.played_by(seat));
+                    let mut again =
+                        Some(Game::with(rules, dealt.map(|hand| [cards(hand).take(4).map(bit).sum(), cards(hand).skip(4).map(bit).sum()])));
+                    for action in &moves {
+                        again = again.filter(|again| again.legal() >> action & 1 == 1);
+                        again.iter_mut().for_each(|again| again.apply(*action));
+                    }
+                    let expected = again.map(|again| Game { first: game.first, ..again });
+                    let made = game.with_hands(hands);
+                    assert_eq!(made, expected, "after {moves:?}");
+                    others += usize::from(made.is_some());
+                    impossible += usize::from(made.is_none());
+                    other_partner += usize::from(made.is_some_and(|made| made.partner != game.partner));
+                }
+                let open: Vec<usize> = (0..ACTIONS).filter(|action| game.legal() >> action & 1 == 1).collect();
+                let action = if open[0] == PASS && rng.below(4) > 0 { PASS } else { open[rng.below(open.len())] };
+                game.apply(action);
+                moves.push(action);
+            }
+        }
+        let enough = others > 5_000 && impossible > 1_000 && other_partner > 100;
+        assert!(enough, "{others} other deals, {other_partner} with another partner, and {impossible} that could not be");
+    }
+
     /// The deals of a seed, the rules and the plain player all together: if this number changes, nothing measured before compares with what
     /// is measured after.
     #[test]
@@ -1076,6 +1161,8 @@ mod tests {
             }
             assert_eq!(game.payment.iter().sum::<i32>(), 0);
             if let Some(contract) = game.contract {
+                let Bill { points, tricks, .. } = game.bill().unwrap();
+                assert_eq!(std::array::from_fn(|seat| game.paid(seat, points[0], tricks[0])), game.payment, "what counting a deal out would say");
                 assert_eq!((game.taken.iter().sum::<u32>(), game.won.iter().sum::<u8>()), (120, 8));
                 assert_eq!((game.played, game.hands), (u32::MAX, [0; 4]));
                 assert_eq!(game.partner.is_some(), matches!(contract.kind, Kind::Ruf(_)));
