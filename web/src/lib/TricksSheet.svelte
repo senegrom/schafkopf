@@ -5,7 +5,7 @@
   import Sheet from './Sheet.svelte';
   import { ALL_TRICKS, BACK, cardName, NAMES, NEXT_DEAL, POINTS } from './words.de.js';
 
-  // The eight tricks of the deal, a column for each player; a gold ring is on the card that took the trick, and the one that led has the mark it had on
+  // The eight tricks of the deal, a column for each player; a white ring is on the card that took the trick, and the one that led has the mark it had on
   // the table. On a phone on its side they stand four beside four, and the names over both.
   let { tricks, trumps, onback, onnext }: { tricks: Bill['all']; trumps: number[]; onback: () => void; onnext: () => void } = $props();
 </script>

@@ -3,9 +3,9 @@
   import init, { Deal } from './wasm/schafkopf.js';
   import { setOf } from './cards/sets.js';
   import { deadline } from './lib/awake.js';
-  import { loadSet, loadSets } from './lib/card-pictures.js';
+  import { filesOf, loadSet } from './lib/card-pictures.js';
   import { NetworkPlayer } from './lib/network-player.js';
-  import { startOffline, takeUpdate, watchOffline } from './lib/offline.js';
+  import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { opponents } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, pick, show } from './lib/screen.js';
@@ -94,7 +94,7 @@
     tout: (tout: boolean) => change({ tout, why: null }),
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
-    cards: (cards: string) => { set({ cards }); loadSet(setOf(cards), true); },
+    cards: (cards: string) => { set({ cards }); loadCards(); },
     opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
@@ -125,20 +125,25 @@
     seat();
   }
 
-  const loadCards = () => loadSets(setOf(settings.cards));
+  /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */
+  function loadCards() {
+    const chosen = setOf(settings.cards);
+    keepAlso(filesOf(chosen));
+    return loadSet(chosen);
+  }
 
   onMount(() => {
     let left = false;
     const failed = () => { if (!left) trouble = { words: globalThis.WebAssembly ? PAGE.failed : PAGE.unable, button: PAGE.reload }; };
     let late = deadline(PATIENCE, () => { failed(); startOffline(); });
-    // The cards that are chosen come beside the engine, and the others after it. The table waits a moment for them, or it would lie there with the
-    // drawn ones first: longer where they are on the device and only have to be decoded, less on a first visit over a slow line. The game is stored
-    // for later once all of them are there, and so is asked of the server only once; or where they take too long, without them.
-    const chosen = loadSet(setOf(settings.cards), true), moment = navigator.serviceWorker?.controller ? CARDS_STORED : CARDS_NEW;
+    // The cards that are chosen come beside the engine. The table waits a moment for them, or it would lie there with the drawn ones first: longer where
+    // they are on the device and only have to be decoded, less on a first visit over a slow line. The game is stored for later once they are there, and
+    // so is asked of the server only once; or where they take too long, without them.
+    const chosen = loadCards(), moment = navigator.serviceWorker?.controller ? CARDS_STORED : CARDS_NEW;
     init().then(() => Promise.race([chosen, new Promise(done => setTimeout(done, moment))])).then(() => { if (!left) begin(); }).catch(failed).finally(async () => {
       clearInterval(late);
       late = deadline(PATIENCE, startOffline);
-      await loadCards();
+      await chosen;
       clearInterval(late);
       startOffline();
     });

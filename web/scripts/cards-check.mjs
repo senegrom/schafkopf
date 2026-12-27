@@ -1,6 +1,6 @@
 /** The choice of the cards in the built game: a tap or a key changes the table at once, and the choice is there again when the page is loaded again and
- * without a connection. Pictures that do not come leave the drawn cards in their place until they do, and a set that is no longer on the list the
- * first one. A phone may be turned at any time, and have little room for what it draws. */
+ * without a connection. No set is loaded that nobody has chosen. Pictures that do not come leave the last cards in their place until they do, or at the
+ * start the drawn ones, and a set that is no longer on the list the first one. A phone may be turned at any time, and have little room for what it draws. */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { RULES } from '../src/lib/settings.js';
 import { ALL_TRICKS, DONE, PACES, SETTINGS } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
+import { inventory, untilStored } from './inventory.mjs';
 import { dealOf, gameButton, middle, NO, RIGHT, waitsFor, YES } from './game-page.mjs';
 import { lookAtPictures } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -20,7 +21,8 @@ const { check, openContext, report } = browserChecks();
 await mkdir(results, { recursive: true });
 let away = false, isLost = false;
 const PICTURE = /\.webp$/;
-const site = await serveSite({ intercept: name => (away || isLost && PICTURE.test(name) ? { status: 503 } : undefined) }), browser = await launchChrome();
+const asked = new Set(), { always, later, ofSet } = await inventory();
+const site = await serveSite({ intercept: name => (asked.add(name), away || isLost && PICTURE.test(name) ? { status: 503 } : undefined) }), browser = await launchChrome();
 
 const phone = (width, height, ratio = 2) => ({ width, height, deviceScaleFactor: ratio, isMobile: true, hasTouch: true });
 /** A page of the game in a phone's window; at first with these settings and this evening. */
@@ -42,7 +44,8 @@ const shown = page => page.$eval('main', main => main.dataset.cards ?? null);
 const chosen = page => page.$$eval('.set input', inputs => inputs.filter(input => input.checked).map(input => input.value));
 const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')));
 const choice = id => `.set:has(input[value="${id}"])`;
-const isStored = page => page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated', { timeout: 60000, polling: 100 });
+/** Waits until the game and this set of cards are on the device. */
+const isStored = async (page, set) => untilStored(page, [...always, ...await ofSet(set)]);
 /** You speak first, and your hand is one for a Rufspiel. */
 const EVENING = { format: 1, rules: RULES, deal: 12, seat: 0, totals: [-80, 120, -220, 180], cards: cards('HK H10 HA S8 EU EO GA SO G8 H9 SK S10 E8 EA H7 SU E7 E9 EK S7 E10 G10 H8 HO G9 GU GO SA G7 GK HU S9'), moves: [] };
 /** Which cards of the hand are drawn from pictures. */
@@ -120,7 +123,7 @@ try {
 
   await check('the chosen cards lie on the table from its first moment, once they are on the device', async () => {
     const { page, wrong } = await openGame(await openContext(browser));
-    await isStored(page);
+    await isStored(page, SETS[0]);
     await page.evaluateOnNewDocument(() => {
       window.others = 0;
       new MutationObserver(() => { const main = document.querySelector('main'); if (main && !main.dataset.cards) window.others++; }).observe(document, { subtree: true, childList: true, attributes: true });
@@ -210,22 +213,37 @@ try {
     assert.deepEqual(wrong, []);
   });
 
-  await check('every set is there without a connection', async () => {
-    const folder = await mkdtemp(join(tmpdir(), 'schafkopf-cards-')), own = await launchChrome({ userDataDir: folder });
+  await check('only the chosen set is loaded, and one that was chosen before is there without a connection; for any other the last cards stay until there is one', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'schafkopf-cards-')), own = await launchChrome({ userDataDir: folder }), [first, second, third] = SETS, drawn = SETS.at(-1);
+    const choose = async (page, set) => { await openSettings(page); await tap(page, choice(set.id)); };
     try {
-      const { page } = await openGame(own);
-      await isStored(page);
+      asked.clear();
+      const { page } = await openGame(own), others = new Set(later.map(({ url }) => url));
+      await isStored(page, first);
+      for (const { url } of await ofSet(first)) others.delete(url);
+      assert.deepEqual([...asked].filter(name => others.has(name)), [], 'nobody has chosen another set');
+      await choose(page, second);
+      await hasOnTable(page, second);
+      await isStored(page, second);
+      for (const { url } of await ofSet(second)) others.delete(url);
+      assert.deepEqual([...asked].filter(name => others.has(name)), [], 'nor a third one');
+      await close(page);
       away = true;
       await page.setOfflineMode(true);
-      for (const set of [...SETS.slice(1), SETS[0]]) {
-        await openSettings(page);
-        await tap(page, choice(set.id));
-        await close(page);
+      for (const set of [drawn, second, first]) {
+        await choose(page, set);
+        await hasOnTable(page, set);
         await page.reload();
         await page.waitForSelector('main .hand button', { timeout: 60000 });
         await hasOnTable(page, set);
         await page.screenshot({ path: `${results}cards-offline-${set.id}.png` });
       }
+      await choose(page, third);
+      await new Promise(done => setTimeout(done, 1500));
+      assert.deepEqual([await chosen(page), await shown(page)], [[third.id], first.id], 'the last cards stay');
+      away = false;
+      await page.setOfflineMode(false);
+      await hasOnTable(page, third);
     } finally {
       away = false;
       await own.close();

@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import { get } from 'svelte/store';
 import { SETS, setOf } from '../src/cards/sets.js';
 import { fit, pictureAt } from '../src/lib/cut.js';
-import { held, loadSet, loadSets, ready } from '../src/lib/card-pictures.js';
+import { filesOf, held, loadSet, ready } from '../src/lib/card-pictures.js';
 import { draw, faceOf, WHOLE } from '../src/lib/print.js';
 import { componentLoader } from './fixtures/load-component.js';
 
@@ -23,7 +23,7 @@ function sizeOf(url) {
 test('each set has a name of its own, and says who drew it', () => {
   assert.ok(SETS.length > 1 && PRINTED.length < SETS.length, 'one of them needs no pictures');
   for (const part of ['id', 'name']) assert.equal(new Set(SETS.map(set => set[part])).size, SETS.length, part);
-  for (const { id, name, by } of SETS) assert.ok(/^[a-z0-9-]+$/.test(id) && name.length < 20 && by.length < 40, id);
+  for (const { id, name, by } of SETS) assert.ok(/^[a-z0-9-]+$/.test(id) && name.length < 12 && by.length < 60, id);
 });
 
 test('a set that is not on the list, or no longer, is the first one', () => {
@@ -35,18 +35,23 @@ test('the pictures are as large as the list says, and hold all that is cut out o
   for (const set of PRINTED) {
     const { whole, figures, signs } = set.pictures;
     for (const { url, size } of sheets(set)) assert.deepEqual(sizeOf(url), size, url);
+    assert.deepEqual(sizeOf(set.preview), [310, 173], 'three small cards side by side');
     assert.deepEqual([whole, figures].map(({ size, wide, high, gap }) => [size[0] / (wide + 2 * gap), size[1] / (high + 2 * gap)]), [[8, 4], [4, 4]]);
     assert.equal(signs.boxes.length, 4);
     for (const [x, y, wide, high] of signs.boxes) assert.ok(Math.min(x, y) >= signs.rim && x + wide + signs.rim <= signs.size[0] && y + high + signs.rim <= signs.size[1], `${set.id}: ${[x, y, wide, high]}`);
   }
 });
 
-test('beside the pictures of a set stands where they are from and how they are made, with no way that is only somebody\'s own', () => {
+test('beside the pictures of a set stands where they are from, and whoever has to be named is', () => {
   for (const set of PRINTED) {
     const folder = new URL('./', set.pictures.whole.url), files = readdirSync(folder);
-    assert.deepEqual(files.filter(name => name.endsWith('.webp')).length, 3);
-    for (const name of ['SOURCE.md', 'sheets.py']) assert.doesNotMatch(readFileSync(new URL(name, folder), 'utf8'), /\b[A-Z]:[\\/]|\/home\/|\/Users\//, `${set.id}: ${name}`);
-    assert.ok(readFileSync(new URL('../public/LICENSE.txt', import.meta.url), 'utf8').includes(set.name), `LICENSE.txt names ${set.name}`);
+    assert.deepEqual(files.toSorted(), ['SOURCE.md', 'figures.webp', 'preview.webp', 'signs.webp', 'whole.webp']);
+    const source = readFileSync(new URL('SOURCE.md', folder), 'utf8'), licence = readFileSync(new URL('../public/LICENSE.txt', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\b[A-Z]:[\\/]|\/home\/|\/Users\//, set.id);
+    assert.ok(licence.includes(`Kartenbilder „${set.name}“`), `LICENSE.txt names ${set.name}`);
+    // Whom a licence or a library asks to be named is named on the page as well, and what a licence asks for beside it stands in the notices.
+    if (source.includes('CC BY 4.0')) assert.ok(set.by.includes('Bruno Pellier, CC BY 4.0') && licence.includes('https://creativecommons.org/licenses/by/4.0/'), set.id);
+    if (source.includes('gallica.bnf.fr')) assert.ok(set.by.includes('Bibliothèque nationale de France'), set.id);
   }
 });
 
@@ -58,20 +63,19 @@ test('a picture is fitted into its place, and cut out of its sheet to the point'
   assert.deepEqual([pictureAt(sheet, 0, 0), pictureAt(sheet, 3, 1)], [[5, 5, 100, 100], [335, 115, 100, 100]]);
 });
 
-/** Every card of every set from pictures, small and whole, as a trump or not. */
+/** Every card of every set from pictures, as small as can be, small and whole, as a trump or not. */
 function* faces() {
-  for (const { id, pictures } of PRINTED) for (const points of [WHOLE - .1, WHOLE]) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
+  for (const { id, pictures } of PRINTED) for (const points of [28, WHOLE - .1, WHOLE]) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
     yield { card, trump, pictures, isWhole: points === WHOLE, face: faceOf(card, trump, pictures, points), what: `${id}, card ${card} at ${points}${trump ? ', trump' : ''}` };
   }
 }
 const isNumber = card => ![3, 4, 5, 7].includes(card & 7);
 
-test('nothing of a card lies outside of it, and nothing of a trump on its bar', () => {
-  for (const { card, trump, isWhole, face: { ground, prints, letter }, what } of faces()) {
+test('nothing of a card lies outside of it, and nothing of a trump under its gold border', () => {
+  for (const { card, trump, isWhole, face: { ground, gold, prints, letter }, what } of faces()) {
     assert.equal(prints.length, isWhole || isNumber(card) ? 1 : 2, what);
-    assert.equal(ground, trump ? '#f3d58a' : '#fbf6e8', what);
-    // The dark line of the bar begins at 161 of 180.
-    for (const [x, y, wide, high] of [...prints.map(({ to }) => to), letter.box]) assert.ok(x >= 0 && x + wide <= 100 && y >= 0 && y + high <= (trump ? 161.01 : 180), `${what}: ${[x, y, wide, high]}`);
+    assert.deepEqual([ground, gold > 4], ['#fbf6e8', trump], what);
+    for (const [x, y, wide, high] of [...prints.map(({ to }) => to), letter.box]) assert.ok(Math.min(x, y) >= gold && x + wide <= 100 - gold && y + high <= 180 - gold, `${what}: ${[x, y, wide, high]}`);
   }
 });
 
@@ -99,24 +103,35 @@ test('a card is drawn in whole points of the screen, from its ground to its edge
   }
 });
 
-test('the drawn cards stand in until all pictures of a set are there, and one that did not come is asked for again', async t => {
-  const Face = await componentLoader()('Face.svelte'), shown = set => render(Face, { props: { card: 4, trump: true, set } }).body, [set] = PRINTED;
-  const asked = [], decoded = [];
+test('the drawn cards stand in until all pictures of the chosen set are there, what did not come is asked for again, and no other set is loaded or kept', async t => {
+  const Face = await componentLoader()('Face.svelte'), shown = set => render(Face, { props: { card: 4, trump: true, set } }).body, [set, other] = PRINTED;
+  const asked = [], decoded = new Set(), kept = () => [...held.keys()].toSorted(), all = set => filesOf(set).toSorted();
   let lost = '';
   globalThis.Image = class {
     set src(url) { asked.push(this.url = url); setTimeout(() => (url === lost ? this.onerror() : this.onload())); }
-    async decode() { decoded.push(this.url); }
+    async decode() { decoded.add(this.url); }
   };
   t.after(() => { delete globalThis.Image; });
   assert.doesNotMatch(shown(set), /<canvas/);
   lost = set.pictures.signs.url;
-  await loadSet(set, true);
-  assert.deepEqual([asked.length, decoded, get(ready)], [3, [], []]);
+  await loadSet(set);
+  assert.deepEqual([asked.length, get(ready)], [3, []]);
   assert.doesNotMatch(shown(set), /<canvas/);
   lost = '';
-  await Promise.all([loadSets(set), loadSets(set)]);
-  assert.deepEqual([asked.length, get(ready)], [3 * PRINTED.length + 1, PRINTED.map(({ pictures }) => pictures)], 'only what was missing');
-  assert.deepEqual(new Set(decoded), new Set(sheets(set).map(({ url }) => url)), 'those of the set that is played with, and no other');
-  for (const { url } of sheets(set)) assert.equal(held.get(url).url, url);
-  for (const other of SETS) assert.equal(shown(other).includes('<canvas'), Boolean(other.pictures), other.id);
+  await Promise.all([loadSet(set), loadSet(set)]);
+  assert.deepEqual([asked.length, get(ready), kept()], [4, [set.pictures], all(set)], 'only what was missing');
+  assert.deepEqual([...decoded].toSorted(), all(set));
+  assert.match(shown(set), /<canvas/);
+  // Another one takes its place once it is there, and then this one goes.
+  const change = loadSet(other);
+  assert.deepEqual(get(ready), [set.pictures]);
+  await change;
+  assert.deepEqual([get(ready), kept(), asked.length], [[other.pictures], all(other), 7]);
+  await loadSet(other);
+  assert.equal(asked.length, 7);
+  // Whoever changes his mind has what he chose last.
+  await Promise.all([loadSet(set), loadSet(other)]);
+  assert.deepEqual([get(ready), kept()], [[other.pictures], all(other)]);
+  await Promise.all([loadSet(set), loadSet(SETS.at(-1))]);
+  assert.deepEqual([get(ready), kept(), SETS.at(-1).pictures], [[], [], null]);
 });

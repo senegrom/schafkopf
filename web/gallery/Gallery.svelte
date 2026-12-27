@@ -2,9 +2,7 @@
   import { SETS, setOf } from '../src/cards/sets.js';
   import Screen from '../src/lib/Screen.svelte';
   import Notice from '../src/lib/Notice.svelte';
-  import SettingsSheet from '../src/lib/SettingsSheet.svelte';
   import Cards from './Cards.svelte';
-  import { PAGE } from '../src/lib/words.de.js';
   import { pictures, SIZES } from './pictures.js';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
@@ -21,7 +19,6 @@
   <Cards set={setOf(cards)} size={Number(asked.get('size'))} />
 {:else if shown}
   <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} saved={shown.saved} note={shown.note} {on} />
-  {#if shown.sets}<SettingsSheet settings={{ ...shown.settings, cards }} sets={shown.sets} waits note={PAGE.otherWindows} onpace={nothing} ontwice={nothing} oncards={on.cards} onopponent={nothing} network={shown.network} onrestart={nothing} onupdate={nothing} onclose={nothing} />{/if}
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>
