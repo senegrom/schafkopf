@@ -2,7 +2,7 @@
  * whoever has not chosen. All else reads this list, so another set is another entry, and a folder beside this file with its pictures, SOURCE.md and
  * the script that makes them.
  *
- * The pictures are on white paper, and the page prints them on the ground of the card. There are three, each loaded and decoded once: `whole` has
+ * The pictures are on white paper, and the page prints them on the ground of the card. There are three, each loaded once: `whole` has
  * every card, the suits from above (Eichel, Gras, Herz, Schellen) and the ranks from the left (7 8 9 U O K 10 A); `figures` has for small cards the
  * upper part of each U, O, K and A in the same order; `signs` has the four signs, each in a box with a rim of paper around it. `gap` is what else
  * stands around each picture of a sheet. On the card, which is 100 by 180, `tab` is how wide and high the corner with the letter is on a whole card (a

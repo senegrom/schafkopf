@@ -8,7 +8,7 @@ import { RANKS } from './ranks.js';
 /** @typedef {import('./types.ts').Face} Face */
 /** @typedef {import('./types.ts').Pictures} Pictures */
 
-const UNTER = 3, OBER = 4, TEN = 6, HERZ = 2, FIGURES = [UNTER, OBER, 5, 7];
+const UNTER = 3, OBER = 4, HERZ = 2, FIGURES = [UNTER, OBER, 5, 7];
 const INK = '#1d1a16', IVORY = '#fbf6e8', GOLD = '#f3d58a', BAR = '#e0a526', DARK = '#23303f';
 /** From how many points on a card has room for its whole picture. */
 export const WHOLE = 60;
@@ -31,16 +31,18 @@ export function faceOf(card, trump, pictures, points) {
 /** Where there is room, the whole picture with the letter on a tab in the corner.
  * @param {Card} card @param {Pictures} pictures @returns {Form} */
 function wholeCard({ suit, rank, isDark, figure, foot, ground }, { whole, tab: [wide, high], pips }) {
-  // A letter alone needs less of the corner than one on dark ground or two figures.
-  const left = 100 - wide + (isDark || rank === TEN ? 0 : 3), url = whole.url, from = pictureAt(whole, rank, suit);
-  /** @type {Omit<Form, 'prints'>} */
-  const corner = { edge: 2, box: [(left + 98) / 2 - 11, high / 2 - 11, 22, 24], fields: [] };
-  // The number would hide a sign of its card: so the picture is a little smaller there and stands at the foot, with its first sign below the number.
+  const url = whole.url, from = pictureAt(whole, rank, suit), edge = 2;
   if (figure < 0) {
-    const floor = Math.min(foot, 175), tall = Math.min(floor - 2, (floor - high - 1) / (1 - pips));
-    return { ...corner, prints: [{ url, from, to: fit([2, floor - tall, 96, tall], whole.wide, whole.high, 1) }] };
+    // A number would hide a sign of its card: so the picture is a little smaller there and stands at the foot, with its first sign below the number.
+    const floor = Math.min(foot, 175), tall = Math.min(floor - 2, (floor - high - 1) / (1 - pips)), across = 24 * RANKS[rank].wide / 66;
+    return { edge, box: [95 - across, high / 2 - 11, across, 24], fields: [], prints: [{ url, from, to: fit([2, floor - tall, 96, tall], whole.wide, whole.high, 1) }] };
   }
-  return { ...corner, prints: [{ url, from, to: fit([2, 2, 96, foot - 2], whole.wide, whole.high, 0) }], fields: [{ box: [left, 0, 100 - left, high], colour: isDark ? DARK : ground, round: 7 }] };
+  // A letter alone needs less of the corner than one on dark ground.
+  const left = 100 - wide + (isDark ? 0 : 3);
+  return {
+    edge, box: [(left + 98) / 2 - 11, high / 2 - 11, 22, 24], fields: [{ box: [left, 0, 100 - left, high], colour: isDark ? DARK : ground, round: 7 }],
+    prints: [{ url, from, to: fit([2, 2, 96, foot - 2], whole.wide, whole.high, 0) }],
+  };
 }
 
 /** Where there is little, as in the hand on a phone, a strip with letter and sign over the upper part of the figure, on an Unter below it, and from the
