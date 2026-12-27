@@ -1,14 +1,15 @@
 <script lang="ts">
   import { devicePixelRatio } from 'svelte/reactivity/window';
 
-  // A canvas over the box it is in. `paint` draws on it, told how wide the box is, and draws anew as soon as something that it reads is another.
+  // A canvas over the box it is in. `paint` draws on it, told how wide the box is, and draws anew as soon as something that it reads is another. What is
+  // drawn once and then only shown is better kept in memory: on the graphics card it would be a layer of its own, and not come out the same every time.
   let { paint }: { paint: (context: CanvasRenderingContext2D, points: number) => void } = $props();
   let canvas: HTMLCanvasElement;
   /** How large the box is on the page, null while it is not shown. */
   let box = $state.raw<{ width: number; height: number } | null>(null);
 
   $effect(() => {
-    const context = box && canvas.getContext('2d'), ratio = devicePixelRatio.current ?? 1;
+    const context = box && canvas.getContext('2d', { willReadFrequently: true }), ratio = devicePixelRatio.current ?? 1;
     if (!box || !context) return;
     // Browsers put a canvas on whole points, and one that has to be stretched for that is blurred. So its size is a whole number of the page's points, or
     // of the screen's where one of the page has no whole number of them.

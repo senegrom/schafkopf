@@ -72,7 +72,7 @@ function print(context, picture, from, [x, y, wide, high]) {
   sketch ??= document.createElement('canvas');
   sketch.width = 2 * wide;
   sketch.height = 2 * high;
-  const larger = sketch.getContext('2d');
+  const larger = sketch.getContext('2d', { willReadFrequently: true });
   larger.imageSmoothingQuality = 'high';
   larger.drawImage(picture, ...from, 0, 0, 2 * wide, 2 * high);
   context.drawImage(sketch, 0, 0, 2 * wide, 2 * high, x, y, wide, high);
