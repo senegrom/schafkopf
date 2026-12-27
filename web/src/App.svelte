@@ -4,6 +4,8 @@
   import { setOf } from './cards/sets.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
+  import { markStart, wasCutOff } from './lib/heavy-start.js';
+  import { notePlayed } from './lib/kept-files.js';
   import { NetworkPlayer } from './lib/network-player.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { advised, opponents } from './lib/players.js';
@@ -33,10 +35,15 @@
 
   // The network that is chosen plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
-  const network = new NetworkPlayer(status => { networkStatus = status; });
+  /** Marks that the large network has come and gets ready, but not on a page that nobody sees: that may be closed at any time, and not for want of memory alone. */
+  const mark = ({ state, part }: NetworkStatus) => markStart(storage, settings.opponent === 'gross' && state === 'loading' && part === 1 && !document.hidden);
+  const network = new NetworkPlayer(status => { networkStatus = status; mark(status); });
   const opponent = opponents(() => settings.opponent, advised(network.play));
-  /** Loads the network of the chosen opponents, or lets it go where they need none. */
-  const seat = () => { if (settings.opponent === 'einfach') network.stop(); else network.start(settings.opponent === 'gross' ? 'large' : 'network'); };
+  /** Loads the network of the chosen opponents, or lets it go where they need none. Then a new version of the game has no large one to bring either. */
+  const seat = () => {
+    if (settings.opponent === 'einfach') { network.stop(); notePlayed('network', document.baseURI); }
+    else network.start(settings.opponent === 'gross' ? 'large' : 'network');
+  };
 
   let picture = $derived(now && show(now, held));
   let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);
@@ -110,6 +117,8 @@
   function stopHere() {
     session?.dispose();
     network.stop();
+    // Whatever is set in the other window, nothing is loaded here any more.
+    session = null;
     change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
   }
@@ -122,7 +131,8 @@
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
     session.hold('away', document.hidden);
-    seat();
+    if (settings.opponent === 'gross' && wasCutOff(storage)) networkStatus = { state: 'failed', part: 0 };
+    else seat();
   }
 
   /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */
@@ -150,7 +160,7 @@
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
-    const away = () => { session?.hold('away', document.hidden); if (!document.hidden) askAgain(); };
+    const away = () => { session?.hold('away', document.hidden); if (network.status.state === 'loading') mark(network.status); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
     const leave = () => { left = true; session?.dispose(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };

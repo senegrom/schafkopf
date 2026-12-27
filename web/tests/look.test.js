@@ -80,7 +80,8 @@ test('the settings say who plays against you, how it stands with them while they
     assert.deepEqual(plain(choice).match(/stark|mittel|einfach/g), ['stark', 'mittel', 'einfach']);
     return [Object.keys(OPPONENTS)[each(choice, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true')], plain(line.slice(0, line.indexOf('</p>')))];
   };
-  const costs = STRONG.costs(FILES.large.bytes);
+  const costs = STRONG.costs(FILES.large.bytes), [, room] = /<p class="stands[^>]* data-room="([^"]*)"/.exec(drawn(pictures.settings));
+  for (const words of [STRONG.loading(1), STRONG.failed(), costs]) assert.ok(words.length <= room.length, `there is room for "${words}", and nothing moves as it comes`);
   assert.deepEqual(chosen('settings'), ['klein', costs]);
   assert.deepEqual(chosen('settings-simple'), ['einfach', costs]);
   assert.deepEqual(chosen('settings-large'), ['gross', '']);
