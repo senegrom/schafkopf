@@ -4,7 +4,7 @@
  * ones go once that version takes over (offline/service-worker.js). */
 import { deadline } from './awake.js';
 
-/** @typedef {{ url: string, bytes: number, sha256: string }} KeptFile */
+/** @typedef {{ url: string, bytes: number, travels?: number, sha256: string }} KeptFile `travels` are the bytes that the server sends for it, compressed. */
 
 // The projects of GitHub Pages share an origin, and so their caches.
 /** @param {string} base */
@@ -20,11 +20,12 @@ const PIECE = 2 ** 20;
 const SILENCE = 60000;
 
 /** The contents of these files, in their order. `onProgress` hears which part of all their bytes is there. `isAlone` says that no service worker lets go of
- * what an earlier version has kept, so that it has to be done here.
- * @param {KeptFile[]} files @param {string} base the folder of the page @param {(part: number) => void} onProgress @returns {Promise<Uint8Array[]>} */
-export async function keptFiles(files, base, onProgress, isAlone = false) {
+ * what an earlier version has kept, so that it has to be done here. `toCome` hears once, before anything is fetched, how many bytes have to come over the line.
+ * @param {KeptFile[]} files @param {string} base the folder of the page @param {(part: number) => void} onProgress @param {(bytes: number) => void} toCome
+ * @returns {Promise<Uint8Array[]>} */
+export async function keptFiles(files, base, onProgress, isAlone = false, toCome = () => {}) {
   let hasBegun = false;
-  const load = () => { hasBegun = true; return loadAll(files, base, onProgress, isAlone); };
+  const load = () => { hasBegun = true; return loadAll(files, base, onProgress, isAlone, toCome); };
   try {
     // Another window of the game may be loading the same files: it goes first, and this one finds them kept.
     if (globalThis.navigator?.locks) return await navigator.locks.request(cacheOf(base), load);
@@ -35,13 +36,15 @@ export async function keptFiles(files, base, onProgress, isAlone = false) {
   return load();
 }
 
-/** @param {KeptFile[]} files @param {string} base @param {(part: number) => void} onProgress @param {boolean} isAlone */
-async function loadAll(files, base, onProgress, isAlone) {
+/** @param {KeptFile[]} files @param {string} base @param {(part: number) => void} onProgress @param {boolean} isAlone @param {(bytes: number) => void} toCome */
+async function loadAll(files, base, onProgress, isAlone, toCome) {
   const cache = await open(base), keys = files.map(file => keyOf(file, base)), all = files.reduce((sum, { bytes }) => sum + bytes, 0);
-  const contents = [];
+  const contents = files.map(({ bytes }) => new Uint8Array(bytes)), kept = [];
+  for (const [index, bytes] of contents.entries()) kept.push(await restored(cache, keys[index], bytes));
+  toCome(files.reduce((sum, { bytes, travels = bytes }, index) => sum + travels * (1 - kept[index] / bytes), 0));
   let before = 0;
   for (const [index, file] of files.entries()) {
-    contents.push(await whole(file, base, cache, keys[index], at => onProgress((before + at) / all)));
+    await complete(contents[index], kept[index], file, base, cache, keys[index], at => onProgress((before + at) / all));
     before += file.bytes;
   }
   if (isAlone) await forget(cache, url => !keys.some(key => url.startsWith(key)));
@@ -64,14 +67,14 @@ async function forget(cache, isMeant) {
   for (const request of requests) if (isMeant(request.url)) await cache?.delete(request).catch(() => {});
 }
 
-/** A file: what is kept of it, and the rest from the server. `arrived` hears how many of its bytes are there.
- * @param {KeptFile} file @param {string} base @param {Cache | null} cache @param {string} key @param {(bytes: number) => void} arrived */
-async function whole(file, base, cache, key, arrived) {
-  const bytes = new Uint8Array(file.bytes), url = new URL(file.url, base);
+/** A file of which so many bytes were kept: the rest comes from the server. `arrived` hears how many of its bytes are there.
+ * @param {Uint8Array} bytes @param {number} kept @param {KeptFile} file @param {string} base @param {Cache | null} cache @param {string} key @param {(bytes: number) => void} arrived */
+async function complete(bytes, kept, file, base, cache, key, arrived) {
+  const url = new URL(file.url, base);
   try {
-    for (let from = await restored(cache, key, bytes); ; from = 0) {
+    for (let from = kept; ; from = 0) {
       if (from) arrived(from);
-      if (await fetched(url, cache, key, bytes, from, arrived) && await isRight(bytes, file)) return bytes;
+      if (await fetched(url, cache, key, bytes, from, arrived) && await isRight(bytes, file)) return;
       await forget(cache, address => address.startsWith(key));
       // Spoilt on the device it is fetched once more, all of it. Otherwise the server has another file.
       if (!from) throw new Error('it is incomplete, or another file');

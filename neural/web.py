@@ -13,6 +13,7 @@ the planes it saw and the move it made."""
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -115,7 +116,8 @@ def main() -> None:
             (args.web / files[what]["url"]).unlink(missing_ok=True)
         name = f"{what}-{hashlib.sha256(data).hexdigest()[:12]}.{ending}"
         (folder / name).write_bytes(data)
-        files[what] = {"url": f"network/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        # What travels is said before it is loaded: the page's host sends every file compressed.
+        files[what] = {"url": f"network/{name}", "bytes": len(data), "travels": len(gzip.compress(data)), "sha256": hashlib.sha256(data).hexdigest()}
     files["network"] |= {"whole": len(whole), "planes": PLANES, "moves": ACTIONS}
     listed.write_text(HEAD + "export const FILES = " + json.dumps(files, indent=2) + ";\n", encoding="utf-8", newline="\n")
     fixture = args.web / "tests" / "fixtures" / "network-deals.json"

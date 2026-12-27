@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { FILES } from '../network/files.js';
 import { unpack } from '../src/lib/network-pack.js';
 import { RULES } from '../src/lib/settings.js';
@@ -29,10 +30,11 @@ test('every half becomes the float of the same value, wherever it lies in the fi
   for (let half = 1; half < 0x7c00; half++) assert.ok(floats[half] > floats[half - 1] && floats[half | 0x8000] === -floats[half], `half ${half.toString(16)}`);
 });
 
-test('the files of the network are those on its list', async () => {
+test('the files of the network are those on its list, which says too what travels of them', async () => {
   for (const listed of Object.values(FILES)) {
     const file = await fetched(listed);
     assert.deepEqual([file.length, sha256(file)], [listed.bytes, listed.sha256], listed.url);
+    assert.ok(Math.abs(gzipSync(file).length / listed.travels - 1) < .02, `${listed.url} travels with ${listed.travels} bytes`);
   }
 });
 
@@ -52,6 +54,7 @@ test('the runtime is of the same release as the JavaScript that calls it, and th
 test('the worker plays every decision of the recorded deals as the training did, from the same planes', async t => {
   const network = await networkInNode();
   assert.equal(network.said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');
+  assert.deepEqual(network.said[0], { loading: 0, size: Math.ceil((FILES.network.travels + FILES.runtime.travels) / 1e6) }, 'and before that it was said how much has to');
   const deals = JSON.parse(await read('./fixtures/network-deals.json'));
   let asked = 0, kontra = 0, took = 0;
   for (const { seed, decisions } of deals) {

@@ -6,26 +6,10 @@ import { advised, opponents } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
+import { closed, last, MadeUpWorker } from './fixtures/made-up-worker.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
-
-/** A worker that is made up: it says `loads` once it is told what to load, and answers a question after `ms` with `rate` of its open moves: a move, an Error,
- * or null for silence. */
-class MadeUpWorker {
-  asked = 0; hasEnded = false;
-  constructor({ ms = 40, rate = last, loads = [{ ready: true }] } = {}) { Object.assign(this, { ms, rate, loads }); }
-  postMessage({ id, files, mask }) {
-    if (files) { queueMicrotask(() => { for (const said of this.loads) this.say(said); }); return; }
-    this.asked++;
-    const answer = this.rate([...mask]);
-    if (answer !== null) setTimeout(() => this.say(answer instanceof Error ? { id, error: answer.message } : { id, move: answer }), this.ms);
-  }
-  say(data) { if (!this.hasEnded) this.onmessage({ data }); }
-  terminate() { this.hasEnded = true; }
-}
-/** The highest open move, and one that is closed. */
-const last = open => open.lastIndexOf(1), closed = open => open.indexOf(0);
 
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
