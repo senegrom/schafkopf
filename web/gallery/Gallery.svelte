@@ -13,15 +13,15 @@
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
-  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'restart', 'update', 'next'].map(what => [what, nothing]));
+  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'restart', 'update', 'next'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
 </script>
 
 {#if name === 'cards'}
   <Cards set={setOf(cards)} />
 {:else if shown}
-  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} saved={shown.saved} note={shown.note} {on} />
-  {#if shown.sets}<SettingsSheet settings={{ ...shown.settings, cards }} sets={shown.sets} waits note={PAGE.otherWindows} onpace={nothing} ontwice={nothing} oncards={on.cards} onrestart={nothing} onupdate={nothing} onclose={nothing} />{/if}
+  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} saved={shown.saved} note={shown.note} {on} />
+  {#if shown.sets}<SettingsSheet settings={{ ...shown.settings, cards }} sets={shown.sets} waits note={PAGE.otherWindows} onpace={nothing} ontwice={nothing} oncards={on.cards} onopponent={nothing} network={shown.network} onrestart={nothing} onupdate={nothing} onclose={nothing} />{/if}
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>

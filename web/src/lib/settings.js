@@ -22,19 +22,19 @@ function stored(storage) {
 /** Each setting is looked at by itself, so that one that cannot be read costs only itself.
  * @param {Storage | null} storage @returns {Settings} */
 export function readSettings(storage) {
-  const { pace, twice, cards } = stored(storage);
-  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, rules: RULES };
+  const { pace, twice, cards, opponent } = stored(storage);
+  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'einfach' ? opponent : 'stark', rules: RULES };
 }
 
 /** Writes only what this window has changed since `last`, its last write, into the record as it stands now: a whole record would take back what
  * another window has set meanwhile. The first write, with null, is of everything.
  * @param {Storage | null} storage @param {Settings} settings @param {string | null} last
  * @returns {string | null} what it wrote, for the next call */
-export function writeSettings(storage, { pace, twice, cards }, last) {
-  const text = JSON.stringify({ pace, twice, cards });
+export function writeSettings(storage, { pace, twice, cards, opponent }, last) {
+  const text = JSON.stringify({ pace, twice, cards, opponent });
   if (text === last) return last;
   const before = JSON.parse(last ?? '{}');
-  const changed = Object.entries({ pace, twice, cards }).filter(([name, value]) => value !== before[name]);
+  const changed = Object.entries({ pace, twice, cards, opponent }).filter(([name, value]) => value !== before[name]);
   try {
     storage?.setItem(SETTINGS_KEY, JSON.stringify({ ...stored(storage), ...Object.fromEntries(changed) }));
   } catch {

@@ -1,16 +1,18 @@
 <script lang="ts">
   import { SETS } from '../cards/sets.js';
-  import type { CardSet, Settings } from './types';
+  import type { CardSet, NetworkStatus, Settings } from './types';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Sheet from './Sheet.svelte';
-  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NOT_SAVED, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, TWICE } from './words.de.js';
+  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NETWORK, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, TWICE } from './words.de.js';
 
-  // Which cards lie on the table, how fast the three play and how a card is played, and what else belongs to the page. Starting anew asks first, in
-  // the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new version, and `note` why it could not be loaded.
-  let { settings, sets = SETS, saved = true, waits = false, note = '', onpace, ontwice, oncards, onrestart, onupdate, onclose }:
-    { settings: Omit<Settings, 'rules'>; sets?: CardSet[]; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
-      oncards: (id: string) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
+  // Which cards lie on the table, who plays against you, how fast the three play and how a card is played, and what else belongs to the page. Starting
+  // anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new version, `note` why it could
+  // not be loaded, and `network` how it stands with the strong opponents.
+  let { settings, sets = SETS, network = { state: 'off', part: 0 }, saved = true, waits = false, note = '', onpace, ontwice, oncards, onopponent, onrestart, onupdate, onclose }:
+    { settings: Omit<Settings, 'rules'>; sets?: CardSet[]; network?: NetworkStatus; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
+      oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
+  let stands = $derived(settings.opponent === 'stark' && network.state !== 'off' ? NETWORK[network.state](network.part) : '');
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau.
@@ -32,6 +34,11 @@
         {/each}
       </div>
       <p class="by">{#each sets as set (set.id)}<span id="by-{set.id}" class:hidden={set.id !== settings.cards}>{set.by}</span>{/each}</p>
+      <div class="opponents" role="group" aria-labelledby="opponent">
+        <p id="opponent">{OPPONENT}</p>
+        {#each Object.keys(OPPONENTS) as Settings['opponent'][] as id (id)}<Button words={OPPONENTS[id]} pressed={settings.opponent === id} onpress={() => onopponent(id)} />{/each}
+        <p class="stands">{stands}</p>
+      </div>
     </section>
     <section>
       <p id="pace">{PACE}</p>
@@ -76,6 +83,11 @@
   .by span { grid-area: 1 / 1; }
   .hidden { visibility: hidden; }
 
+  .opponents { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 4px 8px; margin-bottom: 8px; }
+  .opponents p { margin: 0; }
+  #opponent { margin-right: 4px; }
+  /* The line keeps its place while there is nothing to say, so that nothing moves as the network comes. */
+  .stands { grid-column: 1 / -1; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
   .paces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .twice input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }

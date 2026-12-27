@@ -1,4 +1,5 @@
-{
+/** What the page loads for the network, and checks: written by neural/web.py. */
+export const FILES = {
   "network": {
     "url": "network/network-258473ab7f41.bin",
     "bytes": 6057549,
@@ -12,4 +13,4 @@
     "bytes": 4351318,
     "sha256": "5856623d5392186b423b0b119fe3359e3ffa6d4597b1fdc98b62e0bc55b63dac"
   }
-}
+};

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { pictures } from '../gallery/pictures.js';
 import { SETS } from '../src/cards/sets.js';
-import { cardName } from '../src/lib/words.de.js';
+import { cardName, NETWORK, OPPONENTS } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
@@ -11,7 +11,7 @@ const face = await svelteModule('<script>let { card = null, trump = false } = $p
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign } from ${JSON.stringify(face)};`) });
 const Screen = await load('Screen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
-const drawn = ({ state, held, picture, hand, settings, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, saved, note, on } }).body;
+const drawn = ({ state, held, picture, hand, settings, network, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, saved, note, on } }).body;
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
 const plain = html => html.split(/<[^>]*>/).join('');
 
@@ -50,4 +50,17 @@ test('a tap on the table is for the finger alone, and the menu is read with what
   assert.match(drawn(pictures.turn), /<button class="hurry[^"]*" tabindex="-1" aria-hidden="true">/);
   const menu = shown => /class="menu[^"]*" aria-label="([^"]*)"/.exec(drawn(shown))[1];
   assert.notEqual(menu(pictures.turn), menu(pictures['longest-say']));
+});
+
+test('the settings say who plays against you, and how it stands with the network while it does', () => {
+  const chosen = name => {
+    const html = drawn(pictures[name]), group = html.slice(html.indexOf('aria-labelledby="opponent"'));
+    const pressed = each(group.slice(0, group.indexOf('</div>')), /<button[^>]*aria-pressed="(true|false)"/g);
+    return [pressed, plain(group.slice(group.indexOf('class="stands'), group.indexOf('</div>')).replace(/^[^>]*>/, ''))];
+  };
+  assert.deepEqual(chosen('settings'), [['true', 'false'], NETWORK.ready()]);
+  assert.deepEqual(chosen('settings-loading'), [['true', 'false'], NETWORK.loading(0.4)]);
+  assert.deepEqual(chosen('settings-failed'), [['true', 'false'], NETWORK.failed()]);
+  assert.deepEqual(chosen('settings-simple'), [['false', 'true'], '']);
+  assert.deepEqual(Object.keys(OPPONENTS), ['stark', 'einfach']);
 });

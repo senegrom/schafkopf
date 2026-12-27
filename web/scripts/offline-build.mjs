@@ -1,12 +1,13 @@
-/** Content-addressed inventory of the actual production output, written into its service worker. */
+/** Content-addressed inventory of the actual production output, written into its service worker. The network and its runtime are not on it: only those who play
+ * against the network load them, and the page keeps them by itself (src/lib/kept-files.js). */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
-import { copyRuntimeAssets } from './runtime-assets.mjs';
+import { copyNetwork, copyRuntimeAssets } from './runtime-assets.mjs';
 
 export async function buildOffline(root) {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(entry => !entry.isDirectory())
-    .map(entry => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).filter(url => url !== 'sw.js').sort();
+    .map(entry => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).filter(url => url !== 'sw.js' && !url.startsWith('network/')).sort();
   for (const needed of [/^index\.html$/, /^assets\/schafkopf_bg-[^/]+\.wasm$/]) if (!files.some(url => needed.test(url))) throw new Error(`Offline build has no file ${needed}`);
   const entries = await Promise.all(files.map(async url => {
     const data = await readFile(join(root, url));
@@ -35,6 +36,7 @@ export function offlineBuild() {
     },
     async writeBundle() {
       await copyRuntimeAssets(source, output);
+      await copyNetwork(output);
       const entries = await buildOffline(output);
       console.log(`Offline: ${entries.length} files, ${entries.reduce((sum, entry) => sum + entry.bytes, 0)} bytes`);
     },

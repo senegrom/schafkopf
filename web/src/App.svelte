@@ -4,15 +4,16 @@
   import { setOf } from './cards/sets.js';
   import { deadline } from './lib/awake.js';
   import { loadSet, loadSets } from './lib/card-pictures.js';
+  import { NetworkPlayer } from './lib/network-player.js';
   import { startOffline, takeUpdate, watchOffline } from './lib/offline.js';
-  import { plain } from './lib/players.js';
+  import { opponents } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Held, Open, Settings, State, Why } from './lib/types';
+  import type { Held, NetworkStatus, Open, Settings, State, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import Screen from './lib/Screen.svelte';
 
@@ -29,6 +30,13 @@
   let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false });
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
+
+  // The network plays for the three once it is there, and until then and wherever it fails the engine's own player does.
+  let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
+  const network = new NetworkPlayer(status => { networkStatus = status; });
+  const opponent = opponents(() => settings.opponent, network.play);
+  /** Loads the network, or lets it go, as the opponents are chosen. */
+  const seat = () => { if (settings.opponent === 'stark') network.start(); else network.stop(); };
 
   let picture = $derived(now && show(now, held));
   let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);
@@ -85,6 +93,7 @@
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadSet(setOf(cards)); },
+    opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
@@ -101,12 +110,13 @@
 
   function begin() {
     store = new Store(storage, { conflict: stopHere, warning: () => { saved = false; } });
-    session = new TableSession(Deal, { players: [null, plain, plain, plain], store, settings: () => settings, onChange: update, random: Math.random });
+    session = new TableSession(Deal, { players: [null, opponent, opponent, opponent], store, settings: () => settings, onChange: update, random: Math.random });
     trouble = null;
     update(session.state);
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
     session.hold('away', document.hidden);
+    seat();
   }
 
   onMount(() => {
@@ -127,17 +137,19 @@
     const unwatch = watchOffline(({ waits }: { waits: boolean }) => change({ waits: waits || Boolean(store?.newer) }));
     const away = () => session?.hold('away', document.hidden);
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); store?.close(); };
+    const leave = () => { left = true; session?.dispose(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
-      if (event.key === SETTINGS_KEY) settings = readSettings(storage);
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); if (session) seat(); }
     };
+    // Whatever did not come without a connection is asked for again as soon as there is one.
+    const online = () => { loadSets(); network.retry(); };
     document.addEventListener('visibilitychange', away);
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', back);
     window.addEventListener('storage', changed);
-    window.addEventListener('online', loadSets);
+    window.addEventListener('online', online);
     return () => {
       leave();
       clearInterval(late);
@@ -147,7 +159,7 @@
       window.removeEventListener('pagehide', leave);
       window.removeEventListener('pageshow', back);
       window.removeEventListener('storage', changed);
-      window.removeEventListener('online', loadSets);
+      window.removeEventListener('online', online);
     };
   });
 
@@ -162,5 +174,5 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} {saved} {note} {on} />{/if}
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={networkStatus} {saved} {note} {on} />{/if}
 {#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

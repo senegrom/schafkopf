@@ -6,7 +6,7 @@
 The weights go as halves (float16), at half their bytes, which costs no move worth speaking of; the page makes them floats again, since its
 runtime computes with nothing else. A packed file begins with the length of the whole one, the number of its weights' ranges, and each range's
 place and length in the whole file, all as 32-bit numbers; then follows the whole file with those ranges as halves. Every file has a name made
-from its contents, and the page checks what it loads against the SHA-256 in web/network/files.json.
+from its contents, and the page checks what it loads against the SHA-256 in web/network/files.js.
 
 The sample is played by the training's own engine and by the processor's own runtime: every network's decision of a few deals, as the SHA-256 of
 the planes it saw and the move it made."""
@@ -23,6 +23,7 @@ from .arena import ACTIONS, CARDS, NETWORK, PLANES, Arena
 
 #: Smaller tensors stay floats: a scale or a norm's epsilon keeps every bit.
 LEAST = 1024
+HEAD = "/** What the page loads for the network, and checks: written by neural/web.py. */\n"
 #: The deals of the sample begin with this one, and no training has used it.
 SEED = 3 * 10**12
 
@@ -107,8 +108,8 @@ def main() -> None:
     if unpacked(network) != rounded(whole):
         raise SystemExit("the packed file does not unpack")
     folder.mkdir(exist_ok=True)
-    listed = folder / "files.json"
-    files = json.loads(listed.read_text(encoding="utf-8")) if listed.exists() else {}
+    listed = folder / "files.js"
+    files = json.loads(listed.read_text(encoding="utf-8").partition(" = ")[2].rstrip(";\n")) if listed.exists() else {}
     for what, ending, data in ("network", "bin", network), *([("runtime", "wasm", args.runtime.read_bytes())] if args.runtime else []):
         if what in files:
             (args.web / files[what]["url"]).unlink(missing_ok=True)
@@ -116,7 +117,7 @@ def main() -> None:
         (folder / name).write_bytes(data)
         files[what] = {"url": f"network/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     files["network"] |= {"whole": len(whole), "planes": PLANES, "moves": ACTIONS}
-    listed.write_text(json.dumps(files, indent=2) + "\n", encoding="utf-8", newline="\n")
+    listed.write_text(HEAD + "export const FILES = " + json.dumps(files, indent=2) + ";\n", encoding="utf-8", newline="\n")
     fixture = args.web / "tests" / "fixtures" / "network-deals.json"
     fixture.write_text(json.dumps(sample(unpacked(network), args.deals)) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(files))

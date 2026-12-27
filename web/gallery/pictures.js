@@ -33,7 +33,7 @@ function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = 
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
   const all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...held }, picture = { ...show(state, all), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
-  return { state, held: all, hand: hand ?? state.view, picture, settings: { pace: 'normal', twice: true, cards: SETS[0].id }, saved: true, note: '', ...rest };
+  return { state, held: all, hand: hand ?? state.view, picture, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'stark' }, network: { state: 'ready', part: 1 }, saved: true, note: '', ...rest };
 }
 
 const called = { phase: 'kontra', trumps: RUF, game: GRAS, declarer: 1, holder: 1, promised: 1, turn: 1, said: said(RESI, ...PASSED, CALLED) };
@@ -79,6 +79,9 @@ export const pictures = {
   settings: made({ ...third, held: { sheet: 'settings' } }),
   'settings-update': made({ ...third, held: { sheet: 'settings', waits: true }, note: PAGE.otherWindows }),
   'settings-unsaved': made({ ...third, held: { sheet: 'settings' }, saved: false }),
+  'settings-loading': made({ ...third, held: { sheet: 'settings' }, network: { state: 'loading', part: 0.4 } }),
+  'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
+  'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   // As many sets as there has to be room for.
   'settings-four': made({ ...third, sets: [...SETS, ...SETS, ...SETS, ...SETS].slice(0, 4).map((set, index) => (index < SETS.length ? set : { ...set, id: `${set.id}-${index}` })) }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),

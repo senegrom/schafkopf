@@ -7,6 +7,8 @@ import { pageWords } from './scripts/page-words.mjs';
 export default defineConfig({
   base: './',
   plugins: [svelte(), pageWords(), offlineBuild()],
+  // The runtime of the network without its own binary, which the page loads by itself (src/lib/network.worker.js).
+  resolve: { conditions: ['onnxruntime-web-use-extern-wasm', 'module', 'browser', 'development|production'] },
   build: {
     target: 'es2022',
     outDir: 'dist',
