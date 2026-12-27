@@ -133,6 +133,12 @@ def upper(name, card):
     return scaled(card, (middle - half, top, middle + half, top + high), FIGURE)
 
 
+def first_sign(card):
+    """How far below its top the highest sign on the right of a number card begins, as a share of its height. A frame is thinner than any sign."""
+    ink = (np.asarray(card).min(2) < 170)[:, int(card.width * .68):int(card.width * .93)].mean(1) > .06
+    return next(y for y in range(len(ink)) if ink[y:y + len(ink) // 40].all()) / len(ink)
+
+
 def sign(card, line):
     """A sign cut out along its own outline, with a rim of paper."""
     inside = Image.new('L', card.size)
@@ -154,12 +160,14 @@ def main(folder):
     high = round(WIDE * float(np.median([tall / wide for wide, tall in map(sides, corner.values())])))
     whole = Image.new('RGB', (len(RANKS) * (WHOLE[0] + 2 * GAP), len(SUITS) * (WHOLE[1] + 2 * GAP)), 'white')
     figures = Image.new('RGB', (len(COURT) * (FIGURE[0] + 2 * GAP), len(SUITS) * (FIGURE[1] + 2 * GAP)), 'white')
-    signs = {}
+    signs, pips = {}, []
     for card in cards:
         suit, rank = card.split('-')
         picture, row = straight(scan(card, folder), corner[card], high), SUITS.index(suit)
         whole.paste(scaled(picture, (0, 0, WIDE, high), WHOLE), (list(RANKS).index(rank) * (WHOLE[0] + 2 * GAP), row * (WHOLE[1] + 2 * GAP)))
-        if rank in COURT:
+        if rank not in COURT:
+            pips.append(first_sign(picture))
+        else:
             figures.paste(upper(card, picture), (COURT.index(rank) * (FIGURE[0] + 2 * GAP), row * (FIGURE[1] + 2 * GAP)))
         if card in SIGNS:
             signs[suit] = sign(picture, SIGNS[card])
@@ -168,6 +176,7 @@ def main(folder):
         row.paste(signs[suit], (x, 0))
         print(suit, 'sign at', [x + RIM + 1, RIM + 1, signs[suit].width - 2 * RIM - 2, signs[suit].height - 2 * RIM - 2])
         x += signs[suit].width
+    print(f'pips {min(pips):.3f}')
     whole.save(HERE / 'whole.webp', quality=40, method=6)
     figures.save(HERE / 'figures.webp', quality=50, method=6)
     row.save(HERE / 'signs.webp', quality=80, method=6)

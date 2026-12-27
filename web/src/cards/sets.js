@@ -20,7 +20,7 @@ export const SETS = [
       figures: { url: new URL('./fraenkisch-1860/figures.webp', import.meta.url).href, size: [784, 848], wide: 188, high: 204, gap: 4 },
       signs: { url: new URL('./fraenkisch-1860/signs.webp', import.meta.url).href, size: [613, 197], rim: 6,
         boxes: [[6, 6, 114, 185], [132, 6, 163, 167], [307, 6, 142, 138], [461, 6, 146, 153]] },
-      tab: [30, 34], pips: .042, strip: 72, red: '#b5123a',
+      tab: [30, 34], pips: .043, strip: 72, red: '#b5123a',
     },
   },
   { id: 'klar', name: 'Klar', by: 'Für diese App gezeichnet', pictures: null },
