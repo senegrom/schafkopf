@@ -47,7 +47,7 @@ of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it withou
 | alone against three of the careful one | 5.5 | 7.3 | 0.4 |
 | two of each at one table | −2.9 | 2.9 | 0.2 |
 
-In the page the engine stands at its side (`web/src/lib/players.js`), for what a network that learns from payments alone does badly. It does not count, so
+In the page the engine stands at its side (`web/src/lib/advise.js`), for what a network that learns from payments alone does badly. It does not count, so
 from the fifth trick on the engine does (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the player knows, plays each to its end
 with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep
 one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it nothing
@@ -63,6 +63,15 @@ python -m neural.web large.onnx web --as large --deals 3  # the large one, besid
 The page loads the one that is chosen in a worker with ONNX Runtime, built with only the operators that such networks need, once for all; both files are
 checked by their SHA-256 and kept for play without a connection, piece by piece as they come, and a new version of the page brings along the network that
 was played with last. Until they are there, and wherever they fail, the careful player moves.
+
+## Tips
+
+The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
+you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe". A tip goes through the same advice as the
+moves of the strong opponents, with the engine at its side, and comes from the network that they play with; against the simple ones it is the small one's.
+It is made of what you know yourself and never of the other hands, it plays nothing, and nothing waits for it but your own time for Kontra. What stands
+behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, and which custom it follows
+or breaks.
 
 ## Licence
 
