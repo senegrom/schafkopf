@@ -101,6 +101,18 @@ test('a connection that breaks costs what has come no second time: only the rest
   assert.equal(count['network/network.bin'], 3, 'and is kept in its pieces');
 });
 
+test('how much has to come over the line is told once, before anything is fetched, as the server sends it', async t => {
+  // The runtime travels at a third of its size, and of the network nothing is known but its size.
+  const { count } = browser(t, { cuts: [Infinity, 10] }), smaller = [{ ...files[0], travels: files[0].bytes / 3 }, files[1]], told = [];
+  const load = () => keptFiles(smaller, base, () => {}, false, bytes => told.push([bytes, { ...count }]));
+  await assert.rejects(load());
+  assert.deepEqual(told.splice(0), [[files[0].bytes / 3 + files[1].bytes, {}]]);
+  await load();
+  assert.deepEqual(told.splice(0), [[files[1].bytes - 10, { 'network/runtime.wasm': 1, 'network/network.bin': 1 }]], 'the rest of a file that has begun');
+  await load();
+  assert.deepEqual(told, [[0, { 'network/runtime.wasm': 1, 'network/network.bin': 2 }]]);
+});
+
 test('a large file is kept piece by piece while it comes, so that a page that is closed loses little of it', async t => {
   const large = Uint8Array.from({ length: 2.5 * 2 ** 20 }, (_, at) => at * at % 251), file = fileOf('network/large.bin', large), key = keyOf(file);
   const { caches, froms } = browser(t, { has: { 'network/large.bin': large }, size: 2 ** 16 });

@@ -7,7 +7,8 @@ const AWAY_MS = 5000;
 
 /** Runs `over` once `ms`, whole seconds, have passed with the page awake. They
  * are counted one by one, so that a page away in the middle is seen as well:
- * the whole time then starts again. clearInterval stops it. */
+ * the whole time then starts again. clearInterval stops it.
+ * @param {number} ms @param {() => void} over */
 export function deadline(ms, over) {
   let left = ms, due = Date.now() + 1000;
   const timer = setInterval(() => {

@@ -1,5 +1,6 @@
-/** A network, off the page's thread. The page says once which one, and where its files are, and then asks for one move after another: what the player whose
- * turn it is knows, and which moves are open to him. What comes back is the open move that the network rates highest. */
+/** A network, off the page's thread. The page says once which one, and where its files are, and then asks one question after another: what the player whose
+ * turn it is knows, and which moves are open to him. What comes back is what the network says of all moves, a number each, and minus infinity for a closed
+ * one. */
 import * as ort from 'onnxruntime-web/wasm';
 import { keptFiles, notePlayed } from './kept-files.js';
 import { unpack } from './network-pack.js';
@@ -22,26 +23,23 @@ let last = Promise.resolve();
  * @param {{ files: { network: Network, large: Network, runtime: KeptFile }, name: 'network' | 'large', base: string, loader: string, isAlone?: boolean }} said */
 async function load({ files, name, base, loader, isAlone }) {
   const network = files[name];
-  const [wasm, packed] = await keptFiles([files.runtime, network], base, part => self.postMessage({ loading: part }), isAlone ? Object.values(files) : null);
+  const [wasm, packed] = await keptFiles([files.runtime, network], base, part => self.postMessage({ loading: part }), isAlone ? Object.values(files) : null,
+    bytes => self.postMessage({ loading: 0, size: Math.ceil(bytes / 1e6) }));
   ort.env.wasm.wasmPaths = { mjs: loader };
   ort.env.wasm.wasmBinary = wasm;
   session = await ort.InferenceSession.create(unpack(packed), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   known = network.planes;
   // The first run takes by far the longest, and nobody at the table should wait for it.
-  await best(new Uint8Array(known * CARDS), new Uint8Array(network.moves).fill(1));
+  await rate(new Uint8Array(known * CARDS), new Uint8Array(network.moves).fill(1));
   await notePlayed(name, base);
 }
 
 /** @param {Uint8Array} planes @param {Uint8Array} mask */
-async function best(planes, mask) {
+async function rate(planes, mask) {
   const seen = new ort.Tensor('uint8', planes.subarray(0, known * CARDS), [1, known, CARDS]), legal = new ort.Tensor('uint8', mask, [1, mask.length]);
-  const { moves } = await session.run({ planes: seen, legal });
-  const ratings = /** @type {Float32Array} */ (moves.data);
-  let best = -1;
-  for (let move = 0; move < mask.length; move++) if (mask[move] && ratings[move] > (best < 0 ? -Infinity : ratings[best])) best = move;
+  const { moves } = await session.run({ planes: seen, legal }), ratings = /** @type {Float32Array} */ (moves.data);
   for (const tensor of [seen, legal, moves]) tensor.dispose();
-  if (best < 0) throw new Error('The network rates no open move');
-  return best;
+  return ratings;
 }
 
 self.onmessage = ({ data }) => {
@@ -50,7 +48,7 @@ self.onmessage = ({ data }) => {
       if (data.files) {
         await load(data);
         self.postMessage({ ready: true });
-      } else self.postMessage({ id: data.id, move: await best(data.planes, data.mask) });
+      } else self.postMessage({ id: data.id, ratings: await rate(data.planes, data.mask) });
     } catch (error) {
       self.postMessage(data.files ? { failed: String(error) } : { id: data.id, error: String(error) });
     }

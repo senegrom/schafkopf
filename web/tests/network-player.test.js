@@ -6,27 +6,10 @@ import { advised, opponents } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
+import { closed, last, MadeUpWorker } from './fixtures/made-up-worker.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
-
-/** A worker that is made up: it says `loads` once it is told what to load, and answers a question after `ms` with `rate` of its open moves: a move, an Error,
- * or null for silence. */
-class MadeUpWorker {
-  asked = 0; hasEnded = false; question = null;
-  constructor({ ms = 40, rate = last, loads = [{ ready: true }] } = {}) { Object.assign(this, { ms, rate, loads }); }
-  postMessage({ id, files, name, mask }) {
-    if (files) { this.name = name; queueMicrotask(() => { for (const said of this.loads) this.say(said); }); return; }
-    this.asked++;
-    this.question = { id, open: [...mask] };
-    const answer = this.rate([...mask]);
-    if (answer !== null) setTimeout(() => this.say(answer instanceof Error ? { id, error: answer.message } : { id, move: answer }), this.ms);
-  }
-  say(data) { if (!this.hasEnded) this.onmessage({ data }); }
-  terminate() { this.hasEnded = true; }
-}
-/** The highest open move, and one that is closed. */
-const last = open => open.lastIndexOf(1), closed = open => open.indexOf(0);
 
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
@@ -286,10 +269,23 @@ test('the choice of the opponents holds from the next move on, lets the network 
   assert.ok(made.length === 2 && made[1].asked > 4);
 });
 
+test('without a network the player has no move at once, and with one he goes before a tip that waits', async t => {
+  const clock = clockFor(t), { signal } = new AbortController(), worker = new MadeUpWorker(), network = new NetworkPlayer(() => {}, () => worker);
+  const asked = n => ({ planes: Uint8Array.of(n), mask: Uint8Array.of(1, 1) }), play = n => network.play({ question: () => asked(n) }, signal);
+  assert.ok(Number.isNaN(play(1)));
+  network.start('network');
+  assert.ok(Number.isNaN(play(1)));
+  await settled();
+  for (const n of [2, 3]) network.ratings(asked(n), { rank: 1, signal });
+  const move = play(4);
+  for (let answers = 0; answers < 3; answers++) { clock.pass(40); await settled(); }
+  assert.deepEqual([worker.questions.map(({ planes }) => planes[0]), await move], [[2, 4, 3], 1]);
+});
+
 test('there is one network at a time: another one lets the first go, also on its way, and what that one still says is taken for nothing', async t => {
   const { network, made, moves, pass } = await evening(t, [{ ms: 300 }, { loads: [{ loading: .5 }] }, { loads: [{ loading: .25 }], ms: 300 }]);
   const loaded = () => [made.map(({ name }) => name), made.map(({ hasEnded }) => hasEnded), network.status];
-  while (!made[0].question) await pass(20);
+  while (!made[0].asked) await pass(20);
   const { length } = moves;
   network.start('network');
   assert.equal(made.length, 1, 'it is there already');
@@ -304,9 +300,9 @@ test('there is one network at a time: another one lets the first go, also on its
   for (const gone of made.slice(0, 2)) gone.onmessage({ data: { ready: true } });
   assert.deepEqual(loaded(), [['network', 'large', 'network'], [true, true, false], { state: 'loading', part: .25 }]);
   made[2].say({ ready: true });
-  while (!made[2].question) await pass(20);
-  const { id, open } = made[2].question, before = moves.length;
-  for (const gone of made.slice(0, 2)) gone.onmessage({ data: { id, move: open.indexOf(1) } });
+  while (!made[2].asked) await pass(20);
+  const [{ id, mask }] = made[2].questions, open = [...mask], before = moves.length;
+  for (const gone of made.slice(0, 2)) gone.onmessage({ data: { id, ratings: Float32Array.from(open, (can, move) => (can ? -move : -Infinity)) } });
   await pass(200);
   assert.equal(moves.length, before, 'nobody moves before the right one has answered');
   await pass(200);

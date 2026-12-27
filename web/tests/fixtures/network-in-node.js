@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../../network/files.js';
+import { best } from '../../src/lib/network-client.js';
 
 const web = new URL('../../', import.meta.url).href;
 
@@ -21,7 +22,7 @@ export async function networkInNode(name = 'network', files = FILES) {
     else if (data.id !== undefined) {
       const { resolve, reject } = waiting.get(data.id);
       waiting.delete(data.id);
-      if (data.error === undefined) resolve(data.move); else reject(new Error(data.error));
+      if (data.error === undefined) resolve(data.ratings); else reject(new Error(data.error));
     }
   } };
   const real = globalThis.fetch;
@@ -30,12 +31,13 @@ export async function networkInNode(name = 'network', files = FILES) {
   const { onmessage } = self;
   onmessage({ data: { files, name, base: web, loader: new URL('runtime/ort-wasm-simd-threaded.mjs', web).href } });
   await ready;
+  const ratings = ({ planes, mask }) => new Promise((resolve, reject) => { waiting.set(++id, { resolve, reject }); onmessage({ data: { id, planes, mask } }); });
   return {
-    said,
+    said, ratings,
     /** The network's move for the player whose turn it is. */
-    ask(deal) {
-      const { planes, mask } = deal.question();
-      return new Promise((resolve, reject) => { waiting.set(++id, { resolve, reject }); onmessage({ data: { id, planes, mask } }); });
+    async ask(deal) {
+      const asked = deal.question();
+      return best(await ratings(asked), asked.mask);
     },
   };
 }

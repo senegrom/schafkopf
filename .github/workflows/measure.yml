@@ -1,0 +1,63 @@
+name: measure
+
+# What the help in the app rests on is measured before it is shown
+# (web/scripts/measure-help.mjs). That takes an hour or two, so it is no part
+# of the build: a push to the branch "measure" starts it.
+on:
+  push:
+    branches: [measure]
+
+permissions:
+  contents: read
+
+jobs:
+  tips:
+    name: tips against the rules, ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    concurrency:
+      group: measure-${{ matrix.part }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: in play, options: --deals 0 --played 30000 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: false
+      - name: Install pinned wasm-pack
+        run: |
+          if ! command -v wasm-pack >/dev/null || [ "$(wasm-pack --version)" != "wasm-pack 0.15.0" ]; then
+            cargo install wasm-pack --version 0.15.0 --locked
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        working-directory: web
+        run: npm ci --no-audit
+      - name: Build WebAssembly
+        working-directory: web
+        run: npm run wasm
+      - name: Measure
+        working-directory: web
+        run: node scripts/measure-help.mjs ${{ matrix.options }}
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: measured ${{ matrix.part }}
+          path: web/test-results
+          if-no-files-found: ignore
+          retention-days: 90
