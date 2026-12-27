@@ -77,10 +77,9 @@ export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {
   /** Whether somebody can have a card and could play it to a trick led with this kind, by what one knows for certain. */
   const couldPlay = (place, one, led) => {
     if (!isOut(one) || hasNone(place, kind(one)) || one === sau && !canHave(place)) return false;
-    if (led !== called) return true;
-    // The Sau has to come, unless he has run away before: then he only has to follow (R35, R37). Whoever called her has a card of her suit (R11).
-    if (place === partner && isOut(sau)) return searches.some(trick => trick.led === place) ? kind(one) === called : one === sau;
-    return place !== declarer || kind(one) === called || played(place).some(before => kind(before) === called);
+    if (led !== called || kind(one) === called) return true;
+    // Nobody trumps a suit of which he has a card (R29): the Sau, if one knows who has her, or the one with which he could call her (R11).
+    return !(place === partner && isOut(sau)) && !(place === declarer && !played(place).some(before => kind(before) === called));
   };
   const above = (best, led, who) => [1, 2, 3].filter(place => table.cards[place] === null && who(side(place)))
     .map(place => ({ place, cards: DECK.filter(one => beats(one, best, led) && couldPlay(place, one, led)) })).filter(({ cards }) => cards.length);

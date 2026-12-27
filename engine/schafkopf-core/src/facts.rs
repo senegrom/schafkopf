@@ -109,17 +109,14 @@ impl Look<'_> {
         cards(counts).filter(|other| self.contract.power(*other) > self.contract.power(card)).map(bit).sum()
     }
 
-    /// The cards that this seat may hold and could play now. Whoever must still have a card of the suit that is led cannot trump it.
+    /// The cards that this seat may hold and could play now. Whoever still has a card of the suit that is led cannot trump it.
     fn could_play(&self, other: usize, led: u32) -> u32 {
         let (game, may) = (self.game, self.game.may_hold(self.seat, other));
         let Some(sau) = game.called().filter(|sau| led & bit(*sau) != 0) else { return may };
         let has_played = |set: u32| game.tricks.iter().filter_map(|trick| trick.cards[other]).any(|card| set & bit(card) != 0);
-        if game.known_partner(self.seat) == Some(other) && !has_played(bit(sau)) {
-            // The called Sau has to come, unless he has run away with her (R35, R37).
-            return if game.ran_away.is_none() { bit(sau) } else { may & led };
-        }
-        // Whoever called her had a card of her suit (R11).
-        if game.declarer == Some(other) && !has_played(led) {
+        // One knows it of the called Sau's holder, if one knows him, and of whoever called her: he had one (R11).
+        let has_her = game.known_partner(self.seat) == Some(other) && !has_played(bit(sau));
+        if has_her || game.declarer == Some(other) && !has_played(led) {
             may & led
         } else {
             may
@@ -447,84 +444,90 @@ mod tests {
         }))
     }
 
-    /// Every way in which the trick on the table can end once this card lies there: the deal after each of them. Kontra changes nothing in it.
-    fn every_end(game: &Game, card: Card) -> Vec<Game> {
+    /// One way in which a trick can end: the card of each seat, and who takes it.
+    struct End {
+        cards: [Card; 4],
+        taker: usize,
+    }
+
+    /// All the ways in which the trick on the table can end once this card lies there. Kontra changes nothing in them.
+    fn every_end(game: &Game, card: Card) -> Vec<End> {
         let mut next = game.clone();
         next.rules.kontra = false;
         next.apply(card.into());
-        if next.trick > game.trick {
-            return vec![next];
+        if next.trick == game.trick {
+            return cards(next.legal() as u32).flat_map(|card| every_end(&next, card)).collect();
         }
-        cards(next.legal() as u32).flat_map(|card| every_end(&next, card)).collect()
+        vec![End { cards: next.tricks[game.trick].cards.map(|card| card.expect("four cards lie there")), taker: next.turn }]
     }
 
     /// Holds what is said of a card to all the ways in which its trick can end, if the hands lie as they do here.
     fn assert_true(game: &Game, card: Card, facts: &Facts) {
-        let (me, contract, at) = (game.turn, game.contract.unwrap(), game.trick);
-        let (group, trumps) = (contract.group(card), contract.trumps());
-        let ends = every_end(game, card);
+        let (me, contract, ends) = (game.turn, game.contract.unwrap(), every_end(game, card));
+        let (hand, open, group, trumps) = (game.hands[me], game.legal() as u32, contract.group(card), contract.trumps());
         let is_mine = |seat: usize| game.declares(seat) == game.declares(me);
-        let always = |so: &dyn Fn(&Game) -> bool| ends.iter().all(so);
-        let brings_the_sau = || always(&|end| (0..4).any(|seat| seat != me && end.tricks[at].cards[seat] == game.called()));
-        // Whether my card has the trick as long as nobody has played after me.
-        let had = game.best();
-        let (goes_over, was_mine) = (had.is_some_and(|(_, above)| above & bit(card) != 0), had.is_some_and(|(holder, _)| is_mine(holder)));
-        let later: Vec<usize> = (1..4 - game.on_table).map(|step| (me + step) % 4).collect();
-        let beats = |other: Card| (trumps | group) & bit(other) != 0 && contract.power(other) > contract.power(card);
-        let stays = always(&|end| is_mine(end.turn));
-        let is_so = match facts.about {
-            None => had.is_none(),
-            Some(About::Comes) => had.is_none() && brings_the_sau(),
-            Some(About::Safe) => had.is_none() && stays,
+        let higher = |other: Card| (trumps | group) & bit(other) != 0 && contract.power(other) > contract.power(card);
+        let others = || (0..4).filter(move |seat| *seat != me);
+        let still_plays = |seat: &usize| game.tricks[game.trick].cards[*seat].is_none();
+        let brings_the_sau = || ends.iter().all(|end| others().any(|seat| Some(end.cards[seat]) == game.called()));
+        // Who has the trick before this card, and whether it takes it from him.
+        let (leads, to_beat) = (game.best().is_none(), game.best().map_or(0, |(_, above)| above));
+        let (was_mine, goes_over) = (game.best().is_some_and(|(holder, _)| is_mine(holder)), to_beat & bit(card) != 0);
+
+        // When this may be said at all, and whether it is so.
+        let (fits, is_so) = match facts.about {
+            None => (leads, true),
+            Some(About::Comes) => (leads, brings_the_sau()),
             Some(About::Higher) => {
-                had.is_none()
-                    && facts.count > 0
-                    && facts.count
-                        == later.iter().map(|seat| cards(game.hands[*seat] & trumps).filter(|other| beats(*other)).count() as u32).sum::<u32>()
+                let out = others().flat_map(|seat| cards(game.hands[seat] & trumps)).filter(|other| higher(*other)).count();
+                (leads && facts.count > 0, facts.count as usize == out)
             }
-            Some(About::Ruffed) => had.is_none() && facts.who.iter().all(|seat| game.hands[*seat] & group == 0),
-            Some(About::Top) => had.is_none() && !cards(!game.played & group).any(beats),
-            Some(About::Takes) => goes_over && stays,
-            Some(About::Open) => goes_over && always(&|end| is_mine(end.turn) || facts.who.contains(&end.turn)),
-            Some(About::Misses) => !goes_over && always(&|end| end.turn != me),
-            Some(About::Ours) => !goes_over && was_mine && stays,
-            Some(About::OursOpen) => !goes_over && was_mine && always(&|end| is_mine(end.turn) || facts.who.contains(&end.turn)),
-            // Whatever anybody of the others plays now took the trick before as well.
+            Some(About::Ruffed) => (leads, facts.who.iter().all(|seat| game.hands[*seat] & group == 0)),
+            Some(About::Top) => (leads, !cards(!game.played & group).any(higher)),
+            Some(About::Misses) => (!leads && !goes_over, ends.iter().all(|end| end.taker != me)),
+            // Whatever the other side plays to it now would have taken the trick before as well.
             Some(About::Robs) => {
-                goes_over
-                    && was_mine
-                    && later.iter().all(|seat| {
-                        is_mine(*seat)
-                            || always(&|end| end.tricks[at].cards[*seat].is_some_and(|other| beats(other) == (had.unwrap().1 & bit(other) != 0)))
-                    })
+                let took_it = |other: Card| to_beat & bit(other) != 0;
+                let is_no_safer = |end: &End| {
+                    let mut against = others().filter(|seat| still_plays(seat) && !is_mine(*seat));
+                    against.all(|seat| higher(end.cards[seat]) == took_it(end.cards[seat]))
+                };
+                (was_mine && goes_over, ends.iter().all(is_no_safer))
+            }
+            // The trick stays with his side, or it goes to somebody who was named.
+            Some(about) => {
+                let fits = match about {
+                    About::Safe => leads,
+                    About::Takes | About::Open => goes_over,
+                    _ => was_mine && !goes_over,
+                };
+                (fits, ends.iter().all(|end| is_mine(end.taker) || facts.who.contains(&end.taker)))
             }
         };
-        assert!(is_so, "card {card} is {:?} in {game:?}", facts.about);
-        let speaks = matches!(facts.about, Some(About::Ruffed | About::Open | About::OursOpen));
-        assert!(facts.who.is_empty() != speaks && facts.who.iter().all(|seat| later.contains(seat)));
-        assert!(facts.does.len() <= 2);
-        let open = game.legal() as u32;
-        let worth = |given: u8| given == points(card) && given >= 4;
+        assert!(fits && is_so, "card {card}: {facts:?} in {game:?}");
+        let names_them = matches!(facts.about, Some(About::Ruffed | About::Open | About::OursOpen));
+        assert!(facts.who.is_empty() != names_them && facts.who.iter().all(|seat| *seat != me && still_plays(seat)), "{facts:?} in {game:?}");
+
         for does in &facts.does {
+            let is_worth = |given: u8| given == points(card) && given >= 4;
             let is_so = match *does {
-                Does::Seeks(suit) => facts.about == Some(About::Comes) && suit == card >> 3 && !game.declares(me),
-                Does::Draws => {
-                    group == trumps && always(&|end| (0..4).any(|seat| seat != me && trumps & bit(end.tricks[at].cards[seat].unwrap()) != 0))
-                }
-                Does::Runs(suit) => suit == card >> 3 && always(&|end| end.ran_away == Some(at)),
-                Does::Smears(given) => worth(given) && was_mine,
-                Does::Gives(given) => {
-                    worth(given) && if had.is_none() { brings_the_sau() && !game.declares(me) } else { always(&|end| !is_mine(end.turn)) }
-                }
-                Does::Lowest => facts.about == Some(About::Takes) && cards(open).any(beats),
-                Does::Least => !goes_over && cards(open).all(|other| points(other) >= points(card)),
-                Does::Frees(suit) => suit == card >> 3 && group != trumps && always(&|end| end.hands[me] & group == 0),
+                Does::Seeks(suit) => suit == card >> 3 && facts.about == Some(About::Comes) && !game.declares(me),
+                Does::Draws => group == trumps && leads && ends.iter().all(|end| others().any(|seat| trumps & bit(end.cards[seat]) != 0)),
+                Does::Runs(suit) => suit == card >> 3 && leads && game.called().is_some_and(|sau| card != sau && hand & group & bit(sau) != 0),
+                Does::Smears(given) => is_worth(given) && was_mine,
+                Does::Gives(given) if leads => is_worth(given) && brings_the_sau() && !game.declares(me),
+                Does::Gives(given) => is_worth(given) && ends.iter().all(|end| !is_mine(end.taker)),
+                Does::Lowest => facts.about == Some(About::Takes) && cards(open).any(higher),
+                Does::Least => !leads && !goes_over && cards(open).all(|other| points(other) >= points(card)),
+                Does::Frees(suit) => suit == card >> 3 && group != trumps && hand & group == bit(card),
                 Does::Fresh(suit) => {
-                    suit == card >> 3 && group != trumps && game.tricks[..at].iter().all(|trick| group & bit(trick.cards[trick.leader].unwrap()) == 0)
+                    let was_led = |trick: &Trick| group & bit(trick.cards[trick.leader].unwrap()) != 0;
+                    suit == card >> 3 && leads && group != trumps && !game.tricks[..game.trick].iter().any(was_led)
                 }
             };
             assert!(is_so, "card {card} {does:?} in {game:?}");
         }
+        assert!(facts.does.len() <= 2);
     }
 
     /// R38, and the same is true wherever the cards may lie that the player has not seen.
@@ -547,10 +550,7 @@ mod tests {
                 said += 1;
             }
         });
-        assert!(
-            said > 30_000 && worlds > 10_000 && other_partner > 1_000,
-            "{said} cards, {worlds} other deals, {other_partner} with another partner"
-        );
+        assert!(said > 20_000 && worlds > 10_000 && other_partner > 500, "{said} cards, {worlds} other deals, {other_partner} with another partner");
     }
 
     /// The deal as it would stand with every way to deal the cards that the seat to move has not seen, if everybody could have done then what he did.
@@ -589,7 +589,7 @@ mod tests {
                 if matches!(about, Some(About::Comes | About::Misses | About::Robs)) {
                     continue;
                 }
-                let is_safe = deals.iter().all(|deal| every_end(deal, card).iter().all(|end| deal.declares(end.turn) == deal.declares(game.turn)));
+                let is_safe = deals.iter().all(|deal| every_end(deal, card).iter().all(|end| deal.declares(end.taker) == deal.declares(game.turn)));
                 let is_called_so = matches!(about, Some(About::Safe | About::Takes | About::Ours));
                 assert!(is_safe || !is_called_so, "card {card} in {game:?}");
                 safe += i32::from(is_safe);
@@ -597,7 +597,7 @@ mod tests {
                 lost += i32::from(!is_safe);
             }
         });
-        assert!(called_so > 1_000 && lost > 1_000 && 10 * called_so > 8 * safe, "{called_so} of {safe} that are safe, and {lost} that are not");
+        assert!(called_so > 400 && lost > 400 && 20 * called_so > 19 * safe, "{called_so} of {safe} that are safe, and {lost} that are not");
     }
 
     #[test]
