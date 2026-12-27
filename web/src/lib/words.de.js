@@ -56,6 +56,8 @@ export const SAUEN = [0, 1, 3].map(sau);
 const CLASSES = { 1: RUFSPIEL, 4: WENZ, 5: SOLO, 8: `${WENZ}-${TOUT}`, 9: `${SOLO}-${TOUT}` };
 /** @param {number} promised */
 export const atLeast = promised => `mindestens ${CLASSES[promised]}`;
+/** Nobody plays yet, but in this hand there is no Sau to call. */
+export const NO_CALL = `${RUFSPIEL} geht nicht`;
 /** "Herz-Solo", "Wenz-Tout", "Rufspiel" @param {Game} game @returns {string} */
 export const gameName = ({ kind, suit, tout }) => {
   /** @type {Partial<Record<Game['kind'], string>>} */
