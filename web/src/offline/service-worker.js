@@ -35,8 +35,9 @@ async function saved() {
 // No fixed cap on a file, which on a slow link would be lost whole at every
 // attempt: one that keeps arriving goes on, one silent for a minute has stalled.
 const IDLE_MS = 60000;
-/** The bytes of a file, only if they are this version's. */
-async function download(entry, options) {
+/** The bytes of a file, only if they are this version's. `arrived` hears how
+ * many of them are there, and can end it. */
+async function download(entry, options, arrived = () => {}) {
   const abort = new AbortController();
   let timer;
   const arriving = () => { clearTimeout(timer); timer = setTimeout(() => abort.abort(new Error('silent for a minute')), IDLE_MS); };
@@ -51,6 +52,7 @@ async function download(entry, options) {
       bytes.set(part.value, seen);
       seen += part.value.length;
       arriving();
+      await arrived(bytes, seen);
     }
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     if (seen < bytes.length || Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') !== entry.hash) throw new Error('another version, or incomplete');
@@ -92,27 +94,39 @@ function prepare() {
   })().finally(() => { preparing = null; });
   return preparing;
 }
+// A piece is kept as soon as it is so large.
+const PIECE = 2 ** 20;
 /** Brings this version's network along where another one is kept: else the
  * first start after the update would be without any if it has no connection.
  * Of two only the one that was played with last; earlier versions had the
- * small one alone, and noted nothing. */
-async function bring() {
+ * small one alone, and noted nothing. It is kept in pieces, at the addresses
+ * where the page looks for them (lib/kept-files.js). The page checks the whole,
+ * and fetches the rest of one that `isOver` or a lost connection has cut off. */
+async function bring(isOver) {
   const cache = await caches.open(NETWORK_CACHE);
   if ((await cache.keys()).every(({ url }) => url === PLAYED || isOfNetwork(url))) return;
   const played = await (await cache.match(PLAYED))?.text() ?? 'network';
   for (const entry of NETWORK.filter(({ name }) => name === 'runtime' || name === played)) {
-    if (!await cache.match(networkKey(entry))) await cache.put(networkKey(entry), new Response(await download(entry, { cache: 'no-store' })));
+    const key = networkKey(entry);
+    if (isOver()) return;
+    if (await cache.match(key)) continue;
+    let kept = 0;
+    await download(entry, { cache: 'no-store' }, async (bytes, seen) => {
+      if (isOver()) throw new Error('the install has to end');
+      if (seen - kept < PIECE && seen < bytes.length) return;
+      await cache.put(kept ? `${key}/${kept}` : key, new Response(bytes.slice(kept, seen)));
+      kept = seen;
+    });
   }
 }
-// Chrome ends an install after five minutes, and the update with it. On a slow
-// link the large network needs longer.
-const BRING_MS = 240000;
-/** That it does not come, or not in time, is no reason to do without the
- * update: the page asks for it once more. */
-async function bringNetwork() {
-  let timer;
-  await Promise.race([bring().catch(() => {}), new Promise(done => { timer = setTimeout(done, BRING_MS); })]);
-  clearTimeout(timer);
+// Firefox ends an install after a minute, and the update with it. On many a
+// link the large network takes longer.
+const BRING_MS = 45000;
+/** That it does not come, or not before `time` is up, is no reason to do
+ * without the update. */
+async function bringNetwork(time) {
+  let isOver = false;
+  await Promise.race([bring(() => isOver).catch(() => {}), time.then(() => { isOver = true; })]);
 }
 
 /** This installation's windows, controlled or not; other projects' pages on
@@ -139,12 +153,14 @@ async function prune() {
 }
 
 self.addEventListener('install', event => {
+  let timer;
+  const time = new Promise(done => { timer = setTimeout(done, BRING_MS); });
   // The page is told why before this worker is gone: storage that refused the
   // game refuses it again, and is not asked every few minutes (offline.js).
-  event.waitUntil(prepare().then(bringNetwork, async error => {
+  event.waitUntil(prepare().then(() => bringNetwork(time), async error => {
     for (const client of await windows()) client.postMessage({ type: 'SCHAFKOPF_INSTALL_FAILED', storage: Boolean(error.storage) });
     throw error;
-  }));
+  }).finally(() => clearTimeout(timer)));
 });
 self.addEventListener('activate', event => { event.waitUntil(prune().finally(() => self.clients.claim())); });
 const QUESTIONS = ['SCHAFKOPF_SAVED', 'SCHAFKOPF_SAVE', 'SCHAFKOPF_KEEP', 'SCHAFKOPF_TAKE_OVER'];

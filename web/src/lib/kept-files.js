@@ -9,13 +9,16 @@ import { deadline } from './awake.js';
 // The projects of GitHub Pages share an origin, and so their caches.
 /** @param {string} base */
 const cacheOf = base => `schafkopf-network-v1:${new URL(base).pathname}`;
-/** Where a file is kept: its first piece here, which may be all of it, and every other one with the byte at which it begins behind that address.
+/** Where a file is kept: its first piece here, which may be all of it, and every other one with the byte at which it begins behind that address. The service
+ * worker keeps what it brings in the same way.
  * @param {KeptFile} file @param {string} base */
 const keyOf = (file, base) => new URL(`__network__/${file.sha256}`, base).href;
 /** @param {string} key @param {number} from */
 const pieceOf = (key, from) => (from ? `${key}/${from}` : key);
 /** A piece is kept as soon as it is so large. */
 const PIECE = 2 ** 20;
+/** Where the browser has no room for a whole file, it keeps so much less of it that another version of the game fits as well, which needs five megabytes. */
+const ROOM = 8 * PIECE;
 /** A download that is silent for so long has stalled. */
 const SILENCE = 60000;
 
@@ -108,12 +111,16 @@ async function restored(cache, key, bytes) {
 async function fetched(url, cache, key, bytes, from, arrived) {
   if (from === bytes.length) return true;
   const abort = new AbortController();
-  let silence = deadline(SILENCE, () => abort.abort()), at = from, kept = from;
+  let silence = deadline(SILENCE, () => abort.abort()), at = from, kept = from, hasRoom = true;
   const keep = async () => {
-    const [address, piece] = [pieceOf(key, kept), bytes.slice(kept, at)];
+    const [start, piece] = [kept, bytes.slice(kept, at)];
     kept = at;
-    // Where the browser refuses the room for it, it is fetched again the next time.
-    if (piece.length) await cache?.put(address, new Response(piece)).catch(() => {});
+    if (!piece.length || !hasRoom) return;
+    // Where the browser refuses the room for it, the last of the file goes too, and is fetched again the next time.
+    await cache?.put(pieceOf(key, start), new Response(piece)).catch(() => {
+      hasRoom = false;
+      return forget(cache, address => address.startsWith(key) && Number(address.slice(key.length + 1)) >= start - ROOM);
+    });
   };
   try {
     // The cards and the engine come first, if they are on their way at the same time.
