@@ -1,6 +1,7 @@
 /** The built site with its real service worker: it is stored by itself, starts
  * in flight mode after the browser was closed, and a new version waits for the
- * player. The server counts every request and can refuse, drop or replace any. */
+ * player. The server counts every request and can refuse, drop or replace any.
+ * ENGINE=webkit asks for Safari's engine, as far as its driver can do this. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -8,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOAD_UPDATE, MENU, PAGE } from '../src/lib/words.de.js';
-import { browserChecks, CARDS_THERE, launchChrome, ownPress } from './browser-harness.mjs';
+import { beforeLoad, browserChecks, CARDS_THERE, launchChrome, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), pictures = join(web, 'test-results');
@@ -31,7 +32,8 @@ function publishNext() {
 
 const { check: run, report } = browserChecks(), browsers = new Set(), folders = [];
 async function launch(userDataDir) {
-  const browser = await launchChrome({ userDataDir });
+  const browser = WEBKIT ? await (await import('playwright')).webkit.launchPersistentContext(userDataDir, { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+    : await launchChrome({ userDataDir });
   browsers.add(browser);
   return browser;
 }
@@ -42,16 +44,20 @@ const check = (name, body) => run(name, async () => {
   Object.assign(headers, { 'Cache-Control': 'no-store' });
   try { await body(); } finally { for (const browser of [...browsers]) await close(browser); }
 });
-async function open(browser, { offline = false, browserCache = false } = {}) {
+async function open(browser, { offline = false, browserCache = false, opponent = 'einfach' } = {}) {
   const page = await browser.newPage();
   page.errors = [];
   page.on('pageerror', error => page.errors.push(error.message));
-  await page.setViewport({ width: 390, height: 664, hasTouch: true, isMobile: true });
-  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await page.setCacheEnabled(browserCache);
-  // The network is kept by the page itself, which scripts/network-check.mjs looks at.
-  await page.evaluateOnNewDocument(() => localStorage.setItem('schafkopf.settings.v1', localStorage.getItem('schafkopf.settings.v1') ?? '{"opponent":"einfach"}'));
-  if (offline) await page.setOfflineMode(true);
+  // What the network needs is kept by the page itself, so most of these checks leave it out.
+  await beforeLoad(page, opponent => localStorage.setItem('schafkopf.settings.v1', localStorage.getItem('schafkopf.settings.v1') ?? JSON.stringify({ opponent })), opponent);
+  if (WEBKIT) {
+    await browser.setOffline(offline);
+  } else {
+    await page.setViewport({ width: 390, height: 664, hasTouch: true, isMobile: true });
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await page.setCacheEnabled(browserCache);
+    if (offline) await page.setOfflineMode(true);
+  }
   await page.goto(`${site.url}?from=home-screen`, { waitUntil: 'domcontentloaded' });
   await started(page);
   return page;
@@ -59,18 +65,18 @@ async function open(browser, { offline = false, browserCache = false } = {}) {
 const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
 /** Your cards as they are read out, and all that is kept of the evening. */
 const evening = page => page.evaluate(() => ({ cards: [...document.querySelectorAll('.hand button')].map(card => card.ariaLabel), record: JSON.parse(localStorage.getItem('schafkopf.table.v1')) }));
-const stored = page => page.waitForFunction(async hashes => {
+const stored = page => until(page, async hashes => {
   if (!(await navigator.serviceWorker.getRegistration())?.active) return false;
   const cache = await caches.open('schafkopf-offline-v1:/schafkopf/');
   return (await Promise.all(hashes.map(hash => cache.match(new URL(`__offline_content__/${hash}`, location.href).href)))).every(Boolean);
-}, { timeout: 60000, polling: 100 }, files.map(file => file.hash));
+}, files.map(file => file.hash));
 
 try {
   await mkdir(pictures, { recursive: true });
   await check('the whole game is stored by itself, and starts in flight mode after the browser was closed', async () => {
     const folder = await profile(), first = await launch(folder), page = await open(first), before = await evening(page);
     await stored(page);
-    await (await page.createCDPSession()).send('Network.clearBrowserCache');
+    if (!WEBKIT) await (await page.createCDPSession()).send('Network.clearBrowserCache');
     await close(first);
     away = true; count.clear();
     const cold = await open(await launch(folder), { offline: true });
@@ -79,12 +85,22 @@ try {
     await cold.waitForSelector('footer.wide .left button', { timeout: 60000 });
     await ownPress();
     await cold.click('footer.wide .left button');
-    await cold.waitForFunction(count => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > count + 1, { timeout: 60000 }, before.record.moves.length);
+    await until(cold, count => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > count + 1, before.record.moves.length);
     await cold.screenshot({ path: join(pictures, 'offline-flight-mode.png') });
     // The browser may ask for the worker itself; the game must not ask for anything.
     assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.errors], [[], []]);
   });
-  await check('a first visit asks the server for each file once: the worker takes what the page has just loaded from the browser\'s cache', async () => {
+  await check('the network is there in flight mode too, once it has come', async () => {
+    const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'stark' }), ready = 'main[data-network="ready"]';
+    await page.waitForSelector(ready, { timeout: 60000 });
+    await stored(page);
+    await close(first);
+    away = true; count.clear();
+    const cold = await open(await launch(folder), { offline: true });
+    await cold.waitForSelector(ready, { timeout: 60000 });
+    assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.errors], [[], []]);
+  });
+  if (!WEBKIT) await check('a first visit asks the server for each file once: the worker takes what the page has just loaded from the browser\'s cache', async () => {
     Object.assign(headers, { 'Cache-Control': 'max-age=600' }); // As GitHub Pages sends it.
     const page = await open(await launch(await profile()), { browserCache: true });
     await stored(page);
@@ -117,7 +133,7 @@ try {
     await stored(page);
     publishNext();
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-    const menu = `header button[aria-label="${MENU(true)}"]`, load = `dialog[open] .buttons ::-p-text(${LOAD_UPDATE})`;
+    const menu = `header button[aria-label="${MENU(true)}"]`, load = 'dialog[open] .buttons button:first-child';
     await page.waitForSelector(menu, { timeout: 60000 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await started(page);
@@ -125,8 +141,10 @@ try {
     const other = await open(browser);
     await page.bringToFront();
     await (await page.waitForSelector(menu, { timeout: 60000 })).click();
-    await (await page.waitForSelector(load)).click();
-    await page.waitForSelector(`dialog[open] ::-p-text(${PAGE.otherWindows})`, { timeout: 60000 });
+    await page.waitForSelector(load);
+    assert.equal(await page.$eval(load, button => button.textContent.trim()), LOAD_UPDATE);
+    await page.click(load);
+    await until(page, words => document.querySelector('dialog[open] .note')?.textContent === words, PAGE.otherWindows);
     await page.screenshot({ path: join(pictures, 'offline-update.png') });
     assert.deepEqual([await page.title(), await other.title()], [old, old]);
     await other.close();

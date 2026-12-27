@@ -99,8 +99,11 @@
     next: () => session?.next(),
   };
 
-  /** From the notice. A version that does not start is replaced by the one that waits, if there is one. */
-  const again = async () => { if (!await takeUpdate(() => location.reload())) location.reload(); };
+  /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */
+  const again = async () => {
+    store?.take();
+    if (!await takeUpdate(() => location.reload())) location.reload();
+  };
 
   function stopHere() {
     session?.dispose();
@@ -169,7 +172,7 @@
     if (heldPress(event)) event.preventDefault();
     if (event.key !== ' ' || event.target instanceof Element && event.target.closest('button, a, input, dialog')) return;
     event.preventDefault();
-    session?.hurry();
+    if (!event.repeat) session?.hurry();
   }
 </script>
 

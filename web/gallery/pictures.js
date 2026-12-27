@@ -1,6 +1,6 @@
 import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
-import { again, OTHER_WINDOW, PAGE, PLAY_HERE } from '../src/lib/words.de.js';
+import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
 
 /** Made-up pictures of every state a deal can be in, for the gallery: what the session would show and what the screen holds, from which the game's
  * own `show` makes the picture. One deal runs through most of them: you deal, Resi plays with the Gras-Sau, which Sepp has, and you say Kontra and
@@ -55,14 +55,15 @@ export const pictures = {
     hand: { ...MINE, trumps: RUF }, held: { picked: 1 } }),
   'name-first': made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1 }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22) }),
   'name-tout': made({ view: { phase: 'name', turn: 0, holder: 0, promised: 4 }, choices: games(3, 9, 11, 12, 13, 19, 21, 22), hand: FOR_SOLO, held: { picked: 12, tout: true, why: { reason: 'missing', suit: 1 } } }),
-  named: made({ stage: 'named', view: called, choices: [NO, KONTRA], window: 3000 }),
+  named: made({ stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }),
   'named-solo': made({ stage: 'named', view: { ...called, ...FOR_SOLO, dealer: 1, turn: 2, declarer: 3, game: SCHELLEN_SOLO, said: said([2, 'weiter'], [3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [3, 'game', 5, SCHELLEN_SOLO]) } }),
   'named-wenz': made({ stage: 'named', view: { ...called, ...FOR_WENZ, phase: 'play', declarer: 0, game: A_WENZ, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 4, A_WENZ]) } }),
-  first: made({ stage: 'play', view: { ...called, turn: 2, trick: trick('- GO - -', 1, 1) }, choices: [NO, KONTRA], window: 1400 }),
-  kontra: made({ stage: 'named', view: { ...called, phase: 're', stake: 2, declarer: 0, partner: null, trick: null, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 1, GRAS], [3, 'kontra']) }, choices: [NO, KONTRA], window: 2100 }),
+  first: made({ stage: 'play', view: { ...called, turn: 2, trick: trick('- GO - -', 1, 1) }, choices: [NO, KONTRA], window: 2800 }),
+  kontra: made({ stage: 'named', view: { ...called, phase: 're', stake: 2, declarer: 0, partner: null, trick: null, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 1, GRAS], [3, 'kontra']) }, choices: [NO, KONTRA], window: 4200 }),
   turn: made(third),
   lifted: made({ ...third, held: { lifted: c('HO') } }),
   closed: made({ ...third, held: { why: { reason: 'trump', suit: null } } }),
+  only: made({ ...third, view: { ...third.view, trick: trick('- - SK S10', 2, 3) }, choices: cards('S9'), held: { lifted: c('S9') } }),
   full: made({ stage: 'full', view: { ...playing, turn: 0, hand: cards('GU SU H10 H8 S9'), gap: 4, won: [2, 0, 1, 0], last: TRICKS[2] } }),
   last: made({ stage: 'play', view: { ...playing, turn: 1, hand: cards('GU SU H10 H8'), gap: 4, won: [2, 1, 1, 0], last: TRICKS[3] }, held: { last: true } }),
   bill: made({ ...over, bill: BILL }),
@@ -87,10 +88,10 @@ export const pictures = {
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
 
-  'longest-say': made({ view: { turn: 0, holder: 1, promised: 9, stake: 16, said: said([1, 'haette', 8], [2, 'selbst', 8], [3, 'game', 1, { ...GRAS, suit: 3 }], [0, 'haette', 8]), yes: { word: 'selbst', class: 8, least: 8 } },
+  'longest-say': made({ view: { turn: 0, holder: 1, promised: 9, said: said([1, 'haette', 8], [2, 'selbst', 8], [3, 'game', 1, { ...GRAS, suit: 3 }], [0, 'haette', 8]), yes: { word: 'selbst', class: 8, least: 8 } },
     choices: [NO, YES], held: { waits: true }, words: { line: 'Neu gegeben, der Stand bleibt' }, seats: [{ total: FAR }, { total: FAR, tag: 'spielt mit', won: 8, next: true }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
-  'longest-have': made({ view: { turn: 0, holder: 0, promised: 9, stake: 16, yes: { word: 'haette', class: 8, least: 8 } }, choices: [NO, YES], held: { why: { reason: 'sought', suit: 3 } } }),
-  'longest-play': made({ ...third, held: { lifted: c('HO') }, words: { bar: 'Toni spielt mit der Schellen-Sau', stake: '×16', line: again(c('SK')), right: { id: 'hint', words: 'Tipp', small: '', faint: false } },
+  'longest-have': made({ view: { turn: 0, holder: 0, promised: 9, yes: { word: 'haette', class: 8, least: 8 } }, choices: [NO, YES], held: { why: { reason: 'sought', suit: 3 } } }),
+  'longest-play': made({ ...third, held: { lifted: c('HO') }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4', line: only('follow', c('S7')), right: { id: 'hint', words: 'Tipp', small: '', faint: false } },
     seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8, card: c('S10'), led: true, takes: true }, { total: FAR, tag: 'spielt mit', won: 8, led: false, takes: false }, { total: FAR, tag: 'spielt mit', won: 8, card: c('E10') }] }),
   'longest-bill': billed({ declarer: 0, trumps: SOLO, stake: 4, won: [8, 0, 0, 0], game: SCHELLEN_SOLO },
     { side: [0], won: true, points: [120, 0], tricks: [8, 0], parts: [part('game', 50), part('schwarz', 20), part('laufende', 140, 1, 14), part('re', 0, 4)], value: 840, paid: [2520, -840, -840, -840] }, { totals: [-1340, -1340, -1340, -1340] }),

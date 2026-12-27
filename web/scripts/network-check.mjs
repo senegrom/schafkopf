@@ -98,9 +98,10 @@ async function play(page, isDone) {
     if (!what) { await wait(25); continue; }
     if (what === 'sheet') { await ownPress(); await tap(page, 'dialog[open] .buttons button:last-child'); continue; }
     await ownPress();
-    const deal = dealOf(await record(page));
+    const now = await record(page), deal = dealOf(now);
     if (deal.turn() !== 0) continue;
     const move = deal.plain(.5);
+    if (!now.moves.length && move !== NO) await ownPress(true);
     if (what === 'name') await tap(page, gameButton(move - NAME));
     if (isCard(move)) await tap(page, cardButton(move)).catch(() => {});
     else if (await page.$(RIGHT) || move === NO) await tap(page, move === NO ? LEFT : RIGHT);

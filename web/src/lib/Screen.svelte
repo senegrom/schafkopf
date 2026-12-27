@@ -31,9 +31,13 @@
   let view = $derived(now.view);
   let mine = $derived(now.choices.filter(move => move < 32));
   let games = $derived(view.phase === 'name' && view.turn === 0 ? now.choices.filter(move => move >= NAME_A_GAME).map(move => move - NAME_A_GAME) : null);
-  let played = $derived((now.stage === 'full' ? view.last : view.trick)?.cards[0] ?? null);
+  // The place of your card stays empty until the trick is gone, and where you lead the next one until then, so that no card moves as you press it.
+  let leads = $derived(view.turn === 0 && !view.trick);
+  let played = $derived((now.stage === 'full' || leads ? view.last : view.trick)?.cards[0] ?? null);
   // Another number with every deal, every card of yours and every turn.
   let turn = $derived(now.deal * 100 + view.hand.length * 2 + (mine.length ? 1 : 0));
+  // Kontra is asked for twice, before the lead and with the first card.
+  let question = $derived(`${now.deal} ${view.said.length} ${view.trick !== null}`);
 
   // Going to the last trick and back changes the cards on the table without anybody playing them.
   let still = $state.raw(false), looked = false;
@@ -60,11 +64,11 @@
 
 <Shapes />
 <main class="screen" data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} bind:this={screen}>
-  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
   <p class="line">{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
-  <Foot left={picture.left} right={picture.right} wide={picture.wide} window={now.window} paused={held.sheet !== null} you={picture.seats[0]} onpress={on.press} />
+  <Foot left={picture.left} right={picture.right} wide={picture.wide} window={now.window} paused={held.sheet !== null} {question} deal={now.deal} you={picture.seats[0]} onpress={on.press} />
 </main>
 <p class="visually-hidden" role="status">{told}</p>
 

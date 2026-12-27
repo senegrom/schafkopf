@@ -143,6 +143,8 @@ export const LOST = 'Verloren';
 export const POINTS = 'Augen';
 export const TRICKS_WORD = 'Stiche';
 export const SUM = 'Macht';
+/** What everybody has now, with this deal. */
+export const STANDING = 'Stand';
 export const ALL_TRICKS = 'Alle Stiche';
 export const NEXT_DEAL = 'Nächstes Spiel';
 /** A line of the price. A Sie costs as much as a Solo, four times.
