@@ -79,7 +79,7 @@ const crypto = { getRandomValues: array => webcrypto.getRandomValues(array), sub
 /** `browser` is what the browser's own cache holds, by name: a request for that
  * cache alone is answered from it, or fails as fetch does, and is none the
  * server sees (`counts`). */
-function worker({ files = bodies, played = networkOf(A_NETWORK), caches = cacheStorage(), network, clock, windows = [], browser = {}, installing = null } = {}) {
+function worker({ files = bodies, later = {}, played = networkOf(A_NETWORK), caches = cacheStorage(), network, clock, windows = [], browser = {}, installing = null } = {}) {
   const events = {}, counts = new Map(), told = [], state = { claimed: 0, skipped: 0 };
   const client = ({ id = 'page', url = base } = {}) => ({ id, url, postMessage: data => told.push([url, { ...data }]) });
   const self = { registration: { scope: base, installing, waiting: null }, addEventListener: (type, fn) => { events[type] = fn; },
@@ -88,8 +88,8 @@ function worker({ files = bodies, played = networkOf(A_NETWORK), caches = cacheS
       assert.deepEqual({ ...options }, { type: 'window', includeUncontrolled: true });
       return windows.map(client);
     } } };
-  const all = { ...files, ...played };
-  vm.runInNewContext(template.replace('/* OFFLINE_SITE */ null', JSON.stringify(inventory(files))).replace('/* OFFLINE_NETWORK */ null', JSON.stringify(inventory(played))), {
+  const all = { ...files, ...later, ...played }, lists = { OFFLINE_SITE: files, OFFLINE_LATER: later, OFFLINE_NETWORK: played };
+  vm.runInNewContext(Object.entries(lists).reduce((text, [name, list]) => text.replace(`/* ${name} */ null`, JSON.stringify(inventory(list))), template), {
     self, URL, Request, Response, Map, Set, caches, crypto, AbortController, setTimeout: clock?.setTimeout ?? setTimeout, clearTimeout: clock?.clearTimeout ?? clearTimeout,
     fetch: async (url, init) => {
       const name = new URL(url.url ?? url).pathname.slice('/schafkopf/'.length);
@@ -107,9 +107,9 @@ function worker({ files = bodies, played = networkOf(A_NETWORK), caches = cacheS
   return { caches, counts, events, told, state, windows,
     install: () => extended('install'),
     activate: () => extended('activate'),
-    async message(type, source) {
+    async message(type, source, files) {
       let reply;
-      await extended('message', { origin: new URL(base).origin, source, data: { type }, ports: [{ postMessage(data) { reply = { ...data }; } }] });
+      await extended('message', { origin: new URL(base).origin, source, data: { type, files }, ports: [{ postMessage(data) { reply = { ...data }; } }] });
       return reply;
     },
     get: (path, method = 'GET') => answered(new Request(new URL(path, base), { method })),
@@ -118,6 +118,26 @@ function worker({ files = bodies, played = networkOf(A_NETWORK), caches = cacheS
   };
 }
 const saved = async w => (await w.message('SCHAFKOPF_SAVED')).value;
+
+test('what only some need is stored once it is asked for, and stays: the game is whole without it, and a new version lets go of nothing that it still has', async () => {
+  const later = { 'assets/whole-a.webp': 'the first cards', 'assets/whole-b.webp': 'other cards' }, w = worker({ later });
+  await w.install();
+  assert.deepEqual([w.counts.size, await saved(w)], [3, true]);
+  assert.equal((await w.message('SCHAFKOPF_KEEP', undefined, [`${base}assets/whole-a.webp`, `${base}never-heard-of.webp`])).value, true);
+  const cold = worker({ later, caches: w.caches, network() { throw new TypeError('Failed to fetch'); } });
+  assert.equal(await (await cold.get('assets/whole-a.webp')).text(), later['assets/whole-a.webp']);
+  assert.equal((await cold.get('assets/whole-b.webp')).status, 503);
+  assert.match((await cold.message('SCHAFKOPF_KEEP', undefined, [`${base}assets/whole-b.webp`])).error, /whole-b/);
+  // A page that only loads one has it stored too.
+  await w.get('assets/whole-b.webp');
+  const next = worker({ files: { ...bodies, 'app.js': 'a newer game' }, later: { 'assets/whole-a.webp': later['assets/whole-a.webp'] }, caches: w.caches });
+  await next.install();
+  await next.activate();
+  assert.equal(next.counts.size, 1, 'only what is new');
+  assert.equal(await (await worker({ later, caches: w.caches, network() { throw new TypeError('Failed to fetch'); } }).get('assets/whole-a.webp')).text(), later['assets/whole-a.webp']);
+  const cache = await w.caches.open(CACHE);
+  assert.equal(await cache.match(address(later['assets/whole-b.webp'])), undefined, 'it is on no list any more');
+});
 
 test('an install stores the whole site, and the page then starts without any network, whatever its address asks', async () => {
   const w = worker(); await w.install();
@@ -304,13 +324,15 @@ test('the build writes every file it made into the worker, by its content, and r
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = { 'index.html': 'game', 'assets/index-hash.js': 'script', 'assets/schafkopf_bg-hash.wasm': 'engine', 'LICENSE.txt': 'licence', 'icons/schafkopf-192.png': 'acorn' };
   for (const [path, body] of Object.entries(files)) { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), body); }
+  const cards = { 'assets/figures-hash.webp': 'heads', 'assets/signs-hash.webp': 'signs', 'assets/whole-hash.webp': 'cards' }, preview = { 'assets/preview-hash.webp': 'three cards' };
   const network = [{ url: 'network/network-1.bin', bytes: 9, sha256: sha('a network'), planes: 205 }];
-  await mkdir(join(root, 'network')); await writeFile(join(root, 'network/network-1.bin'), 'a network');
+  await mkdir(join(root, 'network'));
+  for (const [path, body] of Object.entries({ ...cards, ...preview, 'network/network-1.bin': 'a network' })) await writeFile(join(root, path), body);
   const first = await buildOffline(root, network), sorted = entries => entries.toSorted((a, b) => (a.url < b.url ? -1 : 1));
-  assert.deepEqual(first, sorted(inventory(files)));
+  assert.deepEqual(first, { always: sorted(inventory({ ...files, ...preview })), later: sorted(inventory(cards)) }, 'the pictures of a set of cards are for whoever chooses it');
   assert.deepEqual(await buildOffline(root, network), first, 'its own worker is not on the list, nor is the network');
-  const script = await readFile(join(root, 'sw.js'), 'utf8');
-  for (const [name, list] of [['FILES', first], ['NETWORK', [{ url: 'network/network-1.bin', hash: sha('a network'), bytes: 9 }]]]) assert.ok(script.includes(`const ${name} = ${JSON.stringify(list)};`), name);
+  const written = await readFile(join(root, 'sw.js'), 'utf8'), played = [{ url: 'network/network-1.bin', hash: sha('a network'), bytes: 9 }];
+  for (const [list, entries] of [['FILES', first.always], ['LATER', first.later], ['NETWORK', played]]) assert.ok(written.includes(`const ${list} = ${JSON.stringify(entries)};`), list);
   for (const [lost, said] of [['assets/schafkopf_bg-hash.wasm', /has no file .*wasm/], ['index.html', /has no file .*index/]]) {
     await rm(join(root, lost));
     await assert.rejects(buildOffline(root), said);

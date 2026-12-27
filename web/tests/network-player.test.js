@@ -165,12 +165,12 @@ test('files that do not come are asked for again after a minute, at once as the 
 test('whatever kept it from starting, it is tried again after a minute, after two more, after four, and so on up to half an hour', async t => {
   const clock = clockFor(t), born = [], kinds = [new Error('module workers are not supported'), { loads: [{ failed: 'no memory' }] }, { loads: [] }];
   t.mock.method(console, 'warn', () => {});
-  let isWell = false, workers = 0, last = null;
+  let isWell = false, worker = null;
   const network = new NetworkPlayer(() => {}, () => {
     const kind = isWell ? {} : kinds[born.length % 3];
     born.push(clock.now);
     if (kind instanceof Error) throw kind;
-    const worker = last = new MadeUpWorker(kind);
+    worker = new MadeUpWorker(kind);
     // Its script did not come: the browser says no more than that.
     if (!worker.loads.length) queueMicrotask(() => worker.onerror({}));
     return worker;
@@ -201,8 +201,9 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   await pass(9);
   assert.equal(network.status.state, 'ready');
   // It has made its moves since, so that whatever comes next is the first time again.
-  [isWell, workers] = [false, born.length];
-  last.onerror({ message: 'the script is gone' });
+  const workers = born.length;
+  isWell = false;
+  worker.onerror({ message: 'the script is gone' });
   await pass(4);
   assert.deepEqual([born.length - workers, network.status.state], [2, 'failed']);
 });

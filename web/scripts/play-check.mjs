@@ -313,7 +313,8 @@ try {
       await other.page.bringToFront();
       await other.page.waitForSelector('.notice', { timeout: 5000 });
       assert.equal(await other.page.$eval('.notice p', words => words.textContent), OTHER_WINDOW);
-      assert.deepEqual(await record(one.page), before, 'the other one stops before it has made a move');
+      // Both have the same record, and the one that takes the game over may just be loading again.
+      assert.deepEqual(await record(other.page), before, 'the other one stops before it has made a move');
       await one.page.bringToFront();
       await until(one.page, () => document.querySelector('main') && !document.querySelector('.notice'));
       await playOn(one);

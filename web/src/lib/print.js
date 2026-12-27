@@ -9,57 +9,58 @@ import { RANKS } from './ranks.js';
 /** @typedef {import('./types.ts').Pictures} Pictures */
 
 const UNTER = 3, OBER = 4, HERZ = 2, FIGURES = [UNTER, OBER, 5, 7];
-const INK = '#1d1a16', IVORY = '#fbf6e8', GOLD = '#f3d58a', BAR = '#e0a526', DARK = '#23303f';
+const INK = '#1d1a16', IVORY = '#fbf6e8', GOLD = '#e0a526', DARK = '#23303f';
 /** From how many points on a card has room for its whole picture. */
 export const WHOLE = 60;
 
-/** What is printed on a card so many points wide. As on the drawn cards an O or U stands on dark ground, and a trump has gold ground and a bar along
- * its foot.
+/** What is printed on a card so many points wide. As on the drawn cards an O or U stands on dark ground, and a trump has a gold border, as the marked tiles
+ * have in Riichi Mahjong: two points wide on the smallest card, and a little more on a larger one (Drawn.svelte). All else stands within it.
  * @param {number} card @param {boolean} trump @param {Pictures} pictures @param {number} points @returns {Face} */
 export function faceOf(card, trump, pictures, points) {
-  const suit = card >> 3, rank = card & 7, isDark = rank === UNTER || rank === OBER, foot = trump ? 161 : 178, ground = trump ? GOLD : IVORY;
-  const { edge, prints, fields, box } = (points >= WHOLE ? wholeCard : smallCard)({ suit, rank, isDark, figure: FIGURES.indexOf(rank), foot, ground }, pictures);
-  return {
-    ground, edge, prints, fields: trump ? [...fields, { box: [0, 163, 100, 17], colour: BAR }, { box: [0, 161, 100, 4], colour: INK }] : fields,
-    letter: { rank, colour: isDark ? IVORY : suit === HERZ ? pictures.red : INK, box },
-  };
+  const suit = card >> 3, rank = card & 7, isDark = rank === UNTER || rank === OBER, isWhole = points >= WHOLE;
+  const gold = trump ? 150 / points + 2 : 0, edge = trump || isWhole ? 2 : 3;
+  const { prints, fields, box } = (isWhole ? wholeCard : smallCard)({ suit, rank, isDark, figure: FIGURES.indexOf(rank), rim: gold + edge }, pictures);
+  return { ground: IVORY, edge, gold, prints, fields, letter: { rank, colour: isDark ? IVORY : suit === HERZ ? pictures.red : INK, box } };
 }
 
-/** @typedef {{ suit: number, rank: number, isDark: boolean, figure: number, foot: number, ground: string }} Card what it is, and where its bar or edge begins
- * @typedef {Pick<Face, 'edge' | 'prints' | 'fields'> & { box: Box }} Form with the place of the letter */
+/** @typedef {{ suit: number, rank: number, isDark: boolean, figure: number, rim: number }} Card what it is, and how much its edge and border take on each side
+ * @typedef {Pick<Face, 'prints' | 'fields'> & { box: Box }} Form with the place of the letter */
 
 /** Where there is room, the whole picture with the letter on a tab in the corner.
  * @param {Card} card @param {Pictures} pictures @returns {Form} */
-function wholeCard({ suit, rank, isDark, figure, foot, ground }, { whole, tab: [wide, high], pips }) {
-  const url = whole.url, from = pictureAt(whole, rank, suit), edge = 2;
+function wholeCard({ suit, rank, isDark, figure, rim }, { whole, tab: [wide, high], pips }) {
+  const url = whole.url, from = pictureAt(whole, rank, suit), right = 100 - rim, across = 100 - 2 * rim;
   if (figure < 0) {
     // A number would hide a sign of its card: so the picture is a little smaller there and stands at the foot, with its first sign below the number.
-    const floor = Math.min(foot, 175), tall = Math.min(floor - 2, (floor - high - 1) / (1 - pips)), across = 24 * RANKS[rank].wide / 66;
-    return { edge, box: [95 - across, high / 2 - 11, across, 24], fields: [], prints: [{ url, from, to: fit([2, floor - tall, 96, tall], whole.wide, whole.high, 1) }] };
+    const floor = 177 - rim, tall = Math.min(floor - rim, (floor - high - 1) / (1 - pips)), number = 24 * RANKS[rank].wide / 66;
+    return { box: [right - 3 - number, (rim + high) / 2 - 12, number, 24], fields: [], prints: [{ url, from, to: fit([rim, floor - tall, across, tall], whole.wide, whole.high, 1) }] };
   }
   // A letter alone needs less of the corner than one on dark ground.
-  const left = 100 - wide + (isDark ? 0 : 3);
+  const left = right + 2 - wide + (isDark ? 0 : 3);
   return {
-    edge, box: [(left + 98) / 2 - 11, high / 2 - 11, 22, 24], fields: [{ box: [left, 0, 100 - left, high], colour: isDark ? DARK : ground, round: 7 }],
-    prints: [{ url, from, to: fit([2, 2, 96, foot - 2], whole.wide, whole.high, 0) }],
+    box: [(left + right) / 2 - 11, (rim + high) / 2 - 12, 22, 24], fields: [{ box: [left, 0, 100 - left, high], colour: isDark ? DARK : IVORY, round: 7 }],
+    prints: [{ url, from, to: fit([rim, rim, across, 180 - 2 * rim], whole.wide, whole.high, 0) }],
   };
 }
 
 /** Where there is little, as in the hand on a phone, a strip with letter and sign over the upper part of the figure, on an Unter below it, and from the
  * 7 to the 10 a large number over the sign.
  * @param {Card} card @param {Pictures} pictures @returns {Form} */
-function smallCard({ suit, rank, isDark, figure, foot }, { figures, signs, strip }) {
-  const sign = signs.boxes[suit], low = rank === UNTER, top = low ? foot - strip : 3, line = low ? top : top + strip;
+function smallCard({ suit, rank, isDark, figure, rim }, { figures, signs, strip }) {
+  const sign = signs.boxes[suit], low = rank === UNTER, foot = 181 - rim, top = low ? foot - strip : rim, line = low ? top : top + strip, across = 100 - 2 * rim;
   /** @param {Box} box */
   const signIn = box => ({ url: signs.url, from: sign, to: fit(box, sign[2], sign[3]) });
-  if (figure < 0) return { edge: 3, prints: [signIn([14, 89, 72, foot - 92])], fields: [], box: [50 - RANKS[rank].wide / 2, 14, RANKS[rank].wide, 66] };
-  // As much of the figure as there is room for.
-  const seen = Math.min(94 * figures.high / figures.wide, foot - strip - 3), [x, y, wide] = pictureAt(figures, figure, suit);
+  if (figure < 0) {
+    const wide = Math.min(RANKS[rank].wide, across - 4);
+    return { prints: [signIn([14, 89, 72, foot - 92])], fields: [], box: [50 - wide / 2, 14, wide, 66] };
+  }
+  // As much of the figure as there is room for. The dark ground and the letter have the half up to 47.
+  const seen = Math.min(across * figures.high / figures.wide, foot - strip - rim), [x, y, wide] = pictureAt(figures, figure, suit), letter = Math.min(37, 42 - rim);
   return {
-    edge: 3, box: [6.5, top + strip / 2 - 27, 37, 54],
-    prints: [{ url: figures.url, from: [x, y, wide, seen * wide / 94], to: [3, low ? 3 : line, 94, seen] }, signIn([49, top + 4, 46, strip - 8])],
+    box: [(rim + 47 - letter) / 2, top + strip / 2 - 27, letter, 54],
+    prints: [{ url: figures.url, from: [x, y, wide, seen * wide / across], to: [rim, low ? rim : line, across, seen] }, signIn([49, top + 4, 49 - rim, strip - 8])],
     // The dark ground goes on under the edge and the line, so that no paper shows between them.
-    fields: [...isDark ? [{ box: /** @type {Box} */ ([0, low ? top : 0, 47, low ? strip : line]), colour: DARK }] : [], { box: [0, line - .7, 100, 1.4], colour: INK }],
+    fields: [...isDark ? [{ box: /** @type {Box} */ ([0, low ? top : 0, 47, low ? 180 - top : line]), colour: DARK }] : [], { box: [0, line - .7, 100, 1.4], colour: INK }],
   };
 }
 
@@ -80,7 +81,7 @@ function print(context, picture, from, [x, y, wide, high]) {
 
 /** Draws a face over all of a canvas, which stands for a field so wide and high; or, without a ground, parts of pictures alone.
  * @param {CanvasRenderingContext2D} context @param {Pick<Face, 'prints'> & Partial<Face>} face @param {[number, number]} field */
-export function draw(context, { ground, edge = 0, prints, fields = [], letter }, field) {
+export function draw(context, { ground, edge = 0, gold = 0, prints, fields = [], letter }, field) {
   const { width, height } = context.canvas, across = width / field[0], down = height / field[1];
   /** A box in whole points of the screen, so that neighbours meet and no picture is moved by half a point. @param {Box} box */
   const points = ([x, y, wide, high]) => {
@@ -90,10 +91,15 @@ export function draw(context, { ground, edge = 0, prints, fields = [], letter },
   context.imageSmoothingQuality = 'high';
   context.save();
   // Paper and all that is on it ends within the edge, which goes over them.
-  const line = edge * across, shape = new Path2D();
-  shape.roundRect(line / 2, line / 2, width - line, height - line, 11 * across - line / 2);
+  const border = Math.round(gold * across), line = edge * across;
+  /** The outline of the card so far within its own. @param {number} within */
+  const outline = within => {
+    const shape = new Path2D();
+    shape.roundRect(within, within, width - 2 * within, height - 2 * within, Math.max(0, 11 * across - within));
+    return shape;
+  };
   if (ground) {
-    context.clip(shape);
+    context.clip(outline(border + line / 2));
     context.fillStyle = ground;
     context.fillRect(0, 0, width, height);
     context.globalCompositeOperation = 'multiply';
@@ -113,8 +119,11 @@ export function draw(context, { ground, edge = 0, prints, fields = [], letter },
     context.stroke(new Path2D(path));
   }
   context.restore();
-  if (!line) return;
-  context.strokeStyle = INK;
-  context.lineWidth = line;
-  context.stroke(shape);
+  // The dark line lies a little under the border, so that nothing shows between them.
+  for (const [colour, wide] of /** @type {[string, number][]} */ ([[INK, line && border + line], [GOLD, border]])) {
+    if (!wide) continue;
+    context.strokeStyle = colour;
+    context.lineWidth = wide;
+    context.stroke(outline(wide / 2));
+  }
 }
