@@ -2,18 +2,20 @@
   import { onMount } from 'svelte';
   import init, { Deal } from './wasm/schafkopf.js';
   import { setOf } from './cards/sets.js';
+  import { advise } from './lib/advise.js';
+  import { Adviser } from './lib/adviser.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
-  import { NetworkPlayer } from './lib/network-player.js';
+  import { NetworkClient } from './lib/network-client.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
-  import { advised, opponents } from './lib/players.js';
+  import { opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Adviser, Held, NetworkStatus, Open, Settings, State, Tip, Why } from './lib/types';
+  import type { Held, NetworkStatus, Open, Settings, State, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import Screen from './lib/Screen.svelte';
 
@@ -33,17 +35,17 @@
 
   // The network that is chosen plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
-  const network = new NetworkPlayer(status => { networkStatus = status; advise(); });
-  const opponent = opponents(() => settings.opponent, advised(network.play));
+  const network = new NetworkClient(status => { networkStatus = status; look(); });
+  const opponent = opponents(() => settings.opponent, strong(network));
   /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one. */
   const seat = () => {
     if (settings.opponent === 'einfach' && (settings.tips ?? 'aus') === 'aus') network.stop();
     else network.start(settings.opponent === 'gross' ? 'large' : 'network');
   };
 
-  // Your tips come from the adviser, who is told of every picture, and of what else there is that they hang on, and who tells of each change.
-  const adviser = null as Adviser | null;
-  const advise = () => { if (now && session) adviser?.look(now, session as unknown as Parameters<Adviser['look']>[1]); };
+  // Your tips are what the strong opponents would do in your place. The adviser is shown every picture, and all else that they hang on, and tells of each change.
+  const adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => settings.tips, onChange: tell });
+  const look = () => { if (now && session) adviser.look(now, session); };
 
   let picture = $derived(now && show(now, held, settings));
   let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);
@@ -58,7 +60,7 @@
     // How often help was offered is counted once the deal is over, or the offer would go in the middle of the last one.
     if (offeredIn !== null && offeredIn !== next.deal) { set({ offered: (settings.offered ?? 0) + 1 }); offeredIn = null; }
     if (picture?.ask?.id === 'help') offeredIn = next.deal;
-    advise();
+    look();
   }
   /** The deal in which help is offered. */
   let offeredIn: number | null = null;
@@ -73,7 +75,7 @@
   let askedAt: State['at'] | null = null;
   function askForTip() {
     askedAt = now?.at ?? null;
-    adviser?.want();
+    adviser.want();
     if (held.tip) sayMissing(held.tip);
   }
   /** That it is not your turn, or that a single card may go, is seen. */
@@ -132,7 +134,7 @@
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
     opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
-    tips: (tips: NonNullable<Settings['tips']>) => { set({ tips }); seat(); advise(); },
+    tips: (tips: NonNullable<Settings['tips']>) => { set({ tips }); seat(); look(); },
     shares: (shares: boolean) => set({ shares }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
@@ -147,7 +149,7 @@
 
   function stopHere() {
     session?.dispose();
-    adviser?.drop();
+    adviser.drop();
     network.stop();
     change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
@@ -191,11 +193,11 @@
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
     const away = () => { session?.hold('away', document.hidden); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser?.drop(); store?.close(); network.stop(); };
+    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) { seat(); advise(); } }
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) { seat(); look(); } }
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
     const askAgain = () => { loadCards(); network.retry(); };
