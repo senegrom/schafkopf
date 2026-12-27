@@ -149,12 +149,44 @@ test('files that do not come are asked for again after a minute, at once as the 
   assert.equal(made.length, 3);
 });
 
-test('one that cannot run is not asked for again before the player picks it anew', async t => {
-  const { network, made, pass } = await evening(t, [{ loads: [{ failed: 'no memory', isMissing: false }] }, {}]);
+test('one that did not start is tried again after a minute, three times in all, and then not before the player picks it anew', async t => {
+  const poor = { loads: [{ failed: 'no memory', isMissing: false }] };
+  const { network, made, pass } = await evening(t, [poor, poor, poor, poor, {}]);
+  await pass(55000);
+  assert.equal(made.length, 1);
+  await pass(10000);
+  assert.equal(made.length, 2);
+  await pass(200000);
   network.retry();
-  await pass(70000);
-  assert.deepEqual([made.length, network.status.state], [1, 'failed']);
+  await settled();
+  assert.deepEqual([made.length, network.status.state], [3, 'failed']);
   network.start();
+  await pass(70000);
+  assert.deepEqual([made.length, network.status.state], [5, 'ready'], 'whoever picks it anew has all tries again');
+});
+
+test('one that stands still on its way is let go after a minute and a half in which nothing was heard of it, and tried again', async t => {
+  const { network, made, states, pass, moves } = await evening(t, [{ loads: [{ loading: .5 }] }, {}]);
+  await pass(80000);
+  made[0].say({ loading: .6 });
+  await pass(80000);
+  assert.deepEqual([made.length, network.status], [1, { state: 'loading', part: .6 }], 'it has said something in time');
+  await pass(12000);
+  assert.deepEqual([made[0].hasEnded, network.status.state], [true, 'failed']);
+  const { length } = moves;
+  await pass(70000);
+  assert.deepEqual([made.length, network.status.state], [2, 'ready']);
+  assert.ok(moves.length > length + 20 && made[1].asked > 0);
+  await pass(100000);
+  assert.deepEqual([made.length, states.at(-1)], [2, 'ready'], 'once it is ready it may be silent');
+});
+
+test('one that broke is tried again too, at once as the connection comes back', async t => {
+  const { network, made, pass } = await evening(t, [{ loads: [] }, {}]);
+  made[0].onerror({ message: 'its script did not come' });
+  assert.equal(network.status.state, 'failed');
+  await pass(3000);
+  network.retry();
   await settled();
   assert.deepEqual([made.length, network.status.state], [2, 'ready']);
 });
