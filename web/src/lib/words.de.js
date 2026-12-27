@@ -75,7 +75,8 @@ const hasSie = place => `${NAMES[place]} ${verb(place, 'has')} einen Sie`;
 /** @param {number} place @param {Game} game */
 export const plays = (place, game) => {
   if (game.kind === 'sie') return hasSie(place);
-  return `${NAMES[place]} ${verb(place, 'plays')} ${game.kind === 'ruf' ? `mit der ${sau(game.suit)}` : gameName(game)}`;
+  const what = game.kind === 'ruf' ? `mit der ${sau(game.suit)}` : `${game.kind === 'wenz' ? 'einen' : 'ein'} ${gameName(game)}`;
+  return `${NAMES[place]} ${verb(place, 'plays')} ${what}`;
 };
 /** @param {string} stake as it is written, "×2" */
 export const STAKE = stake => `Einsatz ${stake}`;
@@ -99,13 +100,16 @@ export const NO = 'Nein';
 /** On the button that names your game, before you have picked one. */
 export const YOUR_GAME = 'Ich spiele …';
 
-// The line over the hand.
+// The line over the hand. Kontra is asked for once more when the first card lies.
 export const LINE = {
-  speak: 'Spielst du?', name: 'Was spielst du?', lead: 'Du kommst raus', follow: 'Du bist dran', tout: 'Doch Tout?',
+  speak: 'Spielst du?', higher: 'Hast du ein höheres Spiel?', name: 'Was spielst du?', lead: 'Du kommst raus', follow: 'Du bist dran',
+  kontra: 'Kontra?', stillKontra: 'Doch Kontra?', re: 'Re?', tout: 'Doch Tout?',
   anew: 'Neu gegeben, der Stand bleibt',
 };
 /** @param {number} card */
 export const again = card => `Nochmal tippen: ${cardName(card)}`;
+/** On your turn, where a single card may go. @param {'lead' | 'follow'} turn @param {number} card */
+export const only = (turn, card) => `${LINE[turn]}: nur ${cardName(card)}`;
 /** @param {number} place */
 export const takes = place => (place === 0 ? 'Dein Stich' : `Stich für ${NAMES[place]}`);
 /** Why a card or a game is closed; `tout` is for a Tout without a game that can be one.
@@ -114,7 +118,7 @@ export const why = ({ reason, suit }, promised) => ({
   trump: 'Trumpf zugeben!',
   suit: `${suitName(suit)} zugeben!`,
   sought: `Die ${sau(suit)} ist gesucht!`,
-  stays: `Die ${sau(suit)} bleibt noch`,
+  stays: 'Die Sau darf noch nicht weg',
   only: `Von ${suitName(suit)} nur die Sau`,
   own: 'Die hast du selbst',
   missing: `Dir fehlt ${suitName(suit)}`,
@@ -140,6 +144,8 @@ export const LOST = 'Verloren';
 export const POINTS = 'Augen';
 export const TRICKS_WORD = 'Stiche';
 export const SUM = 'Macht';
+/** What everybody has now, with this deal. */
+export const STANDING = 'Stand';
 export const ALL_TRICKS = 'Alle Stiche';
 export const NEXT_DEAL = 'Nächstes Spiel';
 /** A line of the price. A Sie costs as much as a Solo, four times.
@@ -162,6 +168,15 @@ export const SETTINGS = 'Einstellungen';
 export const PACE = 'Tempo';
 export const PACES = { ruhig: 'ruhig', normal: 'normal', flott: 'flott' };
 export const TWICE = 'Karte zweimal antippen';
+export const OPPONENT = 'Gegner';
+/** The network, or the engine's own player. */
+export const OPPONENTS = { stark: 'stark', einfach: 'einfach' };
+/** How it stands with the network, under the choice of the opponents; `part` of it has come. */
+export const NETWORK = {
+  loading: (/** @type {number} */ part) => `Netz lädt: ${Math.floor(part * 100)} %`,
+  ready: () => 'Netz bereit',
+  failed: () => 'Netz nicht geladen, es spielt der einfache',
+};
 /** Over the sets of cards, whose own names stand in cards/sets.js. */
 export const CARDS = 'Karten';
 export const RESTART = 'Neu anfangen';

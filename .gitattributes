@@ -2,4 +2,6 @@
 *.png binary
 *.webp binary
 *.onnx binary
+*.wasm binary
+*.bin binary
 *.pt binary

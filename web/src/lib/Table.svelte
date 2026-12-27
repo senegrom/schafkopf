@@ -7,6 +7,7 @@
   import Seat from './Seat.svelte';
   import Words from './Words.svelte';
   import { Sign } from './faces.js';
+  import { onePress } from './press.js';
   import { cardName } from './words.de.js';
 
   // The middle of the screen: the other three with the cards they play under them, your card in the middle below, and over them the words that
@@ -42,7 +43,7 @@
 </script>
 
 <section class="table" class:shows={largeCard !== null || largeSign !== null} class:laid={sie !== null} class:covered={Boolean(panel)} bind:this={table}>
-  <button class="hurry" tabindex="-1" aria-hidden="true" onclick={onhurry}></button>
+  <button class="hurry" tabindex="-1" aria-hidden="true" onclick={onePress(onhurry)}></button>
   <div class="places">
     {#each [1, 2, 3, 0] as place (place)}
       {@const seat = seats[place]}
@@ -72,7 +73,7 @@
 </section>
 
 <style>
-  .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 7px; --size-seat: min(.9375rem, 4.6vw); --size-tag: min(.75rem, 3.75vw);
+  .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 6px; --size-seat: min(.9375rem, 4.6vw); --size-tag: min(.8125rem, 4.1vw);
     --size-bubble: min(.875rem, 4.4vw); container: table / size; position: relative; min-width: 0; min-height: 0; }
   @media (min-width: 360px) {
     .table { --seat: max(56px, var(--size-seat) * 2.4 + 12px); --drop: 40px; --between: 6px; --top: 4px; --inner: 9px; --size-seat: min(1.0625rem, 4.3vw); --size-tag: min(.9375rem, 3.75vw);
@@ -140,7 +141,10 @@
     .spot { grid-area: 2 / 1 / 5 / 2; margin-top: 5px; }
     .place[data-place] .bubble { inset: calc(var(--seat) + 2px) 0 auto; width: auto; max-width: none; padding-inline: 4px; transform: none; }
     .place[data-place] .bubble::before { inset: auto auto 100% calc(50% - 7px); border-bottom-width: 4px; transform: none; }
-    .shows .spot, :is(.shows .place, .says) :global(:is(.tag, .tricks)), .laid .places { display: none; }
+    .shows .spot, .says :global(:is(.tag, .tricks)), .laid .places { display: none; }
+    /* The large words leave no room under the names, so what somebody is stands in place of his points: who plays, and who has said Kontra. */
+    .shows .place :global(.tag) { display: block; grid-area: 1 / 2; align-self: center; margin-top: 0; white-space: nowrap; }
+    .shows .place :global(.total:has(+ .tag:not(:empty))) { display: none; }
     b { top: auto; bottom: -4px; left: -5px; }
     .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }

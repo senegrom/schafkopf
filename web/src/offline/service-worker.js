@@ -9,7 +9,7 @@ const CACHE = `schafkopf-offline-v1:${scope.pathname}`;
 // version fetches only the files that have changed.
 const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href;
 const entries = new Map(FILES.map(entry => [new URL(entry.url, scope).pathname, entry]));
-const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
+const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
   ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
 
 /** Whether every file of this version is on the device. */

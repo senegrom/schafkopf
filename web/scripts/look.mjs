@@ -5,10 +5,11 @@ export function look(large) {
   const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.className || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
-  const free = (element, box, points) => points.every(([x, y]) => {
-    const hit = document.elementFromPoint(box.left + x * box.width, box.top + y * box.height);
-    return hit && (element.contains(hit) || hit.contains(element));
-  });
+  /** What lies over one of these points of a box, or that nothing does. */
+  const coverOf = (element, box, points) => {
+    const [hit] = points.map(([x, y]) => document.elementFromPoint(box.left + x * box.width, box.top + y * box.height)).filter(hit => !hit || !element.contains(hit) && !hit.contains(element));
+    return hit === undefined ? null : `covered by ${hit && called(hit)}`;
+  };
   // What lets a press through is seen all the same, so for this look everything takes one.
   const solid = document.head.appendChild(document.createElement('style'));
   solid.textContent = '* { pointer-events: auto !important } .hurry, .visually-hidden { pointer-events: none !important }';
@@ -30,7 +31,8 @@ export function look(large) {
     const box = button.getBoundingClientRect(), card = button.closest('.hand');
     if (button.closest('.content') && !within(box, button.closest('.content').getBoundingClientRect(), 1)) continue;
     if (!within(box, all, .5)) wrong.add(`the button ${called(button)} leaves the window`);
-    if (!free(button, box, [[.5, .5], [.12, .15], [.88, .15], [.12, .85], [.88, .85]])) wrong.add(`the button ${called(button)} is covered`);
+    const cover = coverOf(button, box, [[.5, .5], [.12, .15], [.88, .15], [.12, .85], [.88, .85]]);
+    if (cover) wrong.add(`the button ${called(button)} is ${cover}`);
     if (!card && Math.min(box.width, box.height) < 43.9) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
   }
 
@@ -53,15 +55,19 @@ export function look(large) {
       const words = `"${text.textContent.trim().slice(0, 40)}"`;
       if (!within(box, all, .5)) wrong.add(`${words} leaves the window`);
       if (!within(box, holder.getBoundingClientRect(), .5, 3)) wrong.add(`${words} is wider or higher than what holds it`);
-      if (!free(parent, box, [[.03, .5], [.5, .5], [.97, .5]])) wrong.add(`${words} is covered`);
+      const cover = coverOf(parent, box, [[.03, .5], [.5, .5], [.97, .5]]);
+      if (cover) wrong.add(`${words} is ${cover}`);
     }
   }
 
   if (!large) for (const card of over.querySelectorAll('.card')) {
     if (!shown(card)) continue;
-    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0;
+    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0, content = card.closest('.content');
+    if (content && mayScroll && !within(box, content.getBoundingClientRect(), 1)) continue;
     if (!within({ left: box.left - ring, right: box.right + ring, top: box.top - ring, bottom: box.bottom + ring }, all, .5)) wrong.add(`a card leaves the window at ${box.left.toFixed()} ${box.top.toFixed()}`);
-    if (!free(card.closest('.lying, button') ?? card, box, [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]])) wrong.add(`a card is covered at ${box.left.toFixed()} ${box.top.toFixed()}`);
+    // The mark on the card that led is its own.
+    const cover = coverOf(card.closest('.lying, button, td') ?? card, box, [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]]);
+    if (cover) wrong.add(`a card at ${box.left.toFixed()} ${box.top.toFixed()} is ${cover}`);
   }
   solid.remove();
   return [...wrong];

@@ -86,8 +86,7 @@ test('a whole deal: each picture is what is saved, there is never more than one 
 });
 
 test('a tap on the table ends the pause, in every picture that has one, and does nothing where you must act', async t => {
-  const clock = clockFor(t), page = await sitDown(clock, { saved: record(YOU_GIVE), players: [null, plain, plain, plain] });
-  page.session.choose(NEIN);
+  const clock = clockFor(t), page = await sitDown(clock, { saved: record({ ...YOU_GIVE, moves: [...YOU_GIVE.moves, NEIN, NEIN, NEIN, NEIN, 0, NEIN, NEIN, NEIN, NEIN] }) });
   const start = clock.now;
   const seen = [];
   for (let i = 0; i < 12 && !page.state.choices.length; i += 1) {
@@ -243,44 +242,50 @@ test('if a player fails or answers what cannot be, at once or later, the engine\
 
 // ---- Kontra and Re.
 
-test('asked for Kontra you have three seconds at every pace, and silence means no, but only this once', async t => {
+test('asked for Kontra you have six seconds, longer at a slow pace and no shorter at a quick one, and silence means no, but only this once', async t => {
   const clock = clockFor(t);
-  for (const pace of ['ruhig', 'normal', 'flott']) {
+  for (const [pace, time] of [['ruhig', 9600], ['normal', 6000], ['flott', 6000]]) {
     const page = await sitDown(clock, { saved: record(YOU_GIVE), pace }), from = clock.now;
-    assert.deepEqual([page.shown.length, page.state.stage, page.state.choices, page.state.window], [1, 'named', [NEIN, KONTRA], 3000], 'one picture: the game, and you are asked');
-    clock.pass(2999);
+    assert.deepEqual([page.shown.length, page.state.stage, page.state.choices, page.state.window], [1, 'named', [NEIN, KONTRA], time], 'one picture: the game, and you are asked');
+    clock.pass(time - 1);
     assert.deepEqual([page.state.stage, page.shown.length], ['named', 1]);
     clock.pass(1);
-    assert.deepEqual([page.state.stage, lying(page.state), page.state.choices, page.state.window], ['play', [null, 0, null, null], [NEIN, KONTRA], 3000], 'the first card lies, and you are asked again');
-    clock.pass(3000);
+    assert.deepEqual([page.state.stage, lying(page.state), page.state.choices, page.state.window], ['play', [null, 0, null, null], [NEIN, KONTRA], time], 'the first card lies, and you are asked again');
+    clock.pass(time);
     assert.deepEqual([lying(page.state), page.state.choices, page.state.window], [[null, 0, 8, null], [], null], 'the next card comes at once');
-    assert.deepEqual([page.stages(from), page.state.view.said.length], [['0 named', '3000 play', '6000 play'], 5], 'and nothing is told of any no');
+    assert.deepEqual([page.stages(from), page.state.view.said.length], [['0 named', `${time} play`, `${2 * time} play`], 5], 'and nothing is told of any no');
     page.session.dispose();
   }
 });
 
-test('one "Nein" is for the whole deal, and the game goes on at once', async t => {
+test('a "Nein" before the lead lets the game go on at once, and once the first card lies you are asked again', async t => {
   const clock = clockFor(t), page = await sitDown(clock, { saved: record(YOU_GIVE) }), from = clock.now;
   clock.pass(500);
   page.session.choose(NEIN);
-  assert.deepEqual([page.state.stage, lying(page.state), page.state.choices], ['play', [null, 0, null, null], []]);
-  clock.pass(700);
-  assert.deepEqual(page.stages(from), ['0 named', '500 play', '1200 play']);
+  assert.deepEqual([page.state.stage, lying(page.state), page.state.choices, page.state.window], ['play', [null, 0, null, null], [NEIN, KONTRA], 6000]);
+  clock.pass(300);
+  page.session.choose(NEIN);
+  assert.deepEqual([lying(page.state), page.state.choices], [[null, 0, 8, null], []]);
+  assert.deepEqual(page.stages(from), ['0 named', '500 play', '800 play']);
   page.session.dispose();
+  const other = await sitDown(clock, { saved: record(YOU_GIVE) });
+  other.session.choose(NEIN);
+  other.session.choose(KONTRA);
+  assert.deepEqual([words(other.state).at(-1), other.state.view.stake, lying(other.state)], ['0 kontra', 2, [null, 0, null, null]], 'the card may have changed your mind');
+  other.session.dispose();
 });
 
-test('"Weiter" is no answer to Kontra, and a "Nein" none for the next deal', async t => {
+test('you are asked in every deal, before the lead and once the first card lies, whoever leads and whatever you have said before', async t => {
   const clock = clockFor(t), page = await sitDown(clock, { players: [null, wenz, wenz, wenz] });
-  for (let deal = 1; deal <= 3; deal += 1) {
-    for (let ms = 0; page.state.stage !== 'named' && ms < 20_000; ms += 100) {
-      if (page.state.choices.includes(WEITER)) page.session.choose(WEITER);
+  for (let deal = 1; deal <= 4; deal += 1) {
+    const asked = [];
+    for (let ms = 0; page.state.stage !== 'bill' && ms < 60_000; ms += 100) {
+      const { choices } = page.state;
+      if (choices.includes(KONTRA)) asked.push(lying(page.state)?.filter(card => card !== null).length ?? 0);
+      if (choices.length) page.session.choose(choices.includes(NEIN) ? NEIN : choices[0]);
       clock.pass(100);
     }
-    assert.deepEqual([page.state.deal, page.state.choices.slice(0, 2)], [deal, [NEIN, KONTRA]], 'you are asked');
-    page.session.choose(NEIN);
-    assert.equal(page.state.choices.includes(KONTRA), false);
-    playOut(clock, page);
-    assert.equal(page.state.view.said.some(({ word }) => word === 'kontra'), false);
+    assert.deepEqual([page.state.deal, asked], [deal, [0, 1]]);
     page.session.next();
   }
   page.session.dispose();
@@ -288,7 +293,7 @@ test('"Weiter" is no answer to Kontra, and a "Nein" none for the next deal', asy
 
 test('your Kontra doubles the deal and stands for as long as a game does, before the lead and on the first card', async t => {
   const clock = clockFor(t);
-  for (const [name, silent, stage] of [['before the lead', 0, null], ['on the first card', 3000, [null, 0, null, null]]]) {
+  for (const [name, silent, stage] of [['before the lead', 0, null], ['on the first card', 6000, [null, 0, null, null]]]) {
     const page = await sitDown(clock, { saved: record(YOU_GIVE) });
     clock.pass(silent);
     page.session.choose(KONTRA);
@@ -312,11 +317,13 @@ test('whoever plays the next card is asked without a limit, and a card means no 
   assert.equal(page.shown.length, 2);
   page.session.choose(5);
   assert.deepEqual([page.state.stage, lying(page.state), page.shown.length], ['play', [5, null, null, null], 3], 'one picture, the card');
-  assert.deepEqual([page.state.choices, page.saved.moves.slice(5)], [[], [NEIN, NEIN, NEIN, NEIN, 5, NEIN, NEIN, NEIN, NEIN]], 'after your own lead you are not asked again');
+  assert.deepEqual([page.state.choices, page.state.window, page.saved.moves.slice(5)], [[NEIN, KONTRA], 6000, [NEIN, NEIN, NEIN, NEIN, 5]], 'and until the second card lies you may still say it');
+  page.session.choose(KONTRA);
+  assert.deepEqual([words(page.state).at(-1), lying(page.state)], ['0 kontra', [5, null, null, null]]);
   page.session.dispose();
   const second = await sitDown(clock, { saved: record(YOU_ARE_SECOND) });
-  assert.equal(second.state.window, 3000, 'Toni leads');
-  clock.pass(3000);
+  assert.equal(second.state.window, 6000, 'Toni leads');
+  clock.pass(6000);
   assert.deepEqual([second.state.stage, second.state.window, second.state.choices.length], ['play', null, 10], 'and then it is you');
   clock.pass(60_000);
   second.session.choose(NEIN);
@@ -378,12 +385,24 @@ test('the Kontra of another waits until the game has been read, and then stands 
   const page = await sitDown(clock, { saved: record({ seat: 3, moves: [SPIELE, WEITER, WEITER, WEITER, RUF_SCHELLEN] }), players: [null, plain, doubles, plain] });
   assert.deepEqual([page.state.choices, page.state.view.stake], [[], 1]);
   clock.pass(1600);
-  assert.deepEqual([page.state.stage, words(page.state).at(-1), page.state.choices, page.state.window], ['named', '2 kontra', [NEIN, KONTRA], 3000], 'asked for Re at once');
+  assert.deepEqual([page.state.stage, words(page.state).at(-1), page.state.choices, page.state.window], ['named', '2 kontra', [NEIN, KONTRA], 6000], 'asked for Re at once');
   clock.pass(1000);
   page.session.choose(KONTRA);
   assert.deepEqual([words(page.state).at(-1), page.state.view.stake, page.state.stage], ['0 re', 4, 'named']);
   clock.pass(1600);
   assert.deepEqual([page.stages(from), lying(page.state)], [['0 named', '1600 named', '2600 named', '4200 play'], [null, 0, null, null]]);
+  page.session.dispose();
+});
+
+test('a Kontra that comes only on the card you have led asks you for Re', async t => {
+  const clock = clockFor(t), late = deal => (deal.question().mask[KONTRA] && deal.view().trick ? KONTRA : deal.plain());
+  // You lead and play with the Gras-Sau, which Resi has.
+  const page = await sitDown(clock, { saved: record({ seat: 0, moves: [SPIELE, WEITER, WEITER, WEITER, RUF_GRAS] }), players: [null, plain, late, plain] });
+  page.session.choose(0);
+  clock.pass(700);
+  assert.deepEqual([words(page.state).at(-1), lying(page.state), page.state.choices, page.state.window], ['2 kontra', [0, null, null, null], [NEIN, KONTRA], 6000]);
+  page.session.choose(KONTRA);
+  assert.deepEqual([words(page.state).at(-1), page.state.view.stake], ['0 re', 4]);
   page.session.dispose();
 });
 
@@ -394,19 +413,35 @@ test('a tap on the table does not answer for you, and an open sheet stops the ti
   page.session.hurry();
   assert.deepEqual([page.state.stage, page.state.choices], ['named', [NEIN, KONTRA]]);
   page.session.hold('sheet', true);
-  assert.equal(page.state.window, 2000, 'the line stands where it is');
+  assert.equal(page.state.window, 5000, 'the line stands where it is');
   clock.pass(60_000);
-  assert.deepEqual([page.state.window, page.state.stage, clock.timers], [2000, 'named', 0]);
+  assert.deepEqual([page.state.window, page.state.stage, clock.timers], [5000, 'named', 0]);
   page.session.hold('sheet', false);
-  assert.equal(page.state.window, 2000);
+  assert.equal(page.state.window, 5000);
   // Over the last trick there is nothing to answer, and no time for it either.
   page.session.hold('last', true);
   assert.deepEqual([page.state.window, page.state.choices], [null, []]);
   page.session.hold('last', false);
-  assert.deepEqual([page.state.window, page.state.choices], [2000, [NEIN, KONTRA]]);
-  clock.pass(1999);
+  assert.deepEqual([page.state.window, page.state.choices], [5000, [NEIN, KONTRA]]);
+  clock.pass(4999);
   assert.equal(page.state.stage, 'named');
   clock.pass(1);
+  assert.equal(page.state.stage, 'play');
+  page.session.dispose();
+});
+
+test('whoever comes back from another app has the whole time for Kontra again', async t => {
+  const clock = clockFor(t), page = await sitDown(clock, { saved: record(YOU_GIVE) });
+  clock.pass(5800);
+  page.session.hold('away', true);
+  assert.equal(page.state.window, 200);
+  clock.pass(600_000);
+  page.session.hold('away', false);
+  assert.deepEqual([page.state.stage, page.state.window], ['named', 6000]);
+  clock.pass(5000);
+  page.session.hold('away', false);
+  assert.equal(page.state.window, 1000, 'and only who was away');
+  clock.pass(1000);
   assert.equal(page.state.stage, 'play');
   page.session.dispose();
 });
@@ -416,7 +451,7 @@ test('after a Kontra against your Wenz you are asked for a Tout, without a limit
   for (const [answer, tout, last, time] of [[NEIN, false, '1 kontra', 0], [WENZ_TOUT, true, '0 tout', 1600]]) {
     const page = await sitDown(clock, { saved, players: [null, doubles, plain, plain] });
     clock.pass(1600);
-    assert.deepEqual([words(page.state).at(-1), page.state.view.phase, page.state.choices, page.state.window], ['1 kontra', 're', [NEIN, KONTRA], 3000]);
+    assert.deepEqual([words(page.state).at(-1), page.state.view.phase, page.state.choices, page.state.window], ['1 kontra', 're', [NEIN, KONTRA], 6000]);
     page.session.choose(NEIN);
     assert.deepEqual([page.state.view.phase, page.state.stage, page.state.choices, page.state.window], ['tout', 'named', [NEIN, WENZ_TOUT], null], 'one "Nein" is not an answer to this');
     page.session.hurry();
@@ -452,8 +487,8 @@ test('a page that is opened behind another window waits, and the time for Kontra
     clock.pass(60_000);
     assert.deepEqual([page.state.stage, page.state.window, clock.timers], ['named', null, 0]);
     page.session.hold('away', false);
-    assert.equal(page.state.window, 3000);
-    clock.pass(2999);
+    assert.equal(page.state.window, 6000);
+    clock.pass(5999);
     assert.equal(page.state.stage, 'named');
     clock.pass(1);
     assert.equal(page.state.stage, 'play');

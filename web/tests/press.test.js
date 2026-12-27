@@ -64,6 +64,23 @@ test('sliding sideways moves the lift, there and back, and plays nothing', () =>
   assert.deepEqual(lifted.did, [], 'nor one that slid away from the lifted card and came back');
 });
 
+test('a finger that slides sideways and rises by up to 30 degrees lifts one card after another, and plays none', () => {
+  for (const degrees of [10, 20, 30, -20]) for (const side of [1, -1]) for (const step of [8, 25, 60]) {
+    const of = handOf(), from = side > 0 ? FIRST : LAST, to = side > 0 ? LAST : FIRST, all = Math.abs(x(to) - x(from));
+    of.down(x(from), 300);
+    for (let gone = step; gone < all; gone += step) of.move(x(from) + side * gone, 300 - gone * Math.tan(degrees * Math.PI / 180));
+    of.move(x(to), 300 - all * Math.tan(degrees * Math.PI / 180));
+    of.up(x(to), 300 - all * Math.tan(degrees * Math.PI / 180));
+    assert.deepEqual([of.did, of.lifted], [[], to], `${degrees} degrees, ${side > 0 ? 'to the right' : 'to the left'}, in steps of ${step}`);
+  }
+  // Steeper than that it is a stroke, though it leans over the next card.
+  const steep = handOf();
+  steep.down(x(FIRST), 300);
+  for (let up = 10; up <= 80; up += 10) steep.move(x(FIRST) + up * .8, 300 - up);
+  steep.up(x(FIRST) + 64, 220);
+  assert.deepEqual(steep.did, [{ play: FIRST }]);
+});
+
 test('a card pushed up by 40 and let go is played in one stroke, and one let go lower is not', () => {
   for (const [height, played] of [[39, []], [40, [{ play: THIRD }]], [140, [{ play: THIRD }]]]) {
     const of = handOf();
@@ -309,9 +326,14 @@ test('two quick taps that a phone counts as one each are told by their time and 
     const [[type, listen, capture]] = heard;
     assert.deepEqual([heard.length, type, capture], [1, 'click', true]);
     const lands = event => { listen(event); return page.repeatedClick(event); };
-    // "Weiter", and at once whatever took its place; a third tap; Enter between two taps; and a press of its own.
+    // "Weiter", and at once whatever took its place; a tap that is close upon that one alone, and so a press of its own; Enter between two taps.
     const key = { detail: 0, timeStamp: 1500, clientX: 0, clientY: 0 };
-    assert.deepEqual([tap(1000), tap(1180), tap(1400), key, tap(1700), tap(2100)].map(lands), [false, true, true, false, true, false]);
+    assert.deepEqual([tap(1000), tap(1180), tap(1400), key, tap(1700), tap(2100)].map(lands), [false, true, false, false, true, false]);
+    // New buttons in the foot: the end of a double tap does not press them, however slow it was, and a single press does, however soon it comes.
+    const presses = [tap(5000), tap(5380), tap(7000), tap(7390, 160), tap(8000), { ...key, timeStamp: 9000 }, { ...key, timeStamp: 9200 }];
+    for (const press of presses) listen(press);
+    assert.deepEqual([[0, 4900], [1, 5000], [2, 6700], [3, 7000], [4, 7599], [5, 8990], [6, 9000]].map(([at, since]) => page.cameTooSoon(presses[at], since)), [false, true, false, true, false, false, true]);
+    assert.equal(page.cameTooSoon({ timeStamp: 5 }, 0), false, 'a press that nobody heard of');
   } finally {
     delete globalThis.window;
   }

@@ -69,12 +69,25 @@ async function inWebKit({ width, height, ...device }, reducedMotion, before, giv
   return { browser, page, text: pixels => page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; }, pixels) };
 }
 
+/** A browser for a check that opens its windows itself. */
+export const launchBrowser = async () => (WEBKIT ? (await import('playwright')).webkit.launch() : launchChrome());
+
+/** Runs in the page at every load, ahead of its own scripts. */
+export const beforeLoad = (page, run, given = null) => (WEBKIT ? page.addInitScript(run, given) : page.evaluateOnNewDocument(run, given));
+
+/** Waits in the page until `test` says so of what is `given`: the two drivers
+ * take these in another order. */
+export const until = (page, test, given = null, timeout = 60000) => (WEBKIT ? page.waitForFunction(test, given, { timeout, polling: 50 })
+  : page.waitForFunction(test, { timeout, polling: 50 }, given));
+
 /** The game once it draws the chosen cards: until their pictures are there, the drawn ones stand in. */
 export const CARDS_THERE = 'main[data-cards]';
 
-/** Waits until a press is one of its own: new buttons in the foot take none for
- * 0.4 s, so that a double tap answers no second question. */
-export const ownPress = () => new Promise(done => setTimeout(done, 450));
+/** Waits until a press is one of its own: new buttons in the foot take none that
+ * comes within 0.4 s of another, so that a double tap answers no second
+ * question. `plays` is for "Ich spiele", which takes none in the first 1.6 s of
+ * a deal, as it comes where the button to the next deal was. */
+export const ownPress = (plays = false) => new Promise(done => setTimeout(done, plays ? 1700 : 450));
 
 /** Waits until a page is at rest: four frames in a row in which nothing moves
  * but the line that runs down over a question. Counted in the page, for a slow
@@ -207,9 +220,10 @@ export function browserChecks() {
     }
     return !failures.length;
   }
-  /** A fresh context for the running case, closed when it ends. */
-  async function openContext(browser) {
-    const context = await browser.createBrowserContext();
+  /** A fresh context for the running case, closed when it ends. Safari's engine
+   * has to be told here already in what `device` its pages are. */
+  async function openContext(browser, { width, height, ...device } = {}) {
+    const context = WEBKIT ? await browser.newContext({ viewport: { width, height }, ...device }) : await browser.createBrowserContext();
     contexts.push(context);
     return context;
   }

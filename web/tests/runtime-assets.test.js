@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { copyRuntimeAssets } from '../scripts/runtime-assets.mjs';
+import { copyNetwork, copyRuntimeAssets } from '../scripts/runtime-assets.mjs';
 import { fillHtml, fillJson } from '../scripts/page-words.mjs';
 import { PAGE } from '../src/lib/words.de.js';
 
@@ -40,4 +41,16 @@ test('a word is written as its file needs it, and one that words.de.js does not 
   assert.equal(fillHtml('<meta content="{{about}}">'), '<meta content="Unter &amp; &quot;Ober&quot; &lt;3">');
   assert.deepEqual(JSON.parse(fillJson('{"about":"{{about}}"}')), { about: 'Unter & "Ober" <3' });
   assert.throws(() => fillHtml('{{nothing}}'), /words\.de\.js has no PAGE\.nothing/);
+});
+
+test('the network is published as the page will check it, and one that is hosted elsewhere is left there', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'schafkopf-network-')), output = join(root, 'dist');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'network'));
+  await writeFile(join(root, 'network/network-1.bin'), 'a network');
+  const network = { url: 'network/network-1.bin', bytes: 9, sha256: createHash('sha256').update('a network').digest('hex') };
+  const runtime = { url: 'https://elsewhere.invalid/runtime.wasm', bytes: 1, sha256: '00' };
+  await copyNetwork(output, { network, runtime }, root);
+  assert.equal(await readFile(join(output, 'network/network-1.bin'), 'utf8'), 'a network');
+  await assert.rejects(copyNetwork(output, { network: { ...network, sha256: '00' } }, root), /network\/network-1\.bin is not the file that network\/files\.js names/);
 });

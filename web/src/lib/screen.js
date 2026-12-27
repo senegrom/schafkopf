@@ -1,7 +1,7 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
 import {
-  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
+  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, only, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -73,19 +73,30 @@ function bar({ stage, view, deal }) {
 
 /** @param {State} state @param {Held} held */
 function line({ stage, view, choices, anew }, held) {
-  const { phase, trick, last, promised } = view;
+  const { phase, trick, last, promised, said } = view, cards = choices.filter(isCard);
   if (held.why) return why(held.why, promised);
-  if (last && (held.last || (stage === 'full' && !isLifted(choices, held)))) return takes(last.best);
-  if (held.lifted !== null && isLifted(choices, held)) return again(held.lifted);
+  if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
+  if (held.lifted !== null && hasLifted(cards, held)) return again(held.lifted);
   if (anew && (stage === 'dealt' || stage === 'say')) return LINE.anew;
   if (!choices.length) return '';
-  if (stage === 'say') return phase === 'name' ? LINE.name : LINE.speak;
+  if (stage === 'say') return phase === 'name' ? LINE.name : said.some(({ place }) => place === 0) ? LINE.higher : LINE.speak;
   if (phase === 'tout') return LINE.tout;
-  return stage !== 'play' || !choices.some(isCard) ? '' : trick ? LINE.follow : LINE.lead;
+  if (choices.includes(KONTRA)) return phase === 're' ? LINE.re : trick ? LINE.stillKontra : LINE.kontra;
+  if (stage !== 'play') return '';
+  if (cards.length > 1) return trick ? LINE.follow : LINE.lead;
+  return isSought(view, cards[0]) ? why({ reason: 'sought', suit: cards[0] >> 3 }, promised) : only(trick ? 'follow' : 'lead', cards[0]);
 }
 
-/** Whether a card is lifted that may go. @param {number[]} choices @param {Held} held */
-const isLifted = (choices, { lifted }) => lifted !== null && choices.includes(lifted);
+/** Whether you have lifted a card that may go. The only one that may is lifted by the game.
+ * @param {number[]} cards @param {Held} held */
+const hasLifted = (cards, { lifted }) => cards.length > 1 && lifted !== null && cards.includes(lifted);
+
+/** Whether this is the called Sau, and somebody has led her suit.
+ * @param {View} view @param {number} card */
+function isSought({ game, trick, trumps }, card) {
+  const led = trick?.cards[trick.led] ?? null;
+  return game?.kind === 'ruf' && card === (game.suit ?? 0) * 8 + SAU && led !== null && led >> 3 === game.suit && !trumps.includes(led);
+}
 
 /** The words across the table: the game while nobody has played a card, with the Sau that is called or the sign of the Solo.
  * @param {State} state */
