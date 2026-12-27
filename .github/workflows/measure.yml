@@ -1,8 +1,8 @@
 name: measure
 
 # What the help in the app rests on is measured before it is shown
-# (web/scripts/measure-help.mjs). That takes the better part of an hour, so it
-# is no part of the build: a push to the branch "measure" starts it.
+# (web/scripts/measure-help.mjs). That takes an hour or two, so it is no part
+# of the build: a push to the branch "measure" starts it.
 on:
   push:
     branches: [measure]
@@ -10,15 +10,19 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: measure
-  cancel-in-progress: true
-
 jobs:
   tips:
-    name: tips against the rules
+    name: tips against the rules, ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 300
+    concurrency:
+      group: measure-${{ matrix.part }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: in play, options: --deals 0 --played 30000 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,14 +50,14 @@ jobs:
       - name: Build WebAssembly
         working-directory: web
         run: npm run wasm
-      - name: Play the tips out
+      - name: Measure
         working-directory: web
-        run: node scripts/measure-help.mjs
+        run: node scripts/measure-help.mjs ${{ matrix.options }}
       - name: Keep the result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: measured
+          name: measured ${{ matrix.part }}
           path: web/test-results
           if-no-files-found: ignore
           retention-days: 90

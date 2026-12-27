@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { POSITIONS } from '../scripts/help-positions.mjs';
-import { chanceFrom, compared, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
+import { rulesFor } from '../scripts/help-rules.mjs';
+import { chanceFrom, compared, grouped, heldToRules, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
@@ -21,6 +22,18 @@ test('every position can be dealt, it is your turn, and beside what is right by 
     const deal = Deal.restore(RULES, position.seat - 1, all, moves);
     assert.deepEqual([deal.turn(), deal.view().hand.toSorted()], [0, cards(position.hand).filter(card => !cards(position.played ?? '').includes(card)).toSorted()], position.name);
   }
+});
+
+test('the rule of each kind finds right in its positions what stands there', () => {
+  const kinds = new Set();
+  for (const position of POSITIONS) {
+    const { right, moves, all } = prepared(position), found = rulesFor(Deal.restore(RULES, position.seat - 1, all, moves)).find(({ kind }) => kind === position.kind);
+    // Which hand is one for a Solo is not told by a rule in a few words.
+    if (position.kind === 'plays alone') continue;
+    assert.deepEqual(found?.right.toSorted(), right.toSorted(), position.name);
+    kinds.add(position.kind);
+  }
+  assert.equal(kinds.size, 21);
 });
 
 test('the cards that have fallen lie with those who played them, and a Kontra is said by whoever said it', () => {
@@ -61,6 +74,39 @@ test('a move is played out to the payment by everybody\'s player', async () => {
   assert.equal(await playedOut(at('passes 2'), at('passes 2').all, 32, careful), 0, 'a deal that is thrown in pays nothing');
 });
 
+test('in play every move is held to the rules, and where it is another one the deal is played once more by the rule', async () => {
+  /** Speaks as the careful player, plays the open card with the highest number, and is for a low one before a high one. */
+  const simple = async deal => {
+    const last = deal.question().mask.lastIndexOf(1);
+    return { move: last < 32 ? last : deal.plain(.5), ratings: Float32Array.from({ length: 59 }, (_, move) => -move) };
+  };
+  let sought = 0, others = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const rows = await heldToRules(seed, simple);
+    for (const [kind, trick, share, better] of rows) {
+      assert.ok(trick >= 0 && trick <= 8 && share > 0 && share < 1 && (better === null || Number.isInteger(better)), kind);
+      if (kind === 'seeks' && better === null) sought++;
+    }
+    const wrong = rows.find(([kind, , , better]) => kind === 'seeks' && better !== null);
+    if (!wrong) continue;
+    others++;
+    // The same by hand: up to the first time that he should seek, and on from there both ways.
+    const { cards: all } = Deal.fresh(RULES, 0, 0, seed).record(), through = async (moves, first) => {
+      const deal = Deal.restore(RULES, 0, all, moves);
+      if (first !== undefined) deal.play(first);
+      while (deal.turn() >= 0) {
+        const { moves } = deal.record(), rule = rulesFor(Deal.restore(RULES, deal.turn(), all, moves)).find(({ kind }) => kind === 'seeks'), { move } = await simple(deal);
+        if (first === undefined && rule && !rule.right.includes(move)) return { moves, seat: deal.turn(), book: Math.min(...rule.right), move };
+        deal.play(move);
+      }
+      return deal.bill().paid;
+    };
+    const { moves, seat, book, move } = await through([]);
+    assert.equal(wrong[3], (await through(moves, move))[seat] - (await through(moves, book))[seat], `deal ${seed}`);
+  }
+  assert.ok(sought > 0 && others > 5, `${sought} times he seeks, in ${others} deals he does not`);
+});
+
 test('what is worse is told by two errors, of a position and of its kind', () => {
   assert.deepEqual(summary([1, 2, 3, 4, 5]), { mean: 3, error: Math.sqrt(.5) });
   const { deals, tip, book, better } = compared([[20, 20], [-20, 20], [20, -20], [20, 60]]);
@@ -69,4 +115,6 @@ test('what is worse is told by two errors, of a position and of its kind', () =>
   const little = { mean: -1.5, error: 1 };
   assert.deepEqual([isWorse(little), isWorse(together([little, little, little, little])), isWorse({ mean: -2.1, error: 1 }), isWorse({ mean: 3, error: 1 })], [false, true, true, false]);
   assert.deepEqual(together([{ mean: -4, error: 3 }, { mean: 2, error: 4 }]), { mean: -1, error: 2.5 });
+  // Two of one deal that go the same way are no better known than one: 6 and 6 against 0 are 2 each from the mean, and 4.
+  assert.deepEqual(grouped([[6, 6], [0]]), { mean: 4, error: Math.sqrt(32) / 3 });
 });
