@@ -7,7 +7,7 @@
  * @typedef {Parameters<import('./types.ts').Adviser['look']>[1]} Session
  * @typedef {ReturnType<typeof setTimeout>} Timer
  * What is known of one position until there is another. `abort` belongs to the question that is on its way, and the two timers go with it; `isWanted`: you
- * have asked for the tip yourself; `failure` is why the last question brought nothing, for as long as it stands with the network as it did then, `tried`.
+ * have asked for the tip yourself; `tried` is how it stood with the network after the last question, and `failure` why that brought nothing though it was there.
  * @typedef {{ abort: AbortController | null, soon?: Timer, most?: Timer, isThere: boolean, isWanted: boolean, failure: Tip['missing'],
  *   tried: string | null }} Position */
 
@@ -48,7 +48,7 @@ export class Adviser {
     }
     const position = this.#position, { state: network } = this.#parts.status();
     if (!position.isThere && !position.abort) {
-      const isUntried = position.tried !== network, missing = needless(state) ?? (!isUntried ? position.failure : network === 'ready' ? null : network);
+      const isUntried = position.tried !== network, missing = needless(state) ?? (network === 'ready' ? position.failure : network);
       this.#tell(tipOf(state, { missing }));
       // With "immer" each position is asked about once, and again as the network stands otherwise: also while it has failed, since only a question
       // brings it back.
@@ -95,7 +95,8 @@ export class Adviser {
       clearTimeout(position.soon);
       clearTimeout(position.most);
       position.isThere = tip.state === 'there';
-      [position.failure, position.tried] = [tip.missing ?? null, this.#parts.status().state];
+      position.tried = this.#parts.status().state;
+      position.failure = position.tried === 'ready' ? tip.missing ?? null : null;
       if (position.isThere) session.tipped();
       // That was written down, unless another window has the game by now, and then this one has stopped.
       if (position !== this.#position) return;
