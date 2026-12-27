@@ -33,12 +33,12 @@
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   p { margin-bottom: 8px; line-height: 1.35; }
   ul { display: grid; gap: 3px; margin-block: 12px; }
-  li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) 2.6em; gap: 8px; align-items: center; min-height: 1.5em; }
+  li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) 2.8em; gap: 8px; align-items: center; min-height: 1.5em; }
   .what { font-weight: 700; }
   .bar { height: 12px; border-radius: 6px; background: var(--felt-deep); }
   .bar i { display: block; min-width: 4px; height: 100%; border-radius: inherit; background: var(--edge); }
   .tip i { background: var(--words); }
-  .part { font-variant-numeric: tabular-nums; text-align: right; }
+  .part { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .tip .part { font-weight: 700; }
   /* In a low window eight cards and all that is said of the first have room only so close together. */
   @media (max-height: 600px) { ul { gap: 1px; margin-block: 8px; } }

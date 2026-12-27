@@ -104,10 +104,13 @@ async function mayAsk(page) {
   await until(page, () => document.querySelector('.ask button:not([aria-disabled])'), null, 20000);
   await ownPress();
 }
+/** With a double tap, whose second half falls on what lies under that button, on a phone on its side the red one, and may answer nothing there. */
 async function closeSheet(page) {
   await ownPress();
-  await tap(page, DONE);
+  const place = await middle(page, DONE);
+  for (let times = 2; times > 0; times--) await page.touchscreen.tap(...place);
   await until(page, () => !document.querySelector('dialog[open]'));
+  await ownPress();
 }
 /** Where on the screen this move is made. */
 const placeOf = (move, what) => (isCard(move) ? cardButton(move) : move === NO ? LEFT : what === 'name' ? gameButton(move - NAME) : RIGHT);
