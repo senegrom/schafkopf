@@ -368,7 +368,12 @@ def main() -> None:
             tensor.copy_(state["mean"][name])
         optimiser.load_state_dict(state["optimiser"])
         del state
-    log = (folder / "log.jsonl").open("a", encoding="utf-8")
+    journal = folder / "log.jsonl"
+    # The PC may have stopped in the middle of a line. What comes now begins on one of its own.
+    is_cut_off = journal.exists() and journal.read_bytes()[-1:] not in (b"", b"\n")
+    log = journal.open("a", encoding="utf-8")
+    if is_cut_off:
+        log.write("\n")
     guard = Guard()
 
     # Everything the card does over and over is recorded first. The recordings share their memory, as none of them needs what another has
@@ -408,9 +413,9 @@ def main() -> None:
         return generation % args.duel_every == 0 or generation == args.generations
 
     def is_measured(generation: int) -> bool:
-        """The PC may have stopped in the middle of a line, so the log is searched and not read."""
-        with (folder / "log.jsonl").open(encoding="utf-8", errors="replace") as lines:
-            return any(line.startswith(f'{{"generation": {generation}, "duel"') for line in lines)
+        """A line may be cut off, so the log is searched and not read."""
+        with journal.open(encoding="utf-8", errors="replace") as lines:
+            return any(line.startswith(f'{{"generation": {generation}, "duel"') and line.endswith("}\n") for line in lines)
 
     def tried(work: Callable, *given, **more) -> dict:
         """What comes of it or, as nothing that only measures may end the learning, what went wrong."""
@@ -421,15 +426,13 @@ def main() -> None:
         except Exception as fault:  # noqa: BLE001 - whatever it is, it stands in the log
             return {"fault": f"{type(fault).__name__}: {fault}"[:300]}
 
-    def put_down(generation: int) -> dict:
-        """Both networks as files to play with, and now and then the mean for good."""
-        save(net, folder / "latest.pt", generation=generation)
-        with mean.worn():
-            save(net, folder / "mean.pt", generation=generation)
-            if generation % args.keep_every == 0 or generation == args.generations:
-                part = versions / f"{generation}.part"
-                save(net, part, generation=generation)
-                part.replace(versions / f"mean-{generation}.pt")
+    def put_down(name: str, generation: int, keep: bool) -> dict:
+        """The network as a file to play with, and `keep` one for good."""
+        save(net, folder / f"{name}.pt", generation=generation)
+        if keep:
+            part = versions / f"{generation}.part"
+            save(net, part, generation=generation)
+            part.replace(versions / f"{name}-{generation}.pt")
         return {}
 
     def meet(rival: Path) -> dict:
@@ -440,13 +443,15 @@ def main() -> None:
         """Both networks against the plain player, and the mean against the careful one, earlier means and other networks. What learning has left
         unused on the card is given back first, and what measuring leaves afterwards: the two need room of different sizes."""
         torch.cuda.empty_cache()
-        both = tried(put_down, generation) | {"duel": tried(duel, decide, args.duel_deals, guard=guard)}
+        both = tried(put_down, "latest", generation, keep=False) | {"duel": tried(duel, decide, args.duel_deals, guard=guard)}
+        # Changing places with the mean is not tried but has to succeed: with a mixture of the two nothing could go on.
         with mean.worn():
+            both |= tried(put_down, "mean", generation, keep=generation % args.keep_every == 0 or generation == args.generations)
             both["duel_mean"] = tried(duel, decide, args.duel_deals, guard=guard)
             both["duel_mean_careful"] = tried(duel, decide, args.duel_deals, against=CAREFUL, guard=guard)
             both["meets"] = {rival.stem: tried(meet, rival) for rival in (*args.rivals, *earlier(versions, generation))}
         torch.cuda.empty_cache()
-        ever = torch.cuda.max_memory_reserved() / 2**30, torch.cuda.max_memory_allocated() / 2**30, own_memory()[1]
+        ever = torch.cuda.max_memory_reserved() / 2**30, torch.cuda.max_memory_allocated() / 2**30, own_memory()[2]
         note(generation=generation, **both, memory={"card": round(ever[0], 1), "used": round(ever[1], 1), "mine": round(ever[2], 1), "free_and_reserved": [round(gb, 1) for gb in memory()]})
 
     recorded = [round(size / 2**30, 2) for size in (asked, taught, torch.cuda.memory_reserved())]

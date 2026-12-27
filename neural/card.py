@@ -110,18 +110,20 @@ def memory() -> tuple[float, float]:
     return memory.free / 2**30, (memory.reserve - memory.reserve_free) / 2**30
 
 
-def own_memory() -> tuple[float, float]:
-    """How much this program has reserved, and the most it ever had, in GB, with what it holds on the card. The limit it runs under counts the same."""
+def own_memory() -> tuple[float, float, float]:
+    """What this program has in memory, what it has reserved, with what it holds on the card, and the most it ever had reserved, in GB. The limit it
+    runs under counts what is reserved."""
     used = _Used(length=ctypes.sizeof(_Used))
     _kernel.K32GetProcessMemoryInfo(-1, ctypes.byref(used), used.length)
-    return used.reserved / 2**30, used.most_reserved / 2**30
+    return used.in_memory / 2**30, used.reserved / 2**30, used.most_reserved / 2**30
 
 
 def too_little_memory(card_gb: float) -> str | None:
     """Why a run that takes this much of the card should not start now, if so: it holds about 2.5 GB in memory, and reserves 3.5 more than it
-    takes of the card. Asked by the run itself, what it has reserved so far is a part of that."""
+    takes of the card. Asked by the run itself, what it has taken so far is a part of that."""
     free, reserved = memory()
-    if free < 4.5 or reserved - own_memory()[0] + card_gb + 3.5 > RESERVED_AT_MOST:
+    mine, mine_reserved, _ = own_memory()
+    if free + mine < 4.5 or reserved - mine_reserved + card_gb + 3.5 > RESERVED_AT_MOST:
         return f"this PC has {free:.1f} GB of memory free and {reserved:.0f} GB reserved"
     return None
 
