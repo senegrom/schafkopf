@@ -172,7 +172,7 @@ export async function walk(clock, evening, seen, Deal) {
     if (out.length) assert.ok(isWanted || page.may.has(state.at), 'nothing is asked before you ask');
     if (open.length < 2 && !held.has('last')) assert.deepEqual([tip.state, tip.missing, out.length], ['none', open.length ? 'single' : 'turn', 0]);
     if (open.length > 1 && tips === 'immer' && status.state === 'ready') assert.ok(tip.state === 'there' || out.length || tip.missing, 'it comes by itself');
-    if (open.length > 1 && tip.missing) assert.ok(tip.missing === 'late' || status.state === 'ready' || tip.missing === status.state, `${tip.missing} while the network is ${status.state}`);
+    if (open.length > 1 && tip.missing) assert.ok(status.state === 'ready' || tip.missing === status.state, `${tip.missing} while the network is ${status.state}`);
     // Your time stands from your wish to your answer, and waits a moment for a tip that comes by itself, but for nothing else.
     if (state.window === null) assert.equal(state.stands, false);
     else if (held.size || isWanted) assert.ok(state.stands);

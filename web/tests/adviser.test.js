@@ -262,6 +262,22 @@ test('an answer that is late or fails leaves the reason, and you may ask again, 
   }
 });
 
+test('where a late answer was one too many, you hear that it took too long, and then that the network is gone', async t => {
+  const clock = clockFor(t), page = await open(clock, SECOND_TRICK, { tips: 'wunsch' }), { network } = page;
+  page.adviser.want();
+  // The client gives up that question and lets the network go, all at once.
+  network.left[0].fail('late');
+  network.stand('failed');
+  await settled();
+  assert.equal(stands(page), 'none late');
+  page.look();
+  assert.equal(stands(page), 'none failed');
+  network.stand('loading', 0);
+  network.stand('ready');
+  assert.deepEqual([stands(page), network.left.length], ['none null', 0], 'and as it comes back you may ask again');
+  page.close();
+});
+
 test('a network that has failed is tried again by a question, which comes by itself once for each position, or with your wish', async t => {
   const clock = clockFor(t);
   for (const tips of ['wunsch', 'immer']) {
