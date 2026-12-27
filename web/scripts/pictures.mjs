@@ -1,6 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures, with the first set of cards, and some of them with each other set, in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
- * finger and that the words can be read; and with text twice as large that every button is still there. All cards of each set lie on pages of their own,
+ * finger and that the words can be read; and with text twice as large that every button is still there. Nor may anything move in the settings, whoever is
+ * chosen there to play against you and however it stands with them. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
  * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
  * Safari's engine with that of the iPhone (.github/workflows/ci.yml), which ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
@@ -25,6 +26,16 @@ const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings'], isPart = (name, i
 /** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
  * card is, and that of a trick. */
 const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
+
+/** The settings with each of the opponents: whatever can be pressed there has the same place in all of them, in one window and one size of the words. */
+const WITH_OPPONENTS = ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], places = new Map();
+async function moved(page, name, where) {
+  if (!WITH_OPPONENTS.includes(name)) return [];
+  const all = await page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(button, a, label)')].map(one => { const { x, y } = one.getBoundingClientRect(); return { x, y, words: one.textContent.trim() }; }));
+  if (!places.has(where)) places.set(where, [name, all]);
+  const [first, before] = places.get(where), others = all.filter(({ x, y }, at) => Math.hypot(x - before[at].x, y - before[at].y) > .5);
+  return others.length ? [`${others.length} buttons are not where they are in ${first}, "${others[0].words}" for one is ${others[0].y.toFixed(1)} from the top`] : [];
+}
 
 const wrong = [];
 await rm(out, { recursive: true, force: true });
@@ -56,13 +67,13 @@ const shotOf = async (page, path) => `data:image/png;base64,${Buffer.from(await 
 async function photograph({ page, show, text }, name, cards, where) {
   await show(name, cards);
   const shot = await shotOf(page, `${out}${cards}/${name}-${where}.png`);
-  const found = [...await page.evaluate(look, false), ...await page.evaluate(lookAtPictures, shot)];
+  const found = [...await page.evaluate(look, false), ...await page.evaluate(lookAtPictures, shot), ...await moved(page, name, `${cards} ${where}`)];
   // The colours are the same everywhere, so it is enough to read them in one engine.
   const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
   if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
   await text(32);
   await atRest(page);
-  found.push(...(await page.evaluate(look, true)).map(what => `in large text ${what}`));
+  found.push(...[...await page.evaluate(look, true), ...await moved(page, name, `${cards} ${where} large`)].map(what => `in large text ${what}`));
   await page.screenshot({ path: `${out}${cards}/${name}-${where}-large.png` });
   return found;
 }
