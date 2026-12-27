@@ -1,0 +1,28 @@
+name: live look
+on: { push: { branches: [live-look] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          mkdir out && npm i --silent --no-save puppeteer-core@26 && cat > look.mjs <<'JS'
+          import puppeteer from 'puppeteer-core';
+          const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] }), wait = ms => new Promise(r => setTimeout(r, ms));
+          for (const [name, width, height] of [['390', 390, 664], ['320', 320, 568]]) {
+            const page = await (await browser.createBrowserContext()).newPage(), said = [];
+            page.on('console', m => m.type() === 'error' && said.push(m.text())); page.on('pageerror', e => said.push(String(e))); page.on('requestfailed', r => said.push(`failed: ${r.url()}`));
+            await page.setViewport({ width, height, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+            await page.goto('https://senegrom.github.io/schafkopf/', { waitUntil: 'networkidle0' }); await wait(2500);
+            const press = words => page.evaluate(w => { const b = [...document.querySelectorAll('button, label')].find(b => new RegExp(w).test((b.innerText || b.ariaLabel || '').trim()) && !b.disabled); b?.click(); return b ? (b.innerText || b.ariaLabel).trim() : null; }, words);
+            let n = 0; const shot = async what => { await page.screenshot({ path: `out/${name}-${++n}.png` }); console.log(name, n, what ?? '-', '|', await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 230))); };
+            await shot('dealt'); const word = await press('^(Weiter|Nein)'); await wait(5000); await shot(word); await press('^(Weiter|Nein)'); await wait(3500);
+            const menu = await page.$('header button, [aria-label*="Einstellungen"], [aria-label*="Men"]') ?? (await page.$$('button'))[0]; await menu.click(); await wait(1200); await shot('menu');
+            console.log(name, 'errors:', said, 'worker:', await page.evaluate(async () => (await navigator.serviceWorker?.getRegistration())?.active?.state));
+          }
+          await browser.close();
+          JS
+          node look.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: live, path: out, retention-days: 3 }
