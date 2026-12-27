@@ -516,8 +516,11 @@ fn asked(game: &Game) -> Question {
 
 /// The page's codes are the engine's names with a small first letter.
 fn code(name: impl Debug) -> String {
-    let name = format!("{name:?}");
-    name[..1].to_lowercase() + &name[1..]
+    let mut code = format!("{name:?}");
+    if let Some(first) = code.get_mut(..1) {
+        first.make_ascii_lowercase();
+    }
+    code
 }
 
 fn contract(name: usize) -> Result<Contract, String> {
@@ -528,11 +531,15 @@ fn contract(name: usize) -> Result<Contract, String> {
     }
 }
 
-/// The trumps, then Eichel, Gras, Herz and Schellen, each from the highest down.
+/// The trumps, then Eichel, Gras, Herz and Schellen, each from the highest down. They are put in one by one, as the library's way to sort them would
+/// take 15 kB of the module.
 fn in_order(set: u32, contract: Contract) -> Vec<Card> {
     let group = |card: Card| if contract.trumps() & bit(card) != 0 { 0 } else { 1 + (card >> 3) };
-    let mut sorted: Vec<Card> = cards(set).collect();
-    sorted.sort_by_key(|card| (group(*card), Reverse(contract.power(*card))));
+    let rank = |card: Card| (group(card), Reverse(contract.power(card)));
+    let mut sorted = vec![];
+    for card in cards(set) {
+        sorted.insert(sorted.partition_point(|other| rank(*other) < rank(card)), card);
+    }
     sorted
 }
 
