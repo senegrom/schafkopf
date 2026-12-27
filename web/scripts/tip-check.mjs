@@ -61,11 +61,13 @@ const NAMED = onTo(eveningOf({ seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 E
 const THROWN = eveningOf({ seat: 1, hands: ['E9 GO H9 S7 E7 EA GU H7', 'G9 GA S8 S10 EO G7 HO HA', 'EU G8 HU SA E10 G10 H8 HK', 'GK S9 SU SK E8 EK H10 SO'] });
 
 // ---- The page.
-/** Runs in the page ahead of the game. It puts the evening and the settings where the game looks for them, once, and notes when each move is kept. The page is
- * one that nobody sees until comeBack(), so that nobody moves before the network is there. */
-function prepare({ evening, settings }) {
+/** Runs in the page ahead of the game. It puts the evening and the settings where the game looks for them, once, with `isCutOff` as after a page that was closed
+ * while the large network got ready, and notes when each move is kept. The page is one that nobody sees until comeBack(), so that nobody moves before the
+ * network is there. */
+function prepare({ evening, settings, isCutOff }) {
   if (!sessionStorage.getItem('begun')) {
     sessionStorage.setItem('begun', 'yes');
+    if (isCutOff) localStorage.setItem('schafkopf.starting.v1', 'yes');
     if (evening) localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening));
     localStorage.setItem('schafkopf.settings.v1', JSON.stringify(settings));
   }
@@ -79,14 +81,14 @@ function prepare({ evening, settings }) {
   Object.defineProperty(document, 'hidden', { get: () => isHidden });
   window.comeBack = () => { isHidden = false; document.dispatchEvent(new Event('visibilitychange')); };
 }
-async function open(evening, settings, { size = PHONE, context = null, isReady = settings.opponent !== 'einfach' || (settings.tips ?? 'aus') !== 'aus', isAway = false } = {}) {
+async function open(evening, settings, { size = PHONE, context = null, isReady = settings.opponent !== 'einfach' || (settings.tips ?? 'aus') !== 'aus', isAway = false, isCutOff = false } = {}) {
   const page = await (context ?? await openContext(browser)).newPage(), isPhone = size !== LAPTOP;
   page.wrong = [];
   page.on('pageerror', error => page.wrong.push(error.message));
   page.on('console', message => { if (message.type() === 'error') page.wrong.push(message.text()); });
   await page.setViewport({ width: size[0], height: size[1], deviceScaleFactor: 2, isMobile: isPhone, hasTouch: isPhone });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await beforeLoad(page, prepare, { evening, settings: { pace: 'flott', twice: true, opponent: 'klein', offered: 3, ...settings } });
+  await beforeLoad(page, prepare, { evening, settings: { pace: 'flott', twice: true, opponent: 'klein', offered: 3, ...settings }, isCutOff });
   await page.goto(site.url);
   await page.waitForSelector('main .hand button', { timeout: 60000 });
   if (isReady) await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 });
@@ -96,7 +98,7 @@ async function open(evening, settings, { size = PHONE, context = null, isReady =
 const ASK = '.ask button', FLAG = '.flag:not(.share)', DONE = 'dialog[open] .buttons button:last-child';
 const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
 const words = (page, selector) => page.$eval(selector, element => element.textContent.trim()), line = page => words(page, 'main > .line');
-const count = (page, selector) => page.$$eval(selector, all => all.length), settingsOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')));
+const networkOf = page => page.$eval('main', main => main.dataset.network), count = (page, selector) => page.$$eval(selector, all => all.length), settingsOf = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')));
 /** Until the button for a tip says this. */
 const says = (page, wanted) => until(page, wanted => document.querySelector('.ask button')?.textContent.trim() === wanted, wanted, 10000);
 /** Until there is something to ask for, and a press is one of its own. */
@@ -112,6 +114,17 @@ async function closeSheet(page) {
   await until(page, () => !document.querySelector('dialog[open]'));
   await ownPress();
 }
+/** Through the settings to the sheet for help. */
+async function openHelp(page) {
+  await ownPress();
+  await tap(page, 'header .menu');
+  await page.waitForSelector('dialog[open] .help button');
+  await ownPress();
+  await tap(page, 'dialog[open] .help button');
+  await page.waitForSelector(`dialog[open][aria-label="${HELP}"]`);
+  await ownPress();
+}
+const NEVER = 'dialog[open] .when button:first-child', ON_REQUEST = 'dialog[open] .when button:nth-child(2)';
 /** Where on the screen this move is made. */
 const placeOf = (move, what) => (isCard(move) ? cardButton(move) : move === NO ? LEFT : what === 'name' ? gameButton(move - NAME) : RIGHT);
 
@@ -266,15 +279,9 @@ try {
     const page = await open(ASKED.say, { opponent: 'einfach' }, { isReady: false }), stands = () => words(page, 'dialog[open] .stands'), size = Math.ceil((FILES.runtime.travels + FILES.network.travels) / 1e6);
     try {
       await until(page, () => document.querySelector('footer.wide button'));
-      await ownPress();
-      await tap(page, 'header .menu');
-      await page.waitForSelector('dialog[open] .help button');
-      await ownPress();
-      await tap(page, 'dialog[open] .help button');
-      await page.waitForSelector(`dialog[open][aria-label="${HELP}"]`);
-      assert.equal(await page.$eval('main', main => main.dataset.network), 'off');
-      await ownPress();
-      await tap(page, 'dialog[open] .when button:nth-child(2)');
+      await openHelp(page);
+      assert.equal(await networkOf(page), 'off');
+      await tap(page, ON_REQUEST);
       await until(page, first => document.querySelector('dialog[open] .stands').textContent === first, KI.first(size), 5000);
       await atRest(page);
       await page.screenshot({ path: `${pictures}choose-first.png` });
@@ -294,13 +301,8 @@ try {
     await says(page, MORE);
     assert.equal(await count(page, `${placeOf(await strongMove(ASKED.say), 'say')} ${FLAG}`), 1);
     // Off again nobody needs the network.
-    await tap(page, 'header .menu');
-    await page.waitForSelector('dialog[open] .help button');
-    await ownPress();
-    await tap(page, 'dialog[open] .help button');
-    await page.waitForSelector(`dialog[open][aria-label="${HELP}"]`);
-    await ownPress();
-    await tap(page, 'dialog[open] .when button:first-child');
+    await openHelp(page);
+    await tap(page, NEVER);
     await page.waitForSelector('main[data-network="off"]');
     await ownPress();
     await tap(page, 'dialog[open] .buttons button:first-child');
@@ -323,6 +325,31 @@ try {
       await until(page, words => document.querySelector('main > .line').textContent === words, LINE.speak, 5000);
       assert.deepEqual((await record(page)).moves, []);
     } finally { lost = false; }
+  });
+
+  await check('a large network over which the page was closed is not brought back by a choice of tips, but by that of the opponents', async () => {
+    const page = await open(ASKED.say, { opponent: 'gross' }, { isReady: false, isCutOff: true });
+    await until(page, () => document.querySelector('footer.wide button'));
+    for (const choice of [ON_REQUEST, NEVER, ON_REQUEST]) {
+      await openHelp(page);
+      await tap(page, choice);
+      await wait(300);
+      assert.deepEqual([await networkOf(page), page.workers().length], ['failed', 0]);
+      assert.equal(await words(page, 'dialog[open] .stands'), choice === NEVER ? '' : KI.failed());
+      await closeSheet(page);
+    }
+    await tap(page, ASK);
+    assert.equal(await line(page), noTip({ missing: 'failed', part: 0 }));
+    await tap(page, 'header .menu');
+    await page.waitForSelector('dialog[open] .choice button');
+    await ownPress();
+    await tap(page, 'dialog[open] .choice button:first-child');
+    await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 });
+    await closeSheet(page);
+    await mayAsk(page);
+    await tap(page, ASK);
+    await says(page, MORE);
+    assert.deepEqual(page.wrong, []);
   });
 
   await check('T asks for a tip, G opens what stands behind it and Escape closes that, and none of them plays', async () => {
