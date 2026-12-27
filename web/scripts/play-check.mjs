@@ -68,12 +68,14 @@ const told = async page => yours(await record(page)).filter(({ phase, move }) =>
 /** Taps twice on what makes one move, or says one no. */
 async function moveOnce(page, selector) {
   const evening = await record(page), before = await told(page), { phase } = dealOf(evening).view(), isQuietNo = selector === LEFT && phase !== 'say';
+  if (selector === RIGHT && !evening.moves.length) await ownPress(true);
   await doubleTap(page, selector);
   assert.equal((await record(page)).deal, evening.deal);
   const after = await told(page), what = `a double tap on ${selector}, asked for ${phase}`;
   assert.deepEqual(after.slice(0, before.length), before);
   assert.equal(after.length - before.length, isQuietNo ? 0 : 1, `${what}, has made ${JSON.stringify(after.slice(before.length))}`);
-  if (isQuietNo) assert.notEqual(await waitsFor(page), 'say', `${what}, has not answered`);
+  // Before the lead a no brings the first card at once, and with it the same question once more, which the second tap does not answer.
+  if (isQuietNo) assert.equal(yours(await record(page)).length - yours(evening).length, 1, `${what}, has answered it, and nothing else`);
 }
 /** Looks at the last trick with a double tap, and goes back. */
 async function lookBack(page) {
@@ -137,29 +139,35 @@ try {
     for (let what = await asked(page); what !== 'card'; what = await asked(page)) await tap(page, what === 'sheet' ? NEXT : LEFT);
     const before = await cardsPlayed(page), [x, y] = await middle(page, OPEN_CARD), lifted = () => page.$$eval('[data-lifted]', cards => cards.map(card => card.getAttribute('aria-label')));
     const push = async (across, up) => {
+      const steps = Math.max(5, Math.ceil(Math.abs(across) / 15));
       await page.touchscreen.touchStart(x, y);
-      for (let step = 1; step <= 5; step++) await page.touchscreen.touchMove(x + across * step / 5, y - up * step / 5);
+      for (let step = 1; step <= steps; step++) await page.touchscreen.touchMove(x + across * step / steps, y - up * step / steps);
       await page.touchscreen.touchEnd();
       await wait(60);
     };
     await push(0, 25);
     const first = await lifted();
     assert.deepEqual([await cardsPlayed(page), first.length], [before, 1], 'it stays lifted, and is not played');
-    const [, next] = await page.$$eval(OPEN_CARD, cards => cards.map(card => { const box = card.getBoundingClientRect(); return box.x + box.width / 2; }));
-    if (next) {
-      await push(next - x, 0);
+    const open = await page.$$eval(OPEN_CARD, cards => cards.map(card => { const box = card.getBoundingClientRect(); return [box.x + box.width / 2, card.getAttribute('aria-label')]; }));
+    // Level, and rising by 20 degrees as a thumb does that turns.
+    for (const [at, name] of open.length > 1 ? [open[1], open.at(-1)] : []) for (const rise of [0, .36]) {
+      await push(at - x, (at - x) * rise);
       assert.equal(await cardsPlayed(page), before);
-      assert.notDeepEqual(await lifted(), first, 'another card is lifted');
+      assert.deepEqual(await lifted(), [name], `the card that the finger came to is lifted, ${rise ? 'rising' : 'level'}`);
     }
     await push(0, 60);
     assert.equal(await cardsPlayed(page), before + 1);
     assert.deepEqual(wrong, []);
   });
 
-  await check('a tap on the table ends the pause, and answers nothing', async () => {
+  await check('a tap on the table ends the pause, a double one no other, and it answers nothing', async () => {
     const { page, wrong } = await openGame(await openContext(browser), { pace: 'ruhig' });
     await asked(page);
-    const tapTable = async () => { const [x, y] = await middle(page, '.table'); await page.touchscreen.tap(x, y + 40); await wait(100); };
+    const tapTable = async () => {
+      const [x, y] = await middle(page, '.table');
+      for (let taps = 0; taps < 2; taps++) await page.touchscreen.tap(x, y + 40);
+      await ownPress();
+    };
     const { moves } = await record(page);
     await tapTable();
     assert.deepEqual((await record(page)).moves, moves, 'a question stays');
@@ -167,9 +175,9 @@ try {
     const from = Date.now();
     for (let word = 1; word <= 3; word++) {
       await tapTable();
-      assert.equal((await record(page)).moves.length, moves.length + 1 + word, 'one word of the others for each tap');
+      assert.equal((await record(page)).moves.length, moves.length + 1 + word, 'one word of the others for each double tap');
     }
-    assert.ok(Date.now() - from < 3000, 'sooner than they come by themselves');
+    assert.ok(Date.now() - from < 4000, 'sooner than they come by themselves');
     assert.deepEqual(wrong, []);
   });
 

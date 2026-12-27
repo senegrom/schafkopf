@@ -72,9 +72,11 @@ async function inWebKit({ width, height, ...device }, reducedMotion, before, giv
 /** The game once it draws the chosen cards: until their pictures are there, the drawn ones stand in. */
 export const CARDS_THERE = 'main[data-cards]';
 
-/** Waits until a press is one of its own: new buttons in the foot take none for
- * 0.4 s, so that a double tap answers no second question. */
-export const ownPress = () => new Promise(done => setTimeout(done, 450));
+/** Waits until a press is one of its own: new buttons in the foot take none that
+ * comes within 0.4 s of another, so that a double tap answers no second
+ * question. `first` is for the first word of a deal, where "Ich spiele" takes
+ * none for 1.6 s, as it comes where the button to the next deal was. */
+export const ownPress = (first = false) => new Promise(done => setTimeout(done, first ? 1700 : 450));
 
 /** Waits until a page is at rest: four frames in a row in which nothing moves
  * but the line that runs down over a question. Counted in the page, for a slow
