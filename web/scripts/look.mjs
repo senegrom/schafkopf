@@ -79,8 +79,8 @@ export async function lookAtPictures(shot) {
   image.src = shot;
   await image.decode();
   const surface = (width, height) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });
-  // One that is kept as a JPEG is a little off everywhere, and so is a card where one point of the page has no whole number of the screen's.
-  const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/png') && Number.isInteger(devicePixelRatio) ? 3 : 12;
+  // One that is kept as a JPEG is a little off everywhere.
+  const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/jpeg') ? 12 : 3;
   photograph.drawImage(image, 0, 0);
   for (const canvas of over.querySelectorAll('.card canvas')) {
     const { left, top, right, bottom } = canvas.getBoundingClientRect(), frame = canvas.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
@@ -126,9 +126,9 @@ export async function lookAtCards(shot) {
       const lights = high => across.map(x => light(at(left + x * width, top + high / 180 * height)));
       const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172), isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
       if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours ${called} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
-      // On each side in three places, and there within the first point.
+      // On each side in three places, and there within the first point; a card on a broken point is put on a whole one.
       const sides = [.2, .5, .8].flatMap(part => [[0, part, 1, 0], [1, part, -1, 0], [part, 0, 0, 1], [part, 1, 0, -1]]);
-      if (number < 3 && !sides.every(([x, y, dx, dy]) => [.25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 20)))) wrong.push(`${called} has no edge`);
+      if (number < 3 && !sides.every(([x, y, dx, dy]) => [-.25, .25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 20)))) wrong.push(`${called} has no edge`);
       for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
       const colour = { takes: [240, 200, 105], lifted: [109, 179, 255] }[ring];
       if (colour && !isNear(at(left - 1.5, top + height / 2), colour, 40)) wrong.push(`${called} has no ring`);
