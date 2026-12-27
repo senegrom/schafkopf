@@ -95,7 +95,7 @@
   .row p { margin: 0; }
   .row > p:first-child { min-width: 3.3em; }
   .choice { flex: 1 1 12em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-  .stands { flex: 1 0 100%; display: grid; align-items: center; font-size: .9375em; line-height: 1.35; }
+  .stands { flex: 1 0 100%; display: grid; font-size: .9375em; line-height: 1.35; }
   .stands span, .stands::after { grid-area: 1 / 1; }
   .stands::after { content: attr(data-room); visibility: hidden; }
   .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -137,7 +137,7 @@
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }
     .choice { order: 1; flex-basis: 100%; }
-    .stands { flex: 1 1 9em; font-size: .8125em; line-height: 1.25; }
+    .stands { flex: 1 1 9em; align-items: center; font-size: .8125em; line-height: 1.25; }
   }
   /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
   @media (max-height: 300px) and (orientation: landscape) {
