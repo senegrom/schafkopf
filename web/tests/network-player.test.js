@@ -269,6 +269,19 @@ test('the choice of the opponents holds from the next move on, lets the network 
   assert.ok(made.length === 2 && made[1].asked > 4);
 });
 
+test('without a network the player has no move at once, and with one he goes before a tip that waits', async t => {
+  const clock = clockFor(t), { signal } = new AbortController(), worker = new MadeUpWorker(), network = new NetworkPlayer(() => {}, () => worker);
+  const asked = n => ({ planes: Uint8Array.of(n), mask: Uint8Array.of(1, 1) }), play = n => network.play({ question: () => asked(n) }, signal);
+  assert.ok(Number.isNaN(play(1)));
+  network.start();
+  assert.ok(Number.isNaN(play(1)));
+  await settled();
+  for (const n of [2, 3]) network.ratings(asked(n), { rank: 1, signal });
+  const move = play(4);
+  for (let answers = 0; answers < 3; answers++) { clock.pass(40); await settled(); }
+  assert.deepEqual([worker.questions.map(({ planes }) => planes[0]), await move], [[2, 4, 3], 1]);
+});
+
 test('an answer to a deal that is over moves nobody in the next one', async t => {
   const { page, made, pass, clock } = await evening(t, [{ ms: 300 }]);
   while (!made[0].asked) await pass(20);
