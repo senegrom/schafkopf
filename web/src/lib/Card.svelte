@@ -8,7 +8,7 @@
     { number?: number | null; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' | null; set?: CardSet | null } = $props();
 </script>
 
-<span class="card" class:veiled data-ring={ring}>
+<span class="card" class:face={number !== null} class:veiled data-ring={ring}>
   {#if number === null}<Back />{:else}<Face card={number} {trump} {set} />{/if}
 </span>
 
@@ -16,5 +16,7 @@
   .card { --ring: 0 0 #0000; position: relative; display: block; width: 100%; aspect-ratio: 5 / 9; border-radius: 11% / 6.1%; box-shadow: var(--ring), 0 1px 2px #0006, 0 3px 8px #0003; }
   .card[data-ring='lifted'] { --ring: 0 0 0 var(--ring-wide, 3px) var(--blue); }
   .card[data-ring='takes'] { --ring: 0 0 0 var(--ring-wide, 3px) var(--gold-words); }
+  /* A browser may round the box to other points than the face in it: what shows between that and the ring is dark like the edge. */
+  .face { background: var(--ink); }
   .veiled::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--felt-deep); opacity: .62; }
 </style>

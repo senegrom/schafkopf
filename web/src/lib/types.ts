@@ -100,7 +100,15 @@ export interface Sheet { url: string; size: [number, number]; wide: number; high
 /** What cards/sets.js says of the pictures of a set. */
 export interface Pictures {
   whole: Sheet; figures: Sheet; signs: { url: string; size: [number, number]; rim: number; boxes: [number, number, number, number][] };
-  tab: [number, number]; strip: number; red: string;
+  tab: [number, number]; pips: number; strip: number; red: string;
+}
+/** What lies where on a card of 100 by 180 that is printed from pictures: parts of them on its ground, over these the fields, the letter and the edge.
+ * A box is [left, top, wide, high]; `round` is the corner of a field at its lower left. */
+export interface Face {
+  ground: string; edge: number;
+  prints: { url: string; from: [number, number, number, number]; to: [number, number, number, number] }[];
+  fields: { box: [number, number, number, number]; colour: string; round?: number }[];
+  letter: { rank: number; colour: string; box: [number, number, number, number] };
 }
 export interface CardSet { id: string; name: string; by: string; pictures: Pictures | null }
 

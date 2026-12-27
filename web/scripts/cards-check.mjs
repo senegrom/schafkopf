@@ -1,14 +1,18 @@
 /** The choice of the cards in the built game: a tap or a key changes the table at once, and the choice is there again when the page is loaded again and
- * without a connection. Pictures that do not come leave the drawn cards in their place, and a set that is no longer on the list the first one. */
+ * without a connection. Pictures that do not come leave the drawn cards in their place until they do, and a set that is no longer on the list the
+ * first one. A phone may be turned at any time, and have little room for what it draws. */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SETS } from '../src/cards/sets.js';
-import { DONE, SETTINGS } from '../src/lib/words.de.js';
+import { RULES } from '../src/lib/settings.js';
+import { ALL_TRICKS, DONE, PACES, SETTINGS } from '../src/lib/words.de.js';
+import { cards } from '../tests/fixtures/cards.js';
 import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
-import { middle } from './game-page.mjs';
+import { dealOf, gameButton, middle, NO, RIGHT, waitsFor, YES } from './game-page.mjs';
+import { lookAtPictures } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
@@ -18,15 +22,17 @@ let away = false, isLost = false;
 const PICTURE = /\.webp$/;
 const site = await serveSite({ intercept: name => (away || isLost && PICTURE.test(name) ? { status: 503 } : undefined) }), browser = await launchChrome();
 
-/** A page of the game in a phone's window; at first with these settings. */
-async function openGame(context, { settings = null } = {}) {
+const phone = (width, height, ratio = 2) => ({ width, height, deviceScaleFactor: ratio, isMobile: true, hasTouch: true });
+/** A page of the game in a phone's window; at first with these settings and this evening. */
+async function openGame(context, { settings = null, evening = null, size = [390, 664], ratio = 2 } = {}) {
   const page = await context.newPage(), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
-  await page.setViewport({ width: 390, height: 664, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.setViewport(phone(...size, ratio));
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await page.evaluateOnNewDocument(settings => { if (settings && !localStorage.getItem('schafkopf.settings.v1')) localStorage.setItem('schafkopf.settings.v1', settings); }, settings);
+  await page.evaluateOnNewDocument(given => { for (const [key, text] of given) if (text && !localStorage.getItem(key)) localStorage.setItem(key, text); },
+    [['schafkopf.settings.v1', settings], ['schafkopf.table.v1', evening && JSON.stringify(evening)]]);
   await page.goto(site.url);
-  await page.waitForSelector('main .hand button', { timeout: 60000 });
+  await page.waitForSelector(evening ? 'main' : 'main .hand button', { timeout: 60000 });
   return { page, wrong };
 }
 const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
@@ -36,6 +42,9 @@ const shown = page => page.$eval('main', main => main.dataset.cards ?? null);
 const chosen = page => page.$$eval('.set input', inputs => inputs.filter(input => input.checked).map(input => input.value));
 const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')));
 const choice = id => `.set:has(input[value="${id}"])`;
+const isStored = page => page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated', { timeout: 60000, polling: 100 });
+/** You speak first, and your hand is one for a Rufspiel. */
+const EVENING = { format: 1, rules: RULES, deal: 12, seat: 0, totals: [-80, 120, -220, 180], cards: cards('HK H10 HA S8 EU EO GA SO G8 H9 SK S10 E8 EA H7 SU E7 E9 EK S7 E10 G10 H8 HO G9 GU GO SA G7 GK HU S9'), moves: [] };
 /** Which cards of the hand are drawn from pictures. */
 const printed = page => page.$$eval('.hand .card', cards => cards.map(card => card.querySelector('canvas') !== null));
 /** How many colours the hand has on the screen. A print has far more than a drawing. */
@@ -109,6 +118,76 @@ try {
     assert.deepEqual(wrong, []);
   });
 
+  await check('the chosen cards lie on the table from its first moment, once they are on the device', async () => {
+    const { page, wrong } = await openGame(await openContext(browser));
+    await isStored(page);
+    await page.evaluateOnNewDocument(() => {
+      window.others = 0;
+      new MutationObserver(() => { const main = document.querySelector('main'); if (main && !main.dataset.cards) window.others++; }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
+    for (let time = 0; time < 3; time++) {
+      await page.reload();
+      await hasOnTable(page, SETS[0]);
+      assert.equal(await page.evaluate(() => window.others), 0, 'the drawn ones were there first');
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  await check('who only sets the pace has chosen no cards', async () => {
+    const { page } = await openGame(await openContext(browser));
+    await openSettings(page);
+    await tap(page, `.paces ::-p-text(${PACES.flott})`);
+    assert.deepEqual(await kept(page), { pace: 'flott' });
+  });
+
+  await check('a phone that is turned before a game is named, or after, shows the cards as if it had not been', async () => {
+    const { page, wrong } = await openGame(await openContext(browser), { settings: '{"pace":"flott"}', evening: { ...EVENING, moves: [YES, NO, NO, NO] }, size: [844, 390] });
+    await hasOnTable(page, SETS[0]);
+    /** The hand once it is your turn to play, as it was drawn. */
+    const hand = async () => {
+      for (let tries = 0; await waitsFor(page) !== 'card'; tries++) { assert.ok(tries < 100, 'your turn does not come'); await new Promise(done => setTimeout(done, 100)); }
+      await atRest(page);
+      return page.$$eval('.hand canvas', all => all.map(canvas => canvas.toDataURL()));
+    };
+    await page.setViewport(phone(390, 844));
+    await tap(page, gameButton(2));
+    await ownPress();
+    await tap(page, RIGHT);
+    for (const size of [[390, 844], [844, 390]]) {
+      await page.setViewport(phone(...size));
+      const turned = await hand();
+      await page.screenshot({ path: `${results}cards-turned-${size.join('x')}.png` });
+      await page.reload();
+      await hasOnTable(page, SETS[0]);
+      const loaded = await hand();
+      assert.deepEqual([turned.length, turned.map((card, at) => card === loaded[at])], [8, Array(8).fill(true)], size.join(' x '));
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  await check('all tricks lie there whole where a browser has little room for what it draws', async () => {
+    const deal = dealOf(EVENING), shots = [];
+    while (deal.turn() >= 0) deal.play(deal.plain(.5));
+    // Plenty; what Chrome takes on a phone with less than 2 GB; and so little that it leaves out words and buttons, but no card.
+    for (const room of [512, 96, 16]) {
+      const own = await launchChrome({ args: [`--force-gpu-mem-available-mb=${room}`] });
+      try {
+        const { page, wrong } = await openGame(own, { evening: { ...EVENING, moves: deal.record().moves }, ratio: 3 });
+        await page.waitForSelector('dialog[open]');
+        await ownPress();
+        await tap(page, `dialog[open] .buttons ::-p-text(${ALL_TRICKS})`);
+        await page.waitForSelector(`dialog[open][aria-label="${ALL_TRICKS}"]`);
+        await atRest(page);
+        shots.push(Buffer.from(await page.screenshot({ path: `${results}cards-room-${room}.png` })));
+        assert.deepEqual([await page.$$eval('dialog[open] canvas', all => all.length), await page.evaluate(lookAtPictures, `data:image/png;base64,${shots.at(-1).toString('base64')}`)], [32, []], `${room} MB`);
+        assert.deepEqual(wrong, []);
+      } finally {
+        await own.close();
+      }
+    }
+    assert.ok(shots[1].equals(shots[0]), 'a weak phone shows the sheet as any other does');
+  });
+
   await check('what is no longer on the list, or cannot be read, is the first set', async () => {
     for (const cards of ['a set that is no more', 7, null]) {
       const { page, wrong } = await openGame(await openContext(browser), { settings: JSON.stringify({ pace: 'flott', cards }) });
@@ -119,7 +198,7 @@ try {
     }
   });
 
-  await check('where the pictures do not come the drawn cards stand in, and they come with the connection', async () => {
+  await check('where the pictures do not come the drawn cards stand in, and they come by themselves as soon as they can be had', async () => {
     isLost = true;
     const set = SETS.find(set => set.pictures), { page, wrong } = await openGame(await openContext(browser), { settings: JSON.stringify({ cards: set.id }) });
     await new Promise(done => setTimeout(done, 1000));
@@ -127,7 +206,6 @@ try {
     await atRest(page);
     await page.screenshot({ path: `${results}cards-stand-in.png` });
     isLost = false;
-    await page.evaluate(() => dispatchEvent(new Event('online')));
     await hasOnTable(page, set);
     assert.deepEqual(wrong, []);
   });
@@ -136,7 +214,7 @@ try {
     const folder = await mkdtemp(join(tmpdir(), 'schafkopf-cards-')), own = await launchChrome({ userDataDir: folder });
     try {
       const { page } = await openGame(own);
-      await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated', { timeout: 60000, polling: 100 });
+      await isStored(page);
       away = true;
       await page.setOfflineMode(true);
       for (const set of [...SETS.slice(1), SETS[0]]) {

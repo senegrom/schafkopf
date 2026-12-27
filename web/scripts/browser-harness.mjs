@@ -47,16 +47,22 @@ export const WEBKIT = process.env.ENGINE === 'webkit', FONT = WEBKIT ? 'system-u
 /** A page in a browser of its own, in a window of this size, which is a phone's
  * if it is less wide than a laptop's. `before` runs there with `given` at every
  * load, ahead of the page's own scripts; `text` sets the size of the words as a
- * phone's settings do; `tap` is a finger's, or a mouse's click. */
-export async function openWindow([width, height], { moves = false, before = () => {}, given = null } = {}) {
-  const phone = width < 1000, deviceScaleFactor = phone ? 2 : 1.5, reducedMotion = moves ? 'no-preference' : 'reduce';
+ * phone's settings do; `tap` is a finger's, or a mouse's click. The screen has
+ * `ratio` points for one of the page. */
+export async function openWindow([width, height], { moves = false, before = () => {}, given = null, ratio = 2 } = {}) {
+  const phone = width < 1000, deviceScaleFactor = ratio, reducedMotion = moves ? 'no-preference' : 'reduce';
   const open = WEBKIT ? inWebKit : inChrome;
   const { browser, page, text } = await open({ width, height, deviceScaleFactor, isMobile: phone, hasTouch: phone }, reducedMotion, before, given);
   return { browser, page, text, phone, tap: (x, y) => (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)) };
 }
 async function inChrome(viewport, reducedMotion, before, given) {
-  const browser = await launchChrome({ protocolTimeout: 30000 }), page = await browser.newPage(), client = await page.createCDPSession();
-  await page.setViewport(viewport);
+  // On a screen that it only emulates Chrome puts everything on whole points of
+  // the page. With a broken ratio those are not whole on the screen, and what is
+  // sharp on a real one is blurred: so there the ratio is the browser's own.
+  const { deviceScaleFactor } = viewport, isWhole = Number.isInteger(deviceScaleFactor);
+  const browser = await launchChrome({ protocolTimeout: 30000, args: isWhole ? [] : [`--force-device-scale-factor=${deviceScaleFactor}`] });
+  const page = await browser.newPage(), client = await page.createCDPSession();
+  await page.setViewport(isWhole ? viewport : { ...viewport, deviceScaleFactor: 0 });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: reducedMotion }]);
   await page.evaluateOnNewDocument(before, given);
   return { browser, page, text: pixels => client.send('Page.setFontSizes', { fontSizes: { standard: pixels, fixed: pixels } }) };

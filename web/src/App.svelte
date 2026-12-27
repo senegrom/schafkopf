@@ -19,13 +19,13 @@
 
   // Behind the screen: the start of the engine, the evening and where it is kept, the settings, and what only the screen knows (`held`). Every
   // change of these is a new picture, and every press on the picture leads back here.
-  const PATIENCE = 60000, WHY_STANDS = 2000;
+  const PATIENCE = 60000, CARDS_STORED = 3000, CARDS_NEW = 400, WHY_STANDS = 2000;
   const isCard = (move: number) => move < 32;
 
   let storage: Storage | null = null;
   try { storage = window.localStorage; } catch { /* Refused by the browser: the evening is played, but not kept. */ }
 
-  let settings = $state.raw<Settings>(readSettings(storage)), written: string | null = null;
+  let settings = $state.raw<Settings>(readSettings(storage)), unwritten: Partial<Settings> = {};
   let now = $state.raw<State | null>(null);
   let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false });
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
@@ -79,7 +79,9 @@
 
   function set(part: Partial<Settings>) {
     settings = { ...settings, ...part };
-    written = writeSettings(storage, settings, written);
+    // What could not be written is tried again with the next choice.
+    unwritten = { ...unwritten, ...part };
+    if (writeSettings(storage, unwritten)) unwritten = {};
   }
 
   const on = {
@@ -92,7 +94,7 @@
     tout: (tout: boolean) => change({ tout, why: null }),
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
-    cards: (cards: string) => { set({ cards }); loadSet(setOf(cards)); },
+    cards: (cards: string) => { set({ cards }); loadSet(setOf(cards), true); },
     opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
@@ -123,23 +125,27 @@
     seat();
   }
 
+  const loadCards = () => loadSets(setOf(settings.cards));
+
   onMount(() => {
     let left = false;
     const failed = () => { if (!left) trouble = { words: globalThis.WebAssembly ? PAGE.failed : PAGE.unable, button: PAGE.reload }; };
     let late = deadline(PATIENCE, () => { failed(); startOffline(); });
-    // The cards that are chosen come beside the engine, and the others after it. The game is stored for later once all of them are there, and so is
-    // asked of the server only once; or where they take too long, without them.
-    loadSet(setOf(settings.cards));
-    init().then(() => { if (!left) begin(); }).catch(failed).finally(async () => {
+    // The cards that are chosen come beside the engine, and the others after it. The table waits a moment for them, or it would lie there with the
+    // drawn ones first: longer where they are on the device and only have to be decoded, less on a first visit over a slow line. The game is stored
+    // for later once all of them are there, and so is asked of the server only once; or where they take too long, without them.
+    const chosen = loadSet(setOf(settings.cards), true), moment = navigator.serviceWorker?.controller ? CARDS_STORED : CARDS_NEW;
+    init().then(() => Promise.race([chosen, new Promise(done => setTimeout(done, moment))])).then(() => { if (!left) begin(); }).catch(failed).finally(async () => {
       clearInterval(late);
       late = deadline(PATIENCE, startOffline);
-      await loadSets();
+      await loadCards();
       clearInterval(late);
       startOffline();
     });
 
-    const unwatch = watchOffline(({ waits }: { waits: boolean }) => change({ waits: waits || Boolean(store?.newer) }));
-    const away = () => session?.hold('away', document.hidden);
+    // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
+    const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
+    const away = () => { session?.hold('away', document.hidden); if (!document.hidden) loadCards(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
     const leave = () => { left = true; session?.dispose(); store?.close(); network.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
@@ -148,7 +154,7 @@
       if (event.key === SETTINGS_KEY) { settings = readSettings(storage); if (session) seat(); }
     };
     // Whatever did not come without a connection is asked for again as soon as there is one.
-    const online = () => { loadSets(); network.retry(); };
+    const online = () => { loadCards(); network.retry(); };
     document.addEventListener('visibilitychange', away);
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', back);

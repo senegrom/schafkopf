@@ -26,19 +26,14 @@ export function readSettings(storage) {
   return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'einfach' ? opponent : 'stark', rules: RULES };
 }
 
-/** Writes only what this window has changed since `last`, its last write, into the record as it stands now: a whole record would take back what
- * another window has set meanwhile. The first write, with null, is of everything.
- * @param {Storage | null} storage @param {Settings} settings @param {string | null} last
- * @returns {string | null} what it wrote, for the next call */
-export function writeSettings(storage, { pace, twice, cards, opponent }, last) {
-  const text = JSON.stringify({ pace, twice, cards, opponent });
-  if (text === last) return last;
-  const before = JSON.parse(last ?? '{}');
-  const changed = Object.entries({ pace, twice, cards, opponent }).filter(([name, value]) => value !== before[name]);
+/** Writes what the player has chosen into the record as it stands now, and nothing else: another window may have set the rest meanwhile, and what
+ * nobody has chosen, as the first set of cards, may be another in a later version.
+ * @param {Storage | null} storage @param {Partial<Omit<Settings, 'rules'>>} chosen @returns {boolean} whether it could be written */
+export function writeSettings(storage, chosen) {
   try {
-    storage?.setItem(SETTINGS_KEY, JSON.stringify({ ...stored(storage), ...Object.fromEntries(changed) }));
+    storage?.setItem(SETTINGS_KEY, JSON.stringify({ ...stored(storage), ...chosen }));
+    return true;
   } catch {
-    return last;
+    return false;
   }
-  return text;
 }

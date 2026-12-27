@@ -106,7 +106,13 @@ async function sitDown(size, name, { moves = false } = {}) {
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
   // The network is there before anybody moves, so that a deal is the same in every run.
-  const isThere = async () => { await page.waitForSelector(CARDS_THERE); if (network) await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 }); };
+  const isThere = async () => {
+    await page.waitForSelector(CARDS_THERE);
+    if (!network) return;
+    await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 }).catch(async error => {
+      throw new Error(`the network is "${await page.$eval('main', main => main.dataset.network)}" after a minute, and the page has said ${JSON.stringify(wrong)}`, { cause: error });
+    });
+  };
   await page.goto(site.url);
   await isThere();
   const press = async (selector, times = 1) => { await ownPress(); const spot = await middle(page, selector); for (; times > 0; times--) await tap(...spot); };
@@ -164,7 +170,14 @@ async function comesAgain(table, evening, how) {
   const words = await seen(), before = await points(page);
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
-  await isThere();
+  // Safari's engine now and then gives way when a page is loaded a hundred times within minutes, as nobody does who plays: then once more, but not in silence.
+  await isThere().catch(async error => {
+    if (!WEBKIT || table.stumbled) throw error;
+    table.stumbled = true;
+    console.log(`${file}: ${error.message}; loaded once more`);
+    await page.reload();
+    await isThere();
+  });
   for (let step = 0; step < 3 && await seen() !== words; step++) await goOn(page);
   assert.deepEqual((await record(page)).moves, evening.moves, `${file}: ${how} makes no move`);
   const after = await points(page);

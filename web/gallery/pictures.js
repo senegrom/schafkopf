@@ -2,6 +2,9 @@ import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
 
+/** How wide the game draws its cards, in the hand, in a trick, in all tricks and on either side of what a small card is (lib/print.js). */
+export const SIZES = [28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
+
 /** Made-up pictures of every state a deal can be in, for the gallery: what the session would show and what the screen holds, from which the game's
  * own `show` makes the picture. One deal runs through most of them: you deal, Resi plays with the Gras-Sau, which Sepp has, and you say Kontra and
  * win with Toni. Those called `longest` have the longest words put into them that each place has to take. */

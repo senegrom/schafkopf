@@ -102,7 +102,8 @@
   .spot { position: relative; justify-self: center; width: calc(var(--trick) / 1.8); height: var(--trick); border-radius: 8px; }
   .outline { box-shadow: 0 0 0 1.5px var(--gold-words); }
   .lying { position: absolute; inset: 0; }
-  b { position: absolute; top: -7px; left: -7px; padding: 1px .4em; border: 1px solid var(--gold-words); border-radius: 6px; background: var(--felt-deep); font-size: var(--size-tag); line-height: 1.3; }
+  /* At the foot of the card: some old ones have their only sign in the corner above. */
+  b { position: absolute; bottom: -3px; left: -5px; padding: 1px .4em; border: 1px solid var(--gold-words); border-radius: 6px; background: var(--felt-deep); font-size: var(--size-tag); line-height: 1.3; }
 
   .bubble { position: absolute; z-index: 1; top: calc(var(--seat) + 6px); left: 0; right: 0; display: grid; place-items: center; min-height: calc(var(--size-bubble) * 1.3 + 14px); padding: 7px 4px; border-radius: 12px;
     background: var(--words); color: var(--ink); font-size: var(--size-bubble); font-weight: 700; line-height: 1.3; text-align: center; box-shadow: 0 2px 6px #0004; animation: appear .16s ease-out; }
@@ -145,7 +146,6 @@
     /* The large words leave no room under the names, so what somebody is stands in place of his points: who plays, and who has said Kontra. */
     .shows .place :global(.tag) { display: block; grid-area: 1 / 2; align-self: center; margin-top: 0; white-space: nowrap; }
     .shows .place :global(.total:has(+ .tag:not(:empty))) { display: none; }
-    b { top: auto; bottom: -4px; left: -5px; }
     .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }
     .large.alone { inset: auto 6px 6px; }
