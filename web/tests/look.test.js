@@ -54,9 +54,8 @@ test('a tap on the table is for the finger alone, and the menu is read with what
 
 test('the settings say who plays against you, and how it stands with the network while it does', () => {
   const chosen = name => {
-    const html = drawn(pictures[name]), group = html.slice(html.indexOf('aria-labelledby="opponent"'));
-    const pressed = each(group.slice(0, group.indexOf('</div>')), /<button[^>]*aria-pressed="(true|false)"/g);
-    return [pressed, plain(group.slice(group.indexOf('class="stands'), group.indexOf('</div>')).replace(/^[^>]*>/, ''))];
+    const html = drawn(pictures[name]), group = html.slice(html.indexOf('aria-labelledby="opponent"')), [choice, line] = group.split(/<p class="stands[^>]*>/);
+    return [each(choice, /<button[^>]*aria-pressed="(true|false)"/g), plain(line.slice(0, line.indexOf('</p>')))];
   };
   assert.deepEqual(chosen('settings'), [['true', 'false'], NETWORK.ready()]);
   assert.deepEqual(chosen('settings-loading'), [['true', 'false'], NETWORK.loading(0.4)]);

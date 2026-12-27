@@ -18,7 +18,7 @@ export class NetworkPlayer {
   #worker = null;
   /** @type {NetworkStatus} */
   #status = { state: 'off', part: 0 };
-  /** The question that is being answered. @type {{ id: number, take: (move: number) => void, fail: (error: Error) => void } | null} */
+  /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (move: number) => void, fail: (error: Error) => void } | null} */
   #asked = null;
   #questions = 0;
   #failures = 0;
@@ -71,7 +71,7 @@ export class NetworkPlayer {
   play = (deal, signal) => {
     if (this.#missingSince !== null && Date.now() - this.#missingSince > AGAIN) this.start();
     if (this.#status.state !== 'ready' || !this.#worker) return NaN;
-    const { planes, mask } = deal.question(), id = ++this.#questions, worker = this.#worker;
+    const { planes, mask } = deal.question(), open = mask.slice(), id = ++this.#questions, worker = this.#worker;
     return new Promise((resolve, reject) => {
       const settle = (/** @type {() => void} */ then) => {
         clearInterval(timer);
@@ -82,7 +82,7 @@ export class NetworkPlayer {
       const fail = (/** @type {Error} */ error) => settle(() => reject(error));
       const drop = () => fail(new Error('The deal has changed'));
       const timer = deadline(PATIENCE, () => { this.#miss('It answers too late'); fail(new Error('It answers too late')); });
-      this.#asked = { id, fail, take: move => settle(() => resolve(move)) };
+      this.#asked = { id, open, fail, take: move => settle(() => resolve(move)) };
       signal.addEventListener('abort', drop, { once: true });
       worker.postMessage({ id, planes, mask }, [planes.buffer, mask.buffer]);
     });
@@ -98,13 +98,13 @@ export class NetworkPlayer {
       if (data.isMissing) this.#missingSince = Date.now();
       this.#fail(new Error(data.failed));
     } else if (data.id === this.#asked?.id) {
-      const { take, fail } = this.#asked;
-      if (data.error === undefined) {
+      const { open, take, fail } = this.#asked, error = data.error ?? (open[data.move] ? null : `Move ${data.move} is not open`);
+      if (error === null) {
         this.#failures = 0;
         take(data.move);
       } else {
-        this.#miss(data.error);
-        fail(new Error(data.error));
+        this.#miss(error);
+        fail(new Error(error));
       }
     }
   }

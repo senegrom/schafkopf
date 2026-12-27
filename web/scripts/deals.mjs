@@ -22,8 +22,8 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 const SILENCE = -1;
 
 // The hands by seat, from the one who speaks first, and your seat among them. You play as the engine's own player would, but for `says`, by what is
-// asked. The others say no Kontra of their own, so in two deals one of them has said it before the page is opened. With AGAIN=yes a `whole` deal is loaded
-// again at every picture.
+// asked. That player also has the other three seats, and says no Kontra, so in two deals one of them has said it before the page is opened. In the last
+// three deals the `network` has them, and says Kontra and Re by itself. With AGAIN=yes a `whole` deal is loaded again at every picture.
 const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 const DEALS = {
@@ -40,6 +40,13 @@ const DEALS = {
   sie: { seat: 0, hands: ['HA H10 EA E9 GK G7 SA S8', 'EO GO HO SO EU GU HU SU', 'E10 EK E8 E7 GA G10 G9 G8', 'HK H9 H8 H7 S10 SK S9 S7'] },
   re: { ...MY_RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA], says: { re: () => KONTRA } },
   tout: { ...MY_SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA], says: { re: () => NO, tout: (_, choices) => choices.find(move => move >= NAME) } },
+  // You play with a Sau, and the network says Kontra.
+  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true },
+  // Sepp plays, the network says Kontra before the first card, and Re once it lies.
+  'their-re': { seat: 0, hands: ['GO H10 S7 S10 E10 G10 GA H9', 'EK G7 H8 S9 E8 EA G8 GK', 'E7 EU HU SK G9 HK HA SO', 'E9 S8 SU SA EO GU H7 HO'], network: true },
+  // You are bold with a Herz-Solo, and after the Kontra you are asked for a Tout.
+  'their-kontra-solo': { seat: 2, hands: ['G7 G8 HK S10 E7 E10 G9 H9', 'E8 GK HU HA EK EA S7 S9', 'GO H7 SU SK GU H8 H10 SA', 'EO G10 S8 SO E9 EU GA HO'], network: true,
+    says: { say: () => YES, name: () => NAME + 11, tout: () => NO } },
 };
 /** What the game itself shows, one picture after another; the deals together have to bring them all. */
 const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie'];
@@ -92,18 +99,20 @@ const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurr
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
-  const evening = eveningOf(DEALS[name]), set = SETS[moves ? 0 : (Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
-  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id, opponent: 'einfach' }, font: FONT, moves };
+  const evening = eveningOf(DEALS[name]), { network = false } = DEALS[name], set = SETS[moves ? 0 : (Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
+  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id, opponent: network ? 'stark' : 'einfach' }, font: FONT, moves };
   const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
+  // The network is there before anybody moves, so that a deal is the same in every run.
+  const isThere = async () => { await page.waitForSelector(CARDS_THERE); if (network) await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 }); };
   await page.goto(site.url);
-  await page.waitForSelector(CARDS_THERE);
+  await isThere();
   const press = async (selector, times = 1) => { await ownPress(); const spot = await middle(page, selector); for (; times > 0; times--) await tap(...spot); };
   // What a move brings at once, as every no of the others, is over before the game is held again.
   const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
   const { says = {}, whole = false } = DEALS[name];
-  return { browser, page, phone, press, move, wrong, evening, says, whole, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
+  return { browser, page, phone, isThere, press, move, wrong, evening, says, whole, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
 }
 
 /** What kind of picture is on the screen. */
@@ -141,11 +150,11 @@ async function points(page) {
 /** Loads the page again with this evening in its store. What stands on the screen now has to come again, at the latest once the last thing that was
  * heard has had its time. */
 async function comesAgain(table, evening, how) {
-  const { page, wrong } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
+  const { page, wrong, isThere } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
   const words = await seen(), before = await points(page);
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
-  await page.waitForSelector(CARDS_THERE);
+  await isThere();
   for (let step = 0; step < 3 && await seen() !== words; step++) await goOn(page);
   assert.deepEqual((await record(page)).moves, evening.moves, `${file}: ${how} makes no move`);
   const after = await points(page);

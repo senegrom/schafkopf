@@ -1,9 +1,9 @@
 /** The network at the table of the built game, in Chrome. It comes once, is checked and kept, and makes every move of the other three; it is there without a
  * connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the opponents lets it go and
- * brings it back. The moves are held against the same network in Node. How long an answer takes is measured at the runner's own speed, and with the
- * processor slowed down four and six times, as on a phone; the times are written to test-results/network-times.json. */
+ * brings it back. The moves are held against the same network in Node. How long an answer takes is measured too, also with the processor slowed down four and
+ * six times, as on a phone; the times are written to test-results/network-times.json. */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,7 +74,7 @@ function prepare({ evening, settings, isAway }) {
   window.comeBack = () => { isHidden = false; document.dispatchEvent(new Event('visibilitychange')); };
 }
 /** A page of the game on a phone, with this deal; with `isAway` it stands still until somebody comes back to it. */
-async function open(browser, { deal = null, opponent = 'stark', isAway = false, offline = false, slowed = 0 } = {}) {
+async function open(browser, { deal = null, opponent = 'stark', isAway = false, offline = false } = {}) {
   const page = await browser.newPage();
   page.wrong = [];
   page.on('pageerror', error => page.wrong.push(error.message));
@@ -82,7 +82,6 @@ async function open(browser, { deal = null, opponent = 'stark', isAway = false, 
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.evaluateOnNewDocument(prepare, { evening: deal && eveningOf(deal), settings: { pace: 'flott', twice: false, opponent }, isAway });
   if (offline) await page.setOfflineMode(true);
-  if (slowed) await page.emulateCPUThrottling(slowed);
   await page.goto(site.url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('main .hand button', { timeout: 60000 });
   return page;
@@ -147,7 +146,7 @@ const isStored = page => page.waitForFunction(async () => {
 }, { timeout: 60000, polling: 200 });
 
 const times = {};
-/** How long the answers took on this page. */
+/** How long the answers took on this page, in milliseconds. */
 const took = page => page.evaluate(() => window.answers.filter(({ ms }) => ms !== undefined).map(({ ms }) => ms));
 function summary(ms) {
   const sorted = ms.toSorted((a, b) => a - b), at = part => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]);
@@ -156,7 +155,8 @@ function summary(ms) {
 
 try {
   await check('the network makes every move of the other three, says Kontra and Re, and is loaded once', async () => {
-    const browser = await launch(), all = [];
+    const browser = await launch();
+    let answers = 0;
     for (const [name, deal] of Object.entries(DEALS)) {
       const page = await open(browser, { deal, isAway: true });
       await stands(page, 'ready');
@@ -165,29 +165,52 @@ try {
       assert.deepEqual(theirs.filter(([made, wanted]) => made !== wanted), [], name);
       const said = evening.moves.filter(move => move === KONTRA).length;
       assert.ok(said >= (name === 're' ? 2 : 1), `${name}: ${said} times Kontra or Re`);
-      all.push(...await took(page));
-      assert.equal(all.length > 0, true);
+      const answered = await took(page);
+      answers += answered.length;
+      times[`at the table, ${name}`] = summary(answered);
       assert.deepEqual(page.wrong, []);
       await page.close();
     }
-    times['as fast as it is'] = summary(all);
+    assert.ok(answers > 40);
     assert.deepEqual([asked(FILES.network), asked(FILES.runtime)], [1, 1], 'the second page finds it kept');
   });
 
-  for (const slowed of [4, 6]) await check(`the network plays with the processor slowed down ${slowed} times`, async () => {
-    const browser = await launch(), page = await open(browser, { deal: DEALS.kontra, isAway: true });
-    await stands(page, 'ready');
-    // The worker has a thread of its own, which is slowed down like the page's.
-    const speed = () => page.workers()[0].evaluate(() => { const begun = performance.now(); let sum = 0; for (let i = 0; i < 2e7; i++) sum += Math.sqrt(i); return [performance.now() - begun, sum > 0][0]; });
-    const before = await speed();
-    let how = 'worker';
-    await page.workers()[0].client.send('Emulation.setCPUThrottlingRate', { rate: slowed }).catch(error => { how = `not possible: ${error.message}`; });
-    await page.emulateCPUThrottling(slowed);
-    const after = await speed();
-    await comeBack(page);
-    const evening = await play(page, isBill);
-    assert.deepEqual((await theirMoves(evening)).filter(([made, wanted]) => made !== wanted), []);
-    times[`slowed down ${slowed} times`] = { ...summary(await took(page)), how, worker: [before, after].map(Math.round) };
+  await check('an answer is there before the shortest pause is over, also with the processor slowed down', async () => {
+    const assets = await readdir(new URL('../dist/assets/', import.meta.url)), [worker, loader] = ['network.worker-', 'ort-wasm-'].map(name => `${site.url}assets/${assets.find(file => file.startsWith(name))}`);
+    const questions = [];
+    for (const deal of Object.values(DEALS)) {
+      const game = dealOf(eveningOf(deal));
+      while (game.turn() >= 0) {
+        const { planes, mask } = game.question();
+        questions.push([[...planes], [...mask]]);
+        game.play(await network.ask(game));
+      }
+    }
+    // Chrome slows down the thread of a page, and none of a worker's, so here the worker's script runs in a page of its own.
+    for (const slowed of [1, 4, 6]) {
+      const browser = await launch(), page = await browser.newPage();
+      await page.goto(`${site.url}LICENSE.txt`);
+      if (slowed > 1) await page.emulateCPUThrottling(slowed);
+      const { ready, answers } = await page.evaluate(async (worker, loader, files, questions) => {
+        let heard = () => {};
+        window.postMessage = data => heard(data);
+        await import(worker);
+        const ask = message => new Promise((done, fail) => {
+          const begun = performance.now();
+          heard = data => { if (data.failed ?? data.error) fail(new Error(data.failed ?? data.error)); else if (data.loading === undefined) done(performance.now() - begun); };
+          window.onmessage({ data: message });
+        });
+        // Once for the download, and again as on every later visit, with the files kept.
+        const load = { files, base: document.baseURI, loader };
+        await ask(load);
+        const ready = await ask(load), answers = [];
+        for (const [id, [planes, mask]] of questions.entries()) answers.push(await ask({ id, planes: Uint8Array.from(planes), mask: Uint8Array.from(mask) }));
+        return { ready, answers };
+      }, worker, loader, FILES, questions);
+      times[slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'] = { ...summary(answers), start: Math.round(ready) };
+      assert.ok(summary(answers).ninetieth < 350, `${slowed}: ${JSON.stringify(summary(answers))}`);
+      await browser.close();
+    }
   });
 
   await check('without a connection after the first time, the network plays and nothing is asked of the server', async () => {

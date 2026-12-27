@@ -98,6 +98,14 @@
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  /* The smallest phone has room for all of it only so close together. */
+  @media (max-height: 600px) and (orientation: portrait) {
+    h2 { margin-bottom: 2px; }
+    p { margin-bottom: 4px; }
+    .by { margin-bottom: 6px; }
+    .opponents { margin-bottom: 4px; }
+    .twice { margin-block: 2px; }
+  }
   @media (min-width: 360px) {
     .sets { --small: 42px; }
     .many { --small: 30px; }
@@ -113,7 +121,7 @@
     .opponents { grid-template-areas: 'name stands' 'choice choice'; gap: 2px 10px; margin-bottom: 2px; }
     .stands { min-height: 0; font-size: .8125em; line-height: 1.25; }
   }
-  /* On a small phone on its side every line counts, and the sheet has its name all the same. */
-  @media (max-height: 300px) and (orientation: landscape) { h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); } }
+  /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
+  @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
   a { display: grid; place-items: center; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); color: inherit; font-size: var(--size-button); font-weight: 700; text-decoration: none; }
 </style>
