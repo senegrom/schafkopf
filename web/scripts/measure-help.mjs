@@ -326,7 +326,7 @@ async function inPositions(deals, processes, say) {
   const doubtful = told().filter(({ passes }) => passes === false).map(({ kind }) => kind);
   say(`once more: ${doubtful.join(', ') || 'none'}`);
   await look(doubtful, 4 * deals);
-  return { kinds: told(), positions: positions.map(({ at, ...position }) => position) };
+  return { kinds: told(), positions: positions.map(({ at: _, ...position }) => position) };
 }
 
 /** The rules in whole deals: how often each kind came up and the network went by it, and what its other moves are better by, `alone` and as the engine is
