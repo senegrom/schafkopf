@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { offlineBuild } from './scripts/offline-build.mjs';
+import { namedPackages, offlineBuild } from './scripts/offline-build.mjs';
 import { pageWords } from './scripts/page-words.mjs';
 
 // The site is served from a project page, so assets resolve relatively.
 export default defineConfig({
   base: './',
-  plugins: [svelte(), pageWords(), offlineBuild()],
+  plugins: [svelte(), pageWords(), namedPackages(), offlineBuild()],
+  worker: { plugins: () => [namedPackages()] },
   // The runtime of the network without its own binary, which the page loads by itself (src/lib/network.worker.js).
   resolve: { conditions: ['onnxruntime-web-use-extern-wasm', 'module', 'browser', 'development|production'] },
   build: {

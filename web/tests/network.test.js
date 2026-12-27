@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
 import { unpack } from '../src/lib/network-pack.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
+import { networkInNode } from './fixtures/network-in-node.js';
 
 const read = path => readFile(new URL(path, import.meta.url));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -35,44 +35,30 @@ test('the files of the network are those on its list', async () => {
 });
 
 test('the worker plays every decision of the recorded deals as the training did, from the same planes', async t => {
-  const said = [];
-  let next = () => {};
-  globalThis.self = { postMessage: message => { said.push(message); next(); } };
-  t.mock.method(globalThis, 'fetch', async url => new Response(await readFile(fileURLToPath(url))));
-  await import('../src/lib/network.worker.js');
-  const until = found => new Promise((resolve, reject) => {
-    next = () => {
-      const message = said.find(found), failed = said.find(({ failed, error }) => failed !== undefined || error !== undefined);
-      if (message) resolve(message);
-      else if (failed) reject(new Error(JSON.stringify(failed)));
-    };
-    next();
-  });
-  self.onmessage({ data: { files: FILES, base: new URL('../', import.meta.url).href, loader: new URL('../runtime/ort-wasm-simd-threaded.mjs', import.meta.url).href } });
-  await until(message => message.ready);
-  assert.equal(said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');
-
+  const network = await networkInNode();
+  assert.equal(network.said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');
   const deals = JSON.parse(await read('./fixtures/network-deals.json'));
-  let id = 0, kontra = 0, took = 0;
+  let asked = 0, kontra = 0, took = 0;
   for (const { seed, decisions } of deals) {
-    const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = decisions.slice();
+    const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = [...decisions];
     while (deal.turn() >= 0) {
       const { planes, mask } = deal.question(), open = [...mask].flatMap((can, move) => (can ? [move] : []));
-      let move = open[0];
+      let [move] = open;
+      // A move with nothing to choose is not in the sample.
       if (open.length > 1) {
-        const [seen, played] = left.shift(), begun = performance.now();
-        assert.equal(sha256(planes), seen, `deal ${seed}: the planes of decision ${decisions.length - left.length}`);
-        self.onmessage({ data: { id: ++id, planes, mask } });
-        ({ move } = await until(message => message.id === id));
+        const [seen, played] = left.shift(), which = `deal ${seed}, decision ${decisions.length - left.length}`, begun = performance.now();
+        assert.equal(sha256(planes), seen, `${which}: the planes`);
+        move = await network.ask(deal);
         took += performance.now() - begun;
-        assert.equal(move, played, `deal ${seed}: decision ${decisions.length - left.length}, open are ${open}`);
+        asked++;
+        assert.equal(move, played, `${which}, open are ${open}`);
         kontra += move === 57 ? 1 : 0;
       }
       deal.play(move);
     }
-    assert.equal(left.length, 0);
+    assert.equal(left.length, 0, `deal ${seed} has no more decisions`);
     deal.free();
   }
   assert.ok(kontra > 0, 'somebody says Kontra in the sample');
-  t.diagnostic(`${id} decisions, ${(took / id).toFixed(1)} ms each`);
+  t.diagnostic(`${asked} decisions, ${(took / asked).toFixed(1)} ms each`);
 });

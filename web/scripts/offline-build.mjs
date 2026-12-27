@@ -24,16 +24,25 @@ export function unnamed(modules, licence) {
   return [...packages].filter(name => !licence.toLowerCase().includes(`\n  - ${name.toLowerCase()}`));
 }
 
+/** Stops a build with a package that LICENSE.txt does not name. A worker is built by itself, and so has this check of its own. */
+export function namedPackages() {
+  let licence;
+  return {
+    name: 'schafkopf-named-packages', apply: 'build',
+    configResolved(config) { licence = join(resolve(config.root, 'public'), 'LICENSE.txt'); },
+    async generateBundle(_, bundle) {
+      const modules = Object.values(bundle).flatMap(chunk => Object.keys(chunk.modules ?? {}));
+      const missing = unnamed(modules, await readFile(licence, 'utf8'));
+      if (missing.length) throw new Error(`public/LICENSE.txt does not name ${missing.join(', ')}`);
+    },
+  };
+}
+
 export function offlineBuild() {
   let source, output;
   return {
     name: 'schafkopf-offline', apply: 'build',
     configResolved(config) { source = resolve(config.root, 'public'); output = resolve(config.root, config.build.outDir); },
-    async generateBundle(_, bundle) {
-      const modules = Object.values(bundle).flatMap(chunk => Object.keys(chunk.modules ?? {}));
-      const missing = unnamed(modules, await readFile(join(source, 'LICENSE.txt'), 'utf8'));
-      if (missing.length) throw new Error(`public/LICENSE.txt does not name ${missing.join(', ')}`);
-    },
     async writeBundle() {
       await copyRuntimeAssets(source, output);
       await copyNetwork(output);

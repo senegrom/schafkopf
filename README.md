@@ -5,7 +5,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
 - `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; and
-  two players by rules of thumb, a plain one and a careful one, who plays in the app. `engine/schafkopf-ffi` serves many deals at once to
+  two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever the network does not
+  come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
   [the riichi mahjong player](https://github.com/senegrom/mahjong), which joins the network of [Mortal](https://github.com/Equim-chan/Mortal)
@@ -28,7 +29,24 @@ npm run dev         # the page while it is worked on, and at /gallery.html all i
 npm run verify      # all that GitHub checks of the page before main is published; needs Chrome
 ```
 
+## The strong opponents
+
+The other three are played by a network of about three million weights: two towers over the 32 cards, one with Mortal's layers and one of its own, and a
+few layers that weigh what both say of every move. It sees what its player knows, 205 planes made by `engine/schafkopf-core/src/observe.rs`, and plays
+the open move it rates highest: in the bidding, for Kontra and Re, and for every card. It learned from nothing, by playing 820,000 deals at all four
+seats, with a judge beside it that saw every hand and said what each move was worth. Alone against three of the careful player it wins 5.5 points a deal,
+against three of the plain one 6.8, give or take 0.4, where a Rufspiel costs 20 and a Solo 50.
+
+```sh
+python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
+python -m neural.web network.onnx web                     # into web/network, its weights at half their size, with deals for the page's tests
+```
+
+The page loads it in a worker with ONNX Runtime, built with only the operators that such networks need, once for all; both are checked by their SHA-256 and
+kept for play without a connection. Until they are there, and wherever they fail, the careful player moves.
+
 ## Licence
 
 GNU Affero General Public License, version 3 or later; see [LICENSE](LICENSE). The layers of Mortal's network are Equim-chan's, under the
-same licence. What else is in the page is named in [web/public/LICENSE.txt](web/public/LICENSE.txt), which it hands out.
+same licence; ONNX Runtime is Microsoft's, under the MIT licence. What else is in the page is named in
+[web/public/LICENSE.txt](web/public/LICENSE.txt), which it hands out.
