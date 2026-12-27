@@ -6,9 +6,12 @@ use crate::game::*;
 use crate::rules::*;
 
 pub const CARDS: usize = 32;
-pub const PLANES: usize = 205;
+/// New ones are added at the end alone: a network from before them reads those it learned from, and plays as it did.
+pub const PLANES: usize = 228;
 /// The other three hands, for the judge in training alone.
 pub const ORACLE: usize = 3;
+/// The points with which a side is out of Schneider, has won, and has won with Schneider (R46): the declarers, and the others.
+const GOALS: [[u32; 3]; 2] = [[31, 61, 91], [30, 60, 90]];
 
 struct Planes<'a> {
     out: &'a mut [u8],
@@ -145,6 +148,49 @@ pub fn observe(game: &Game, seat: usize, out: &mut [u8]) {
         planes.flag(on);
     }
     planes.all(rules.ruf as f32 / rules.solo as f32);
+
+    // Added up, as far as this seat knows who plays with whom: what its side has taken, what the other has, and what lies with seats that
+    // may be on either.
+    let partner = game.known_partner(seat);
+    let plays = |other: usize| game.declarer == Some(other) || partner == Some(other);
+    let is_open = |other: usize| other != seat && partner.is_none() && game.called().is_some() && game.may_be_partner(other);
+    let side = |other: usize| if is_open(other) { 2 } else { usize::from(plays(other) != plays(seat)) };
+    let of = |which: usize| (0..4).filter(move |other| side(*other) == which);
+    let taken: [u32; 3] = std::array::from_fn(|which| of(which).map(|other| game.taken[other]).sum());
+    for points in taken {
+        planes.all(points as f32 / 120.0);
+    }
+    for which in 0..2 {
+        planes.all(of(which).map(|other| game.won[other]).sum::<u8>() as f32 / 8.0);
+    }
+
+    // What either side still lacks to each of its goals, and with which card the trick on the table would bring it there, if it took it.
+    // In a Tout and a Sie no points count.
+    let counts = game.contract.is_some_and(|contract| !contract.tout && contract.kind != Kind::Sie);
+    let goals = |which: usize| GOALS[usize::from(plays(seat) == (which == 1))].map(|goal| goal.saturating_sub(taken[which]));
+    for lacking in (0..2).flat_map(goals) {
+        planes.all(if counts { lacking as f32 / 120.0 } else { 0.0 });
+    }
+    let lying = trick.cards.iter().flatten().map(|card| points(*card) as u32).sum::<u32>();
+    for lacking in (0..2).flat_map(goals) {
+        planes.set((0..CARDS as Card).filter(|card| counts && lying + points(*card) as u32 >= lacking).map(bit).sum());
+    }
+
+    // What is still out: the points with the others and in this hand, the trumps, and for every card how many of its kind, the trumps or
+    // the plain cards of its suit, the others hold, and how many of those are above it.
+    let own = game.own_cards(seat);
+    let out = !game.played & !own;
+    for set in [out, own] {
+        planes.all(cards(set).map(|card| points(card) as u32).sum::<u32>() as f32 / 120.0);
+    }
+    let trumps = game.contract.map_or(0, Contract::trumps);
+    planes.all((out & trumps).count_ones() as f32 / 14.0);
+    planes.all((own & trumps).count_ones() as f32 / 8.0);
+    let kind = |card: Card| game.contract.map_or(0, |contract| contract.group(card)) & out;
+    planes.each(|card| kind(card).count_ones() as f32 / 14.0);
+    planes.each(|card| {
+        cards(kind(card)).filter(|other| game.contract.is_some_and(|contract| contract.power(*other) > contract.power(card))).count() as f32 / 14.0
+    });
     debug_assert_eq!(planes.at, PLANES);
 }
 
@@ -306,7 +352,82 @@ mod tests {
         let mut sets = |planes: usize| next(planes).map(whole).collect::<Vec<_>>();
         assert_eq!(which(sets(5)), [2, 3], "Kontra is played, and the partner may say Re");
         assert_eq!(next_value(&mut next), 102, "a Ruf is 20 and a Solo 50");
+        let mut values = |planes: usize| {
+            next(planes).map(|plane| plane.iter().all(|byte| *byte == plane[0]).then_some(plane[0]).expect("one value")).collect::<Vec<_>>()
+        };
+        assert_eq!(values(3), [45, 57, 0], "21 points for this side, 27 for the declarers, and nobody is unknown");
+        assert_eq!(values(2), [32, 32], "a trick each");
+        assert_eq!(values(6), [19, 83, 147, 9, 72, 136], "9, 39 and 69 lack to 30, 60 and 90, and the declarers 4, 34 and 64 to 31, 61 and 91");
+        assert_eq!(values(6), [255, 0, 0, 255, 0, 0], "with the ten points that lie there either is out of Schneider, and no card makes more of it");
+        assert_eq!(values(4), [121, 11, 146, 128], "57 points are out and 5 in hand, 8 trumps out and 4 in hand");
+        let mut each =
+            |names: &str| next(1).flat_map(|plane| names.split_whitespace().map(|name| plane[card(name)]).collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(each("GO H7 G9 E7 S8"), [146, 146, 73, 36, 36], "8 trumps, 4 Gras, 2 Eichel and 2 Schellen are out");
+        assert_eq!(
+            each("EO GO HU H9 GA G9 E7 S9"),
+            [0, 18, 91, 128, 0, 55, 36, 0],
+            "above the Gras-Ober one, above the Herz-Unter five, above the Herz-Neun seven"
+        );
         assert_eq!(at, PLANES);
+    }
+
+    /// What is added up, against another way to come to it: the leader of a trick has taken the one before, and who plays with whom is asked
+    /// of every deal of the hidden cards that still fits.
+    #[test]
+    fn the_sums_are_those_of_the_sides_that_a_seat_can_know() {
+        let first = PLANES - 23;
+        let (mut rng, mut unknown, mut reached) = (Rng(11), 0, 0);
+        for seed in 0..300 {
+            let mut game = Game::new(Rules::default(), seed);
+            while game.phase != Phase::Over {
+                if game.phase == Phase::Play {
+                    let leader = |trick: usize| if trick == game.trick && game.on_table == 0 { game.turn } else { game.tricks[trick].leader };
+                    let worth = |trick: usize| game.tricks[trick].cards.iter().flatten().map(|card| points(*card) as u32).sum::<u32>();
+                    let taken = |seat: usize| (0..game.trick).filter(|trick| leader(trick + 1) == seat).map(worth).sum::<u32>();
+                    let lying = worth(game.trick);
+                    for seat in 0..4 {
+                        let bytes = seen(&game, seat);
+                        let value = |plane: usize| bytes[(first + plane) * CARDS];
+                        let byte = |points: u32| (points as f32 / 120.0 * 255.0).round() as u8;
+                        // Everybody who holds the Sau in some deal that fits is a partner that may be.
+                        let sure = match game.called() {
+                            Some(sau) if game.known_partner(seat).is_none() => {
+                                (0..4).filter(|other| *other != seat && game.may_hold(seat, *other) & bit(sau) != 0).collect()
+                            }
+                            _ => vec![],
+                        };
+                        let mine =
+                            (0..4).filter(|other| !sure.contains(other) && game.declares(*other) == game.declares(seat)).map(taken).sum::<u32>();
+                        let theirs =
+                            (0..4).filter(|other| !sure.contains(other) && game.declares(*other) != game.declares(seat)).map(taken).sum::<u32>();
+                        let open = sure.iter().map(|other| taken(*other)).sum::<u32>();
+                        assert_eq!([value(0), value(1), value(2)], [mine, theirs, open].map(byte), "seat {seat} of deal {seed}");
+                        unknown += usize::from(open > 0);
+                        let contract = game.contract.expect("a game is played");
+                        if contract.tout {
+                            assert!(bytes[(first + 5) * CARDS..(first + 17) * CARDS].iter().all(|byte| *byte == 0), "no points count in a Tout");
+                            continue;
+                        }
+                        let [won, lost] = if game.declares(seat) { [61, 60] } else { [60, 61] };
+                        assert_eq!([value(6), value(9)], [byte(won.max(mine) - mine), byte(lost.max(theirs) - theirs)]);
+                        for card in 0..CARDS {
+                            let with = lying + points(card as Card) as u32;
+                            let flags = [12, 15].map(|plane| bytes[(first + plane) * CARDS + card] == 255);
+                            assert_eq!(flags, [mine + with >= won, theirs + with >= lost]);
+                            reached += usize::from(flags[0] != (mine + lying >= won));
+                        }
+                    }
+                }
+                let action = if matches!(game.phase, Phase::Say | Phase::Name) { bot::choose(&game, &mut rng) } else { nth(game.legal(), &mut rng) };
+                game.apply(action);
+            }
+        }
+        assert!(unknown > 500 && reached > 100, "{unknown} times points lay with a seat of unknown side, {reached} times a card made the difference");
+    }
+
+    fn nth(open: u64, rng: &mut Rng) -> usize {
+        let open: Vec<usize> = (0..ACTIONS).filter(|action| open >> action & 1 == 1).collect();
+        open[rng.below(open.len())]
     }
 
     /// The number that fills the next plane.
