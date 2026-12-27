@@ -83,13 +83,17 @@ test('in play every move is held to the rules, and where it is another one the d
   let sought = 0, others = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const rows = await heldToRules(seed, simple);
-    for (const [kind, trick, share, better] of rows) {
-      assert.ok(trick >= 0 && trick <= 8 && share > 0 && share < 1 && (better === null || Number.isInteger(better)), kind);
+    for (const { kind, trick, share, better, example } of rows) {
+      assert.ok(trick >= 0 && trick <= 8 && share > 0 && share < 1 && (better === null || Number.isInteger(better)) && example === undefined, kind);
       if (kind === 'seeks' && better === null) sought++;
     }
-    const wrong = rows.find(([kind, , , better]) => kind === 'seeks' && better !== null);
+    const wrong = rows.find(({ kind, better }) => kind === 'seeks' && better !== null);
+    // Asked about one kind it tells the same of that one, and what was to be seen.
+    const alone = await heldToRules(seed, simple, ['seeks']);
+    assert.deepEqual(alone.map(({ example: _, ...row }) => row), rows.filter(({ kind }) => kind === 'seeks').map(({ example: _, ...row }) => row));
     if (!wrong) continue;
     others++;
+    assert.match(alone.find(({ better }) => better !== null).example, /^against [EGS]; ([EGHS](7|8|9|U|O|K|10|A) ?){2,8}: [EGHS]\w+, by the rule [EGS]\w+$/);
     // The same by hand: up to the first time that he should seek, and on from there both ways.
     const { cards: all } = Deal.fresh(RULES, 0, 0, seed).record(), through = async (moves, first) => {
       const deal = Deal.restore(RULES, 0, all, moves);
@@ -102,7 +106,7 @@ test('in play every move is held to the rules, and where it is another one the d
       return deal.bill().paid;
     };
     const { moves, seat, book, move } = await through([]);
-    assert.equal(wrong[3], (await through(moves, move))[seat] - (await through(moves, book))[seat], `deal ${seed}`);
+    assert.equal(wrong.better, (await through(moves, move))[seat] - (await through(moves, book))[seat], `deal ${seed}`);
   }
   assert.ok(sought > 0 && others > 5, `${sought} times he seeks, in ${others} deals he does not`);
 });
