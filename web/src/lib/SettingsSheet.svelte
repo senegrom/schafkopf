@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FILES } from '../../network/files.js';
   import { SETS } from '../cards/sets.js';
   import type { NetworkStatus, Settings } from './types';
   import Button from './Button.svelte';
@@ -8,11 +9,13 @@
 
   // Which cards lie on the table, who plays against you, how fast the three play and whether some help is on, which has a sheet of its own; and what else
   // belongs to the page. Starting anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new
-  // version, `note` why it could not be loaded, and `network` how it stands with the strong opponents.
+  // version, `note` why it could not be loaded, and `network` how it stands with the opponents that are chosen.
   let { settings, network = { state: 'off', part: 0 }, saved = true, help = false, waits = false, note = '', onpace, onhelp, oncards, onopponent, onrestart, onupdate, onclose }:
     { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; help?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; onhelp: () => void;
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
-  let stands = $derived(settings.opponent !== 'stark' ? '' : network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? STRONG.failed() : '');
+  // Beside simple opponents a network may be there for the tips alone.
+  let theirs = $derived(settings.opponent === 'einfach' ? 'off' : network.state);
+  let stands = $derived(theirs === 'loading' ? STRONG.loading(network.part) : theirs === 'failed' ? STRONG.failed() : settings.opponent === 'gross' ? '' : STRONG.costs(FILES.large.bytes));
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau, in one small picture, as the others of a set come only when it is chosen.
@@ -87,13 +90,12 @@
   .by span { grid-area: 1 / 1; }
   .hidden { visibility: hidden; }
 
-  /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands with the strong
-     opponents until they are there; that line keeps its place while it is empty, so that nothing moves as they come. */
+  /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands with the chosen
+     opponents until they are there, or what the strong ones cost; that line keeps its place while it is empty, so that nothing moves as they come. */
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
   .row p { margin: 0; }
   .row > p:first-child { min-width: 3.3em; }
-  .choice { flex: 1 1 8em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-  .paces { flex-basis: 12em; }
+  .choice { flex: 1 1 12em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .stands { flex: 1 0 100%; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
   .help { margin-block: 14px 12px; }
   .question { font-weight: 700; }

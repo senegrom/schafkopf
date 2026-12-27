@@ -2,6 +2,9 @@
 
     python -m neural.export runs/third/mean.pt network.onnx
     python -m neural.web network.onnx web
+    python -m neural.web large.onnx web --as large --deals 3
+
+The page has two networks, a small one and a large one, and each is put there without touching the other.
 
 The weights go as halves (float16), at half their bytes, which costs no move worth speaking of; the page makes them floats again, since its
 runtime computes with nothing else. A packed file begins with the length of the whole one, the number of its weights' ranges, and each range's
@@ -9,7 +12,7 @@ place and length in the whole file, all as 32-bit numbers; then follows the whol
 from its contents, and the page checks what it loads against the SHA-256 in web/network/files.js.
 
 The sample is played by the training's own engine and by the processor's own runtime: every network's decision of a few deals, as the SHA-256 of
-the planes it saw and the move it made."""
+the planes it saw and the move it made. An engine may make more planes than a network learned from, always at the end: it sees the first ones."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .arena import ACTIONS, CARDS, NETWORK, PLANES, Arena
+from .arena import ACTIONS, CARDS, NETWORK, Arena
 
 #: Smaller tensors stay floats: a scale or a norm's epsilon keeps every bit.
 LEAST = 1024
@@ -77,7 +80,14 @@ def unpacked(data: bytes) -> bytes:
     return bytes(whole)
 
 
-def sample(network: bytes, deals: int) -> list[dict]:
+def learned_from(whole: bytes) -> int:
+    """How many planes the network takes."""
+    import onnx
+
+    return onnx.load_from_string(whole).graph.input[0].type.tensor_type.shape.dim[1].dim_value
+
+
+def sample(network: bytes, known: int, deals: int) -> list[dict]:
     """The decisions of each deal with the network at all four seats: what it saw, by its SHA-256, and what it did. Moves with nothing to
     choose are the engine's, and are not in here."""
     import onnxruntime
@@ -89,6 +99,7 @@ def sample(network: bytes, deals: int) -> list[dict]:
     played: list[list] = [[] for _ in range(deals)]
     while len(tables := arena.pending()[0]):
         planes, _, legal = arena.observe(tables)
+        planes = np.ascontiguousarray(planes[:, :known])
         moves = session.run(None, {"planes": planes, "legal": legal})[0].argmax(1)
         for table, seen, move in zip(tables, planes, moves):
             played[table].append([hashlib.sha256(seen.tobytes()).hexdigest(), int(move)])
@@ -100,6 +111,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("network", type=Path)
     parser.add_argument("web", type=Path, help="the folder of the page")
+    parser.add_argument("--as", dest="name", choices=("network", "large"), default="network", help="which of the page's networks it becomes: the small one, network, or the large one")
     parser.add_argument("--runtime", type=Path, help="another build of the runtime, whose loader belongs in web/runtime")
     parser.add_argument("--deals", type=int, default=24, help="how many deals the sample has")
     args = parser.parse_args()
@@ -110,16 +122,17 @@ def main() -> None:
     folder.mkdir(exist_ok=True)
     listed = folder / "files.js"
     files = json.loads(listed.read_text(encoding="utf-8").partition(" = ")[2].rstrip(";\n")) if listed.exists() else {}
-    for what, ending, data in ("network", "bin", network), *([("runtime", "wasm", args.runtime.read_bytes())] if args.runtime else []):
+    for what, ending, data in (args.name, "bin", network), *([("runtime", "wasm", args.runtime.read_bytes())] if args.runtime else []):
         if what in files:
             (args.web / files[what]["url"]).unlink(missing_ok=True)
         name = f"{what}-{hashlib.sha256(data).hexdigest()[:12]}.{ending}"
         (folder / name).write_bytes(data)
         files[what] = {"url": f"network/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    files["network"] |= {"whole": len(whole), "planes": PLANES, "moves": ACTIONS}
+    known = learned_from(whole)
+    files[args.name] |= {"whole": len(whole), "planes": known, "moves": ACTIONS}
     listed.write_text(HEAD + "export const FILES = " + json.dumps(files, indent=2) + ";\n", encoding="utf-8", newline="\n")
-    fixture = args.web / "tests" / "fixtures" / "network-deals.json"
-    fixture.write_text(json.dumps(sample(unpacked(network), args.deals)) + "\n", encoding="utf-8", newline="\n")
+    fixture = args.web / "tests" / "fixtures" / f"{args.name}-deals.json"
+    fixture.write_text(json.dumps(sample(unpacked(network), known, args.deals)) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(files))
 
 

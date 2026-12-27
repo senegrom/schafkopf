@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { keptFiles } from '../src/lib/kept-files.js';
+import { keptFiles, notePlayed } from '../src/lib/kept-files.js';
 import { cacheStorage } from './fixtures/cache-storage.js';
 import { clockFor, settled } from './fixtures/clock.js';
 
@@ -63,8 +63,29 @@ test('what another version keeps stays, since that one may be waiting, and goes 
   assert.deepEqual(caches.held(CACHE), [...files, newer[1]].map(keyOf));
   await keptFiles(files, base, () => {});
   assert.deepEqual(count, { 'network/runtime.wasm': 1, 'network/network.bin': 1, 'network/better.bin': 1 });
-  await keptFiles(newer, base, () => {}, true);
-  assert.deepEqual(caches.held(CACHE), newer.map(keyOf));
+  // The other network of this version is no earlier one's.
+  const other = fileOf('network/large.bin', 'a large network');
+  has[other.url] = 'a large network';
+  await keptFiles([files[0], other], base, () => {});
+  await keptFiles(newer, base, () => {}, [...newer, other]);
+  assert.deepEqual(caches.held(CACHE), [...newer, other].map(keyOf));
+});
+
+test('which network has played last is noted beside the files, at an address of its own', async t => {
+  const { caches } = browser(t), note = `${base}__network__/played`;
+  await keptFiles(files, base, () => {});
+  for (const name of ['large', 'network']) {
+    await notePlayed(name, base);
+    assert.equal(await (await (await caches.open(CACHE)).match(note)).text(), name);
+  }
+  assert.deepEqual(caches.held(CACHE), [...files.map(keyOf), note]);
+  assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
+  // Where the browser has no room for it, or keeps nothing at all, there is none, and nothing breaks.
+  const full = browser(t, { room: 3 });
+  await notePlayed('large', base);
+  assert.deepEqual(full.caches.held(CACHE), []);
+  delete globalThis.caches;
+  await notePlayed('large', base);
 });
 
 test('a connection that breaks costs what has come no second time: only the rest is asked for, and the progress goes on from there', async t => {

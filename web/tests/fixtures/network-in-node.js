@@ -1,13 +1,17 @@
-/** The network of the page in Node: its own worker with the real runtime and the real files, for the tests and the browser checks that hold the page to it. */
+/** A network of the page in Node: its own worker with the real runtime and the real files, for the tests and the browser checks that hold the page to it. */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../../network/files.js';
 
 const web = new URL('../../', import.meta.url).href;
 
-/** Loads the worker once and asks it one question after another. */
-export async function networkInNode() {
-  const waiting = new Map(), said = [];
+// Two workers share the names of one here: whoever hears an answer finds by its number who has asked.
+const waiting = new Map();
+let workers = 0, id = 0;
+
+/** Loads a worker with one of the networks and asks it one question after another. The next one is only loaded once this one is there. */
+export async function networkInNode(name = 'network', files = FILES) {
+  const said = [];
   let settle;
   const ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   globalThis.self = { postMessage: data => {
@@ -22,16 +26,16 @@ export async function networkInNode() {
   } };
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options) => (String(url).startsWith('file:') ? new Response(await readFile(fileURLToPath(url))) : real(url, options));
-  await import('../../src/lib/network.worker.js');
-  self.onmessage({ data: { files: FILES, base: web, loader: new URL('runtime/ort-wasm-simd-threaded.mjs', web).href } });
+  await import(`../../src/lib/network.worker.js?${++workers}`);
+  const { onmessage } = self;
+  onmessage({ data: { files, name, base: web, loader: new URL('runtime/ort-wasm-simd-threaded.mjs', web).href } });
   await ready;
-  let id = 0;
   return {
     said,
     /** The network's move for the player whose turn it is. */
     ask(deal) {
       const { planes, mask } = deal.question();
-      return new Promise((resolve, reject) => { waiting.set(++id, { resolve, reject }); self.onmessage({ data: { id, planes, mask } }); });
+      return new Promise((resolve, reject) => { waiting.set(++id, { resolve, reject }); onmessage({ data: { id, planes, mask } }); });
     },
   };
 }

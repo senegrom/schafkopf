@@ -123,14 +123,16 @@ export declare class Deal {
 }
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
-/** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the network, or the engine's own player. `tips` come never, on request
- * or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. Where one of these is missing there are
- * no tips, no shares, and no offer yet. */
+/** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
+ * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. Where one of these is
+ * missing there are no tips, no shares, and no offer yet. */
 export interface Settings {
-  pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'stark' | 'einfach';
+  pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
   tips?: 'aus' | 'wunsch' | 'immer'; shares?: boolean; offered?: number; rules: Rules;
 }
-/** How it stands with the network: `part` of its files has come. `size`: the megabytes that have to come over the line for it, 0 where all of it is on the
+/** Which network, as network/files.js calls the small one and the large one. */
+export type NetworkName = 'network' | 'large';
+/** How it stands with the network that is chosen: `part` of its files has come. `size`: the megabytes that have to come over the line for it, 0 where all of it is on the
  * device, and missing until that is known. */
 export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; size?: number }
 
@@ -142,8 +144,8 @@ export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
 export declare class NetworkClient {
   constructor(onStatus: (status: NetworkStatus) => void, create?: () => Worker);
   readonly status: NetworkStatus;
-  /** Loads the network, unless it is there or on its way. */
-  start(): void;
+  /** Loads this network, unless it is there or on its way. Another one is let go first. */
+  start(name: NetworkName): void;
   /** Lets it go. */
   stop(): void;
   /** Asks at once again for what did not come. */

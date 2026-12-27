@@ -31,12 +31,15 @@
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 
-  // The network plays for the three once it is there, and until then and wherever it fails the engine's own player does.
+  // The network that is chosen plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
   const network = new NetworkPlayer(status => { networkStatus = status; advise(); });
   const opponent = opponents(() => settings.opponent, advised(network.play));
-  /** Loads the network, or lets it go: somebody needs it as long as the opponents are strong or there are tips. */
-  const seat = () => { if (settings.opponent === 'stark' || (settings.tips ?? 'aus') !== 'aus') network.start(); else network.stop(); };
+  /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one. */
+  const seat = () => {
+    if (settings.opponent === 'einfach' && (settings.tips ?? 'aus') === 'aus') network.stop();
+    else network.start(settings.opponent === 'gross' ? 'large' : 'network');
+  };
 
   // Your tips come from the adviser, who is told of every picture, and of what else there is that they hang on, and who tells of each change.
   const adviser = null as Adviser | null;
