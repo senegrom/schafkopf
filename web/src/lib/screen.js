@@ -81,7 +81,7 @@ function line({ stage, view, choices, anew }, held) {
   if (!choices.length) return '';
   if (stage === 'say') return phase === 'name' ? LINE.name : said.some(({ place }) => place === 0) ? LINE.higher : LINE.speak;
   if (phase === 'tout') return LINE.tout;
-  if (choices.includes(KONTRA)) return phase === 're' ? LINE.re : LINE.kontra;
+  if (choices.includes(KONTRA)) return phase === 're' ? LINE.re : trick ? LINE.stillKontra : LINE.kontra;
   if (stage !== 'play') return '';
   if (cards.length > 1) return trick ? LINE.follow : LINE.lead;
   return isSought(view, cards[0]) ? why({ reason: 'sought', suit: cards[0] >> 3 }, promised) : only(trick ? 'follow' : 'lead', cards[0]);

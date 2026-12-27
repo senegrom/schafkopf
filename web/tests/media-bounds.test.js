@@ -26,6 +26,14 @@ test('no words are sized in pixels, which would leave them small under a larger 
   assert.deepEqual(sizedInPixels('a { font: 16px sans-serif } b { font-size: 1rem } c { font-size: max(16px, 1em) }'), ['font: 16px sans-serif ']);
 });
 
+// index.html lets in every browser that can measure the table by its own size,
+// Chrome from 105 and Safari from 16. These functions came to Chrome with 110.
+test('no module asks for a function that a browser which can draw the table does not have', async () => {
+  const newer = /\.(?:toSorted|toSpliced|toReversed|with)\(/g, found = [];
+  for (const file of await sources(src)) for (const [call] of (await readFile(file, 'utf8')).matchAll(newer)) found.push(`${relative(src, file)}: ${call}`);
+  assert.deepEqual(found, []);
+});
+
 /** The upper bounds in these files whose partner is the next whole pixel. */
 function gaps(files) {
   const bounds = [];
