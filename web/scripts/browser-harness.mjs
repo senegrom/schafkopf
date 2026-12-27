@@ -48,9 +48,8 @@ export const WEBKIT = process.env.ENGINE === 'webkit', FONT = WEBKIT ? 'system-u
  * if it is less wide than a laptop's. `before` runs there with `given` at every
  * load, ahead of the page's own scripts; `text` sets the size of the words as a
  * phone's settings do; `tap` is a finger's, or a mouse's click. The screen has
- * `ratio` points for one of the page: two on a phone and on a Mac, and one and
- * a half on many a laptop. */
-export async function openWindow([width, height], { moves = false, before = () => {}, given = null, ratio = width < 1000 || WEBKIT ? 2 : 1.5 } = {}) {
+ * `ratio` points for one of the page. */
+export async function openWindow([width, height], { moves = false, before = () => {}, given = null, ratio = 2 } = {}) {
   const phone = width < 1000, deviceScaleFactor = ratio, reducedMotion = moves ? 'no-preference' : 'reduce';
   const open = WEBKIT ? inWebKit : inChrome;
   const { browser, page, text } = await open({ width, height, deviceScaleFactor, isMobile: phone, hasTouch: phone }, reducedMotion, before, given);

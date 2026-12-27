@@ -107,9 +107,9 @@ export async function lookAtPictures(shot) {
   return [...wrong];
 }
 
-/** What is wrong with the rows of cards on a page of the gallery, as sentences, by a photograph of it: every card has its dark edge all around, a trump
- * a dark line over a lighter bar right across its foot, which is seen without colour too, and no other card one, and a ring has its colour; and a veil
- * darkens. Runs in the page. */
+/** What is wrong with the rows of cards on a page of the gallery, as sentences, by a photograph of it: every card has something light on it and its dark
+ * edge all around, a trump a dark line over a lighter bar right across its foot, which is seen without colour too, and no other card one, and a ring has
+ * its colour; and a veil darkens. Runs in the page. */
 export async function lookAtCards(shot) {
   const image = new Image(), wrong = [], INK = [29, 26, 22];
   image.src = shot;
@@ -126,6 +126,7 @@ export async function lookAtCards(shot) {
       const lights = high => across.map(x => light(at(left + x * width, top + high / 180 * height)));
       const line = [162, 163, 164].map(lights).reduce((a, b) => a.map((v, i) => Math.min(v, b[i]))), bar = lights(172), isBarred = line.every(v => v < .06) && bar.every(v => v > .08);
       if (isBarred !== (slot.dataset.trump === 'true')) wrong.push(`without its colours ${called} ${isBarred ? 'looks like a trump' : 'is no trump to be seen'}`);
+      if ([20, 60, 100, 140].every(high => lights(high).every(v => v < .06))) wrong.push(`${called} is empty`);
       // On each side in three places, and there within the first point; a card on a broken point is put on a whole one.
       const sides = [.2, .5, .8].flatMap(part => [[0, part, 1, 0], [1, part, -1, 0], [part, 0, 0, 1], [part, 1, 0, -1]]);
       if (number < 3 && !sides.every(([x, y, dx, dy]) => [-.25, .25, .75].some(within => isNear(at(left + x * width + dx * within, top + y * height + dy * within), INK, 20)))) wrong.push(`${called} has no edge`);

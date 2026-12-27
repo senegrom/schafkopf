@@ -2,8 +2,8 @@
  * test-results/pictures, with each set of cards in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read; and with text twice as large that every button is still there. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
- * phones with more points for one of the page draw them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and
- * on a Mac in Safari's engine with that of the iPhone (.github/workflows/ci.yml), which ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
+ * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
+ * Safari's engine with that of the iPhone (.github/workflows/ci.yml), which ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
  *   node scripts/pictures.mjs [picture ...] */
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,9 @@ import { atRest, FONT, openWindow, WEBKIT, WINDOWS, wordsContrast } from './brow
 import { look, lookAtCards, lookAtPictures } from './look.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-results/pictures/`;
+// How many points a screen may have for one of the page besides two: many phones have three, and some that run Android a broken number, as laptops
+// do. Safari knows no broken ones.
+const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1.5] };
 const chosen = process.argv.slice(2);
 const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
 
@@ -81,12 +84,11 @@ try {
     }
     await browser.close();
   }
-  // Most phones have three points for one of the page, and some that run Android a broken number.
-  if (WINDOWS.some(([width]) => width === 390) && !chosen.length) for (const ratio of WEBKIT ? [3] : [3, 2.625]) {
-    const { browser, page, show } = await opened([390, 664], { ratio });
+  for (const [width, height] of WINDOWS) for (const ratio of chosen.length ? [] : RATIOS[width] ?? []) {
+    const { browser, page, show } = await opened([width, height], { ratio });
     for (const { id } of SETS) for (const name of ['speak', 'full']) {
       await show(name, id);
-      wrong.push(...(await page.evaluate(lookAtPictures, await shotOf(page, `${out}${id}/${name}-390x664-${ratio}x.png`))).map(what => `${name} with ${ratio} points for one, ${id}: ${what}`));
+      wrong.push(...(await page.evaluate(lookAtPictures, await shotOf(page, `${out}${id}/${name}-${width}x${height}-${ratio}x.png`))).map(what => `${name} with ${ratio} points for one, ${id}: ${what}`));
     }
     await browser.close();
   }
