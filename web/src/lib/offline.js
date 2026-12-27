@@ -80,8 +80,9 @@ async function keep() {
   watchUpdates(registration);
   update({ saved: await ask(worker, 'SCHAFKOPF_SAVED') });
   if (!state.saved) update({ saved: await ask(worker, 'SCHAFKOPF_SAVE') });
-  if (also.length) await ask(worker, 'SCHAFKOPF_KEEP', 3 * MINUTE, { files: also });
+  // Last, as these files may not come, and the worker of an earlier version does not know the question: nobody waits for a new version because of that.
   await lookForUpdate(registration);
+  if (also.length) await ask(worker, 'SCHAFKOPF_KEEP', 3 * MINUTE, { files: also });
 }
 
 // A download that failed is tried again by itself after five seconds, then

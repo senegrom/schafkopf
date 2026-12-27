@@ -1,4 +1,4 @@
-/** What the service worker of the built page stores: some files always, and the pictures of a set of cards once they are asked for. */
+/** What the service worker of the built page stores: some files always, and the pictures of every set of cards but the first once they are asked for. */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { filesOf } from '../src/lib/card-pictures.js';
@@ -10,7 +10,7 @@ export async function inventory() {
     /** The entries of a set's pictures, found by their contents. */
     ofSet: set => Promise.all(filesOf(set).map(async url => {
       const hash = createHash('sha256').update(await readFile(new URL(url))).digest('hex');
-      return later.find(entry => entry.hash === hash);
+      return [...always, ...later].find(entry => entry.hash === hash);
     })) };
 }
 

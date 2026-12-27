@@ -1,12 +1,14 @@
 /** Content-addressed inventory of the actual production output, written into its service worker. The network and its runtime are not on it: only those who play
  * against the network load them, and the page keeps them by itself (src/lib/kept-files.js). The pictures of the sets of cards are on a list of their own, as a
- * player needs only those of the cards he has chosen. */
+ * player needs only those of the cards he has chosen; but the first set, which everybody has who has not chosen, comes with the game. */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
+import { SETS } from '../src/cards/sets.js';
+import { filesOf } from '../src/lib/card-pictures.js';
 import { copyNetwork, copyRuntimeAssets } from './runtime-assets.mjs';
 
-const LATER = /^assets\/(whole|figures|signs)-[^/]+\.webp$/;
+const PICTURES = /^assets\/(whole|figures|signs)-[^/]+\.webp$/, hashOf = data => createHash('sha256').update(data).digest('hex');
 
 export async function buildOffline(root) {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(entry => !entry.isDirectory())
@@ -14,10 +16,11 @@ export async function buildOffline(root) {
   for (const needed of [/^index\.html$/, /^assets\/schafkopf_bg-[^/]+\.wasm$/]) if (!files.some(url => needed.test(url))) throw new Error(`Offline build has no file ${needed}`);
   const entries = await Promise.all(files.map(async url => {
     const data = await readFile(join(root, url));
-    return { url, hash: createHash('sha256').update(data).digest('hex'), bytes: data.length };
+    return { url, hash: hashOf(data), bytes: data.length };
   }));
   const worker = await readFile(new URL('../src/offline/service-worker.js', import.meta.url), 'utf8');
-  const always = entries.filter(({ url }) => !LATER.test(url)), later = entries.filter(({ url }) => LATER.test(url));
+  const first = await Promise.all(filesOf(SETS[0]).map(async url => hashOf(await readFile(new URL(url))))), isLater = ({ url, hash }) => PICTURES.test(url) && !first.includes(hash);
+  const always = entries.filter(entry => !isLater(entry)), later = entries.filter(isLater);
   await writeFile(join(root, 'sw.js'), worker.replace('/* OFFLINE_SITE */ null', JSON.stringify(always)).replace('/* OFFLINE_LATER */ null', JSON.stringify(later)));
   return { always, later };
 }

@@ -22,7 +22,7 @@ const files = new Map();
 /** Those that were asked for last. @type {Pictures | null} */
 let wanted = null;
 
-/** Where the pictures of a set are. @param {CardSet} set */
+/** Where the pictures of a set are. @param {Pick<CardSet, 'pictures'>} set */
 export const filesOf = ({ pictures }) => (pictures ? [pictures.whole, pictures.figures, pictures.signs].map(({ url }) => url) : []);
 
 /** One picture, asked for once, and again the next time if it did not come. @param {string} url */
@@ -44,22 +44,26 @@ function load(url) {
   return file;
 }
 
+/** Lets go of all pictures that are neither on the table nor asked for. */
+function forget() {
+  const kept = [...get(ready), wanted].flatMap(pictures => filesOf({ pictures }));
+  for (const url of files.keys()) {
+    if (kept.includes(url)) continue;
+    files.delete(url);
+    held.delete(url);
+  }
+}
+
 /** Loads the pictures of the chosen set, and lets those of any other go once these can be drawn. What did not come is asked for again the next time.
  * @param {CardSet} set @returns {Promise<void>} */
 export async function loadSet(set) {
   const { pictures } = set, urls = filesOf(set);
   wanted = pictures;
   if (get(ready)[0] !== (pictures ?? undefined)) {
-    try {
-      // Decoded before they are drawn, as a large one takes a moment.
-      await Promise.all(urls.map(url => load(url).then(image => image.decode())));
-    } catch { return; /* The cards that lie there stay until the next time. */ }
-    if (wanted !== pictures) return;
-    ready.set(pictures ? [pictures] : []);
+    // Decoded before they are drawn, as a large one takes a moment. Where one does not come, the cards that lie there stay until the next time.
+    const come = await Promise.all(urls.map(url => load(url).then(image => image.decode()))).then(() => true, () => false);
+    // By now another set may have been chosen, or this one a second time, whose pictures are still on their way.
+    if (come && wanted === pictures && urls.every(url => held.has(url))) ready.set(pictures ? [pictures] : []);
   }
-  for (const url of files.keys()) {
-    if (urls.includes(url)) continue;
-    files.delete(url);
-    held.delete(url);
-  }
+  forget();
 }

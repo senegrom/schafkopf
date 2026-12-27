@@ -156,7 +156,7 @@
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); if (session) seat(); }
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) seat(); }
     };
     // Whatever did not come without a connection is asked for again as soon as there is one.
     const online = () => { loadCards(); network.retry(); };

@@ -9,7 +9,7 @@
  * `strip` how high the letter and the sign stand on a small one. `pips` is how far below the top of its picture the highest sign beside the corner begins
  * on the 7 to 10, as a share of the height. `red` is for the letters of Herz.
  *
- * They are loaded only for whoever chooses the set. For the choice there is `preview`, the Eichel-Ober, the Gras-Unter and the Herz-Sau side by side as
+ * They are loaded only for whoever chooses the set; the first one's come with the game. For the choice there is `preview`, the Eichel-Ober, the Gras-Unter and the Herz-Sau side by side as
  * they lie in the hand. A set without pictures is drawn by the page itself.
  *
  * @type {import('../lib/types.ts').CardSet[]} */

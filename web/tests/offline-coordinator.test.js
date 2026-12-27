@@ -22,7 +22,7 @@ function page({ stored = false, active = true, online = true, waiting = null, su
   } });
   const own = state => worker(state, { SCHAFKOPF_SAVED: () => ({ value: device.stored }),
     SCHAFKOPF_SAVE: () => { if (faults.save) return faults.save; device.stored = true; return { value: true }; },
-    SCHAFKOPF_KEEP: () => faults.keep ?? { value: true } });
+    SCHAFKOPF_KEEP: () => faults.keep === 'unknown' ? null : faults.keep ?? { value: true } });
   const next = takes => worker('installed', { SCHAFKOPF_TAKE_OVER: () => takes === undefined ? null : { value: takes } });
   const registration = Object.assign(new EventTarget(), { scope, active: active ? own('activated') : null, installing: null, waiting: waiting && next(waiting.takes),
     async update() { looks++; await faults.slow; if (faults.update) throw faults.update; } });
@@ -97,6 +97,16 @@ test('the cards that are chosen are stored after the game, asked for once, and o
   p.api.keepAlso([]);
   await settle();
   assert.equal(p.kept.length, 3, 'the drawn cards need nothing');
+});
+
+test('an earlier version\'s worker, which does not know that question, keeps nobody from a newer version', async () => {
+  const p = page({ stored: true });
+  p.faults.keep = 'unknown';
+  p.api.keepAlso(['a']);
+  await p.start();
+  assert.deepEqual([p.state().saved, p.looks(), p.kept], [true, 1, [['a']]]);
+  await p.pass(3 * MINUTE);
+  assert.deepEqual(p.retries(), [5000], 'and it is asked again, as it may be the new one by then');
 });
 
 test('a page that starts without a connection finds the game that is on the device', async () => {

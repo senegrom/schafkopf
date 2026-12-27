@@ -65,17 +65,20 @@ test('a picture is fitted into its place, and cut out of its sheet to the point'
 
 /** Every card of every set from pictures, as small as can be, small and whole, as a trump or not. */
 function* faces() {
-  for (const { id, pictures } of PRINTED) for (const points of [28, WHOLE - .1, WHOLE]) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
-    yield { card, trump, pictures, isWhole: points === WHOLE, face: faceOf(card, trump, pictures, points), what: `${id}, card ${card} at ${points}${trump ? ', trump' : ''}` };
+  for (const { id, pictures } of PRINTED) for (const points of [18, 28, WHOLE - .1, WHOLE, 100]) for (let card = 0; card < 32; card++) for (const trump of [false, true]) {
+    yield { card, trump, pictures, isWhole: points >= WHOLE, face: faceOf(card, trump, pictures, points), what: `${id}, card ${card} at ${points}${trump ? ', trump' : ''}` };
   }
 }
 const isNumber = card => ![3, 4, 5, 7].includes(card & 7);
 
 test('nothing of a card lies outside of it, and nothing of a trump under its gold border', () => {
-  for (const { card, trump, isWhole, face: { ground, gold, prints, letter }, what } of faces()) {
+  for (const { card, trump, isWhole, face: { ground, gold, edge, prints, letter }, what } of faces()) {
     assert.equal(prints.length, isWhole || isNumber(card) ? 1 : 2, what);
-    assert.deepEqual([ground, gold > 4], ['#fbf6e8', trump], what);
-    for (const [x, y, wide, high] of [...prints.map(({ to }) => to), letter.box]) assert.ok(Math.min(x, y) >= gold && x + wide <= 100 - gold && y + high <= 180 - gold, `${what}: ${[x, y, wide, high]}`);
+    assert.deepEqual([ground, gold > 3], ['#fbf6e8', trump], what);
+    // The foot of a small card ends under the edge, which is a little wider there.
+    const rim = gold + edge - 1.01;
+    for (const [x, y, wide, high] of [...prints.map(({ to }) => to), letter.box]) assert.ok(Math.min(x, y) >= rim && x + wide <= 100 - rim && y + high <= 180 - rim, `${what}: ${[x, y, wide, high]}`);
+    assert.ok(letter.box[1] >= gold + edge + .5, `${what}: the letter lies on the border`);
   }
 });
 
@@ -89,11 +92,12 @@ test('the letter hides no sign: on a whole number card the first one begins belo
 
 test('a card is drawn in whole points of the screen, from its ground to its edge, and a picture that gets very small in two steps', t => {
   const steps = [], record = (canvas, name) => new Proxy({ canvas }, { get: (known, what) => known[what] ?? ((...given) => { steps.push([name, what, ...given]); }), set: (known, what, value) => { known[what] = value; return true; } });
-  globalThis.Path2D = class { roundRect() {} };
+  globalThis.Path2D = class { roundRect(x, y, wide, high, radius) { assert.ok(Math.min(wide, high, radius) >= 0, `${[x, y, wide, high, radius]}`); } };
   globalThis.document = { createElement: () => { const canvas = { getContext: () => record(canvas, 'sketch') }; return canvas; } };
   t.after(() => { delete globalThis.Path2D; delete globalThis.document; });
   // A card of the hand on a small phone, which has two points for one of the page, and one of a trick on a common phone, which has three.
-  for (const [points, wide, high, sketches] of [[36.6, 73, 132, 2], [96.3, 289, 520, 0]]) {
+  // And one of all tricks on the narrowest phone.
+  for (const [points, wide, high, sketches] of [[36.6, 73, 132, 2], [96.3, 289, 520, 0], [17.5, 18, 32, 2]]) {
     steps.length = 0;
     draw(record({ width: wide, height: high }, 'card'), faceOf(4, true, PRINTED[0].pictures, points), [100, 180]);
     const pictures = steps.filter(([name, what]) => name === 'card' && what === 'drawImage').map(step => step.slice(-4));
@@ -132,6 +136,18 @@ test('the drawn cards stand in until all pictures of the chosen set are there, w
   // Whoever changes his mind has what he chose last.
   await Promise.all([loadSet(set), loadSet(other)]);
   assert.deepEqual([get(ready), kept()], [[other.pictures], all(other)]);
+  // There and back again while it is on its way: it is ready only with its pictures.
+  const stop = ready.subscribe(([pictures]) => { for (const url of pictures ? filesOf({ pictures }) : []) assert.ok(held.has(url), url); });
+  await Promise.all([loadSet(set), loadSet(other), loadSet(set)]);
+  assert.deepEqual([get(ready), kept()], [[set.pictures], all(set)]);
+  // Where the last one does not come, nothing is kept of those before it.
+  const [, , third, fourth] = PRINTED;
+  lost = fourth.pictures.whole.url;
+  await Promise.all([loadSet(other), loadSet(third), loadSet(fourth)]);
+  // The others of the last one come after the one that is lost.
+  await new Promise(done => setTimeout(done, 20));
+  assert.deepEqual([get(ready), kept()], [[set.pictures], [...all(set), ...all(fourth).filter(url => url !== lost)].toSorted()]);
+  stop();
   await Promise.all([loadSet(set), loadSet(SETS.at(-1))]);
   assert.deepEqual([get(ready), kept(), SETS.at(-1).pictures], [[], [], null]);
 });

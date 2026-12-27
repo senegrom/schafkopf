@@ -8,16 +8,14 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SETS } from '../src/cards/sets.js';
 import { LOAD_UPDATE, MENU, PAGE } from '../src/lib/words.de.js';
 import { beforeLoad, browserChecks, CARDS_THERE, launchChrome, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { inventory, untilStored } from './inventory.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), pictures = join(web, 'test-results');
-const html = await readFile(join(web, 'dist/index.html'), 'utf8'), { worker, always, ofSet } = await inventory();
-// What everybody has after a first visit: the game, and the cards of whoever has not chosen any.
-const LIST = /^const FILES = (.*);$/m, files = [...always, ...await ofSet(SETS[0])];
+const html = await readFile(join(web, 'dist/index.html'), 'utf8'), { worker, always: files } = await inventory();
+const LIST = /^const FILES = (.*);$/m;
 const count = new Map(), refused = [], replaced = new Map(), headers = {};
 let away = false, dropped = null;
 const site = await serveSite({ headers, intercept(name, request) {
@@ -36,7 +34,7 @@ const askedInVain = () => refused.filter(address => address !== 'sw.js' && !(WEB
 function publishNext() {
   const body = html.replace('</title>', ' 2</title>'), hash = createHash('sha256').update(body).digest('hex');
   replaced.set('index.html', body);
-  replaced.set('sw.js', worker.replace(LIST, () => `const FILES = ${JSON.stringify(always.map(file => (file.url === 'index.html' ? { ...file, hash, bytes: Buffer.byteLength(body) } : file)))};`));
+  replaced.set('sw.js', worker.replace(LIST, () => `const FILES = ${JSON.stringify(files.map(file => (file.url === 'index.html' ? { ...file, hash, bytes: Buffer.byteLength(body) } : file)))};`));
 }
 
 const { check: run, report } = browserChecks(), browsers = new Set(), folders = [];

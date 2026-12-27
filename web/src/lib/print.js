@@ -33,12 +33,12 @@ function wholeCard({ suit, rank, isDark, figure, rim }, { whole, tab: [wide, hig
   if (figure < 0) {
     // A number would hide a sign of its card: so the picture is a little smaller there and stands at the foot, with its first sign below the number.
     const floor = 177 - rim, tall = Math.min(floor - rim, (floor - high - 1) / (1 - pips)), number = 24 * RANKS[rank].wide / 66;
-    return { box: [right - 3 - number, high / 2 - 11, number, 24], fields: [], prints: [{ url, from, to: fit([rim, floor - tall, across, tall], whole.wide, whole.high, 1) }] };
+    return { box: [right - 3 - number, (rim + high) / 2 - 12, number, 24], fields: [], prints: [{ url, from, to: fit([rim, floor - tall, across, tall], whole.wide, whole.high, 1) }] };
   }
   // A letter alone needs less of the corner than one on dark ground.
   const left = right + 2 - wide + (isDark ? 0 : 3);
   return {
-    box: [(left + right) / 2 - 11, high / 2 - 11, 22, 24], fields: [{ box: [left, 0, 100 - left, high], colour: isDark ? DARK : IVORY, round: 7 }],
+    box: [(left + right) / 2 - 11, (rim + high) / 2 - 12, 22, 24], fields: [{ box: [left, 0, 100 - left, high], colour: isDark ? DARK : IVORY, round: 7 }],
     prints: [{ url, from, to: fit([rim, rim, across, 180 - 2 * rim], whole.wide, whole.high, 0) }],
   };
 }

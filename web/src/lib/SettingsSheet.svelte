@@ -126,8 +126,11 @@
   @media (max-height: 500.98px) and (orientation: landscape) {
     h2 { margin-bottom: 2px; }
     p { margin-bottom: 4px; }
-    .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    .set { font-size: min(.9375rem, 2.1vw); }
+    .halves { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
+    .sets { gap: 6px; }
+    .set { padding-inline: 3px; font-size: min(.9375rem, 2vw); }
+    .chosen { padding-inline: 2px; }
+    .by { font-size: .8125em; line-height: 1.25; }
     .twice { margin-block: 4px; }
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }

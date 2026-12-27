@@ -218,9 +218,8 @@ try {
     const choose = async (page, set) => { await openSettings(page); await tap(page, choice(set.id)); };
     try {
       asked.clear();
-      const { page } = await openGame(own), others = new Set(later.map(({ url }) => url));
+      const { page, wrong } = await openGame(own), others = new Set(later.map(({ url }) => url));
       await isStored(page, first);
-      for (const { url } of await ofSet(first)) others.delete(url);
       assert.deepEqual([...asked].filter(name => others.has(name)), [], 'nobody has chosen another set');
       await choose(page, second);
       await hasOnTable(page, second);
@@ -244,6 +243,7 @@ try {
       away = false;
       await page.setOfflineMode(false);
       await hasOnTable(page, third);
+      assert.deepEqual(wrong, []);
     } finally {
       away = false;
       await own.close();

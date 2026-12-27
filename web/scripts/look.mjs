@@ -137,6 +137,10 @@ export async function lookAtCards(shot) {
       const isGold = goesAround(GOLD, [.75, 1.25]);
       if (isGold !== (slot.dataset.trump === 'true')) wrong.push(`${called} ${isGold ? 'looks like a trump' : 'has no gold border'}`);
       if (!isGold && !isVeiled && !goesAround(INK, [-.25, .25, .75])) wrong.push(`${called} has no edge`);
+      if (isGold && !isVeiled) {
+        if (sides.some(([x, y, dx, dy]) => isNear(at(left + x * width + dx * .25, top + y * height + dy * .25), INK, 45))) wrong.push(`${called} has a dark line outside its border`);
+        if ([[0, 0], [1, 0], [0, 1], [1, 1]].some(([x, y]) => isNear(at(left + x * width + (x ? -.4 : .4), top + y * height + (y ? -.4 : .4)), GOLD, 45))) wrong.push(`${called} has square corners`);
+      }
       for (let high = 9; high < 180; high += 18) sum += lights(high).reduce((a, b) => a + b);
       const colour = { takes: [247, 242, 228], lifted: [109, 179, 255] }[ring];
       if (colour && !isNear(at(left - 1.5, top + height / 2), colour, 40)) wrong.push(`${called} has no ring`);
