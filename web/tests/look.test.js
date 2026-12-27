@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { pictures } from '../gallery/pictures.js';
 import { SETS } from '../src/cards/sets.js';
-import { cardName, OPPONENTS, STRONG } from '../src/lib/words.de.js';
+import { moreOf } from '../src/lib/screen.js';
+import { cardName, COUNTS, HELP_IS, KI, MARKS, needs, OPPONENTS, percent, percentSpoken, STRONG, SURE, TIPS_WHEN, TRUMPS } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
@@ -83,4 +84,95 @@ test('the settings say who plays against you, and more of the strong ones only w
   assert.deepEqual(chosen('settings-failed'), [['true', 'false'], STRONG.failed()]);
   assert.deepEqual(chosen('settings-simple'), [['false', 'true'], '']);
   assert.deepEqual(Object.keys(OPPONENTS), ['stark', 'einfach']);
+});
+
+/** What stands over the open dialog, or in it. */
+const sheet = html => html.slice(html.indexOf('<dialog')), table = html => html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+const isChecked = input => / checked/.test(input), isDisabled = input => / disabled/.test(input);
+
+test('a flag lies on its card or button, and is heard with the name of it', () => {
+  const flagged = Object.entries(pictures).filter(([, { picture }]) => Object.keys(picture.flags).length);
+  assert.ok(flagged.length > 25, `${flagged.length} pictures with flags`);
+  for (const [name, shown] of flagged) {
+    const html = table(drawn(shown)), { flags } = shown.picture, buttons = each(html, /(<button[^>]*>(?:(?!<\/button>).)*class="flag(?:(?!<\/button>).)*<\/button>)/gs);
+    // The flags of a hand that is asked for a word lie on the buttons, whose games may be picked already.
+    assert.equal(buttons.length, Object.keys(flags).length, name);
+    for (const [move, { kind, words, spoken }] of Object.entries(flags)) {
+      const own = buttons.filter(button => plain(button).includes(words) && (/class="flag[^"]*\bshare\b/.test(button) ? 'share' : 'tip') === kind);
+      if (move < 32) assert.ok(own.some(button => button.includes(`aria-label="${cardName(Number(move), shown.hand.trumps.includes(Number(move)))}, ${spoken}"`)), `${name}: ${cardName(Number(move))}`);
+      else assert.ok(own.some(button => plain(button).endsWith(`, ${spoken}`)), `${name}: ${words}`);
+    }
+  }
+  assert.match(drawn(pictures['tip-shares']), /aria-label="Gras-Unter, Trumpf, Tipp, 57 Prozent"/);
+  assert.match(drawn(pictures.tip), /aria-label="Gras-Unter, Trumpf, Tipp"/);
+});
+
+test('the tip is told in a line of its own, beside the one for all that is said and played', () => {
+  const lines = shown => each(drawn(shown), /<p class="visually-hidden" role="status">([^<]*)<\/p>/g);
+  assert.deepEqual([lines(pictures['tip-shares']).at(-1), lines(pictures['tip-ask']).at(-1)], ['Tipp: Gras-Unter, 57 Prozent.', '']);
+  assert.ok(!lines(pictures.tip)[0].includes('Tipp'));
+});
+
+test('the button for a tip is in the foot while cards are played and as you name a game, and else over the hand, and is the last to come to with the keys', () => {
+  const asks = shown => { const html = table(drawn(shown)); return [each(html, /<div class="([^"]*\bask\b[^"]*)"/g).map(classes => classes.split(' ')[0]), html.indexOf('class="ask') > html.indexOf('</footer>')]; };
+  assert.deepEqual(['tip', 'tip-name', 'tip-say', 'offer', 'turn'].map(name => asks(pictures[name])), [[['right'], false], [['left'], false], [['ask'], true], [['ask'], true], [[], false]]);
+  const button = shown => /<div class="[^"]*\bask\b[^"]*">(?:(?!<button).)*<button([^>]*)>/s.exec(drawn(shown))[1];
+  assert.deepEqual(['tip-ask', 'tip-turn', 'tip', 'offer'].map(name => { const own = button(pictures[name]); return [own.includes('aria-disabled="true"'), own.includes('aria-haspopup="dialog"')]; }), [[false, false], [true, false], [false, true], [false, true]]);
+});
+
+test('the menu says that help is on, and the settings lead to it', () => {
+  const menu = shown => /<button class="menu[^>]*aria-label="([^"]*)"[^>]*>((?:(?!<\/button>).)*)/s.exec(drawn(shown)).slice(1).map(part => plain(part));
+  assert.deepEqual([menu(pictures.turn), menu(pictures.tip)], [['Einstellungen', ''], ['Einstellungen, Hilfe an', 'Hilfe']]);
+  for (const [name, isOn] of [['settings', false], ['settings-help', true]]) assert.ok(plain(sheet(drawn(pictures[name]))).includes(HELP_IS(isOn)), name);
+});
+
+test('the sheet for help has one of three choices for the tips, says how it stands with the KI, and has no shares without tips', () => {
+  const look = name => {
+    const html = sheet(drawn(pictures[name])), [shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
+    return { when: each(html, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true'), line: /<p class="stands[^>]*>([^<]*)</.exec(html)[1], shares: [isChecked(shares), isDisabled(shares)], twice: [isChecked(twice), isDisabled(twice)] };
+  };
+  const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false];
+  assert.deepEqual(look('help'), { when: AUS, line: '', shares: [false, true], twice });
+  assert.deepEqual(look('help-on'), { when: WUNSCH, line: '', shares: [true, false], twice });
+  assert.deepEqual(look('help-first'), { when: WUNSCH, line: KI.first(8), shares: [false, false], twice });
+  assert.deepEqual(look('help-loading'), { when: IMMER, line: KI.loading(.41), shares: [false, false], twice });
+  assert.deepEqual(look('help-failed'), { when: IMMER, line: KI.failed(), shares: [true, false], twice });
+  // While there are no tips nobody has to know, and a size that is not known is not told.
+  const with_ = (settings, network) => /<p class="stands[^>]*>([^<]*)</.exec(sheet(drawn({ ...pictures.help, settings: { ...pictures.help.settings, ...settings }, network })))[1];
+  assert.deepEqual([with_({}, { state: 'loading', part: .41, size: 8 }), with_({ tips: 'immer' }, { state: 'loading', part: 0 }), with_({ tips: 'immer' }, { state: 'loading', part: 0, size: 7.2 }), with_({ tips: 'immer' }, { state: 'off', part: 0 })], ['', KI.loading(0), KI.first(8), '']);
+});
+
+test('behind a tip stands all that is said of it, and a bar for each share', () => {
+  for (const [name, shown] of Object.entries(pictures).filter(([, { held }]) => held.sheet === 'more')) {
+    const html = sheet(drawn(shown)), text = plain(html), { title, says, rows } = moreOf(shown.state, shown.held.tip);
+    for (const words of [title, ...says]) assert.ok(text.includes(words), `${name}: ${words}`);
+    assert.deepEqual(each(html, /<li[^>]*><span class="visually-hidden">([^<]*)</g), rows.map(({ words, part }) => `${words}, ${percentSpoken(part)}`), name);
+    assert.deepEqual(each(html, /style="width: ?([^;"]*)/g), rows.map(({ part }) => `${100 * part}%`), name);
+    assert.deepEqual(each(html, /<li class="([^"]*)"/g).map(classes => classes.includes('tip')), rows.map(({ isTip }) => isTip), name);
+    assert.equal(text.includes(SURE), rows.length > 0, name);
+    if (rows.length) assert.ok(text.includes(percent(rows[0].part)), name);
+  }
+});
+
+test('under what was said stand the trumps of the game, what the cards count and what is needed; before there is a game only what was said', () => {
+  const cards = html => each(html, /<li role="img" aria-label="([^"]*)"/g);
+  for (const name of ['said', 'said-wenz', 'longest-said']) {
+    const { state: { view } } = pictures[name], html = sheet(drawn(pictures[name])), text = plain(html);
+    assert.deepEqual(cards(html), view.trumps.map(card => cardName(card)), name);
+    assert.deepEqual([text.includes(TRUMPS), text.includes(COUNTS), text.includes(needs(view.game))], [true, !view.game.tout, true], name);
+  }
+  const early = sheet(drawn(pictures['said-early']));
+  assert.deepEqual([cards(early), plain(early).includes(TRUMPS), plain(early).includes('Ich spiele')], [[], false, true]);
+});
+
+test('every mark is explained beside a sample of it, which is not read out', () => {
+  const html = sheet(drawn(pictures.guide)), entries = each(html, /<div data-mark=("\w+"[^>]*>(?:(?!<\/dd>).)*)/gs);
+  assert.deepEqual(entries.map(entry => /"(\w+)"/.exec(entry)[1]), MARKS.map(({ mark }) => mark));
+  MARKS.forEach(({ mark, name, means }, index) => {
+    const entry = entries[index], isDrawn = entry.includes('aria-hidden="true"');
+    assert.ok(plain(entry).includes(name) && plain(entry).endsWith(means), mark);
+    assert.equal(isDrawn, !['ki', 'sure', 'prices', 'keys'].includes(mark), mark);
+  });
+  assert.deepEqual(each(html, /<span class="card([^"]*)"/g).map(classes => ['trump', 'veiled'].filter(mark => new RegExp(`\\b${mark}\\b`).test(classes))), [['trump'], [], [], ['veiled']]);
+  assert.deepEqual(each(html, /data-ring="(\w+)"/g), ['takes', 'lifted']);
 });
