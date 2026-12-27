@@ -34,7 +34,7 @@
         {/each}
       </div>
       <p class="by">{#each sets as set (set.id)}<span id="by-{set.id}" class:hidden={set.id !== settings.cards}>{set.by}</span>{/each}</p>
-      <div class="opponents" role="group" aria-labelledby="opponent">
+      <div class="row" role="group" aria-labelledby="opponent">
         <p id="opponent">{OPPONENT}</p>
         <div class="choice">
           {#each Object.keys(OPPONENTS) as Settings['opponent'][] as id (id)}<Button words={OPPONENTS[id]} pressed={settings.opponent === id} onpress={() => onopponent(id)} />{/each}
@@ -43,9 +43,11 @@
       </div>
     </section>
     <section>
-      <p id="pace">{PACE}</p>
-      <div class="paces" role="group" aria-labelledby="pace">
-        {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
+      <div class="row" role="group" aria-labelledby="pace">
+        <p id="pace">{PACE}</p>
+        <div class="choice paces">
+          {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
+        </div>
       </div>
       <label class="twice"><input type="checkbox" checked={settings.twice} onchange={event => ontwice(event.currentTarget.checked)} /><span>{TWICE}</span></label>
       {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if note}<p class="note" role="alert">{note}</p>{:else if !saved}<p class="note">{NOT_SAVED}</p>{/if}
@@ -85,30 +87,38 @@
   .by span { grid-area: 1 / 1; }
   .hidden { visibility: hidden; }
 
-  .opponents { display: grid; grid-template: 'name choice' auto 'stands stands' auto / auto 1fr; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
-  .opponents p { margin: 0; }
-  #opponent { grid-area: name; }
-  .choice { grid-area: choice; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  /* The line keeps its place while there is nothing to say, so that nothing moves as the network comes. */
-  .stands { grid-area: stands; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
-  .paces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  /* What can be chosen stands beside its name, and under it, if there is more to say, how it stands. That line keeps its place while it is empty, so
+     that nothing moves as the network comes. */
+  .row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
+  .row p { margin: 0; }
+  .row > p:first-child { min-width: 3.3em; }
+  .choice { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .row .stands { grid-column: 1 / -1; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
   .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .twice input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
   .twice input:checked { border-color: var(--gold-words); background-color: var(--gold-words); background-image: var(--tick); }
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  /* The smallest phone has room for all of it only so close together. */
-  @media (max-height: 600px) and (orientation: portrait) {
-    h2 { margin-bottom: 2px; }
-    p { margin-bottom: 4px; }
-    .by { margin-bottom: 6px; }
-    .opponents { margin-bottom: 4px; }
-    .twice { margin-block: 2px; }
-  }
   @media (min-width: 360px) {
     .sets { --small: 42px; }
     .many { --small: 30px; }
+  }
+  /* Three buttons need more room than a very narrow phone has beside a name. */
+  @media (max-width: 319.98px) { .paces { grid-column: 1 / -1; } }
+  /* Four sets of cards and all the rest have room on a phone, and in the window of a laptop, only so close together. */
+  @media (max-height: 680px) and (orientation: portrait), (min-width: 761px) and (max-height: 760px) {
+    h2 { margin-bottom: 2px; }
+    p { margin-bottom: 4px; }
+    .many { --small: 24px; }
+    .by { margin-bottom: 6px; }
+    .row { margin-bottom: 4px; }
+    .twice { margin-block: 2px; }
+  }
+  @media (max-height: 600px) and (orientation: portrait) {
+    .many { --small: 21px; gap: 6px; }
+    .many .set { padding-block: 5px 4px; }
+    .many .chosen { padding-block: 4px 3px; }
   }
   /* On its side the cards stand beside the rest. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -118,8 +128,9 @@
     .set { font-size: min(.9375rem, 2.6vw); }
     .twice { margin-block: 4px; }
     .halves :global(.button) { --button-inner: 2px; }
-    .opponents { grid-template-areas: 'name stands' 'choice choice'; gap: 2px 10px; margin-bottom: 2px; }
-    .stands { min-height: 0; font-size: .8125em; line-height: 1.25; }
+    .row { gap: 2px 10px; margin-bottom: 2px; }
+    .choice { grid-column: 1 / -1; }
+    .row .stands { grid-area: 1 / 2; min-height: 0; font-size: .8125em; line-height: 1.25; }
   }
   /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
