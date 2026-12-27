@@ -34,6 +34,12 @@ test('the files of the network are those on its list', async () => {
   }
 });
 
+test('the runtime is of the same release as the JavaScript that calls it', async () => {
+  const { version } = JSON.parse(await read('../node_modules/onnxruntime-web/package.json')), { dependencies } = JSON.parse(await read('../package.json'));
+  assert.ok((await read(`../${FILES.runtime.url}`)).includes(`\0${version}\0`), `web/network has another runtime than ${version}`);
+  assert.equal(dependencies['onnxruntime-web'], version, 'pinned, since a newer one would not fit');
+});
+
 test('the worker plays every decision of the recorded deals as the training did, from the same planes', async t => {
   const network = await networkInNode();
   assert.equal(network.said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');

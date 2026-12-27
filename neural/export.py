@@ -1,9 +1,10 @@
 """Writes a network as ONNX for the browser: what it plays, without the judge and without the reading of hands, which only serve the training.
 
-    python -m neural.export runs/third/mean.pt web/network/network.onnx
+    python -m neural.export runs/third/mean.pt network.onnx
 
 In go the planes (`observe.rs`, bytes) and the open moves (bytes, 0 or 1), out comes a number for every move, minus infinity for one that is
-not open: the largest is played. The file is checked with the processor's own runtime against the network itself, on positions of real deals."""
+not open: the largest is played. The file is checked with the processor's own runtime against the network itself, on positions of real deals.
+`neural.web` then puts it into the page."""
 from __future__ import annotations
 
 import argparse
