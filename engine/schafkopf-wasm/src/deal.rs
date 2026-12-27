@@ -92,6 +92,7 @@ pub struct Yes {
 #[derive(Clone, PartialEq, Debug, Serialize)]
 pub struct View {
     phase: String,
+    repeats: bool,
     dealer: usize,
     turn: Option<usize>,
     hand: Vec<Card>,
@@ -282,6 +283,7 @@ impl Deal {
         View {
             phase: code(game.phase),
             dealer: self.place(3),
+            repeats: self.repeats(),
             turn: self.next().map(|seat| self.place(seat)),
             hidden: game.hands[self.seat].count_ones() as usize - hand.len(),
             hand,
@@ -335,6 +337,11 @@ impl Deal {
     }
 
     /// Whether the person sees that this seat holds the called Sau: it is their own, or it has been played, or its holder said Re (R38, R40).
+    /// Whether what is asked now has been asked before the lead already: Kontra always, and Re if the Kontra came then (R43).
+    fn repeats(&self) -> bool {
+        self.game.on_table > 0 && (self.game.phase == Phase::Kontra || self.game.phase == Phase::Re && self.game.kontra_before_lead)
+    }
+
     /// What could be concluded beyond that is left to them.
     fn is_open(&self, partner: usize) -> bool {
         let played = self.game.called().is_some_and(|sau| self.game.played & bit(sau) != 0);
@@ -829,7 +836,8 @@ mod tests {
                         }
                     }
                     let view = deal.view();
-                    assert_eq!((view.phase.as_str(), view.turn), ("play", Some(place(leads))), "nothing more is asked");
+                    assert_eq!((view.phase.as_str(), view.turn, view.repeats), ("play", Some(place(leads)), false), "nothing more is asked");
+                    before.extend(questions.split_whitespace().map(|question| &question[..2]));
                     // Seat 1 holds the called Sau, and by its Re everybody sees it (R40).
                     let shown = seat == 0 || view.said.contains(&Said { place: place(0), word: Word::Re, class: 0, game: None });
                     assert_eq!((view.declarer, view.partner), (Some(place(2)), shown.then_some(place(0))));
@@ -885,6 +893,7 @@ mod tests {
         assert_eq!((names(&view.hand).as_str(), view.gap), ("HA H10 EA E9 GK G7 SA S8", 2), "sorted as for a Ruf");
         assert_eq!((view.sie.as_deref().map(names), names(&view.trumps)), (Some(all_eight.into()), all_eight.into()));
         assert_eq!((view.phase.as_str(), view.turn, view.declarer, view.holder, view.said), ("over", None, Some(1), None, vec![]));
+                let mut before = HashSet::new();
     }
 
     #[test]
@@ -892,6 +901,7 @@ mod tests {
         let mut deal = Deal::fresh(everything(), 0, 5).unwrap();
         let view = deal.view();
         assert_eq!((view.hand.len(), view.hidden, deal.choices()), (4, 4, vec![PASS, KNOCK]));
+                        assert_eq!(view.repeats, before.contains(&question[..2]), "{lead} | {second}: {question}");
         deal.play(KNOCK).unwrap();
         for _ in 0..3 {
             deal.play(PASS).unwrap();

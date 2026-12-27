@@ -32,7 +32,7 @@ const games = (...numbers) => numbers.map(game => NAME + game);
 /** One picture from what is special about it. `hand` is yours sorted for a game that is being named; `words` are put over what `show` says, by the
  * parts of a picture, and `seats` over what it says of each place. */
 function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, deal = 12, words = {}, seats = [], ...rest }) {
-  const state = { stage, choices, bill, deal, totals, window, anew: false, view: { phase: 'say', dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
+  const state = { stage, choices, bill, deal, totals, window, anew: false, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
   const all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...held }, picture = { ...show(state, all), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
@@ -61,7 +61,7 @@ export const pictures = {
   named: made({ stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }),
   'named-solo': made({ stage: 'named', view: { ...called, ...FOR_SOLO, dealer: 1, turn: 2, declarer: 3, game: SCHELLEN_SOLO, said: said([2, 'weiter'], [3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [3, 'game', 5, SCHELLEN_SOLO]) } }),
   'named-wenz': made({ stage: 'named', view: { ...called, ...FOR_WENZ, phase: 'play', declarer: 0, game: A_WENZ, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 4, A_WENZ]) } }),
-  first: made({ stage: 'play', view: { ...called, turn: 2, trick: trick('- GO - -', 1, 1) }, choices: [NO, KONTRA], window: 2800 }),
+  first: made({ stage: 'play', view: { ...called, repeats: true, turn: 2, trick: trick('- GO - -', 1, 1) }, choices: [NO, KONTRA], window: 2800 }),
   kontra: made({ stage: 'named', view: { ...called, phase: 're', stake: 2, declarer: 0, partner: null, trick: null, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [0, 'game', 1, GRAS], [3, 'kontra']) }, choices: [NO, KONTRA], window: 4200 }),
   turn: made(third),
   lifted: made({ ...third, held: { lifted: c('HO') } }),

@@ -27,7 +27,7 @@ test('the person sees the deal from their own place', () => {
   const game = { kind: 'ruf', suit: 1, tout: false };
   const deal = Deal.restore(RULES, 3, CARDS, MOVES.slice(0, 27));
   assert.deepEqual(deal.view(), {
-    phase: 'play', dealer: 0, turn: 0, hand: [20, 11, 27, 22, 17, 26], gap: 5, hidden: 0,
+    phase: 'play', repeats: false, dealer: 0, turn: 0, hand: [20, 11, 27, 22, 17, 26], gap: 5, hidden: 0,
     trumps: [4, 12, 20, 28, 3, 11, 19, 27, 23, 22, 21, 18, 17, 16],
     said: [said(1, 'spiele', { class: 1 }), said(2, 'weiter'), said(3, 'weiter'), said(0, 'weiter'), said(1, 'game', { class: 1, game }), said(0, 'kontra')],
     holder: 1, promised: 1, yes: null, game, declarer: 1, partner: 2, stake: 2,
@@ -60,6 +60,7 @@ test('asked for Kontra, whoever plays the next card may pick it, and nobody sees
   partner.play(NO);
   assert.deepEqual([partner.turn(), partner.view().turn, partner.choices()], [1, 0, []], 'still the next to play, and not asked any more');
   partner.free(); opponent.free();
+  assert.deepEqual([Deal.restore(RULES, 1, CARDS, AUCTION.slice(0, 5)).view().repeats, partner.view().repeats], [false, true], 'before the lead, and once more when the first card lies');
 });
 
 let state = 1;

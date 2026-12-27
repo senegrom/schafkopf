@@ -17,6 +17,8 @@ export interface Trick { cards: (number | null)[]; led: Place; best: Place }
 /** All that the person at the screen may know. */
 export interface View {
   phase: 'knock' | 'say' | 'name' | 'kontra' | 're' | 'tout' | 'play' | 'over';
+  /** Kontra or Re is asked for once more: before the first card it has been already. */
+  repeats: boolean;
   dealer: Place;
   /** Who speaks or plays next. In kontra, re and tout who plays the next card: who is asked shows nowhere. */
   turn: Place | null;

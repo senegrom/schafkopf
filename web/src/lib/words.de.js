@@ -100,10 +100,10 @@ export const NO = 'Nein';
 /** On the button that names your game, before you have picked one. */
 export const YOUR_GAME = 'Ich spiele …';
 
-// The line over the hand. Kontra is asked for once more when the first card lies.
+// The line over the hand. Kontra and Re are asked for once more when the first card lies.
 export const LINE = {
   speak: 'Spielst du?', higher: 'Hast du ein höheres Spiel?', name: 'Was spielst du?', lead: 'Du kommst raus', follow: 'Du bist dran',
-  kontra: 'Kontra?', stillKontra: 'Doch Kontra?', re: 'Re?', tout: 'Doch Tout?',
+  kontra: 'Kontra?', stillKontra: 'Doch Kontra?', re: 'Re?', stillRe: 'Doch Re?', tout: 'Doch Tout?',
   anew: 'Neu gegeben, der Stand bleibt',
 };
 /** @param {number} card */

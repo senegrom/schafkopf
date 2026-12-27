@@ -20,7 +20,7 @@ export class MadeUpDeal {
 
   #seat; #cards; #hands; #moves = []; #isFreed = false;
   #phase = 'say'; #turn = 0; #said = []; #holder = null; #n = null; #declarer = null; #partner = null;
-  #kontra = null; #re = null; #tricks = []; #table = [null, null, null, null]; #led = 0; #won = [0, 0, 0, 0]; #sie = null;
+  #kontra = null; #isEarly = false; #re = null; #tricks = []; #table = [null, null, null, null]; #led = 0; #won = [0, 0, 0, 0]; #sie = null;
 
   constructor(rules, seat, cards) {
     if (!rules || typeof rules.kontra !== 'boolean' || ![0, 1, 2, 3].includes(seat) || !isOnce(cards)) throw new Error('no such deal');
@@ -166,7 +166,7 @@ export class MadeUpDeal {
     if (doubles) say(isKontra ? 'kontra' : 're');
     this.#turn += 1;
     if (doubles && isKontra) {
-      this.#kontra = seat;
+      [this.#kontra, this.#isEarly] = [seat, !this.#lying()];
       this.#ask();
       return;
     }
@@ -204,7 +204,7 @@ export class MadeUpDeal {
     const seat = this.#seat, isYours = this.#phase === 'say' && this.#turn === seat, last = this.#tricks.at(-1);
     const isOpen = this.#partner !== null && (this.#partner === seat || this.#re === this.#partner || this.#shown());
     return {
-      phase: this.#phase, dealer: this.#place(3), turn: this.#place(this.#next()), ...this.sorted(), hidden: 0, said: this.#said.map(entry => ({ ...entry })),
+      phase: this.#phase, repeats: this.#lying() > 0 && (this.#phase === 'kontra' || (this.#phase === 're' && this.#isEarly)), dealer: this.#place(3), turn: this.#place(this.#next()), ...this.sorted(), hidden: 0, said: this.#said.map(entry => ({ ...entry })),
       holder: this.#place(this.#holder), promised: this.#holder === null ? 0 : 1, yes: isYours ? { word: this.#holder === null ? 'spiele' : 'auch', class: 1, least: 1 } : null,
       game: this.#sie ? { kind: 'sie', suit: null, tout: false } : this.#n === null ? null : gameOf(this.#n),
       declarer: this.#place(this.#declarer), partner: isOpen ? this.#place(this.#partner) : null,
