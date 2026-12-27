@@ -35,7 +35,8 @@ async function openGame(context, { pace = 'flott', seed = SEED, window = [390, 6
       t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    if (loads === 1) localStorage.setItem('schafkopf.settings.v1', JSON.stringify({ pace }));
+    // The engine's own player, whose moves hang on nothing but the cards; scripts/network-check.mjs plays against the network.
+    if (loads === 1) localStorage.setItem('schafkopf.settings.v1', JSON.stringify({ pace, opponent: 'einfach' }));
     if (loads === 1 && kept) localStorage.setItem('schafkopf.table.v1', JSON.stringify(kept));
     if (refuses) Object.defineProperty(globalThis, 'localStorage', { get() { throw new DOMException('refused', 'SecurityError'); } });
   }, seed, pace, kept, refuses);

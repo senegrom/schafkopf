@@ -49,6 +49,8 @@ async function open(browser, { offline = false, browserCache = false } = {}) {
   await page.setViewport({ width: 390, height: 664, hasTouch: true, isMobile: true });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.setCacheEnabled(browserCache);
+  // The network is kept by the page itself, which scripts/network-check.mjs looks at.
+  await page.evaluateOnNewDocument(() => localStorage.setItem('schafkopf.settings.v1', localStorage.getItem('schafkopf.settings.v1') ?? '{"opponent":"einfach"}'));
   if (offline) await page.setOfflineMode(true);
   await page.goto(`${site.url}?from=home-screen`, { waitUntil: 'domcontentloaded' });
   await started(page);
