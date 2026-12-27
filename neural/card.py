@@ -98,8 +98,8 @@ class Guard:
 
 
 #: How much all programs of this PC may have reserved together before a run is not added to them, in GB. Windows widens its page file as
-#: needed: on 26 December the limit went from 45 to 55 by itself.
-RESERVED_AT_MOST = 50.0
+#: needed: on 26 December the limit went from 45 to 55 by itself, and on the 27th it stood at 60.
+RESERVED_AT_MOST = 53.0
 
 
 def memory() -> tuple[float, float]:
