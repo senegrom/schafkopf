@@ -282,12 +282,13 @@ try {
       await openHelp(page);
       assert.equal(await networkOf(page), 'off');
       await tap(page, ON_REQUEST);
+      const begun = performance.now(), after = ms => wait(Math.max(0, begun + ms - performance.now()));
       await until(page, first => document.querySelector('dialog[open] .stands').textContent === first, KI.first(size), 5000);
       await atRest(page);
       await page.screenshot({ path: `${pictures}choose-first.png` });
-      await wait(2500);
+      await after(3200);
       assert.equal(await stands(), KI.first(size), 'for four seconds');
-      await wait(2500);
+      await after(5000);
       assert.equal(await stands(), KI.loading(FILES.runtime.bytes / (FILES.runtime.bytes + FILES.network.bytes)));
       await closeSheet(page);
       // Until it is there a press says how far it is.
