@@ -275,6 +275,12 @@ test('where a late answer was one too many, you hear that it took too long, and 
   network.stand('loading', 0);
   network.stand('ready');
   assert.deepEqual([stands(page), network.left.length], ['none null', 0], 'and as it comes back you may ask again');
+  // It may also go only after that.
+  page.adviser.want();
+  await fail(page, 'late');
+  assert.equal(stands(page), 'none late');
+  network.stand('failed');
+  assert.equal(stands(page), 'none failed');
   page.close();
 });
 
@@ -398,6 +404,20 @@ test('a tip for one table is none for another, even where both count their posit
   assert.deepEqual([stands(one), one.network.left.length], ['none null', 1]);
   one.close();
   other.close();
+});
+
+test('while the other network is loaded for the opponents there is no tip, one that is there stays, and one that was on its way comes from the other', async t => {
+  const clock = clockFor(t), page = await open(clock, SECOND_TRICK, { tips: 'immer' }), { network } = page, [card] = page.state.choices;
+  const change = async () => { network.stand('loading', 0); await settled(); };
+  await change();
+  assert.deepEqual([stands(page), network.left.length], ['none loading', 0]);
+  network.stand('ready');
+  assert.equal(network.left.length, 1);
+  await answer(page, { [card]: 1 });
+  await change();
+  network.stand('ready');
+  assert.deepEqual([stands(page), network.asked.length], ['there null', 2]);
+  page.close();
 });
 
 test('while the opponents become the simple ones, a tip goes on its way', async t => {
