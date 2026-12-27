@@ -77,9 +77,11 @@ test('the button says that a tip was asked for only where that takes longer than
     const page = await open(clock, SECOND_TRICK, { tips: 'wunsch' }), [card] = page.state.choices;
     page.adviser.want();
     clock.pass(ms);
+    // Whoever presses once more changes nothing.
+    page.adviser.want();
     await answer(page, { [card]: 1 });
     clock.pass(5000);
-    assert.deepEqual([told(page), new Set(page.tips.map(({ tip }) => tip.at)).size], [wanted, 1], `after ${ms} ms`);
+    assert.deepEqual([told(page), page.network.asked.length, new Set(page.tips.map(({ tip }) => tip.at)).size], [wanted, 1, 1], `after ${ms} ms`);
     page.close();
   }
 });
