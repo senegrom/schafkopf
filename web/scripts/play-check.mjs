@@ -164,7 +164,7 @@ try {
       const { page, wrong } = await openGame({ kept: { ...RESI_PLAYS, moves: [YES, NO, NO, NO, NAME + 2] } });
       assert.equal(await asked(page), 'say');
       const run = await page.evaluate(pressTwice, { selector: LEFT, gap }), evening = await record(page);
-      assert.deepEqual([yours(evening).map(({ phase, move }) => [phase, move]).slice(1), await waitsFor(page), await line(page)], [[['kontra', NO]], 'say', LINE.kontra], `${gap} ms apart`);
+      assert.deepEqual([yours(evening).map(({ phase, move }) => [phase, move]).slice(1), await waitsFor(page), await line(page)], [[['kontra', NO]], 'say', LINE.stillKontra], `${gap} ms apart`);
       assert.ok(run !== null && run < gap + 60, `the line over the second question begins anew, and has not run for ${run} ms`);
       assert.deepEqual(wrong, []);
     }

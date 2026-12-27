@@ -73,7 +73,7 @@
 </section>
 
 <style>
-  .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 7px; --size-seat: min(.9375rem, 4.6vw); --size-tag: min(.8125rem, 4.1vw);
+  .table { --seat: max(52px, var(--size-seat) * 2.4 + 12px); --drop: 28px; --between: 4px; --top: 2px; --inner: 6px; --size-seat: min(.9375rem, 4.6vw); --size-tag: min(.8125rem, 4.1vw);
     --size-bubble: min(.875rem, 4.4vw); container: table / size; position: relative; min-width: 0; min-height: 0; }
   @media (min-width: 360px) {
     .table { --seat: max(56px, var(--size-seat) * 2.4 + 12px); --drop: 40px; --between: 6px; --top: 4px; --inner: 9px; --size-seat: min(1.0625rem, 4.3vw); --size-tag: min(.9375rem, 3.75vw);
