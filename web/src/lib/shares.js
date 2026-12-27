@@ -1,0 +1,9 @@
+/** How much the network is for each open move. Of the numbers it gives the moves only the distances count: a move that has one more is as much as 2.718 of
+ * the other. The first is the one that the network plays, and of two alike the one that the engine counts first, as in the training.
+ * @param {Float32Array} ratings one for every move @param {Uint8Array} mask which of them are open @returns {import('./types.ts').Share[]} */
+export function shares(ratings, mask) {
+  const open = [...mask.keys()].filter(move => mask[move]), most = Math.max(...open.map(move => ratings[move]));
+  if (!Number.isFinite(most)) throw new Error('The network rates no open move');
+  const weights = open.map(move => Math.exp(ratings[move] - most)), all = weights.reduce((sum, weight) => sum + weight, 0);
+  return open.map((move, at) => ({ move, part: weights[at] / all })).sort((a, b) => ratings[b.move] - ratings[a.move]);
+}
