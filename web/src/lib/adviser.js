@@ -8,7 +8,8 @@
  * @typedef {ReturnType<typeof setTimeout>} Timer
  * What is known of one position until there is another. `abort` belongs to the question that is on its way, and the two timers go with it; `isWanted`: you
  * have asked for the tip yourself; `failure` is why the last question brought nothing, for as long as it stands with the network as it did then, `tried`.
- * @typedef {{ abort: AbortController | null, soon?: Timer, most?: Timer, isThere: boolean, isWanted: boolean, failure: Tip['missing'], tried: string | null }} Position */
+ * @typedef {{ abort: AbortController | null, soon?: Timer, most?: Timer, isThere: boolean, isWanted: boolean, failure: Tip['missing'],
+ *   tried: string | null }} Position */
 
 // The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", and from 34 on the games.
 const NO = 32, PLAY = 33, NAME = 34;
@@ -33,7 +34,8 @@ export class Adviser {
     this.#parts = parts;
   }
 
-  /** @param {State} state @param {Session} session */
+  /** With every picture, and when a setting or the network has changed (types.ts).
+   * @param {State} state @param {Session} session */
   look(state, session) {
     if (this.#isOver) return;
     const tips = this.#parts.when() ?? 'aus';
@@ -48,7 +50,8 @@ export class Adviser {
     if (!position.isThere && !position.abort) {
       const isUntried = position.tried !== network, missing = needless(state) ?? (!isUntried ? position.failure : network === 'ready' ? null : network);
       this.#tell(tipOf(state, { missing }));
-      // Each position asks once by itself, and again when it stands otherwise with the network: also one that has failed, as only a question brings it back.
+      // With "immer" each position is asked about once, and again as the network stands otherwise: also while it has failed, since only a question
+      // brings it back.
       if (tips === 'immer' && isUntried && (missing === null || missing === 'failed')) this.#ask();
     }
     // The time for Kontra begins with the tip that comes by itself. The session answers with another picture, for which this is called again.
@@ -72,6 +75,7 @@ export class Adviser {
     this.#session?.hold('tip', true);
   }
 
+  /** Nobody plays here any more, and nothing is told from now on. */
   drop() {
     this.#leave();
     this.#tell(null);
@@ -99,7 +103,7 @@ export class Adviser {
       if (position === this.#position && !position.isWanted) session.hold('tip', false);
     };
     const answer = session.peek(seen => found(seen, state, this.#parts.advise, { rank: 1, signal }));
-    if (answer) answer.then(all => come({ state: 'there', ...all }), error => come({ missing: error?.missing === 'dropped' ? null : error?.missing ?? 'failed' }));
+    if (answer) answer.then(all => come({ state: 'there', ...all }), error => come({ missing: reasonOf(error) }));
     else come({ missing: 'turn' });
   }
 
@@ -134,6 +138,10 @@ function needless({ choices, view: { phase } }) {
   return length > 1 ? null : length ? 'single' : 'turn';
 }
 
+/** Why there is no answer. Whatever else has gone wrong, it is as if the network were not there; and that nobody waits for an answer is no reason to be told.
+ * @param {any} error @returns {Tip['missing']} */
+const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'failed');
+
 /** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be. As you are
  * asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {import('./types.ts').Advise} advise @param {import('./types.ts').How} how
@@ -141,7 +149,11 @@ function needless({ choices, view: { phase } }) {
 async function found(seen, { view, choices }, advise, how) {
   const after = choices.includes(PLAY) ? seen.ifYes() : null;
   const advice = await advise(seen, how);
-  const game = after && await advise({ question: () => after, ifYes: () => null, counted: move => move, facts: () => null, strength: n => seen.strength(n) }, how);
+  const ahead = after && {
+    question: () => after, ifYes: () => null, counted: (/** @type {number} */ move) => move,
+    facts: () => null, strength: (/** @type {number} */ game) => seen.strength(game),
+  };
+  const game = ahead && await advise(ahead, how);
   if (advice.move < NO) return { advice, game, facts: seen.facts(advice.move), hand: null };
   return { advice, game, facts: null, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
 }
