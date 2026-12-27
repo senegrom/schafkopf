@@ -31,12 +31,12 @@
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 
-  // The network plays for the three once it is there, and until then and wherever it fails the engine's own player does.
+  // The network that is chosen plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
   const network = new NetworkPlayer(status => { networkStatus = status; });
   const opponent = opponents(() => settings.opponent, advised(network.play));
-  /** Loads the network, or lets it go, as the opponents are chosen. */
-  const seat = () => { if (settings.opponent === 'stark') network.start(); else network.stop(); };
+  /** Loads the network of the chosen opponents, or lets it go where they need none. */
+  const seat = () => { if (settings.opponent === 'einfach') network.stop(); else network.start(settings.opponent === 'gross' ? 'large' : 'network'); };
 
   let picture = $derived(now && show(now, held));
   let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);

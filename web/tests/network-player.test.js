@@ -13,7 +13,7 @@ globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
 
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
-async function evening(t, workers, { chosen = () => 'stark', seed = 3 } = {}) {
+async function evening(t, workers, { chosen = () => 'klein', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
   const network = new NetworkPlayer(({ state }) => states.push(state), () => {
@@ -22,7 +22,7 @@ async function evening(t, workers, { chosen = () => 'stark', seed = 3 } = {}) {
     if (next instanceof Error) throw next;
     return made.at(-1);
   });
-  network.start();
+  network.start('network');
   await settled();
   const opponent = opponents(chosen, advised(network.play));
   const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
@@ -169,7 +169,7 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   };
   /** After how many minutes each time. */
   const waits = from => born.slice(from).map((at, index, all) => Math.floor((at - all[index - 1]) / 60000)).slice(1);
-  network.start();
+  network.start('network');
   await settled();
   await pass(125);
   assert.deepEqual([waits(0), network.status.state], [[1, 2, 4, 8, 16, 30, 30, 30].slice(0, born.length - 1), 'failed']);
@@ -253,7 +253,7 @@ test('a browser too old for the worker, and a worker that breaks, leave the care
 });
 
 test('the choice of the opponents holds from the next move on, lets the network go and brings it back', async t => {
-  let opponent = 'stark';
+  let opponent = 'klein';
   const { network, made, pass, moves } = await evening(t, [{}, {}], { chosen: () => opponent });
   await pass(4000);
   opponent = 'einfach';
@@ -262,8 +262,8 @@ test('the choice of the opponents holds from the next move on, lets the network 
   await pass(4000);
   assert.deepEqual([made[0].hasEnded, made[0].asked, network.status], [true, asked, { state: 'off', part: 0 }]);
   assert.ok(moves.length > length + 4);
-  opponent = 'stark';
-  network.start();
+  opponent = 'klein';
+  network.start('network');
   await settled();
   await pass(4000);
   assert.ok(made.length === 2 && made[1].asked > 4);
@@ -273,13 +273,51 @@ test('without a network the player has no move at once, and with one he goes bef
   const clock = clockFor(t), { signal } = new AbortController(), worker = new MadeUpWorker(), network = new NetworkPlayer(() => {}, () => worker);
   const asked = n => ({ planes: Uint8Array.of(n), mask: Uint8Array.of(1, 1) }), play = n => network.play({ question: () => asked(n) }, signal);
   assert.ok(Number.isNaN(play(1)));
-  network.start();
+  network.start('network');
   assert.ok(Number.isNaN(play(1)));
   await settled();
   for (const n of [2, 3]) network.ratings(asked(n), { rank: 1, signal });
   const move = play(4);
   for (let answers = 0; answers < 3; answers++) { clock.pass(40); await settled(); }
   assert.deepEqual([worker.questions.map(({ planes }) => planes[0]), await move], [[2, 4, 3], 1]);
+});
+
+test('there is one network at a time: another one lets the first go, also on its way, and what that one still says is taken for nothing', async t => {
+  const { network, made, moves, pass } = await evening(t, [{ ms: 300 }, { loads: [{ loading: .5 }] }, { loads: [{ loading: .25 }], ms: 300 }]);
+  const loaded = () => [made.map(({ name }) => name), made.map(({ hasEnded }) => hasEnded), network.status];
+  while (!made[0].asked) await pass(20);
+  const { length } = moves;
+  network.start('network');
+  assert.equal(made.length, 1, 'it is there already');
+  network.start('large');
+  await settled();
+  assert.deepEqual(loaded(), [['network', 'large'], [true, false], { state: 'loading', part: .5 }]);
+  await pass(2000);
+  assert.ok(moves.length > length, 'the careful player has moved for the one that went, and goes on');
+  network.start('network');
+  await settled();
+  // As if they had spoken just before they were let go.
+  for (const gone of made.slice(0, 2)) gone.onmessage({ data: { ready: true } });
+  assert.deepEqual(loaded(), [['network', 'large', 'network'], [true, true, false], { state: 'loading', part: .25 }]);
+  made[2].say({ ready: true });
+  while (!made[2].asked) await pass(20);
+  const [{ id, mask }] = made[2].questions, open = [...mask], before = moves.length;
+  for (const gone of made.slice(0, 2)) gone.onmessage({ data: { id, ratings: Float32Array.from(open, (can, move) => (can ? -move : -Infinity)) } });
+  await pass(200);
+  assert.equal(moves.length, before, 'nobody moves before the right one has answered');
+  await pass(200);
+  assert.ok(moves.length > before && moves[before].move === last(open));
+});
+
+test('a large network that has failed is the one that is tried again', async t => {
+  const { network, made, pass } = await evening(t, [{}, { loads: [{ failed: 'network/large was not loaded' }] }, { loads: [{ failed: 'no memory' }] }, {}]);
+  network.start('large');
+  await settled();
+  assert.equal(network.status.state, 'failed');
+  await pass(65000);
+  network.retry();
+  await settled();
+  assert.deepEqual([made.map(({ name }) => name), network.status.state], [['network', 'large', 'large', 'large'], 'ready']);
 });
 
 test('an answer to a deal that is over moves nobody in the next one', async t => {

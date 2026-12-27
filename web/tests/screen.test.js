@@ -60,7 +60,7 @@ test('3, you speak: the harmless button left, and on the other one what it binds
   assert.deepEqual([picture.left, picture.right], [{ id: 'pass', words: 'Weiter', small: '', faint: false }, { id: 'yes', words: 'Ich spiele auch', small: 'mindestens Wenz', faint: false }]);
   const say = (word, level, least) => { const { right } = ask({ word, class: level, least }); return [right.words, right.small]; };
   assert.deepEqual(say('spiele', 1, 1), ['Ich spiele', '']);
-  assert.deepEqual(say('spiele', 1, 4), ['Ich spiele', 'mindestens Wenz'], 'a hand that can call no Sau');
+  assert.deepEqual(say('spiele', 1, 4), ['Ich spiele', 'Rufspiel geht nicht'], 'a hand that can call no Sau, and nobody plays yet');
   assert.deepEqual(say('selbst', 5, 5), ['Ich spiele selbst', 'mindestens Solo']);
   assert.deepEqual(say('haette', 5, 5), ['Ich hätte ein Solo', ''], 'the words say it already');
   assert.deepEqual(say('haette', 5, 8), ['Ich hätte ein Solo', 'mindestens Wenz-Tout']);

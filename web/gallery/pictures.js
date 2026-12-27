@@ -30,7 +30,7 @@ const NAME = 34, NO = 32, YES = 33, KONTRA = 57;
 const games = (...numbers) => numbers.map(game => NAME + game);
 
 /** What is set until somebody chooses, once the offers of help are over. */
-const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'stark', tips: 'aus', shares: false, offered: 3 };
+const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, offered: 3 };
 /** Every picture stands at one position, and a tip is for that. */
 const AT = 1;
 
@@ -60,6 +60,7 @@ const PLAIN = {
   dealt: made({ stage: 'dealt', view: { turn: 1 } }),
   others: made({ view: { turn: 2, holder: 1, promised: 1, said: said(RESI) } }),
   speak: made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES] }),
+  'speak-no-call': made({ view: { turn: 0, said: said([1, 'weiter'], [2, 'weiter']), yes: { word: 'spiele', class: 1, least: 4 } }, choices: [NO, YES] }),
   name: made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1, said: said([1, 'weiter'], [2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1]) }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22),
     hand: { ...MINE, trumps: RUF }, held: { picked: 1 } }),
   'name-first': made({ view: { phase: 'name', turn: 0, holder: 0, promised: 1 }, choices: games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22) }),
@@ -91,7 +92,8 @@ const PLAIN = {
   settings: made({ ...third, held: { sheet: 'settings' } }),
   'settings-update': made({ ...third, held: { sheet: 'settings', waits: true }, note: PAGE.otherWindows }),
   'settings-unsaved': made({ ...third, held: { sheet: 'settings' }, saved: false }),
-  'settings-loading': made({ ...third, held: { sheet: 'settings' }, network: { state: 'loading', part: 0.4 } }),
+  'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'gross' } }),
+  'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
   'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),

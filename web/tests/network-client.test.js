@@ -35,7 +35,7 @@ function client(t, workers = [{}]) {
     },
   };
 }
-const ready = async (t, workers) => { const made = client(t, workers); made.network.start(); await settled(); return made; };
+const ready = async (t, workers) => { const made = client(t, workers); made.network.start('network'); await settled(); return made; };
 
 test('the table goes before a tip, and a tip before a deal that is over; of equals the first that came; the worker has one question at a time, and each gets its own answer', async t => {
   const { ask, ended, pass, made } = await ready(t, [{ ms: 100 }]);
@@ -74,7 +74,7 @@ test('whoever gets no answer is told why: the network is not wanted, on its way 
   ask(TIP, 1);
   await settled();
   assert.deepEqual([whys(), made.length], [['off'], 0]);
-  network.start();
+  network.start('network');
   ask(TIP, 1);
   await settled();
   ask(TIP, 2);
@@ -143,6 +143,17 @@ test('a worker that says nothing keeps nobody for ever: each has his five second
   assert.deepEqual([ended.at(-1), made[0].hasEnded, network.status.state], [[3, 'late', 15000], true, 'failed']);
 });
 
+test('whoever waits as another network is chosen is told that one is on its way, and the next one is asked only what comes after', async t => {
+  const { network, ask, ended, pass, made } = await ready(t, [{}, { ms: 100 }]);
+  for (const n of [1, 2]) ask(TIP, n);
+  network.start('large');
+  await settled();
+  assert.deepEqual([ended.splice(0).map(([, answer]) => answer), made.map(({ name }) => name)], [['loading', 'loading'], ['network', 'large']]);
+  ask(TIP, 3);
+  await pass(100);
+  assert.deepEqual([ended.map(([n, move]) => [n, move]), made.map(({ asked }) => asked)], [[[3, 3]], [1, 1]]);
+});
+
 test('any question tries a network again that has failed, once its time has come', async t => {
   const { network, ask, ended, pass, made } = await ready(t, [{ loads: [{ failed: 'no connection' }] }, {}]);
   await pass(59000);
@@ -168,7 +179,7 @@ test('what is asked stays whole for whoever asks, and nothing of him stays behin
 
 test('it says how many megabytes have to come, from when the worker knows until they are there', async t => {
   const { network, states, made } = client(t, [{ loads: [{ loading: 0, size: 7 }, { loading: .25 }, { loading: .254 }] }]);
-  network.start();
+  network.start('network');
   await settled();
   made[0].say({ ready: true });
   made[0].onerror({ message: 'the script is gone' });

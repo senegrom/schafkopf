@@ -1,11 +1,12 @@
-/** The network, for whoever asks it: a worker loads it and answers one question after another. What waits, waits here, so that a question which nobody needs
- * any more never reaches the worker. The table is asked for first, then a tip, then a deal that is over. */
+/** The network that is chosen, for whoever asks it: a worker loads it and answers one question after another. What waits, waits here, so that a question
+ * which nobody needs any more never reaches the worker. The table is asked for first, then a tip, then a deal that is over. */
 import { FILES } from '../../network/files.js';
 import { deadline } from './awake.js';
 
 /** @typedef {import('./types.ts').NetworkStatus} NetworkStatus
  * @typedef {import('./types.ts').Question} Question
  * @typedef {import('./types.ts').Missing} Missing
+ * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one
  * A question, and whoever waits for its answer.
  * @typedef {{ asked: Question, rank: number, id: number, take: (ratings: Float32Array) => void, fail: (missing: Missing, why: string) => void }} Asking */
 
@@ -35,6 +36,8 @@ export class NetworkClient {
   #create; #onStatus;
   /** @type {Worker | null} */
   #worker = null;
+  /** @type {Name} */
+  #name = 'network';
   /** @type {NetworkStatus} */
   #status = { state: 'off', part: 0 };
   /** What waits, in the order in which it came. @type {Asking[]} */
@@ -63,9 +66,12 @@ export class NetworkClient {
     return this.#status;
   }
 
-  /** Loads the network, unless it is there or on its way. */
-  start() {
-    if (this.#worker) return;
+  /** Loads this network, unless it is there or on its way. Another one is let go first: a phone has hardly room for two.
+   * @param {Name} name */
+  start(name) {
+    if (this.#worker && this.#name === name) return;
+    this.#end('loading', 'Another network was chosen');
+    this.#name = name;
     this.#late = this.#failures = 0;
     this.#begin();
   }
@@ -82,7 +88,7 @@ export class NetworkClient {
       worker.onerror = event => { event.preventDefault?.(); if (this.#worker === worker) this.#fail(event.message || 'The worker did not start'); };
       worker.onmessageerror = () => { if (this.#worker === worker) this.#fail('The worker was not understood'); };
       const loader = new URL('../../runtime/ort-wasm-simd-threaded.mjs', import.meta.url).href;
-      worker.postMessage({ files: FILES, base: document.baseURI, loader, isAlone: !globalThis.navigator?.serviceWorker });
+      worker.postMessage({ files: FILES, name: this.#name, base: document.baseURI, loader, isAlone: !globalThis.navigator?.serviceWorker });
     } catch (error) {
       this.#fail(error instanceof Error ? error.message : String(error));
     }

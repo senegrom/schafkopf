@@ -1,7 +1,7 @@
-/** Large files that not every player needs: the network and its runtime. They are fetched once, checked by their SHA-256, and kept in a cache of their
+/** Large files that not every player needs: the networks and their runtime. They are fetched once, checked by their SHA-256, and kept in a cache of their
  * own, from which they come without a connection too. A file is kept piece by piece as it comes, so that a connection that breaks costs what has come no
- * second time. The service worker stores the rest of the game. These it brings only with a new version, where there are some already, and it lets the old
- * ones go once that version takes over (offline/service-worker.js). */
+ * second time. The service worker stores the rest of the game. These it brings only with a new version, where there are some already, and of the networks
+ * only the one that was played with last; and it lets the old ones go once that version takes over (offline/service-worker.js). */
 import { deadline } from './awake.js';
 
 /** @typedef {{ url: string, bytes: number, travels?: number, sha256: string }} KeptFile `travels` are the bytes that the server sends for it, compressed. */
@@ -19,13 +19,14 @@ const PIECE = 2 ** 20;
 /** A download that is silent for so long has stalled. */
 const SILENCE = 60000;
 
-/** The contents of these files, in their order. `onProgress` hears which part of all their bytes is there. `isAlone` says that no service worker lets go of
- * what an earlier version has kept, so that it has to be done here. `toCome` hears once, before anything is fetched, how many bytes have to come over the line.
- * @param {KeptFile[]} files @param {string} base the folder of the page @param {(part: number) => void} onProgress @param {(bytes: number) => void} toCome
- * @returns {Promise<Uint8Array[]>} */
-export async function keptFiles(files, base, onProgress, isAlone = false, toCome = () => {}) {
+/** The contents of these files, in their order. `onProgress` hears which part of all their bytes is there. `current` are all files of this version, where no
+ * service worker lets go of what an earlier one has kept, so that it has to be done here. `toCome` hears once, before anything is fetched, how many bytes
+ * have to come over the line.
+ * @param {KeptFile[]} files @param {string} base the folder of the page @param {(part: number) => void} onProgress @param {KeptFile[] | null} current
+ * @param {(bytes: number) => void} toCome @returns {Promise<Uint8Array[]>} */
+export async function keptFiles(files, base, onProgress, current = null, toCome = () => {}) {
   let hasBegun = false;
-  const load = () => { hasBegun = true; return loadAll(files, base, onProgress, isAlone, toCome); };
+  const load = () => { hasBegun = true; return loadAll(files, base, onProgress, current, toCome); };
   try {
     // Another window of the game may be loading the same files: it goes first, and this one finds them kept.
     if (globalThis.navigator?.locks) return await navigator.locks.request(cacheOf(base), load);
@@ -36,8 +37,15 @@ export async function keptFiles(files, base, onProgress, isAlone = false, toCome
   return load();
 }
 
-/** @param {KeptFile[]} files @param {string} base @param {(part: number) => void} onProgress @param {boolean} isAlone @param {(bytes: number) => void} toCome */
-async function loadAll(files, base, onProgress, isAlone, toCome) {
+/** Notes beside the files which network has played here last, by its name in network/files.js. The service worker reads it.
+ * @param {string} name @param {string} base */
+export async function notePlayed(name, base) {
+  const cache = await open(base);
+  await cache?.put(new URL('__network__/played', base).href, new Response(name)).catch(() => {});
+}
+
+/** @param {KeptFile[]} files @param {string} base @param {(part: number) => void} onProgress @param {KeptFile[] | null} current @param {(bytes: number) => void} toCome */
+async function loadAll(files, base, onProgress, current, toCome) {
   const cache = await open(base), keys = files.map(file => keyOf(file, base)), all = files.reduce((sum, { bytes }) => sum + bytes, 0);
   const contents = files.map(({ bytes }) => new Uint8Array(bytes)), kept = [];
   for (const [index, bytes] of contents.entries()) kept.push(await restored(cache, keys[index], bytes));
@@ -47,7 +55,7 @@ async function loadAll(files, base, onProgress, isAlone, toCome) {
     await complete(contents[index], kept[index], file, base, cache, keys[index], at => onProgress((before + at) / all));
     before += file.bytes;
   }
-  if (isAlone) await forget(cache, url => !keys.some(key => url.startsWith(key)));
+  if (current) await forget(cache, url => !current.some(file => url.startsWith(keyOf(file, base))));
   return contents;
 }
 

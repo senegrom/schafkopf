@@ -1,7 +1,7 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
 import {
-  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, noTip, only, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
+  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, NO_CALL, noTip, only, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -170,9 +170,13 @@ function foot({ stage, view, choices }, held) {
   return { left: taken > 0 && (stage === 'play' || stage === 'full') ? button('last', LAST_TRICK) : null, right: null, wide: false };
 }
 
-/** What "Ich spiele" binds you to, unless it is a Rufspiel or said in the words themselves.
+/** What "Ich spiele" binds you to, unless it is a Rufspiel or said in the words themselves. "Mindestens" is only for what somebody has said before: where
+ * your own hand is the reason it says so, or it would sound as if one of the others played.
  * @param {NonNullable<View['yes']>} yes */
-const small = yes => (yes.least > 1 && !(yes.word === 'haette' && yes.least === yes.class) ? atLeast(yes.least) : '');
+const small = yes => {
+  if (yes.least <= 1 || yes.word === 'haette' && yes.least === yes.class) return '';
+  return yes.word === 'spiele' ? NO_CALL : atLeast(yes.least);
+};
 
 /** @param {number[]} choices @param {Held} held */
 function naming(choices, held) {

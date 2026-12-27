@@ -18,9 +18,9 @@ Its source code: https://github.com/senegrom/schafkopf
 Parts of it come from Riichi Mahjong, by the same author and under the same
 licence: https://github.com/senegrom/mahjong
 
-The strong opponents are a network that this project has trained from nothing.
-A part of its layers is that of Mortal, Copyright (C) 2021-2022 Equim, from
-https://github.com/Equim-chan/Mortal, under the same licence.
+The strong opponents are two networks that this project has trained from
+nothing. A part of their layers is that of Mortal, Copyright (C) 2021-2022
+Equim, from https://github.com/Equim-chan/Mortal, under the same licence.
 
 After the licence follow the notices of the other work inside the game.
 
