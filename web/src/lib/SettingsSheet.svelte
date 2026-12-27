@@ -72,7 +72,7 @@
   .set:has(:focus-visible) { outline: 3px solid var(--gold-words); outline-offset: 2px; }
   .examples { display: grid; grid-template-columns: repeat(3, minmax(0, var(--small))); justify-content: center; gap: 4px; }
   .chosen { padding: 6px 4px 4px; border: 2px solid var(--gold-words); background: var(--words); color: var(--ink); }
-  i { position: absolute; right: -9px; bottom: -6px; width: 1.6em; height: 1.6em; border: 2px solid var(--sheet); border-radius: 50%; background: var(--gold-words) var(--tick) center / 1em no-repeat; }
+  i { position: absolute; right: -9px; bottom: -6px; width: min(1.6em, 24px); aspect-ratio: 1; border: 2px solid var(--sheet); border-radius: 50%; background: var(--gold-words) var(--tick) center / 62% no-repeat; }
   /* All of these lines take the same place, so that nothing moves as another set is chosen. */
   .by { display: grid; margin-bottom: 10px; font-size: .9375em; }
   .by span { grid-area: 1 / 1; }
