@@ -148,7 +148,7 @@ impl Look<'_> {
             };
             return (Some(about), seats(who), 0);
         }
-        if self.seeks(card) {
+        if self.makes_the_sau_come(card) {
             return (Some(About::Comes), vec![], 0);
         }
         if after.is_empty() {
@@ -165,8 +165,8 @@ impl Look<'_> {
         ((above & led & !game.played == 0).then_some(About::Top), vec![], 0)
     }
 
-    /// Whether this card, if it is led, makes somebody else bring the called Sau: she has to come when her suit is led for the first time.
-    fn seeks(&self, card: Card) -> bool {
+    /// Whether somebody else has to bring the called Sau if this card is led: she comes when her suit is led for the first time.
+    fn makes_the_sau_come(&self, card: Card) -> bool {
         let sau = self.game.called().filter(|sau| self.contract.group(card) & bit(*sau) != 0);
         !self.game.sought && sau.is_some_and(|sau| self.game.hands[self.seat] & bit(sau) == 0)
     }
@@ -327,7 +327,9 @@ mod tests {
             ["SA S10 S7 EA E7 GK G7 H7", "EO GO HO EU GU HA H10 S9", "SO SU HK G10 G9 G8 SK S8", "HU H9 H8 EK E10 E9 E8 GA"],
             &[
                 ("- + - - 11 - - - -", &["SA Top, 11: Fresh(3)", "S10 -, 10: Fresh(3)", "H7 Higher x13, 0: Draws"]),
-                ("SA - - - - S9", &["SK Ours, 15: Smears(4)", "S8 Ours, 11: Least"]),
+                // His last of the suit, but he has only followed with it.
+                ("SA - - - -", &["S9 Misses, 11"]),
+                ("S9", &["SK Ours, 15: Smears(4)", "S8 Ours, 11: Least"]),
                 ("SK", &["E10 Ours, 25: Smears(10)", "GA Ours, 26: Smears(11) Frees(1)", "E8 Ours, 15: Least", "HU Robs, 17", "H9 Robs, 15"]),
                 ("E10 S7 H10 S8", &["HU Takes, 12", "GA Misses, 21: Gives(11) Frees(1)", "H9 Misses, 10: Least"]),
                 ("HU", &["GA Top, 11: Frees(1) Fresh(1)", "EK -, 4: Fresh(0)", "H9 Higher x9, 0: Draws"]),
@@ -518,7 +520,10 @@ mod tests {
                 Does::Gives(given) if leads => is_worth(given) && brings_the_sau() && !game.declares(me),
                 Does::Gives(given) => is_worth(given) && ends.iter().all(|end| !is_mine(end.taker)),
                 Does::Lowest => facts.about == Some(About::Takes) && cards(open).any(higher),
-                Does::Least => !leads && !goes_over && cards(open).all(|other| points(other) >= points(card)),
+                Does::Least => {
+                    let (fewest, most) = (cards(open).map(points).min(), cards(open).map(points).max());
+                    !leads && !goes_over && fewest == Some(points(card)) && fewest < most
+                }
                 Does::Frees(suit) => suit == card >> 3 && group != trumps && hand & group == bit(card),
                 Does::Fresh(suit) => {
                     let was_led = |trick: &Trick| group & bit(trick.cards[trick.leader].unwrap()) != 0;
