@@ -9,7 +9,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { SETS } from '../src/cards/sets.js';
 import { RULES } from '../src/lib/settings.js';
-import { ALL_TRICKS, SAID, SETTINGS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, said as spoken, SAID, SETTINGS } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, WEBKIT, WINDOWS } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
@@ -127,6 +127,14 @@ async function kindOf(page) {
   return game && !sie ? 'table' : said.length ? 'words' : 'dealt';
 }
 
+/** Which Kontra or Re of the others is nowhere to be seen, at the seat of whoever said it, although no sheet lies over the table. */
+async function hidesDouble(page) {
+  if (await waitsFor(page) === 'sheet') return [];
+  const doubled = dealOf(await record(page)).view().said.filter(({ place, word }) => place && (word === 'kontra' || word === 're')).map(({ place, word }) => [place, spoken({ word })]);
+  return page.evaluate(doubled => doubled.filter(([place, words]) => ![...document.querySelectorAll(`[data-place="${place}"] :is(.tag, .bubble)`)].some(element => element.checkVisibility() && element.textContent.includes(words)))
+    .map(([place, words]) => `the ${words} of place ${place} is not to be seen`), doubled);
+}
+
 /** Photographs what is on the screen and looks it over. The five rows stand where they stood in the first picture. */
 async function photograph(table, kind) {
   const { page, wrong } = table, file = `${table.where}-${String(++table.number).padStart(2, '0')}-${kind}`;
@@ -135,6 +143,7 @@ async function photograph(table, kind) {
   table.rows ??= rows;
   if (rows.some((edge, at) => Math.abs(edge - table.rows[at]) > .5)) wrong.push(`${file}: the rows have moved from ${table.rows} to ${rows}`);
   for (const found of await page.evaluate(look, false)) wrong.push(`${file}: ${found}`);
+  for (const found of await hidesDouble(page)) wrong.push(`${file}: ${found}`);
   const shot = Buffer.from(await page.screenshot({ path: `${out}${file}.jpg`, type: 'jpeg', quality: 70 }));
   for (const found of await page.evaluate(lookAtPictures, `data:image/jpeg;base64,${shot.toString('base64')}`)) wrong.push(`${file}: ${found}`);
 }

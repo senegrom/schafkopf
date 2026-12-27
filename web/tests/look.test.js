@@ -50,6 +50,12 @@ test('the bill names the row of the totals, all tricks have the mark of the card
   assert.deepEqual([pictures.turn, pictures.dealt].map(shown => [plain(drawn(shown)).includes('Angesagt'), drawn(shown).includes('aria-haspopup="dialog"')]), [[true, true], [false, false]]);
 });
 
+test('red is for what binds you or takes something from you, and every other button is not', () => {
+  const red = Object.entries(pictures).filter(([, shown]) => /<button class="[^"]*\bcosts\b/.test(drawn(shown))).map(([name]) => name);
+  assert.deepEqual(red, Object.entries(pictures).filter(([, { picture }]) => picture.right && picture.wide).map(([name]) => name));
+  for (const name of ['bill', 'bill-sie', 'tricks', 'settings-update']) assert.match(drawn(pictures[name]), /<button class="[^"]*\bmain\b/, name);
+});
+
 test('the settings show every set of cards by its name, one of them chosen, and say who drew it', () => {
   for (const { id, by } of SETS) {
     const html = drawn({ ...pictures.settings, settings: { ...pictures.settings.settings, cards: id } }), sets = html.slice(html.indexOf('role="radiogroup"'));

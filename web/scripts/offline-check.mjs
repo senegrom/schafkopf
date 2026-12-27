@@ -70,15 +70,24 @@ const stored = page => until(page, async hashes => {
   return (await Promise.all(hashes.map(hash => cache.match(new URL(`__offline_content__/${hash}`, location.href).href)))).every(Boolean);
 }, files.map(file => file.hash));
 
+/** What the browser says of its worker, for the log. */
+const say = async (page, when) => WEBKIT && console.log(when, await page.evaluate(async () => {
+  const all = await navigator.serviceWorker.getRegistrations(), found = await navigator.serviceWorker.getRegistration();
+  const update = await found?.update().then(() => 'updates', String);
+  return JSON.stringify({ controlled: navigator.serviceWorker.controller?.state, all: all.map(({ active, waiting, installing, scope }) => [scope, active?.state, waiting?.state, installing?.state]), update, caches: await caches.keys() });
+}).catch(String), JSON.stringify([...count]), JSON.stringify(refused));
+
 try {
   await mkdir(pictures, { recursive: true });
   await check('the whole game is stored by itself, and starts in flight mode after the browser was closed', async () => {
     const folder = await profile(), first = await launch(folder), page = await open(first), before = await evening(page);
     await stored(page);
     if (!WEBKIT) await (await page.createCDPSession()).send('Network.clearBrowserCache');
-    await close(first);
+    await say(page, 'stored');
+    // The driver of Safari's engine keeps no worker from one start of the browser to the next.
+    if (!WEBKIT) await close(first);
     away = true; count.clear();
-    const cold = await open(await launch(folder), { offline: true });
+    const cold = await open(WEBKIT ? first : await launch(folder), { offline: true }).catch(async error => { await say(page, 'refused'); throw error; });
     assert.deepEqual(await evening(cold), before, 'the same cards');
     await cold.waitForSelector(CARDS_THERE);
     await cold.waitForSelector('footer.wide .left button', { timeout: 60000 });
@@ -93,9 +102,9 @@ try {
     const folder = await profile(), first = await launch(folder), page = await open(first, { opponent: 'stark' }), ready = 'main[data-network="ready"]';
     await page.waitForSelector(ready, { timeout: 60000 });
     await stored(page);
-    await close(first);
+    if (!WEBKIT) await close(first);
     away = true; count.clear();
-    const cold = await open(await launch(folder), { offline: true });
+    const cold = await open(WEBKIT ? first : await launch(folder), { offline: true });
     await cold.waitForSelector(ready, { timeout: 60000 });
     assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.errors], [[], []]);
   });
@@ -133,8 +142,11 @@ try {
     await stored(page);
     publishNext();
     if (WEBKIT) {
+      await say(page, 'published');
       await page.reload({ waitUntil: 'domcontentloaded' });
       await started(page);
+      await new Promise(done => setTimeout(done, 5000));
+      await say(page, 'loaded again');
     } else {
       await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
     }
