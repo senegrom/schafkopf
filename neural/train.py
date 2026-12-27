@@ -347,8 +347,7 @@ def main() -> None:
     if wanted := who_wants_the_card():
         print(f"the graphics card is wanted: {wanted}", flush=True)
         sys.exit(GAVE_WAY)
-    # Whoever starts a run has looked just before. Other programs take and give back a gigabyte within seconds, so that a second look asks for less.
-    if reason := too_little_memory(args.card_gb, least=3.0):
+    if reason := too_little_memory(args.card_gb):
         print(f"not now: {reason}", flush=True)
         sys.exit(GAVE_WAY)
     if bool(states(folder)) != args.resume:
