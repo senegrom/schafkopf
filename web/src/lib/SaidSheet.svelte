@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { Game, Said } from './types';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
@@ -9,11 +10,15 @@
   // All that was said in this deal, by whom and in order; and once the game is named, what every beginner asks: its trumps from the highest, what each card
   // counts, and what is needed to win. In a Tout no Augen are counted.
   let { said, game = null, trumps = [], onclose }: { said: Said[]; game?: Game | null; trumps?: number[]; onclose: () => void } = $props();
+
+  // Of a long auction the last words are in sight: the game, and a Kontra.
+  let list: HTMLElement;
+  onMount(() => { list.scrollTop = list.scrollHeight; });
 </script>
 
 <Sheet title={SAID} lists {onclose}>
   <h2>{SAID}</h2>
-  <ol class="list" style:--least={Math.min(said.length, 4)}>{#each said as entry, index (index)}<li><span>{NAMES[entry.place]}</span> <strong><Words words={words(entry)} /></strong></li>{/each}</ol>
+  <ol class="list" style:--least={Math.min(said.length, 6)} bind:this={list}>{#each said as entry, index (index)}<li><span>{NAMES[entry.place]}</span> <strong><Words words={words(entry)} /></strong></li>{/each}</ol>
   {#if game}
     <section>
       <h3 id="trumps">{TRUMPS}</h3>
@@ -26,7 +31,7 @@
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
-  /* Of a long auction the first words stay in sight. */
+  /* As many words as there are in most deals are always in sight. */
   ol { min-height: calc(var(--least) * (1.0625em * 1.35 + 4px)); }
   /* Where the longest word does not fit beside the name, the words go under it. */
   ol li { display: flex; flex-wrap: wrap; align-items: baseline; padding-block: 2px; font-size: 1.0625em; line-height: 1.35; }

@@ -40,7 +40,9 @@
   .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain; }
   .lists { display: flex; flex-direction: column; }
   .lists > :global(*) { flex: none; }
-  .lists > :global(.list) { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; }
+  /* Where the list goes on beyond its edge a shadow lies there: under covers that move with the list, so that they are over it at either end. */
+  .lists > :global(.list) { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
+    linear-gradient(#000b, transparent) top / 100% 12px, linear-gradient(transparent, #000b) bottom / 100% 12px; background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
   .buttons { flex: none; display: flex; gap: 10px; padding: 8px 16px 14px; }
   .buttons > :global(*) { flex: 1; }
   .tall { width: min(100vw, 560px); }
@@ -56,10 +58,11 @@
     dialog, .tall { width: 100vw; max-height: none; font-size: 1rem; }
     .sheet, .tall .sheet { flex-direction: row; height: var(--high); max-height: none; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); border: 0; border-radius: 0; }
     .content, .tall .content { flex: 1; min-width: 0; padding: 8px 14px; }
-    .lists > :global(.list) { flex: none; overflow: visible; }
     .buttons { flex-direction: column; justify-content: end; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
     .buttons > :global(*) { flex: none; }
   }
+  /* In a low window the whole sheet scrolls. */
+  @media (max-height: 500.98px) { .lists > :global(.list) { flex: none; overflow: visible; background: none; } }
   @keyframes rise { from { transform: translateY(48px); opacity: 0; } }
   @keyframes dim { from { opacity: 0; } }
 </style>

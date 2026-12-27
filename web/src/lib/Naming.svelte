@@ -43,18 +43,18 @@
 </div>
 
 <style>
-  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: 30px; --size-name: min(.9375rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
+  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: calc(30px - var(--flags) * .2); --under-flag: calc(2px + var(--flags) * .3); --size-name: min(.9375rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
     margin-left: calc(min(100cqw - 2 * var(--side), 520px) / -2); padding: 8px; overflow: auto; border: 1px solid var(--gold); border-radius: 14px; background: var(--felt-deep); box-shadow: 0 4px 18px #0005; }
   @media (min-width: 360px) {
-    .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: 32px; }
+    .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: calc(32px - var(--flags) * .2); }
   }
   @media (min-width: 761px) and (min-height: 501px) {
     .naming { --size-name: min(1rem, max(14px, 2.4vh)); }
   }
-  /* A flag stands half above its button, and a heading keeps clear of it. */
+  /* Half of a flag stands above its button and half lies on it: headings, signs and words keep clear of it. */
   h2 { margin: 0 2px calc(min(var(--flags) * .4, 5px) - 6px); color: var(--gold-words); font-size: var(--size-small); font-weight: 700; line-height: 16px; }
   .solo, .wenz, .sauen { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
-  button { position: relative; display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--row); padding: 2px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
+  button { position: relative; display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--row); padding: var(--under-flag) 2px 2px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
     font-size: var(--size-name); font-weight: 700; line-height: 1.2; white-space: nowrap; }
   .wenz button { min-height: var(--middle); font-size: var(--size-game); }
   .sauen button { min-height: var(--sau); }
@@ -66,7 +66,7 @@
 
   /* Where the page is enlarged as well, the hand has taken so much for the flags that the rows come closer together. */
   @media (orientation: portrait) {
-    @container table (max-height: 240px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 28px; padding: 6px; } }
+    @container table (max-height: 240px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 25px; padding: 6px; } }
   }
 
   /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. */
@@ -79,6 +79,6 @@
     .wenz button + button { grid-row: 2; grid-column: 16 / -1; }
     .sauen button { grid-row: 2; grid-column: span 5; }
     .sauen i { width: var(--sign); height: var(--sign); }
-    @container table (max-height: 116px) { .naming { --row: 44px; --middle: 44px; --sau: 44px; padding: 7px; } }
+    @container table (max-height: 116px) { .naming { --row: 44px; --middle: 44px; --sau: 44px; --sign: 18px; --under-flag: 5px; padding: 7px; } }
   }
 </style>

@@ -157,7 +157,8 @@ export async function wordsContrast(page, selector) {
             [left, top, right, bottom] = [Math.max(left, clip.left), Math.max(top, clip.top), Math.min(right, clip.right), Math.min(bottom, clip.bottom)];
           }
           found.push({ colour: getComputedStyle(parent).color, opacity, text: node.textContent.trim().slice(0, 40),
-            box: [left, top, right, bottom].map(edge => Math.round(edge * devicePixelRatio)) });
+            // Without the points at its edge that it has only a part of: another colour may begin there.
+            box: [Math.ceil(left * devicePixelRatio), Math.ceil(top * devicePixelRatio), Math.floor(right * devicePixelRatio), Math.floor(bottom * devicePixelRatio)] });
         }
       }
     }

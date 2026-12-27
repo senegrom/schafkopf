@@ -60,7 +60,8 @@
   /* At the side a button's two words stand one over the other. */
   footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; }
   footer:not(.wide) .ask { --button-inner: 6px; }
-  .wide { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+  /* Half of a flag lies on its button, and the words keep clear of it. */
+  .wide { --under-flag: calc(var(--flags) / 2 + 1px); grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
   .beside { grid-template-columns: 2fr 3fr; }
   .left { grid-column: 1; }
   .right { grid-column: 3; }

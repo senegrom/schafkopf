@@ -84,7 +84,7 @@
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
   <Foot left={picture.left} right={picture.right} ask={picture.ask?.place === 'corner' ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands ?? held.sheet !== null} {question} deal={now.deal}
     you={picture.seats[0]} onpress={on.press} />
-  {#if picture.ask?.place === 'corner'}{@const { id, words, faint } = picture.ask}<div class="ask"><Button {words} {faint} opens={id !== 'tip'} onpress={() => on.press(id)} /></div>{/if}
+  {#if picture.ask?.place === 'corner'}{@const { id, words, faint } = picture.ask}<div class="ask" class:above={picture.seats[0].words !== ''}><Button {words} {faint} opens={id !== 'tip'} onpress={() => on.press(id)} /></div>{/if}
 </main>
 <p class="visually-hidden" role="status">{told}</p>
 <!-- A tip often comes just after what it is about: said by a line of its own, neither takes the other's place. -->
@@ -105,11 +105,12 @@
   .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: var(--size-line); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
   /* As long as there are tips the hand has room for their flags above it, so that nothing moves as one comes. */
   .help { --flags: var(--flag); }
-  /* Where the foot asks something, the button for a tip is above it in the corner of the table, clear of what you have said last; and in line with the seats
-     on a wide screen. */
-  .ask { --side-button: 88px; position: absolute; grid-area: 2 / 1 / 3 / 2; z-index: 1; right: max(8px, (100% - 752px) / 2); bottom: clamp(36px, .28 * var(--high) - 88px, 64px); width: var(--side-button); }
-  @media (max-height: 500.98px) and (orientation: portrait) { .ask { --button-high: 44px; } }
-  @media (min-width: 360px) { .ask { --side-button: 96px; } }
+  /* Where the foot asks something, the button for a tip is above it in the lower right corner of the table: under the card there, which ends so far below the
+     middle, or on a lower table clear of what you have said last (`above`). On a wide screen it is in line with the seats. */
+  .ask { --side-button: 88px; --ends: 52px; --mine: 44px; position: absolute; grid-area: 2 / 1 / 3 / 2; z-index: 1; right: max(8px, (100% - 752px) / 2); bottom: min(64px, 50% - var(--ends) - var(--button-high) - 10px); width: var(--side-button); }
+  .above { bottom: max(var(--mine), min(64px, 50% - var(--ends) - var(--button-high) - 10px)); }
+  @media (max-height: 500.98px) and (orientation: portrait) { .ask { --button-high: 44px; --mine: 36px; } }
+  @media (min-width: 360px) { .ask { --side-button: 96px; --ends: 67px; } }
   @media (min-width: 360px) { .line { min-height: max(28px, var(--size-line) * 1.7); line-height: max(28px, var(--size-line) * 1.7); } }
   @media (min-width: 761px) and (min-height: 501px) {
     .line { min-height: max(32px, var(--size-line) * 1.8); line-height: max(32px, var(--size-line) * 1.8); }

@@ -42,16 +42,17 @@
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
-  /* Where a long word does not fit beside its sample, the words go under that. */
+  /* The rings around some samples need a little room at the edge. Large words go under their sample. */
+  .list { margin-inline: -4px; padding-inline: 4px; }
   .list > div { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding-block: 6px; line-height: 1.35; }
   dt { flex: none; width: 3.6em; font-weight: 700; }
-  dd { flex: 1 1 auto; width: min-content; }
+  dd { flex: 1 1 9em; }
   .sample { display: grid; justify-items: start; }
   .small { --ring-wide: 2px; width: 28px; margin: 2px; }
   b { padding: 1px .4em; border: 1px solid var(--gold-words); border-radius: 6px; background: var(--felt-deep); font-size: .875em; line-height: 1.3; }
   .next { padding: 3px .5em; border: 0; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
   svg { width: 24px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-  span.help { color: var(--gold-words); font-size: 12px; line-height: 14px; }
+  span.help { color: var(--gold-words); font-size: .75em; line-height: 1.15; }
   .sample > :global(.flag) { width: 36px; margin: 1px; }
   @media (hover: none), (pointer: coarse) { .list > [data-mark='keys'] { display: none; } }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
