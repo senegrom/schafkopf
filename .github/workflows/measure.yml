@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: in positions, options: --played 0 }
-          - { part: in play, options: --deals 0 }
+          - { part: in positions, options: --native --played 0 }
+          - { part: in play, options: --native --deals 0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,9 +45,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # The processor's own runtime, of the same release as the page's.
       - name: Install
         working-directory: web
-        run: npm ci --no-audit
+        run: |
+          npm ci --no-audit
+          npm install --no-save --no-audit --ignore-scripts "onnxruntime-node@$(node -p "require('./package.json').dependencies['onnxruntime-web']")"
       - name: Build WebAssembly
         working-directory: web
         run: npm run wasm
