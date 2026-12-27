@@ -19,11 +19,12 @@ function stored(storage) {
   }
 }
 
-/** Each setting is looked at by itself, so that one that cannot be read costs only itself.
+/** Each setting is looked at by itself, so that one that cannot be read costs only itself. The opponents that earlier versions called 'stark' are the small
+ * network, as they were, and nobody who has not chosen the large one is sent it.
  * @param {Storage | null} storage @returns {Settings} */
 export function readSettings(storage) {
   const { pace, twice, cards, opponent } = stored(storage);
-  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'einfach' ? opponent : 'stark', rules: RULES };
+  return { pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id, opponent: opponent === 'gross' || opponent === 'einfach' ? opponent : 'klein', rules: RULES };
 }
 
 /** Writes what the player has chosen into the record as it stands now, and nothing else: another window may have set the rest meanwhile, and what

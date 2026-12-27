@@ -1,5 +1,5 @@
-/** Content-addressed inventory of the actual production output, written into its service worker. The network and its runtime are on a list of their own: only
- * those who play against the network load them, and the page keeps them by itself (src/lib/kept-files.js). So are the pictures of the sets of cards, as a
+/** Content-addressed inventory of the actual production output, written into its service worker. The networks and their runtime are on a list of their own: only
+ * those who play against a network load them, and the page keeps them by itself (src/lib/kept-files.js). So are the pictures of the sets of cards, as a
  * player needs only those of the cards he has chosen; but the first set, which everybody has who has not chosen, comes with the game. */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -11,7 +11,7 @@ import { copyNetwork, copyRuntimeAssets } from './runtime-assets.mjs';
 
 const PICTURES = /^assets\/(whole|figures|signs)-[^/]+\.webp$/, hashOf = data => createHash('sha256').update(data).digest('hex');
 
-export async function buildOffline(root, network = Object.values(NETWORK)) {
+export async function buildOffline(root, network = NETWORK) {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(entry => !entry.isDirectory())
     .map(entry => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).filter(url => url !== 'sw.js' && !url.startsWith('network/')).sort();
   for (const needed of [/^index\.html$/, /^assets\/schafkopf_bg-[^/]+\.wasm$/]) if (!files.some(url => needed.test(url))) throw new Error(`Offline build has no file ${needed}`);
@@ -21,7 +21,7 @@ export async function buildOffline(root, network = Object.values(NETWORK)) {
   }));
   const worker = await readFile(new URL('../src/offline/service-worker.js', import.meta.url), 'utf8');
   const first = await Promise.all(filesOf(SETS[0]).map(async url => hashOf(await readFile(new URL(url))))), isLater = ({ url, hash }) => PICTURES.test(url) && !first.includes(hash);
-  const always = entries.filter(entry => !isLater(entry)), later = entries.filter(isLater), played = network.map(({ url, bytes, sha256 }) => ({ url, hash: sha256, bytes }));
+  const always = entries.filter(entry => !isLater(entry)), later = entries.filter(isLater), played = Object.entries(network).map(([name, { url, bytes, sha256 }]) => ({ name, url, hash: sha256, bytes }));
   const lists = { OFFLINE_SITE: always, OFFLINE_LATER: later, OFFLINE_NETWORK: played };
   await writeFile(join(root, 'sw.js'), Object.entries(lists).reduce((text, [name, list]) => text.replace(`/* ${name} */ null`, JSON.stringify(list)), worker));
   return { always, later };

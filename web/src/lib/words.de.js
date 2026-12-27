@@ -171,12 +171,14 @@ export const PACE = 'Tempo';
 export const PACES = { ruhig: 'ruhig', normal: 'normal', flott: 'flott' };
 export const TWICE = 'Karte zweimal antippen';
 export const OPPONENT = 'Gegner';
-/** The network, or the engine's own player. */
-export const OPPONENTS = { stark: 'stark', einfach: 'einfach' };
-/** Under that choice, where the strong ones do not play yet, or not now; `part` of what they need has come. Nobody has to know that it is a network. */
+/** The large network, the small one, and the engine's own player. */
+export const OPPONENTS = { gross: 'stark', klein: 'mittel', einfach: 'einfach' };
+/** Under that choice, where the chosen ones do not play yet, or not now; `part` of what they need has come. Nobody has to know that it is a network. Else
+ * what the strong ones would cost, so long as they are not chosen. */
 export const STRONG = {
   loading: (/** @type {number} */ part) => `Lädt: ${Math.floor(part * 100)} %, bis dahin einfach`,
   failed: () => 'Nicht geladen, es spielen die einfachen',
+  costs: (/** @type {number} */ bytes) => `${OPPONENTS.gross} braucht ${Math.round(bytes / 1e6)} MB`,
 };
 /** Over the sets of cards, whose own names stand in cards/sets.js. */
 export const CARDS = 'Karten';

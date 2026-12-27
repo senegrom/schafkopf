@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { advised } from '../src/lib/players.js';
+import { advised, opponents } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
@@ -44,6 +44,13 @@ test('in the last tricks the engine has the last word', async () => {
   const early = Deal.restore(RULES, 0, hands, [...first, ...played.slice(0, 7)]), open = [...early.question().mask].flatMap((can, move) => (can ? [move] : []));
   assert.ok(open.length > 1);
   for (const card of open) assert.equal(await network(card).player(early, signal), card);
+});
+
+test('either network is asked for its opponents\' moves, and none for those of the simple ones', () => {
+  for (const [chosen, moves] of [['gross', [WENZ]], ['klein', [WENZ]], ['einfach', [PASS, PLAY]]]) {
+    const move = opponents(() => chosen, () => WENZ)(deal([]), signal);
+    assert.ok(moves.includes(move), `${chosen}: ${move}`);
+  }
 });
 
 test('where the network has no move there is none, at once or once it has failed', async () => {

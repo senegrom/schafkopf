@@ -17,10 +17,11 @@ const base = 'https://test.invalid/schafkopf/', CACHE = 'schafkopf-offline-v1:/s
 const bodies = { 'index.html': '<html>Game</html>', 'app.js': 'game', 'engine.wasm': 'the rules of the game' };
 const inventory = files => Object.entries(files).map(([url, body]) => ({ url, hash: sha(body), bytes: Buffer.byteLength(body) }));
 const address = body => `${base}__offline_content__/${sha(body)}`;
-/** What a page that plays against the network keeps by itself. */
-const RUNTIME = 'the runtime', A_NETWORK = 'a network', NETWORK_CACHE = 'schafkopf-network-v1:/schafkopf/';
-const networkOf = body => ({ 'network/runtime.wasm': RUNTIME, [`network/network-${sha(body).slice(0, 12)}.bin`]: body });
+/** What a page that plays against a network keeps by itself, and its note of the one that has played last. */
+const RUNTIME = 'the runtime', A_NETWORK = 'a network', A_LARGE_ONE = 'a large network', NETWORK_CACHE = 'schafkopf-network-v1:/schafkopf/', NOTE = `${base}__network__/played`;
+const networkOf = (body, large = A_LARGE_ONE, runtime = RUNTIME) => ({ 'network/runtime.wasm': runtime, [`network/network-${sha(body).slice(0, 12)}.bin`]: body, [`network/large-${sha(large).slice(0, 12)}.bin`]: large });
 const networkAddress = body => `${base}__network__/${sha(body)}`;
+const named = entries => entries.map(entry => ({ name: /^network\/(\w+)/.exec(entry.url)[1], ...entry }));
 
 /** Time that passes only when a test moves it, for every timer of the worker. */
 function testClock() {
@@ -88,8 +89,8 @@ function worker({ files = bodies, later = {}, played = networkOf(A_NETWORK), cac
       assert.deepEqual({ ...options }, { type: 'window', includeUncontrolled: true });
       return windows.map(client);
     } } };
-  const all = { ...files, ...later, ...played }, lists = { OFFLINE_SITE: files, OFFLINE_LATER: later, OFFLINE_NETWORK: played };
-  vm.runInNewContext(Object.entries(lists).reduce((text, [name, list]) => text.replace(`/* ${name} */ null`, JSON.stringify(inventory(list))), template), {
+  const all = { ...files, ...later, ...played }, lists = { OFFLINE_SITE: inventory(files), OFFLINE_LATER: inventory(later), OFFLINE_NETWORK: named(inventory(played)) };
+  vm.runInNewContext(Object.entries(lists).reduce((text, [name, list]) => text.replace(`/* ${name} */ null`, JSON.stringify(list)), template), {
     self, URL, Request, Response, Map, Set, caches, crypto, AbortController, setTimeout: clock?.setTimeout ?? setTimeout, clearTimeout: clock?.clearTimeout ?? clearTimeout,
     fetch: async (url, init) => {
       const name = new URL(url.url ?? url).pathname.slice('/schafkopf/'.length);
@@ -216,12 +217,14 @@ test('a version that takes over while a newer one arrives lets go of nothing: th
   assert.deepEqual([next.caches.held(CACHE).length, next.caches.held(NETWORK_CACHE)[0]], [4, networkAddress('the newest network')]);
 });
 
-/** The caches of a device with this version, on which somebody has played against its network, which came in two pieces. */
-async function playedOn() {
+/** The caches of a device with this version, on which somebody has played against its networks, each of which came in two pieces. Without a note it is one of
+ * an earlier version, which had the small one alone. */
+async function playedOn(note = null) {
   const old = worker(), cache = await old.caches.open(NETWORK_CACHE);
   await old.install();
   assert.deepEqual([...old.counts.keys()].filter(name => name.startsWith('network/')), [], 'whoever has not asked for it is spared it');
-  for (const [key, piece] of [[networkAddress(RUNTIME), RUNTIME], [networkAddress(A_NETWORK), A_NETWORK.slice(0, 4)], [`${networkAddress(A_NETWORK)}/4`, A_NETWORK.slice(4)]]) await cache.put(key, new Response(piece));
+  const pieces = (note ? [A_NETWORK, A_LARGE_ONE] : [A_NETWORK]).flatMap(body => [[networkAddress(body), body.slice(0, 4)], [`${networkAddress(body)}/4`, body.slice(4)]]);
+  for (const [key, piece] of [[networkAddress(RUNTIME), RUNTIME], ...pieces, ...(note ? [[NOTE, note]] : [])]) await cache.put(key, new Response(piece));
   return { old, held: () => old.caches.held(NETWORK_CACHE) };
 }
 
@@ -240,6 +243,38 @@ test('a new version brings another network along where one is kept, for a first 
   assert.deepEqual([Object.fromEntries(same.counts), again.held()], [{ 'app.js': 1 }, before]);
 });
 
+test('of two networks a new version brings only the one that this device has played with last, with its runtime, and says so to the next version', async () => {
+  const newer = 'a newer runtime', better = networkOf('a better network', 'a better large one', newer), [runtime, small, large] = Object.keys(better);
+  for (const [note, url] of [['network', small], ['large', large]]) {
+    const { old, held } = await playedOn(note), before = held(), next = worker({ files: { ...bodies, 'app.js': 'new game' }, played: better, caches: old.caches });
+    await next.install();
+    assert.deepEqual(Object.fromEntries(next.counts), { 'app.js': 1, [runtime]: 1, [url]: 1 }, note);
+    assert.deepEqual(new Set(held()), new Set([...before, networkAddress(newer), networkAddress(better[url])]), note);
+    await next.activate();
+    assert.deepEqual(new Set(held()), new Set([NOTE, networkAddress(newer), networkAddress(better[url])]), note);
+    assert.equal(await (await (await next.caches.open(NETWORK_CACHE)).match(NOTE)).text(), note);
+  }
+});
+
+test('whoever tried the large network and went back is not sent the next one, and the old one goes; what a device keeps today stays where it is', async () => {
+  const files = { ...bodies, 'app.js': 'new game' }, tried = await playedOn('network'), next = worker({ files, played: networkOf(A_NETWORK, 'a better large one'), caches: tried.old.caches });
+  await next.install();
+  assert.deepEqual(Object.fromEntries(next.counts), { 'app.js': 1 });
+  await next.activate();
+  assert.deepEqual(tried.held(), [networkAddress(RUNTIME), networkAddress(A_NETWORK), `${networkAddress(A_NETWORK)}/4`, NOTE]);
+  // One that is still the same is let go of by nobody, whichever has played last.
+  for (const note of ['network', 'large']) {
+    const { old, held } = await playedOn(note), before = held(), same = worker({ files, caches: old.caches });
+    await same.install(); await same.activate();
+    assert.deepEqual([Object.fromEntries(same.counts), held()], [{ 'app.js': 1 }, before], note);
+  }
+  // Nor is one that the browser had no room for sent again with every version.
+  const { old } = await playedOn('large'), cache = await old.caches.open(NETWORK_CACHE), full = worker({ files, caches: old.caches });
+  for (const key of [networkAddress(A_LARGE_ONE), `${networkAddress(A_LARGE_ONE)}/4`]) await cache.delete(key);
+  await full.install();
+  assert.deepEqual(Object.fromEntries(full.counts), { 'app.js': 1 });
+});
+
 test('a network that does not come, or for which there is no room, stops no update', async () => {
   const files = { ...bodies, 'app.js': 'new game' }, played = networkOf('a better network');
   for (const refuses of [{ network: name => (name.startsWith('network/') ? new Response(null, { status: 404 }) : new Response(files[name])) }, { room: true }]) {
@@ -250,6 +285,16 @@ test('a network that does not come, or for which there is no room, stops no upda
     assert.deepEqual([await saved(next), held().length], [true, 3]);
     await next.activate();
     assert.deepEqual(held(), [networkAddress(RUNTIME)]);
+  }
+});
+
+test('a network that takes longer than an install may last holds up no update, and one that comes in time is brought', async () => {
+  for (const [every, brought] of [[10000, 1], [20000, 0]]) {
+    const { old, held } = await playedOn(), clock = testClock(), files = { ...bodies, 'app.js': 'new game' }, better = 'a better network';
+    const next = worker({ files, played: networkOf(better), caches: old.caches, clock, network: (name, init) => (name.startsWith('network/') ? trickle(better, clock, init.signal, every) : new Response(files[name])) });
+    assert.deepEqual(await overTime(clock, next.install()), { value: undefined });
+    assert.ok(brought ? clock.now() < 240000 : clock.now() >= 240000 && clock.now() < 245000, `it took ${clock.now()} ms`);
+    assert.deepEqual([await saved(next), held().length], [true, 3 + brought]);
   }
 });
 
@@ -325,13 +370,13 @@ test('the build writes every file it made into the worker, by its content, and r
   const files = { 'index.html': 'game', 'assets/index-hash.js': 'script', 'assets/schafkopf_bg-hash.wasm': 'engine', 'LICENSE.txt': 'licence', 'icons/schafkopf-192.png': 'acorn' };
   for (const [path, body] of Object.entries(files)) { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), body); }
   const cards = { 'assets/figures-hash.webp': 'heads', 'assets/signs-hash.webp': 'signs', 'assets/whole-hash.webp': 'cards' }, preview = { 'assets/preview-hash.webp': 'three cards' };
-  const network = [{ url: 'network/network-1.bin', bytes: 9, sha256: sha('a network'), planes: 205 }];
+  const network = { network: { url: 'network/network-1.bin', bytes: 9, sha256: sha('a network'), planes: 205 }, runtime: { url: 'https://elsewhere.invalid/runtime.wasm', bytes: 1, sha256: '00' } };
   await mkdir(join(root, 'network'));
   for (const [path, body] of Object.entries({ ...cards, ...preview, 'network/network-1.bin': 'a network' })) await writeFile(join(root, path), body);
   const first = await buildOffline(root, network), sorted = entries => entries.toSorted((a, b) => (a.url < b.url ? -1 : 1));
   assert.deepEqual(first, { always: sorted(inventory({ ...files, ...preview })), later: sorted(inventory(cards)) }, 'the pictures of a set of cards are for whoever chooses it');
   assert.deepEqual(await buildOffline(root, network), first, 'its own worker is not on the list, nor is the network');
-  const written = await readFile(join(root, 'sw.js'), 'utf8'), played = [{ url: 'network/network-1.bin', hash: sha('a network'), bytes: 9 }];
+  const written = await readFile(join(root, 'sw.js'), 'utf8'), played = [{ name: 'network', url: 'network/network-1.bin', hash: sha('a network'), bytes: 9 }, { name: 'runtime', url: 'https://elsewhere.invalid/runtime.wasm', hash: '00', bytes: 1 }];
   for (const [list, entries] of [['FILES', first.always], ['LATER', first.later], ['NETWORK', played]]) assert.ok(written.includes(`const ${list} = ${JSON.stringify(entries)};`), list);
   for (const [lost, said] of [['assets/schafkopf_bg-hash.wasm', /has no file .*wasm/], ['index.html', /has no file .*index/]]) {
     await rm(join(root, lost));
