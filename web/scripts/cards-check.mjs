@@ -22,12 +22,12 @@ let away = false, isLost = false;
 const PICTURE = /\.webp$/;
 const site = await serveSite({ intercept: name => (away || isLost && PICTURE.test(name) ? { status: 503 } : undefined) }), browser = await launchChrome();
 
-const phone = (width, height) => ({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const phone = (width, height, ratio = 2) => ({ width, height, deviceScaleFactor: ratio, isMobile: true, hasTouch: true });
 /** A page of the game in a phone's window; at first with these settings and this evening. */
-async function openGame(context, { settings = null, evening = null, size = [390, 664] } = {}) {
+async function openGame(context, { settings = null, evening = null, size = [390, 664], ratio = 2 } = {}) {
   const page = await context.newPage(), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
-  await page.setViewport(phone(...size));
+  await page.setViewport(phone(...size, ratio));
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.evaluateOnNewDocument(given => { for (const [key, text] of given) if (text && !localStorage.getItem(key)) localStorage.setItem(key, text); },
     [['schafkopf.settings.v1', settings], ['schafkopf.table.v1', evening && JSON.stringify(evening)]]);
@@ -166,21 +166,26 @@ try {
   });
 
   await check('all tricks lie there whole where a browser has little room for what it draws', async () => {
-    const deal = dealOf(EVENING), own = await launchChrome({ args: ['--force-gpu-mem-available-mb=16'] });
-    try {
-      while (deal.turn() >= 0) deal.play(deal.plain(.5));
-      const { page, wrong } = await openGame(own, { evening: { ...EVENING, moves: deal.record().moves } });
-      await page.waitForSelector('dialog[open]');
-      await ownPress();
-      await tap(page, `dialog[open] .buttons ::-p-text(${ALL_TRICKS})`);
-      await page.waitForSelector(`dialog[open][aria-label="${ALL_TRICKS}"]`);
-      await atRest(page);
-      const shot = Buffer.from(await page.screenshot({ path: `${results}cards-little-room.png` }));
-      assert.deepEqual([await page.$$eval('dialog[open] canvas', all => all.length), await page.evaluate(lookAtPictures, `data:image/png;base64,${shot.toString('base64')}`)], [32, []]);
-      assert.deepEqual(wrong, []);
-    } finally {
-      await own.close();
+    const deal = dealOf(EVENING), shots = [];
+    while (deal.turn() >= 0) deal.play(deal.plain(.5));
+    // Plenty; what Chrome takes on a phone with less than 2 GB; and so little that it leaves out words and buttons, but no card.
+    for (const room of [512, 96, 16]) {
+      const own = await launchChrome({ args: [`--force-gpu-mem-available-mb=${room}`] });
+      try {
+        const { page, wrong } = await openGame(own, { evening: { ...EVENING, moves: deal.record().moves }, ratio: 3 });
+        await page.waitForSelector('dialog[open]');
+        await ownPress();
+        await tap(page, `dialog[open] .buttons ::-p-text(${ALL_TRICKS})`);
+        await page.waitForSelector(`dialog[open][aria-label="${ALL_TRICKS}"]`);
+        await atRest(page);
+        shots.push(Buffer.from(await page.screenshot({ path: `${results}cards-room-${room}.png` })));
+        assert.deepEqual([await page.$$eval('dialog[open] canvas', all => all.length), await page.evaluate(lookAtPictures, `data:image/png;base64,${shots.at(-1).toString('base64')}`)], [32, []], `${room} MB`);
+        assert.deepEqual(wrong, []);
+      } finally {
+        await own.close();
+      }
     }
+    assert.ok(shots[1].equals(shots[0]), 'a weak phone shows the sheet as any other does');
   });
 
   await check('what is no longer on the list, or cannot be read, is the first set', async () => {
