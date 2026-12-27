@@ -704,6 +704,8 @@ The work of others inside the game, each part under the MIT licence:
     (https://github.com/serde-rs/serde)
   - onnxruntime-web and onnxruntime-common 1.31.1, and ONNX Runtime 1.31.1,
     which the network runs on: Copyright (c) Microsoft Corporation
+  - musl, the C library inside ONNX Runtime: Copyright (c) 2005-2020 Rich
+    Felker, et al.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in
@@ -737,6 +739,14 @@ für diese App bearbeitet. Vorlage: Sammlung Dr. Jürgen Kranich, Inv.-Nr. K 278
 https://commons.wikimedia.org/wiki/Special:PrefixIndex?prefix=SPKW-Q9072&namespace=6
 
 ==============================================================================
+
+The ONNX Runtime that this game hands out has only the operators that are named
+in web/runtime/reduced-ops.config of the game's source code. It was built from
+these sources, of which Eigen is under the Mozilla Public License 2.0 below:
+
+  - ONNX Runtime: https://github.com/microsoft/onnxruntime/tree/v1.31.1
+  - Eigen, with the changes in cmake/patches/eigen of ONNX Runtime:
+    https://gitlab.com/libeigen/eigen/-/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33
 
 What ONNX Runtime is built from, in its own list:
 
