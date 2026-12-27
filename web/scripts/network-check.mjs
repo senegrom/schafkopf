@@ -278,7 +278,8 @@ try {
   });
 
   await check('two windows and a page loaded again share one download', async () => {
-    const browser = await launch(), [one, other] = await Promise.all([open(browser), open(browser)]);
+    // Nobody moves in either: of two windows that play, one stops and lets its network go.
+    const browser = await launch(), [one, other] = await Promise.all([1, 2].map(() => open(browser, { deal: DEALS.kontra, isAway: true })));
     await Promise.all([stands(one, 'ready'), stands(other, 'ready')]);
     await one.reload();
     await stands(one, 'ready');
