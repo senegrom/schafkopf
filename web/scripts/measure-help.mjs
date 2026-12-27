@@ -11,11 +11,12 @@
  * another way, the deal is played once more from there, by the rule. Here no other cards have to be imagined: everybody has played as he always does, so
  * that the cards lie as often in any way as he could have thought. Up to the fourth trick the network decides alone; from the fifth on the engine counts.
  *
- *     node scripts/measure-help.mjs [--deals 512] [--played 20000] [--processes 4]
+ *     node scripts/measure-help.mjs [--deals 512] [--played 20000] [--processes 4] [--native]
  *
- * Each way takes an hour or two on a machine of GitHub's, where a push to the branch "measure" starts them (.github/workflows/measure.yml). With 0 deals the
- * positions are only asked for their tips, and with 0 played nothing is. It is written to test-results/help-measured.json and, to be read, to
- * help-measured.md. The engine has to be built (npm run wasm). */
+ * Each way takes an hour or two on a machine of GitHub's, where a push to the branch "measure" starts them (.github/workflows/measure.yml). `--native` takes
+ * the processor's own runtime, which is several times as fast (npm install --no-save onnxruntime-node). With 0 deals the positions are only asked for their
+ * tips, and with 0 played nothing is. It is written to test-results/help-measured.json and, to be read, to help-measured.md. The engine has to be built
+ * (npm run wasm). */
 import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
@@ -23,6 +24,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
 import { best } from '../src/lib/network-client.js';
+import { unpack } from '../src/lib/network-pack.js';
 import { advised } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
@@ -221,10 +223,31 @@ export const isWorse = ({ mean, error }) => mean < -2 * error;
 
 // ---- The work, in this process or in several.
 
+const IS_NATIVE = process.argv.includes('--native');
+/** The page's network on the processor's own runtime. */
+async function nativeNetwork() {
+  const { InferenceSession, Tensor } = await import('onnxruntime-node'), packed = readFileSync(new URL(`../${FILES.network.url}`, import.meta.url));
+  const session = await InferenceSession.create(unpack(new Uint8Array(packed)), { intraOpNumThreads: 1, interOpNumThreads: 1 });
+  return { async ratings({ planes, mask }) {
+    const { moves } = await session.run({ planes: new Tensor('uint8', planes, [1, planes.length / 32, 32]), legal: new Tensor('uint8', mask, [1, mask.length]) });
+    return moves.data;
+  } };
+}
+/** Both runtimes have to say the same, but for the last digits. */
+async function assertSame() {
+  const [one, other] = [await nativeNetwork(), await networkInNode()];
+  for (const position of POSITIONS) {
+    const { all, moves, open } = prepared(position), deal = Deal.restore(RULES, position.seat - 1, all, moves), [here, there] = [await one.ratings(deal.question()), await other.ratings(deal.question())];
+    deal.free();
+    const apart = Math.max(...open.map(move => Math.abs(here[move] - there[move])));
+    if (!(apart < 1e-3)) throw new Error(`${position.name}: the two runtimes are ${apart} apart`);
+  }
+}
+
 let decided;
 /** The strong opponent as the page has him: his move, and what the network says of all moves where he is asked. The engine is there already. */
 async function sitDown() {
-  const network = await networkInNode(), { signal } = new AbortController();
+  const network = await (IS_NATIVE ? nativeNetwork() : networkInNode()), { signal } = new AbortController();
   return async deal => {
     // Before it calls a Sau with a thin hand he asks the network once more, for the game.
     let ratings = null;
@@ -260,7 +283,7 @@ async function allDone(jobs, processes) {
     return done;
   }
   await Promise.all(Array.from({ length: Math.min(processes, jobs.length) }, () => new Promise((resolve, reject) => {
-    const child = fork(self, ['--works']);
+    const child = fork(self, ['--works', ...process.argv.filter(word => word === '--native')]);
     let at;
     const more = () => {
       const { value, done: isEnd } = next.next();
@@ -359,6 +382,7 @@ async function main() {
   const given = process.argv.slice(2), option = (name, other) => Number(given.includes(name) ? given[given.indexOf(name) + 1] : other);
   const deals = option('--deals', 512), played = option('--played', 20000), processes = option('--processes', availableParallelism());
   const begun = performance.now(), say = text => console.log(`${((performance.now() - begun) / 1000).toFixed(0)} s: ${text}`);
+  if (IS_NATIVE) await assertSame();
   decided = await sitDown();
   const { kinds, positions } = await inPositions(deals, processes, say), play = played ? await inPlay(played, processes, say) : { kinds: new Map(), bySureness: [] };
   const all = { network: FILES.network.sha256.slice(0, 12), deals, played, kinds: kinds.map(kind => ({ ...kind, play: play.kinds.get(kind.kind) ?? null })), bySureness: play.bySureness, positions }, text = written(all);
