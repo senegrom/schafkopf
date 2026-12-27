@@ -15,9 +15,14 @@ class Recorded:
     """`run` as a recording. It gets the inputs on the card and returns a tensor or a tuple of them; it must not ask the card for a number
     on the way. Networks and their gradients are used where they lie, so they may change but not move."""
 
+    #: All are recorded on one stream beside the usual one: only there does one recording find the room that another has left in their pool.
+    side: torch.cuda.Stream | None = None
+
     def __init__(self, run: Callable, examples: Sequence[torch.Tensor], pool) -> None:
         self.inputs = [example.clone() for example in examples]
-        side = torch.cuda.Stream()
+        if Recorded.side is None:
+            Recorded.side = torch.cuda.Stream()
+        side = Recorded.side
         # A few times as usual first: the card tries which way to compute is best, and that must not be in the recording.
         with torch.cuda.stream(side):
             for _ in range(3):

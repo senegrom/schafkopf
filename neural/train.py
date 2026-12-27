@@ -7,7 +7,8 @@ chance later in the deal, by anybody, is taken out of the measure move by move: 
 
 `runs/<name>/log.jsonl` gets a line a generation, and `latest.pt` can be gone on from with `--resume`. `mean.pt` is the mean of the last
 networks, which plays steadier than any of them. Every few generations both are measured against the plain player (`duel`), which the
-network never plays against while it learns.
+network never plays against while it learns; and the mean meets earlier means and other networks (`meeting`), for whoever beats a weak player
+does not show there whether he still gets better. Every `--keep-every` generations a mean is kept for good, in `versions`.
 
 This PC is shared. Twice a minute the run looks whether somebody else wants the card (`neural/card.py`), and if so it saves itself and
 ends, with an exit code that tells whoever starts it again. All its data lies on the card; Windows counts that as reserved on the PC as well, so `--card-gb`
@@ -20,6 +21,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -28,21 +30,16 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .arena import ACTIONS, CARDS, CAREFUL, ENGINE, LED, NAMES, NETWORK, ORACLE, PLAIN, PLANES, Arena
-from .card import RUNS, Guard, memory, only_one, too_little_memory, who_wants_the_card
-from .model import SHAPES, Combined, Shape, save
+from .arena import ACTIONS, CARDS, CAREFUL, ENGINE, LED, NAMES, NETWORK, ORACLE, PLANES, Arena
+from .card import RUNS, GiveWay, Guard, memory, only_one, own_memory, too_little_memory, who_wants_the_card
+from .matches import Place, duel, earlier, meeting
+from .model import SHAPES, Combined, read, save, shape_of
 from .recorded import Asked, Recorded
 
 #: A payment of a hundred is a value of one.
 SCALE = 100.0
-#: The deals of every duel, far from those that are learned from.
-DUEL_SEED = 10**12
 #: How a run ends that has given way.
 GAVE_WAY = 3
-
-
-class GiveWay(Exception):
-    """Somebody else wants the card."""
 
 
 def autocast():
@@ -114,8 +111,7 @@ def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, tr
         tables, seats, _ = arena.pending()
         if not len(tables):
             break
-        if guard.wanted():
-            raise GiveWay
+        guard.check()
         planes, hidden, legal = (torch.from_numpy(a).cuda(non_blocking=True) for a in arena.observe(tables))
         logits, worth = decide(planes, legal, hidden)
         gumbel = -torch.rand_like(logits).clamp_(1e-20, 1 - 1e-7).log_().neg_().log_()
@@ -280,48 +276,6 @@ def learn(teach: Recorded, optimiser: torch.optim.Optimizer, rollout: Rollout, a
     }
 
 
-@torch.no_grad()
-def match(players: dict[int, Asked], kinds: np.ndarray, seed: int, guard: Guard | None = None) -> dict[str, np.ndarray]:
-    """Plays one deal for each row of `kinds`, every network by its likeliest move."""
-    arena = Arena(len(kinds), seed, kinds)
-    while True:
-        tables, _, who = arena.pending()
-        if not len(tables):
-            return arena.results()
-        if guard and guard.wanted():
-            raise GiveWay
-        planes, hidden, legal = arena.observe(tables)
-        moves = np.empty(len(tables), np.uint8)
-        for kind, net in players.items():
-            rows = np.flatnonzero(who == kind)
-            if len(rows):
-                # The judge answers too, but only the moves are read.
-                logits, _ = net(*(torch.from_numpy(seen[rows]).cuda() for seen in (planes, legal, hidden)))
-                moves[rows] = logits.argmax(-1).cpu().numpy()
-        arena.step(tables, moves)
-
-
-def duel(net: Asked, deals: int, seed: int = DUEL_SEED, against: int = PLAIN, other: Asked | None = None, guard: Guard | None = None) -> dict:
-    """The network alone against three of the other kind, on the same deals from each of the four seats. Four of a kind would come out at
-    exactly nothing, so the mean is what the network is better by, in the units of the tariff (a Ruf is 20), a deal."""
-    players = {NETWORK: net} | ({against: other} if other else {})
-    gain, names, own = np.zeros(deals), np.zeros(len(NAMES)), []
-    for seat in range(4):
-        kinds = np.full((deals, 4), against)
-        kinds[:, seat] = NETWORK
-        results = match(players, kinds, seed, guard)
-        gain += results["payment"][:, seat] / 4
-        mine = results["declarer"] == seat
-        own.append(results["payment"][mine, seat])
-        names += np.bincount(results["name"][mine], minlength=len(NAMES))
-    own = np.concatenate(own)
-    return {
-        "gain": round(float(gain.mean()), 2), "error": round(float(gain.std() / deals**0.5), 2), "plays": round(len(own) / (4 * deals), 3),
-        "wins": round(float((own > 0).mean()), 3) if len(own) else None,
-        "named": {name: int(n) for name, n in zip(NAMES, names) if n},
-    }
-
-
 def states(folder: Path) -> list[Path]:
     """What the run has saved of itself, oldest first."""
     return sorted(folder.glob("state-*.pt"), key=lambda file: int(file.stem.removeprefix("state-")))
@@ -374,6 +328,9 @@ def main() -> None:
     parser.add_argument("--duel-every", type=int, default=10)
     parser.add_argument("--duel-deals", type=int, default=4096)
     parser.add_argument("--save-every", type=int, default=10)
+    parser.add_argument("--keep-every", type=int, default=50, help="how often a mean is kept, to be met by later ones")
+    parser.add_argument("--rivals", type=Path, nargs="*", default=(), help="other saved networks that every mean meets")
+    parser.add_argument("--meeting-deals", type=int, default=8192)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
@@ -400,7 +357,7 @@ def main() -> None:
         sys.exit(f"{args.name} was begun with the engine {state['engine']}, and this is {ENGINE}: set SCHAFKOPF_ENGINE to go on with its own")
     begin = state["generation"] if state else 0
     torch.manual_seed(args.seed * 1_000_003 + begin)
-    net = Combined(Shape(**{key: tuple(value) for key, value in state["shape"].items()}) if state else SHAPES[args.shape]).cuda().eval()
+    net = Combined(shape_of(state) if state else SHAPES[args.shape]).cuda().eval()
     plays, beside = two_parts(net)
     optimiser = torch.optim.AdamW([{"params": plays}, {"params": beside}], lr=args.lr, weight_decay=1e-4, fused=True)
     if state:
@@ -422,6 +379,17 @@ def main() -> None:
     pool = torch.cuda.graph_pool_handle()
     decide = Asked(net.decide, pool)
     decide(*blank_question(1))
+    # Whom a mean meets: earlier ones, and the other networks. One place for each shape is enough.
+    places = {}
+    for rival in (None, *args.rivals):
+        try:
+            shape = shape_of(read(rival)) if rival else net.shape
+        except Exception as fault:  # noqa: BLE001 - a rival that is missing or broken is none, and the run goes on without it
+            print(f"{rival} cannot be met: {fault}", flush=True)
+            continue
+        if shape not in places:
+            places[shape] = Place(shape, pool)
+            places[shape].asked(*blank_question(1))
     asked = torch.cuda.memory_reserved()
     for parameter in net.parameters():
         parameter.grad = torch.zeros_like(parameter)
@@ -429,19 +397,57 @@ def main() -> None:
     taught = torch.cuda.memory_reserved()
     store = Store(args.deals * Store.A_DEAL)
 
-    def note(**line) -> None:
-        print(json.dumps(line), file=log, flush=True)
-        print(json.dumps(line), flush=True)
+    versions = folder / "versions"
+    versions.mkdir(exist_ok=True)
 
-    def measure(generation: int) -> dict:
-        """Both networks against the plain player, and both as files to play with."""
+    def note(**line) -> None:
+        print(json.dumps(line, default=str), file=log, flush=True)
+        print(json.dumps(line, default=str), flush=True)
+
+    def is_due(generation: int) -> bool:
+        return generation % args.duel_every == 0 or generation == args.generations
+
+    def is_measured(generation: int) -> bool:
+        """The PC may have stopped in the middle of a line, so the log is searched and not read."""
+        with (folder / "log.jsonl").open(encoding="utf-8", errors="replace") as lines:
+            return any(line.startswith(f'{{"generation": {generation}, "duel"') for line in lines)
+
+    def tried(work: Callable, *given, **more) -> dict:
+        """What comes of it or, as nothing that only measures may end the learning, what went wrong."""
+        try:
+            return work(*given, **more)
+        except GiveWay:
+            raise
+        except Exception as fault:  # noqa: BLE001 - whatever it is, it stands in the log
+            return {"fault": f"{type(fault).__name__}: {fault}"[:300]}
+
+    def put_down(generation: int) -> dict:
+        """Both networks as files to play with, and now and then the mean for good."""
         save(net, folder / "latest.pt", generation=generation)
-        both = {"duel": duel(decide, args.duel_deals, guard=guard)}
         with mean.worn():
             save(net, folder / "mean.pt", generation=generation)
-            both["duel_mean"] = duel(decide, args.duel_deals, guard=guard)
-            both["duel_mean_careful"] = duel(decide, args.duel_deals, against=CAREFUL, guard=guard)
-        return both | {"memory": {"card": round(torch.cuda.max_memory_reserved() / 2**30, 1), "free_and_reserved": [round(gb, 1) for gb in memory()]}}
+            if generation % args.keep_every == 0 or generation == args.generations:
+                part = versions / f"{generation}.part"
+                save(net, part, generation=generation)
+                part.replace(versions / f"mean-{generation}.pt")
+        return {}
+
+    def meet(rival: Path) -> dict:
+        saved = read(rival)
+        return meeting(decide, places[shape_of(saved)].seat(saved), args.meeting_deals, guard=guard)
+
+    def measure(generation: int) -> None:
+        """Both networks against the plain player, and the mean against the careful one, earlier means and other networks. What learning has left
+        unused on the card is given back first, and what measuring leaves afterwards: the two need room of different sizes."""
+        torch.cuda.empty_cache()
+        both = tried(put_down, generation) | {"duel": tried(duel, decide, args.duel_deals, guard=guard)}
+        with mean.worn():
+            both["duel_mean"] = tried(duel, decide, args.duel_deals, guard=guard)
+            both["duel_mean_careful"] = tried(duel, decide, args.duel_deals, against=CAREFUL, guard=guard)
+            both["meets"] = {rival.stem: tried(meet, rival) for rival in (*args.rivals, *earlier(versions, generation))}
+        torch.cuda.empty_cache()
+        ever = torch.cuda.max_memory_reserved() / 2**30, torch.cuda.max_memory_allocated() / 2**30, own_memory()[1]
+        note(generation=generation, **both, memory={"card": round(ever[0], 1), "used": round(ever[1], 1), "mine": round(ever[2], 1), "free_and_reserved": [round(gb, 1) for gb in memory()]})
 
     recorded = [round(size / 2**30, 2) for size in (asked, taught, torch.cuda.memory_reserved())]
     note(run=args.name, engine=ENGINE, begins_at=begin, recorded_gb=recorded, **{key: value for key, value in vars(args).items() if key not in ("name", "resume")})
@@ -449,9 +455,9 @@ def main() -> None:
     try:
         if not begin:
             note(generation=0, duel=duel(decide, args.duel_deals, guard=guard))
-        elif begin == args.generations:
-            # The run had to give way in its last duel.
-            note(generation=begin, **measure(begin))
+        elif is_due(begin) and not is_measured(begin):
+            # The run had to give way in the middle of it.
+            measure(begin)
         for generation in range(begin, args.generations):
             began = time.perf_counter()
             lr, entropy, led = rates(args, generation)
@@ -467,8 +473,7 @@ def main() -> None:
             settle_norms(net, rollout.planes, args.batch)
             mean.add(args.mean)
             finished = generation + 1
-            measured = finished % args.duel_every == 0 or finished == args.generations
-            if measured:
+            if is_due(finished):
                 with mean.worn():
                     settle_norms(net, rollout.planes, args.batch)
             results = rollout.results
@@ -478,12 +483,11 @@ def main() -> None:
             line |= {"positions": len(rollout.action), "seconds": [round(played - began, 1), round(time.perf_counter() - played, 1)]}
             del rollout, results
             note(generation=finished, at=time.strftime("%H:%M:%S"), **line)
-            if measured:
-                note(generation=finished, **measure(finished))
-            if finished % args.save_every == 0 or finished == args.generations:
+            if finished % args.save_every == 0 or is_due(finished):
                 save_state(folder, finished, net, mean, optimiser)
-            if guard.wanted():
-                raise GiveWay
+            if is_due(finished):
+                measure(finished)
+            guard.check()
     except GiveWay:
         if finished and not (folder / f"state-{finished}.pt").exists():
             save_state(folder, finished, net, mean, optimiser)
