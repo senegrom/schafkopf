@@ -13,9 +13,13 @@ export class MadeUpNetwork {
   /** Is told of every change, as the page is. */
   onStatus = () => {};
 
-  constructor(state = 'ready') { this.status = { state, part: Number(state === 'ready') }; }
+  /** One that `isDeaf` goes on with a question though nobody waits for the answer any more. */
+  constructor(state = 'ready', { isDeaf = false } = {}) {
+    this.status = { state, part: Number(state === 'ready') };
+    this.isDeaf = isDeaf;
+  }
 
-  /** The questions that nobody has answered yet. */
+  /** The questions that wait for an answer. */
   get left() { return this.asked.filter(({ isOver }) => !isOver); }
 
   /** How it stands from now on. Where it is not ready, nobody gets an answer any more. */
@@ -28,14 +32,14 @@ export class MadeUpNetwork {
   /** `say` answers with so much for each of these moves, and `fail` with the reason why there is no answer. */
   ratings(asked, { rank, signal }) {
     const { state } = this.status;
-    if (state !== 'ready' || signal.aborted) return Promise.reject(no(signal.aborted ? 'dropped' : state));
+    if (state !== 'ready' || signal.aborted && !this.isDeaf) return Promise.reject(no(state === 'ready' ? 'dropped' : state));
     // The question goes to a worker with all it holds, and leaves nothing here.
     const { mask } = structuredClone(asked, { transfer: [asked.planes.buffer, asked.mask.buffer] });
     return new Promise((resolve, reject) => {
-      const end = then => value => { question.isOver = true; then(value); };
-      const question = { rank, signal, open: [...mask.keys()].filter(move => mask[move]), isOver: false,
-        say: end(parts => resolve(rated(mask, parts))), fail: end(missing => reject(missing instanceof Error ? missing : no(missing))) };
-      signal.addEventListener('abort', () => { if (!question.isOver) question.fail('dropped'); });
+      const answer = then => value => { question.isOver = question.isAnswered = true; then(value); };
+      const question = { rank, signal, open: [...mask.keys()].filter(move => mask[move]), isOver: false, isAnswered: false,
+        say: answer(parts => resolve(rated(mask, parts))), fail: answer(missing => reject(missing instanceof Error ? missing : no(missing))) };
+      if (!this.isDeaf) signal.addEventListener('abort', () => { question.isOver = true; reject(no('dropped')); });
       this.asked.push(question);
     });
   }

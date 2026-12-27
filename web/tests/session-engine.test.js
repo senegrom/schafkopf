@@ -2,23 +2,23 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { RULES } from '../src/lib/settings.js';
-import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
 import { clockFor } from './fixtures/clock.js';
+import { Deal } from './fixtures/engine.js';
 import { assertReloads, chance, doubles, record, sitDown } from './fixtures/evening.js';
 import { walk } from './fixtures/walk.js';
-
-await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 
 const EVENINGS = Number(process.env.EVENINGS ?? 60);
 
 test('the session plays with the built engine as it does with the made-up deal', async t => {
-  const clock = clockFor(t), seen = {};
+  const seen = {};
   for (let evening = 1; evening <= EVENINGS; evening += 1) {
+    const clock = clockFor(t);
     await walk(clock, evening, seen, Deal).catch(error => { throw new Error(`evening ${evening}`, { cause: error }); });
     assert.equal(clock.timers, 0, `evening ${evening} leaves nothing behind`);
+    t.mock.restoreAll();
   }
-  const rare = ['selbst', 'haette', 'kontra', 're', 'tout', 'full', 'bill', 'thrown', 'conflict', 'reload', 'silence'];
+  const rare = ['selbst', 'haette', 'kontra', 're', 'tout', 'full', 'bill', 'thrown', 'conflict', 'reload', 'silence', 'tip there', 'tip followed', 'taken back: choose', 'taken back: conflict'];
   assert.deepEqual(rare.filter(what => !seen[what]), [], `the walk has been everywhere: ${JSON.stringify(seen)}`);
 });
 

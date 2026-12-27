@@ -14,11 +14,6 @@ const [WEITER, SPIELE, KONTRA] = [32, 33, 57], NEIN = WEITER, RUF_EICHEL = 34, R
 const YOU_GIVE = { seat: 3, moves: [SPIELE, WEITER, WEITER, WEITER, RUF_GRAS] };
 const YOU_LEAD = { seat: 0, moves: [WEITER, SPIELE, WEITER, WEITER, RUF_SCHELLEN] };
 const SECOND_TRICK = { ...YOU_LEAD, moves: [...YOU_LEAD.moves, NEIN, NEIN, NEIN, NEIN, 0, NEIN, NEIN, NEIN, NEIN, 8, 16, 24] };
-const NO_ANSWER = new AbortController().signal;
-/** A network that nobody can tell that an answer is not wanted any more. */
-class Deaf extends MadeUpNetwork {
-  ratings(asked, how) { return super.ratings(asked, { ...how, signal: NO_ANSWER }); }
-}
 
 test.afterEach(() => {
   const { alive } = MadeUpDeal;
@@ -302,8 +297,8 @@ test('what answers another position is dropped, whatever has changed it, and nob
     'nobody plays here any more': page => page.close(),
     'another window': page => { page.other.session.choose(page.other.state.choices[0]); },
   };
-  for (const [name, change] of Object.entries(ways)) for (const network of [new MadeUpNetwork(), new Deaf()]) {
-    const clock = clockFor(t), site = browser(), page = await open(clock, SECOND_TRICK, { tips: 'wunsch', site, network });
+  for (const [name, change] of Object.entries(ways)) for (const isDeaf of [false, true]) {
+    const clock = clockFor(t), site = browser(), network = new MadeUpNetwork('ready', { isDeaf }), page = await open(clock, SECOND_TRICK, { tips: 'wunsch', site, network });
     page.other = await sitDown(clock, { site });
     page.adviser.want();
     clock.pass(300);
@@ -311,9 +306,8 @@ test('what answers another position is dropped, whatever has changed it, and nob
     const { at } = page.tip, [question] = network.left, [card] = page.state.choices;
     change(page);
     const { length } = page.tips;
-    if (question.isOver) assert.equal(question.signal.aborted, true, name);
-    else question.say({ [card]: 1 });
-    assert.ok(network instanceof Deaf || question.isOver, `${name}: the question is taken back`);
+    assert.deepEqual([question.signal.aborted, question.isOver], [true, !isDeaf], `${name}: the question is taken back`);
+    if (isDeaf) question.say({ [card]: 1 });
     await settled();
     assert.deepEqual([page.tips.slice(length).length, page.tip?.at === at, page.saved.tipped], [0, false, undefined], name);
     if (name !== 'your card' && name !== 'a new evening') assert.equal(page.tip, null, name);

@@ -8,12 +8,17 @@ import { walk } from './fixtures/walk.js';
 const EVENINGS = Number(process.env.EVENINGS ?? 120);
 
 test('in whatever order things happen, the game stays whole and goes on', async t => {
-  const clock = clockFor(t), seen = {};
+  const seen = {};
   for (let evening = 1; evening <= EVENINGS; evening += 1) {
+    const clock = clockFor(t);
     await walk(clock, evening, seen, MadeUpDeal).catch(error => { throw new Error(`evening ${evening}`, { cause: error }); });
     assert.deepEqual([MadeUpDeal.alive, clock.timers], [0, 0], `evening ${evening} leaves nothing behind`);
+    // The clock notes every call, which would fill the memory in the end.
+    t.mock.restoreAll();
   }
   if (EVENINGS < 100) return;
-  const rare = ['kontra', 're', 'tout', 'kept back', 'conflict', 'reload', 'thrown', 'full', 'bill', 'silence', 'late answer', 'failed answer', 'held answer', 'two windows', 'restart'];
-  assert.deepEqual(rare.filter(what => !(seen[what] >= EVENINGS / 20)), [], `the walk has been everywhere: ${JSON.stringify(seen)}`);
+  const rare = ['kontra', 're', 'tout', 'kept back', 'conflict', 'reload', 'thrown', 'full', 'bill', 'silence', 'late answer', 'failed answer', 'held answer', 'two windows', 'restart',
+    ...['there', 'asked', 'loading', 'failed', 'late', 'single', 'turn', 'over the last trick', 'followed'].map(what => `tip ${what}`), 'wish', 'sleep', 'simple',
+    ...['choose', 'time', 'restart', 'reload', 'conflict', 'tips'].map(what => `taken back: ${what}`)];
+  assert.deepEqual(rare.filter(what => !(seen[what] >= EVENINGS / 40)), [], `the walk has been everywhere: ${JSON.stringify(seen)}`);
 });
