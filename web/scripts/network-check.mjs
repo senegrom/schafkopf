@@ -1,0 +1,288 @@
+/** The network at the table of the built game, in Chrome. It comes once, is checked and kept, and makes every move of the other three; it is there without a
+ * connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the opponents lets it go and
+ * brings it back. The moves are held against the same network in Node. How long an answer takes is measured at the runner's own speed, and with the
+ * processor slowed down four and six times, as on a phone; the times are written to test-results/network-times.json. */
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FILES } from '../network/files.js';
+import { RULES } from '../src/lib/settings.js';
+import { NETWORK, OPPONENTS, SETTINGS } from '../src/lib/words.de.js';
+import { cards } from '../tests/fixtures/cards.js';
+import { networkInNode } from '../tests/fixtures/network-in-node.js';
+import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
+import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, waitsFor } from './game-page.mjs';
+import { serveSite } from './static-fixture-server.mjs';
+
+const results = fileURLToPath(new URL('../test-results/', import.meta.url));
+const { check: run, report } = browserChecks(), wait = ms => new Promise(done => setTimeout(done, ms));
+await mkdir(results, { recursive: true });
+const network = await networkInNode();
+
+/** What the server is asked for, and what it does with the files of the network: refuse them, hold them until `goOn`, or send others. */
+const count = new Map(), refused = [], replaced = new Map();
+let away = false, lost = false, held = null;
+const site = await serveSite({ headers: { 'Cache-Control': 'no-store' }, async intercept(name) {
+  count.set(name, (count.get(name) ?? 0) + 1);
+  if (away || lost && name.startsWith('network/')) { refused.push(name); return { status: 503 }; }
+  if (name === FILES.network.url) await held?.promise;
+  return replaced.has(name) ? { body: replaced.get(name) } : undefined;
+} });
+const browsers = new Set(), folders = [];
+async function launch(options) {
+  const browser = await launchChrome(options);
+  browsers.add(browser);
+  return browser;
+}
+const check = (name, body) => run(name, async () => {
+  [away, lost, held] = [false, false, null];
+  count.clear(); replaced.clear(); refused.length = 0;
+  try { await body(); } finally { held?.goOn(); for (const browser of browsers) await browser.close(); browsers.clear(); }
+});
+const asked = file => count.get(file.url) ?? 0;
+
+// Hands by seat, from the one who speaks first, and your seat. You play as the engine's careful player would. In the first deal Resi says Kontra against
+// you, in the second she plays and answers your partner's Kontra with a Re, and in the third you play a Solo and are asked for a Tout after a Kontra.
+const DEALS = {
+  kontra: { seat: 1, hands: ['E10 GA SO SA E8 E9 G7 HU', 'H7 S8 S9 SK GU H9 HA SU', 'G9 GO HO H10 E7 EU H8 S7', 'EK EA G8 G10 EO GK HK S10'] },
+  re: { seat: 3, hands: ['EA G8 H9 S7 EO GO HO SU', 'E10 G7 GA S9 E8 G9 S8 SK', 'GK HK HA SA E7 H8 H10 SO', 'E9 EU G10 S10 EK GU H7 HU'] },
+};
+const eveningOf = ({ seat, hands, moves = [] }) => ({ format: 1, rules: RULES, deal: 1, seat, totals: [0, 0, 0, 0], cards: cards(hands.join(' ')), moves });
+
+/** Runs in the page ahead of the game: the evening and the settings where the game looks for them, once; how long each answer of the network takes; and a
+ * page that nobody sees, until comeBack() says that somebody does. */
+function prepare({ evening, settings, isAway }) {
+  if (!sessionStorage.getItem('begun')) {
+    sessionStorage.setItem('begun', 'yes');
+    if (evening) localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening));
+    if (!localStorage.getItem('schafkopf.settings.v1')) localStorage.setItem('schafkopf.settings.v1', JSON.stringify(settings));
+  }
+  window.answers = [];
+  const { postMessage } = Worker.prototype;
+  Worker.prototype.postMessage = function post(data, ...rest) {
+    if (data.id !== undefined) {
+      if (!this.isHeard) this.addEventListener('message', ({ data: { id, move } }) => { const answer = window.answers.find(one => one.id === id); if (answer) Object.assign(answer, { move, ms: performance.now() - answer.at }); });
+      this.isHeard = true;
+      window.answers.push({ id: data.id, at: performance.now() });
+    }
+    return postMessage.call(this, data, ...rest);
+  };
+  let isHidden = isAway;
+  Object.defineProperty(document, 'hidden', { get: () => isHidden });
+  window.comeBack = () => { isHidden = false; document.dispatchEvent(new Event('visibilitychange')); };
+}
+/** A page of the game on a phone, with this deal; with `isAway` it stands still until somebody comes back to it. */
+async function open(browser, { deal = null, opponent = 'stark', isAway = false, offline = false, slowed = 0 } = {}) {
+  const page = await browser.newPage();
+  page.wrong = [];
+  page.on('pageerror', error => page.wrong.push(error.message));
+  await page.setViewport({ width: 390, height: 664, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await page.evaluateOnNewDocument(prepare, { evening: deal && eveningOf(deal), settings: { pace: 'flott', twice: false, opponent }, isAway });
+  if (offline) await page.setOfflineMode(true);
+  if (slowed) await page.emulateCPUThrottling(slowed);
+  await page.goto(site.url, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('main .hand button', { timeout: 60000 });
+  return page;
+}
+const stands = (page, state) => page.waitForSelector(`main[data-network="${state}"]`, { timeout: 60000 });
+const comeBack = page => page.evaluate(() => window.comeBack());
+const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
+
+/** Plays on until `isDone` says so of the evening, and makes the moves of the engine's careful player for you. */
+async function play(page, isDone) {
+  for (let step = 0; step < 4000; step++) {
+    const evening = await record(page), what = await waitsFor(page);
+    if (await isDone(evening, what)) return evening;
+    if (!what) { await wait(25); continue; }
+    if (what === 'sheet') { await ownPress(); await tap(page, 'dialog[open] .buttons button:last-child'); continue; }
+    await ownPress();
+    const deal = dealOf(await record(page));
+    if (deal.turn() !== 0) continue;
+    const move = deal.plain(.5);
+    if (what === 'name') await tap(page, gameButton(move - NAME));
+    if (isCard(move)) await tap(page, cardButton(move)).catch(() => {});
+    else if (await page.$(RIGHT) || move === NO) await tap(page, move === NO ? LEFT : RIGHT);
+    await wait(40);
+  }
+  throw new Error('it does not go on');
+}
+/** The moves of the other three in this deal, each with the one the network makes there. */
+async function theirMoves({ moves, ...evening }) {
+  const deal = dealOf({ ...evening, moves: [] }), made = [];
+  for (const move of moves) {
+    if (deal.turn() !== 0) made.push([move, await network.ask(deal)]);
+    deal.play(move);
+  }
+  return made;
+}
+const isBill = (_, what) => what === 'sheet';
+
+/** Opens the settings, photographs them, and says how it stands with the network there. */
+async function settings(page, name) {
+  await ownPress();
+  await tap(page, 'header .menu');
+  await page.waitForSelector(`dialog[open][aria-label="${SETTINGS}"]`);
+  await atRest(page);
+  if (name) await page.screenshot({ path: join(results, `network-${name}.png`) });
+  return page.$eval('.stands', line => line.textContent);
+}
+const pick = async (page, opponent) => {
+  await ownPress();
+  await (await page.waitForSelector(`dialog[open] .choice ::-p-text(${OPPONENTS[opponent]})`)).tap();
+};
+
+const cacheOf = '/schafkopf/', keyOf = file => new URL(`__network__/${file.sha256}`, site.url).href;
+const isKept = (page, file) => page.evaluate(async (cache, key) => Boolean(await (await caches.open(`schafkopf-network-v1:${cache}`)).match(key)), cacheOf, keyOf(file));
+/** Until the whole game is stored for play without a connection. */
+const isStored = page => page.waitForFunction(async () => {
+  const { active } = await navigator.serviceWorker.getRegistration() ?? {};
+  if (!active) return false;
+  const { port1, port2 } = new MessageChannel();
+  const answer = new Promise(done => { port1.onmessage = ({ data }) => done(data.value); });
+  active.postMessage({ type: 'SCHAFKOPF_SAVED' }, [port2]);
+  return answer;
+}, { timeout: 60000, polling: 200 });
+
+const times = {};
+/** How long the answers took on this page. */
+const took = page => page.evaluate(() => window.answers.filter(({ ms }) => ms !== undefined).map(({ ms }) => ms));
+function summary(ms) {
+  const sorted = ms.toSorted((a, b) => a - b), at = part => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]);
+  return { answers: sorted.length, median: at(.5), ninetieth: at(.9), slowest: at(1) };
+}
+
+try {
+  await check('the network makes every move of the other three, says Kontra and Re, and is loaded once', async () => {
+    const browser = await launch(), all = [];
+    for (const [name, deal] of Object.entries(DEALS)) {
+      const page = await open(browser, { deal, isAway: true });
+      await stands(page, 'ready');
+      await comeBack(page);
+      const evening = await play(page, isBill), theirs = await theirMoves(evening);
+      assert.deepEqual(theirs.filter(([made, wanted]) => made !== wanted), [], name);
+      const said = evening.moves.filter(move => move === KONTRA).length;
+      assert.ok(said >= (name === 're' ? 2 : 1), `${name}: ${said} times Kontra or Re`);
+      all.push(...await took(page));
+      assert.equal(all.length > 0, true);
+      assert.deepEqual(page.wrong, []);
+      await page.close();
+    }
+    times['as fast as it is'] = summary(all);
+    assert.deepEqual([asked(FILES.network), asked(FILES.runtime)], [1, 1], 'the second page finds it kept');
+  });
+
+  for (const slowed of [4, 6]) await check(`the network plays with the processor slowed down ${slowed} times`, async () => {
+    const browser = await launch(), page = await open(browser, { deal: DEALS.kontra, isAway: true });
+    await stands(page, 'ready');
+    // The worker has a thread of its own, which is slowed down like the page's.
+    const speed = () => page.workers()[0].evaluate(() => { const begun = performance.now(); let sum = 0; for (let i = 0; i < 2e7; i++) sum += Math.sqrt(i); return [performance.now() - begun, sum > 0][0]; });
+    const before = await speed();
+    let how = 'worker';
+    await page.workers()[0].client.send('Emulation.setCPUThrottlingRate', { rate: slowed }).catch(error => { how = `not possible: ${error.message}`; });
+    await page.emulateCPUThrottling(slowed);
+    const after = await speed();
+    await comeBack(page);
+    const evening = await play(page, isBill);
+    assert.deepEqual((await theirMoves(evening)).filter(([made, wanted]) => made !== wanted), []);
+    times[`slowed down ${slowed} times`] = { ...summary(await took(page)), how, worker: [before, after].map(Math.round) };
+  });
+
+  await check('without a connection after the first time, the network plays and nothing is asked of the server', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'schafkopf-network-'));
+    folders.push(folder);
+    const first = await launch({ userDataDir: folder }), page = await open(first);
+    await stands(page, 'ready');
+    await isStored(page);
+    assert.deepEqual([await isKept(page, FILES.network), await isKept(page, FILES.runtime)], [true, true]);
+    await first.close();
+    browsers.delete(first);
+    away = true;
+    count.clear();
+    const cold = await open(await launch({ userDataDir: folder }), { deal: DEALS.kontra, offline: true, isAway: true });
+    await stands(cold, 'ready');
+    assert.equal(await settings(cold, 'offline'), NETWORK.ready());
+    await tap(cold, 'dialog[open] .buttons button:last-child');
+    await comeBack(cold);
+    const evening = await play(cold, isBill);
+    assert.deepEqual((await theirMoves(evening)).filter(([made, wanted]) => made !== wanted), []);
+    assert.deepEqual([refused.filter(name => name !== 'sw.js'), cold.wrong], [[], []]);
+  });
+
+  await check('a network that does not come leaves the careful player at the table, and comes with the connection', async () => {
+    lost = true;
+    const page = await open(await launch(), { deal: DEALS.kontra });
+    await stands(page, 'failed');
+    assert.equal(await settings(page, 'failed'), NETWORK.failed());
+    await tap(page, 'dialog[open] .buttons button:last-child');
+    await play(page, ({ moves }) => moves.length > 10);
+    assert.deepEqual(await took(page), []);
+    lost = false;
+    await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
+    await stands(page, 'ready');
+    assert.equal(await settings(page, 'ready'), NETWORK.ready());
+    assert.deepEqual(page.wrong, []);
+  });
+
+  await check('while the network is on its way the game goes on, and the settings say how much of it has come', async () => {
+    held = {};
+    held.promise = new Promise(goOn => { held.goOn = goOn; });
+    const page = await open(await launch(), { deal: DEALS.kontra }), part = FILES.runtime.bytes / (FILES.runtime.bytes + FILES.network.bytes);
+    await play(page, ({ moves }) => moves.length > 8);
+    await page.waitForFunction(() => document.querySelector('main').dataset.network === 'loading');
+    assert.equal(await settings(page, 'loading'), NETWORK.loading(part));
+    await tap(page, 'dialog[open] .buttons button:last-child');
+    held.goOn();
+    await stands(page, 'ready');
+    const { moves } = await record(page);
+    await play(page, evening => evening.moves.length > moves.length + 3);
+    assert.ok((await took(page)).length > 0, 'and then it plays');
+    assert.deepEqual(page.wrong, []);
+  });
+
+  await check('a file that is not the network is refused and not kept', async () => {
+    replaced.set(FILES.network.url, Buffer.alloc(FILES.network.bytes, 7));
+    const page = await open(await launch());
+    await stands(page, 'failed');
+    assert.deepEqual([await isKept(page, FILES.network), await isKept(page, FILES.runtime)], [false, true]);
+    replaced.clear();
+    await page.reload();
+    await stands(page, 'ready');
+    assert.deepEqual([asked(FILES.network), asked(FILES.runtime)], [2, 1], 'only what was refused is asked for again');
+  });
+
+  await check('two windows and a page loaded again share one download', async () => {
+    const browser = await launch(), [one, other] = await Promise.all([open(browser), open(browser)]);
+    await Promise.all([stands(one, 'ready'), stands(other, 'ready')]);
+    await one.reload();
+    await stands(one, 'ready');
+    assert.deepEqual([asked(FILES.network), asked(FILES.runtime)], [1, 1]);
+  });
+
+  await check('the simple opponents ask for nothing, the strong ones come as they are chosen, and go again', async () => {
+    const page = await open(await launch(), { opponent: 'einfach' });
+    await play(page, ({ moves }) => moves.length > 4);
+    assert.deepEqual([asked(FILES.network), asked(FILES.runtime), page.workers().length], [0, 0, 0]);
+    await stands(page, 'off');
+    assert.equal(await settings(page, 'simple'), '');
+    await pick(page, 'stark');
+    await stands(page, 'ready');
+    assert.equal(await page.$eval('.stands', line => line.textContent), NETWORK.ready());
+    await pick(page, 'einfach');
+    await stands(page, 'off');
+    await page.waitForFunction(() => document.querySelector('.stands').textContent === '');
+    for (let turn = 0; page.workers().length && turn < 100; turn++) await wait(50);
+    assert.equal(page.workers().length, 0, 'what it held is free again');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')).opponent), 'einfach');
+    assert.deepEqual(page.wrong, []);
+  });
+} finally {
+  for (const browser of browsers) await browser.close();
+  await site.close();
+  for (const folder of folders) await rm(folder, { recursive: true, force: true });
+  await writeFile(join(results, 'network-times.json'), JSON.stringify(times, null, 2));
+  for (const [how, what] of Object.entries(times)) console.log(`An answer of the network, ${how}: ${JSON.stringify(what)}`);
+  await report('network checks', join(results, 'network-report.json'));
+}

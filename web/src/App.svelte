@@ -104,6 +104,7 @@
 
   function stopHere() {
     session?.dispose();
+    network.stop();
     change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
   }
