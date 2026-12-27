@@ -22,7 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: in play, options: --deals 0 --played 30000 }
+          - { part: in positions, options: --played 0 }
+          - { part: in play, options: --deals 0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
