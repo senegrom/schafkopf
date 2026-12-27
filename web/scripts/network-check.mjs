@@ -1,15 +1,17 @@
-/** The network at the table of the built game, in Chrome. It comes once, is checked and kept, and makes every move of the other three; it is there without a
- * connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the opponents lets it go and
- * brings it back. The moves are held against the same network in Node. How long an answer takes is measured too, also with the processor slowed down four and
- * six times, as on a phone; the times are written to test-results/network-times.json. */
+/** The network at the table of the built game, in Chrome. It comes once, is checked and kept, and makes every move of the other three, with the engine at its
+ * side; it is there without a connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the
+ * opponents lets it go and brings it back. The moves are held against the same network in Node. How long an answer takes, and how long the engine counts in the
+ * last tricks, is measured too, also with the processor slowed down four and six times, as on a phone; the times are written to
+ * test-results/network-times.json. */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
+import { advised } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
-import { NETWORK, OPPONENTS, SETTINGS } from '../src/lib/words.de.js';
+import { OPPONENTS, SETTINGS, STRONG } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
@@ -19,15 +21,20 @@ import { serveSite } from './static-fixture-server.mjs';
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 const { check: run, report } = browserChecks(), wait = ms => new Promise(done => setTimeout(done, ms));
 await mkdir(results, { recursive: true });
-const network = await networkInNode();
+const network = await networkInNode(), strong = advised(deal => network.ask(deal));
 
-/** What the server is asked for, and what it does with the files of the network: refuse them, hold them until `goOn`, or send others. */
-const count = new Map(), refused = [], replaced = new Map();
-let away = false, lost = false, held = null;
-const site = await serveSite({ headers: { 'Cache-Control': 'no-store' }, async intercept(name) {
+/** What the server is asked for, and what it does with the files of the network: refuse them, hold them until `goOn`, send others, or break the connection
+ * once after so many bytes. */
+const count = new Map(), refused = [], replaced = new Map(), parts = [];
+let away = false, lost = false, held = null, cut = null;
+const site = await serveSite({ headers: { 'Cache-Control': 'no-store' }, async intercept(name, { headers }) {
   count.set(name, (count.get(name) ?? 0) + 1);
   if (away || lost && name.startsWith('network/')) { refused.push(name); return { status: 503 }; }
-  if (name === FILES.network.url) await held?.promise;
+  if (name === FILES.network.url) {
+    parts.push(headers.range ?? 'all');
+    await held?.promise;
+    if (cut) { const answer = { cut }; cut = null; return answer; }
+  }
   return replaced.has(name) ? { body: replaced.get(name) } : undefined;
 } });
 const browsers = new Set(), folders = [];
@@ -37,8 +44,8 @@ async function launch(options) {
   return browser;
 }
 const check = (name, body) => run(name, async () => {
-  [away, lost, held] = [false, false, null];
-  count.clear(); replaced.clear(); refused.length = 0;
+  [away, lost, held, cut] = [false, false, null, null];
+  count.clear(); replaced.clear(); refused.length = parts.length = 0;
   try { await body(); } finally { held?.goOn(); for (const browser of browsers) await browser.close(); browsers.clear(); }
 });
 const asked = file => count.get(file.url) ?? 0;
@@ -109,11 +116,11 @@ async function play(page, isDone) {
   }
   throw new Error('it does not go on');
 }
-/** The moves of the other three in this deal, each with the one the network makes there. */
+/** The moves of the other three in this deal, each with the one the network makes there, with the engine at its side. */
 async function theirMoves({ moves, ...evening }) {
-  const deal = dealOf({ ...evening, moves: [] }), made = [];
+  const deal = dealOf({ ...evening, moves: [] }), made = [], { signal } = new AbortController();
   for (const move of moves) {
-    if (deal.turn() !== 0) made.push([move, await network.ask(deal)]);
+    if (deal.turn() !== 0) made.push([move, await strong(deal, signal)]);
     deal.play(move);
   }
   return made;
@@ -178,15 +185,18 @@ try {
 
   await check('an answer comes long before the careful player would move in its place, also with the processor slowed down', async () => {
     const assets = await readdir(new URL('../dist/assets/', import.meta.url)), [worker, loader] = ['network.worker-', 'ort-wasm-'].map(name => `${site.url}assets/${assets.find(file => file.startsWith(name))}`);
-    const questions = [];
+    const questions = [], late = [];
     for (const deal of Object.values(DEALS)) {
       const game = dealOf(eveningOf(deal));
       while (game.turn() >= 0) {
-        const { planes, mask } = game.question();
+        const { planes, mask } = game.question(), move = await network.ask(game);
         questions.push([[...planes], [...mask]]);
-        game.play(await network.ask(game));
+        if (game.view().won.reduce((sum, won) => sum + won, 0) > 3 && mask.reduce((sum, open) => sum + open, 0) > 1) late.push({ ...game.record(), move });
+        game.play(move);
       }
     }
+    // The engine alone, for a page without the game.
+    for (const name of ['schafkopf.js', 'schafkopf_bg.wasm']) replaced.set(`engine/${name}`, await readFile(new URL(`../src/wasm/${name}`, import.meta.url)));
     // Chrome slows down the thread of a page, and none of a worker's, so here the worker's script runs in a page of its own.
     for (const slowed of [1, 4, 6]) {
       const browser = await launch(), page = await browser.newPage();
@@ -208,8 +218,19 @@ try {
         for (const [id, [planes, mask]] of questions.entries()) answers.push(await ask({ id, planes: Uint8Array.from(planes), mask: Uint8Array.from(mask) }));
         return { ready, answers };
       }, worker, loader, FILES, questions);
-      times[slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'] = { ...summary(answers), start: Math.round(ready) };
+      // The engine counts on the page's own thread, where nothing moves meanwhile.
+      const counts = await page.evaluate(async (engine, late, rules) => {
+        const { default: init, Deal } = await import(engine);
+        await init();
+        return late.map(({ cards, moves, move }) => {
+          const deal = Deal.restore(rules, 0, cards, moves), begun = performance.now();
+          deal.counted(move);
+          return performance.now() - begun;
+        });
+      }, `${site.url}engine/schafkopf.js`, late, RULES);
+      times[slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'] = { ...summary(answers), start: Math.round(ready), counting: summary(counts) };
       assert.ok(Math.max(...answers) < 2500, `${slowed}: ${JSON.stringify(summary(answers))}`);
+      assert.ok(counts.length > 10 && Math.max(...counts) < 400, `${slowed}: ${JSON.stringify(summary(counts))}`);
       await browser.close();
     }
   });
@@ -227,7 +248,7 @@ try {
     count.clear();
     const cold = await open(await launch({ userDataDir: folder }), { deal: DEALS.kontra, offline: true, isAway: true });
     await stands(cold, 'ready');
-    assert.equal(await settings(cold, 'offline'), NETWORK.ready());
+    assert.equal(await settings(cold, 'offline'), '');
     await tap(cold, 'dialog[open] .buttons button:last-child');
     await comeBack(cold);
     const evening = await play(cold, isBill);
@@ -239,14 +260,29 @@ try {
     lost = true;
     const page = await open(await launch(), { deal: DEALS.kontra });
     await stands(page, 'failed');
-    assert.equal(await settings(page, 'failed'), NETWORK.failed());
+    assert.equal(await settings(page, 'failed'), STRONG.failed());
     await tap(page, 'dialog[open] .buttons button:last-child');
     await play(page, ({ moves }) => moves.length > 10);
     assert.deepEqual(await took(page), []);
     lost = false;
     await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
     await stands(page, 'ready');
-    assert.equal(await settings(page, 'ready'), NETWORK.ready());
+    assert.equal(await settings(page, 'ready'), '');
+    assert.deepEqual(page.wrong, []);
+  });
+
+  await check('a connection that breaks in the middle costs only the rest', async () => {
+    cut = Math.round(.7 * FILES.network.bytes);
+    const broken = cut, page = await open(await launch(), { deal: DEALS.kontra });
+    await stands(page, 'failed');
+    await page.evaluate(() => { window.dispatchEvent(new Event('online')); });
+    await stands(page, 'ready');
+    const from = Number(/^bytes=(\d+)-$/.exec(parts[1])?.[1]);
+    assert.ok(parts.length === 2 && parts[0] === 'all' && from > .3 * broken && from <= broken, `asked for ${parts} after ${broken} bytes`);
+    // Kept in its pieces it is as good as whole.
+    away = true;
+    await page.reload();
+    await stands(page, 'ready');
     assert.deepEqual(page.wrong, []);
   });
 
@@ -256,7 +292,7 @@ try {
     const page = await open(await launch(), { deal: DEALS.kontra }), part = FILES.runtime.bytes / (FILES.runtime.bytes + FILES.network.bytes);
     await play(page, ({ moves }) => moves.length > 8);
     await page.waitForFunction(() => document.querySelector('main').dataset.network === 'loading');
-    assert.equal(await settings(page, 'loading'), NETWORK.loading(part));
+    assert.equal(await settings(page, 'loading'), STRONG.loading(part));
     await tap(page, 'dialog[open] .buttons button:last-child');
     held.goOn();
     await stands(page, 'ready');
@@ -294,10 +330,9 @@ try {
     assert.equal(await settings(page, 'simple'), '');
     await pick(page, 'stark');
     await stands(page, 'ready');
-    assert.equal(await page.$eval('.stands', line => line.textContent), NETWORK.ready());
+    await page.waitForFunction(() => document.querySelector('.stands').textContent === '');
     await pick(page, 'einfach');
     await stands(page, 'off');
-    await page.waitForFunction(() => document.querySelector('.stands').textContent === '');
     for (let turn = 0; page.workers().length && turn < 100; turn++) await wait(50);
     assert.equal(page.workers().length, 0, 'what it held is free again');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.settings.v1')).opponent), 'einfach');
