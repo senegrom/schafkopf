@@ -1,0 +1,151 @@
+/** Your tips: what the KI would do in your place, asked for on request or with every question. A tip is for the position that is on the screen, and what
+ * answers another one is dropped. It plays nothing, and nothing waits for it but your own time for Kontra. */
+
+/** @typedef {import('./types.ts').Tip} Tip
+ * @typedef {import('./types.ts').State} State
+ * @typedef {ConstructorParameters<typeof import('./types.ts').Adviser>[0]} Parts
+ * @typedef {Parameters<import('./types.ts').Adviser['look']>[1]} Session
+ * @typedef {ReturnType<typeof setTimeout>} Timer
+ * What is known of one position until there is another. `abort` belongs to the question that is on its way, and the two timers go with it; `isWanted`: you
+ * have asked for the tip yourself; `failure` is why the last question brought nothing, for as long as it stands with the network as it did then, `tried`.
+ * @typedef {{ abort: AbortController | null, soon?: Timer, most?: Timer, isThere: boolean, isWanted: boolean, failure: Tip['missing'], tried: string | null }} Position */
+
+// The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", and from 34 on the games.
+const NO = 32, PLAY = 33, NAME = 34;
+/** A tip that comes within this time, in milliseconds, comes at once. Only after it the button says that one was asked for. */
+const SOON = 200;
+/** So long the time for Kontra waits at most for a tip that comes by itself. */
+const MOST = 1000;
+
+export class Adviser {
+  #parts;
+  /** What is on the screen. @type {State | null} */
+  #state = null;
+  /** @type {Session | null} */
+  #session = null;
+  #position = opened();
+  /** What was told last. @type {Tip | null} */
+  #tip = null;
+  #isOver = false;
+
+  /** @param {Parts} parts */
+  constructor(parts) {
+    this.#parts = parts;
+  }
+
+  /** @param {State} state @param {Session} session */
+  look(state, session) {
+    if (this.#isOver) return;
+    const tips = this.#parts.when() ?? 'aus';
+    if (tips === 'aus' || session !== this.#session || state.at !== this.#state?.at) this.#leave();
+    [this.#state, this.#session] = [state, session];
+    if (tips === 'aus') {
+      this.#tell(null);
+      session.hold('tip', false);
+      return;
+    }
+    const position = this.#position, { state: network } = this.#parts.status();
+    if (!position.isThere && !position.abort) {
+      const isUntried = position.tried !== network, missing = needless(state) ?? (!isUntried ? position.failure : network === 'ready' ? null : network);
+      this.#tell(tipOf(state, { missing }));
+      // Each position asks once by itself, and again when it stands otherwise with the network: also one that has failed, as only a question brings it back.
+      if (tips === 'immer' && isUntried && (missing === null || missing === 'failed')) this.#ask();
+    }
+    // The time for Kontra begins with the tip that comes by itself. The session answers with another picture, for which this is called again.
+    if (position.abort && !position.isWanted && !position.most && network === 'ready' && state.window !== null) {
+      position.most = setTimeout(() => session.hold('tip', false), MOST);
+      session.hold('tip', true);
+    }
+  }
+
+  /** You ask for a tip. Your time for Kontra stands from then on until you have answered, whatever comes of it. */
+  want() {
+    const position = this.#position, { state: network } = this.#parts.status();
+    if (!this.#tip || !this.#state || position.isThere || needless(this.#state)) return;
+    position.isWanted = true;
+    clearTimeout(position.most);
+    if (!position.abort && (network === 'ready' || network === 'failed')) {
+      // Why the last question brought nothing says nothing of this one.
+      this.#tell(tipOf(this.#state, {}));
+      this.#ask();
+    }
+    this.#session?.hold('tip', true);
+  }
+
+  drop() {
+    this.#leave();
+    this.#tell(null);
+    this.#isOver = true;
+  }
+
+  /** Asks about the position that is on the screen, once at a time. */
+  #ask() {
+    const position = this.#position, state = /** @type {State} */ (this.#state), session = /** @type {Session} */ (this.#session);
+    if (position.abort) return;
+    const { signal } = position.abort = new AbortController();
+    position.soon = setTimeout(() => this.#tell(tipOf(state, { state: 'asked' })), SOON);
+    /** @param {Partial<Tip>} tip */
+    const come = tip => {
+      if (position !== this.#position) return;
+      position.abort = null;
+      clearTimeout(position.soon);
+      clearTimeout(position.most);
+      position.isThere = tip.state === 'there';
+      [position.failure, position.tried] = [tip.missing ?? null, this.#parts.status().state];
+      if (position.isThere) session.tipped();
+      // That was written down, unless another window has the game by now, and then this one has stopped.
+      if (position !== this.#position) return;
+      this.#tell(tipOf(state, tip));
+      if (position === this.#position && !position.isWanted) session.hold('tip', false);
+    };
+    const answer = session.peek(seen => found(seen, state, this.#parts.advise, { rank: 1, signal }));
+    if (answer) answer.then(all => come({ state: 'there', ...all }), error => come({ missing: error?.missing === 'dropped' ? null : error?.missing ?? 'failed' }));
+    else come({ missing: 'turn' });
+  }
+
+  /** Another position. Nobody needs an answer to the last one any more. */
+  #leave() {
+    const { abort, soon, most } = this.#position;
+    this.#position = opened();
+    clearTimeout(soon);
+    clearTimeout(most);
+    abort?.abort();
+  }
+
+  /** @param {Tip | null} tip */
+  #tell(tip) {
+    if (tip?.at === this.#tip?.at && tip?.state === this.#tip?.state && tip?.missing === this.#tip?.missing) return;
+    this.#tip = tip;
+    this.#parts.onChange(tip);
+  }
+}
+
+/** @returns {Position} */
+const opened = () => ({ abort: null, isThere: false, isWanted: false, failure: null, tried: null });
+
+/** @param {State} state @param {Partial<Tip>} tip @returns {Tip} */
+const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, ...tip });
+
+/** Why a tip would be of no use: nothing is asked of you, or there is a single answer. A card that you may pick in a question for Kontra or Re is no answer
+ * to it.
+ * @param {State} state @returns {'turn' | 'single' | null} */
+function needless({ choices, view: { phase } }) {
+  const { length } = phase === 'kontra' || phase === 're' ? choices.filter(move => move >= NO) : choices;
+  return length > 1 ? null : length ? 'single' : 'turn';
+}
+
+/** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be. As you are
+ * asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add.
+ * @param {import('./types.ts').Seen} seen @param {State} state @param {import('./types.ts').Advise} advise @param {import('./types.ts').How} how
+ * @returns {Promise<Pick<Tip, 'advice' | 'game' | 'facts' | 'hand'>>} */
+async function found(seen, { view, choices }, advise, how) {
+  const after = choices.includes(PLAY) ? seen.ifYes() : null;
+  const advice = await advise(seen, how);
+  const game = after && await advise({ question: () => after, ifYes: () => null, counted: move => move, facts: () => null, strength: n => seen.strength(n) }, how);
+  if (advice.move < NO) return { advice, game, facts: seen.facts(advice.move), hand: null };
+  return { advice, game, facts: null, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
+}
+
+/** The engine's number of a game that this table plays.
+ * @param {import('./types.ts').Game} game */
+const numberOf = ({ kind, suit, tout }) => (kind === 'ruf' ? [0, 1, 3].indexOf(suit ?? 0) : kind === 'wenz' ? 3 : 9 + (suit ?? 0)) + (tout ? 10 : 0);

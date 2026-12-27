@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+import { advise } from '../src/lib/advise.js';
+import { strong } from '../src/lib/players.js';
+import { RULES } from '../src/lib/settings.js';
+import { cards } from './fixtures/cards.js';
+import { Deal } from './fixtures/engine.js';
+import { chance } from './fixtures/evening.js';
+import { MadeUpNetwork, rated } from './fixtures/made-up-network.js';
+
+const PASS = 32, PLAY = 33, RUF_EICHEL = 34, WENZ = 37, RUFE = [34, 35, 36];
+const { signal } = new AbortController();
+const openIn = mask => [...mask.keys()].filter(move => mask[move]);
+/** A network that is this much for its moves, one question after another, and the open moves of each question. */
+function network(...says) {
+  const asked = [], ratings = async ({ mask }) => { asked.push(openIn(mask)); return rated(mask, says[asked.length - 1]); };
+  return { asked, ratings };
+}
+// The first to speak has three small trumps and no Sau, the second a hand full of trumps.
+const HANDS = cards('H9 H8 H7 E8 GK G8 S10 S7 EO GO HO GU HA H10 HK E7 EU HU SU SO EA GA SA E9 E10 EK G10 G9 G7 SK S9 S8');
+const deal = moves => Deal.restore(RULES, 0, HANDS, moves);
+const moves = ({ shares }) => shares.map(({ move }) => move);
+
+test('with hardly a trump the network names its game before it says that it plays, and passes if it is a Rufspiel', async () => {
+  for (const [named, move, by] of [[RUF_EICHEL, PASS, 'thin'], [RUF_EICHEL + 1, PASS, 'thin'], [RUF_EICHEL + 2, PASS, 'thin'], [WENZ, PLAY, 'ki'], [45, PLAY, 'ki'], [47, PLAY, 'ki']]) {
+    const { asked, ratings } = network({ [PLAY]: .6, [PASS]: .4 }, { [named]: 1 }), advice = await advise(ratings, deal([]));
+    assert.deepEqual([advice.move, advice.by, advice.alone, moves(advice)], [move, by, PLAY, [PLAY, PASS]], `game ${named}`);
+    assert.ok(Math.abs(advice.shares[0].part - .6) < 1e-6, 'and the shares are those of the word');
+    assert.deepEqual([asked[0], asked[1][0], asked.length], [[PASS, PLAY], RUF_EICHEL, 2]);
+  }
+});
+
+test('a hand that is good enough is asked once, and so is one that passes, or that speaks after somebody who plays', async () => {
+  for (const [said, says] of [[[PASS], PLAY], [[], PASS], [[PASS, PLAY, PASS], PLAY]]) {
+    const { asked, ratings } = network({ [says]: .9 }, { [RUF_EICHEL]: 1 }), { move, by, alone } = await advise(ratings, deal(said));
+    assert.deepEqual([move, by, alone, asked.length], [says, 'ki', says, 1]);
+  }
+});
+
+test('in the last tricks the engine has the last word, and what the network said is still told', async () => {
+  // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out.
+  const hands = cards('GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7');
+  const no = [PASS, PASS, PASS, PASS], first = [PASS, PLAY, PASS, PASS, WENZ, ...no, ...cards('SA'), ...no], played = cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8');
+  const [ace, ten, seven] = cards('EU G10 G7'), sixth = Deal.restore(RULES, 0, hands, [...first, ...played]);
+  const advice = await advise(network({ [ten]: .5, [ace]: .3, [seven]: .2 }).ratings, sixth);
+  assert.deepEqual([advice.move, advice.by, advice.alone, moves(advice)], [ace, 'counted', ten, [ten, ace, seven]]);
+  assert.deepEqual((({ move, by }) => [move, by])(await advise(network({ [ace]: 1 }).ratings, sixth)), [ace, 'ki'], 'a card that stays is the network\'s');
+  // Earlier its card is played as it says.
+  const early = Deal.restore(RULES, 0, hands, [...first, ...played.slice(0, 7)]), open = openIn(early.question().mask);
+  assert.ok(open.length > 1);
+  for (const card of open) assert.deepEqual((({ move, by }) => [move, by])(await advise(network({ [card]: 1 }).ratings, early)), [card, 'ki']);
+});
+
+test('where the network has no answer there is no advice, also where it has one for the word and none for the game', async () => {
+  const late = async () => { throw Object.assign(new Error('It answers too late'), { missing: 'late' }); };
+  await assert.rejects(advise(late, deal([])), { missing: 'late' });
+  let turn = 0;
+  await assert.rejects(advise(asked => (turn++ ? late() : network({ [PLAY]: 1 }).ratings(asked)), deal([])), { missing: 'late' });
+  assert.equal(turn, 2);
+  // A network that is broken says something, but no numbers.
+  await assert.rejects(advise(async () => new Float32Array(59).fill(NaN), deal([])), /no open move/);
+});
+
+test('in 200 deals the strong opponent makes the move of the advice, and that is the best move of the network but where the engine knows better', async () => {
+  const random = chance(11), wanted = { ki: 0, thin: 0, counted: 0 };
+  /** The network by chance, and the same whenever it is asked the same: so much for each move, a yes and the Rufspiele more than others. */
+  const said = new Map(), ratings = async ({ planes, mask }) => {
+    const key = createHash('sha256').update(planes).update(mask).digest('hex');
+    if (!said.has(key)) said.set(key, Float32Array.from({ length: 59 }, (_, move) => 4 * random() + (move === PLAY || RUFE.includes(move) ? 2 : 0)));
+    return said.get(key);
+  };
+  const best = (numbers, open) => open.reduce((best, move) => (numbers[move] > numbers[best] ? move : best));
+  const player = strong({ ratings: (asked, how) => { assert.deepEqual(how, { rank: 0, signal }, 'the table goes first'); return ratings(asked); } });
+  for (let number = 0; number < 200; number += 1) {
+    const table = Deal.fresh(RULES, number % 4, number, 77);
+    while (table.turn() >= 0) {
+      const asked = table.question(), open = openIn(asked.mask), numbers = await ratings(asked), alone = best(numbers, open);
+      const advice = await advise(ratings, table), after = alone === PLAY ? table.ifYes() : null;
+      const isThin = Boolean(after?.thin) && RUFE.includes(best(await ratings(after), openIn(after.mask))), move = isThin ? PASS : table.counted(alone);
+      const by = isThin ? 'thin' : move === alone ? 'ki' : 'counted';
+      assert.deepEqual([advice.move, advice.by, advice.alone, await player(table, signal)], [move, by, alone, move], `deal ${number}`);
+      assert.deepEqual(moves(advice).toSorted((a, b) => a - b), open, 'every open move has its share, and no other');
+      const weights = open.map(move => Math.exp(numbers[move])), whole = weights.reduce((sum, weight) => sum + weight, 0);
+      for (const { move, part } of advice.shares) assert.ok(Math.abs(part - weights[open.indexOf(move)] / whole) < 1e-9, 'and that is the network\'s');
+      wanted[by] += 1;
+      table.play(move);
+    }
+    table.free();
+  }
+  assert.ok(wanted.ki > 3000 && wanted.thin > 20 && wanted.counted > 20, JSON.stringify(wanted));
+});
+
+test('the strong opponent has no move where the network has no answer, and the question says when nobody waits for it any more', async () => {
+  const asked = new MadeUpNetwork(), abort = new AbortController(), answer = strong(asked)(deal([PASS]), abort.signal);
+  assert.deepEqual([asked.left.length, asked.left[0].rank, asked.left[0].signal === abort.signal], [1, 0, true]);
+  abort.abort();
+  await assert.rejects(answer, { missing: 'dropped' });
+  asked.stand('failed');
+  await assert.rejects(strong(asked)(deal([PASS]), signal), { missing: 'failed' });
+  assert.equal(asked.asked.length, 1);
+});
