@@ -51,10 +51,10 @@ the engine's help that they have in the page:
 
 In the page the engine stands at its side (`web/src/lib/players.js`), for what a network that learns from payments alone does badly. It does not count, so
 from the fifth trick on the engine does (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the player knows, plays each to its end
-with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep
-one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it nothing
-and spares its partner. With all this the small one wins 7.5 points a deal against three of the careful player, and 3.3 against three of itself without
-it, give or take 0.5 and 0.4. The large one has not been measured with it yet.
+with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or
+keep one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it
+nothing and spares its partner. With all this the small one wins 3.3 points a deal against three of itself without it, 8.3 against three of the careful
+player, and the large one 8.7; and the large one wins 2.0 against three of the small one, give or take 0.4 each.
 
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
