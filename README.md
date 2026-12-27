@@ -19,6 +19,8 @@ cargo test                                          # the rules, with the worked
 cargo run --example record -- 10 kontra             # ten whole deals played by chance, one a line
 cargo build --release -p schafkopf-ffi              # the engine for Python (Windows for now)
 python -m neural.train --name first --shape small   # training on a graphics card
+python -m neural.duel runs/first/mean.pt --against careful            # a network alone against three players by rules of thumb,
+python -m neural.duel runs/first/mean.pt --against runs/other/mean.pt  # or two networks at one table, on the same deals from every seat
 ```
 
 ```sh
