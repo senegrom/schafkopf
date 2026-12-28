@@ -14,11 +14,11 @@ export const FILES = {
     "sha256": "5856623d5392186b423b0b119fe3359e3ffa6d4597b1fdc98b62e0bc55b63dac"
   },
   "large": {
-    "url": "network/large-904600c3960f.bin",
-    "bytes": 53441371,
-    "sha256": "904600c3960f3baa9bf558048004b9cb9be79f9ecb90c06a2c23e53f803f0a4e",
-    "whole": 106004267,
-    "planes": 205,
+    "url": "network/large-96c60f86e2ac.bin",
+    "bytes": 55157472,
+    "sha256": "96c60f86e2ac5dd7611a503a2bc1cccf020a8b72871290d206a0ace807f3e361",
+    "whole": 109383816,
+    "planes": 238,
     "moves": 59
   }
 };

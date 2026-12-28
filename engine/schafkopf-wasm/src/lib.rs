@@ -87,8 +87,8 @@ impl Deal {
         js(&told(self.0.strength(whole(game)?))?)
     }
 
-    pub fn counted(&self, order: JsValue) -> Result<usize, JsError> {
-        told(self.0.counted(&from_value::<Vec<usize>>(order)?))
+    pub fn counted(&self, order: JsValue, hands: Option<Vec<f32>>) -> Result<usize, JsError> {
+        told(self.0.counted(&from_value::<Vec<usize>>(order)?, hands.as_deref()))
     }
 
     pub fn corrected(&self, action: f64) -> Result<usize, JsError> {

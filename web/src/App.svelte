@@ -47,7 +47,7 @@
 
   // Your tips are what the strong opponents would do in your place, whoever yours are. The adviser is shown every picture, and all else that they hang on, and
   // tells of each change.
-  const ki: Advise = (seen, how) => advise(asked => networks.large.ratings(asked, how), seen);
+  const ki: Advise = (seen, how) => advise(asked => networks.large.answer(asked, how), seen);
   const adviser = new Adviser({ advise: ki, status: () => networks.tips, when: () => settings.tips, onChange: tell });
   const look = () => { if (now && session) adviser.look(now, session); reviewer.look(); };
 

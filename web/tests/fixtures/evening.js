@@ -63,7 +63,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     /** Nobody plays here any more. */
     close() { page.session?.dispose(); page.adviser.drop(); page.reviewer.close(); },
   };
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
+  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.answer(asked, how), seen), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
     page.tip = tip;
     tips.push({ at: clock.now, tip });
     onTip(tip, page);
@@ -73,7 +73,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     advise(seen, how) {
       // Asked for the game that it would be, the KI is not given the deal itself.
       if (seen.record) ask('ki', { cards: seen.record().cards, at: seen.record().moves.length });
-      return advise(asked => network.ratings(asked, how), seen);
+      return advise(asked => network.answer(asked, how), seen);
     },
     reckoner: { reached(kept, step, signal) { ask('reckoner', { cards: kept.cards, step }); return page.reckoner.reached(kept, step, signal); } },
     status: () => network.status, net: 'large', needs() {}, deals: page.deals,

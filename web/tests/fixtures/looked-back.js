@@ -16,10 +16,10 @@ const reckoner = {
 };
 
 /** What the page is told in the end. */
-export async function lookedBack(kept, ratings) {
+export async function lookedBack(kept, answer) {
   let now = null, hasAll = () => {};
   const all = new Promise(done => { hasAll = done; }), reviewer = new Reviewer({
-    advise: seen => advise(ratings, seen), status: () => ({ state: 'ready', part: 1 }), net: FILES.large.sha256.slice(0, 12), needs() {}, reckoner, deals: new Deals(null),
+    advise: seen => advise(answer, seen), status: () => ({ state: 'ready', part: 1 }), net: FILES.large.sha256.slice(0, 12), needs() {}, reckoner, deals: new Deals(null),
     onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, counting }) => !asking && !counting)) hasAll(); },
   }, Review);
   reviewer.open(kept);

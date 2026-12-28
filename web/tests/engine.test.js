@@ -171,9 +171,14 @@ test('whoever could say that he plays is asked ahead for his game, and told wher
   // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out: a network leads the G10 and loses it.
   const wenz = 'GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7', first = [NO, YES, NO, NO, 37, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO];
   const lost = Deal.restore(RULES, 0, cards(wenz), [...first, ...cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8')]);
-  const [ten, seven, unter] = cards('G10 G7 EU');
+  const [ten, seven, unter] = cards('G10 G7 EU'), order = [ten, seven, unter];
   assert.deepEqual([ten, seven, unter, NO, YES, 99].map(move => lost.corrected(move)), [unter, unter, unter, NO, YES, 99]);
-  assert.deepEqual([[ten, seven, unter], [seven, unter, ten], [unter, ten, seven], [NO, ten], [YES], [99, unter]].map(order => lost.counted(order)), [unter, unter, unter, NO, YES, 99]);
+  assert.deepEqual([order, [seven, unter, ten], [unter, ten, seven], [NO, ten], [YES], [99, unter]].map(order => lost.counted(order)), [unter, unter, unter, NO, YES, 99]);
+  // The same over deals that a network thinks likely, whatever it may think. What is no answer of a network is an Error.
+  for (const hands of [new Float32Array(96), new Float32Array(96).fill(7), Float32Array.from({ length: 96 }, (_, at) => at % 5)]) assert.equal(lost.counted(order, hands), unter);
+  for (const hands of [new Float32Array(95), new Float32Array(0), new Float32Array(96).fill(NaN)]) {
+    assert.throws(() => lost.counted(order, hands), error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError));
+  }
   lost.free();
   // The first trick goes to whoever plays, and the last one could give him the Zehn: where nothing is counted yet the first of the order stands, and only the
   // rules of thumb would have it otherwise.

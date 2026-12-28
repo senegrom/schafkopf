@@ -1,7 +1,7 @@
 /** Deals that are over, as the review has them (`Reviewed` in types.ts): the twelfth, which runs through the other pictures of the gallery, and some for what
  * does not happen in that one. Each is told by its hands and by all that was said and played in it. What lay before you at every decision is read off that
- * here, and tests/gallery.test.js holds it to the engine. What the KI says is what the large network did say, and what the cards come to with open hands was
- * counted out. */
+ * here, and tests/gallery.test.js holds it to the engine. What the cards come to with open hands was counted out. What the KI says is what a large network did say;
+ * a later one may say something else, and these pictures need not change for that, as tests/looked-back.test.js holds the review itself to the one that is there. */
 import { gameOf } from '../src/lib/screen.js';
 import { handIn, nameOf, read } from '../tests/fixtures/by-the-rules.js';
 import { cards } from '../tests/fixtures/cards.js';

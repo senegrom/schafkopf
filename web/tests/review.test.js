@@ -36,7 +36,7 @@ function lookBack(t, { deals = new Deals(browser().window()), network = new Made
   };
   page.reviewer = new Reviewer({
     // Asked for the game that it would be, the KI is not given the deal itself.
-    advise(seen, how) { if (seen.record) ats.push(seen.record().moves.length); return advise(asked => network.ratings(asked, how), seen); },
+    advise(seen, how) { if (seen.record) ats.push(seen.record().moves.length); return advise(asked => network.answer(asked, how), seen); },
     status: () => network.status, net, needs() { page.needs += 1; }, reckoner: page.reckoner, deals, onChange(reviewed) { page.told.push(reviewed); onChange(reviewed, page); },
   }, Engine);
   network.onStatus = () => page.reviewer.look();
@@ -310,7 +310,7 @@ test('with the client of the page: whoever plays and whoever wants a tip goes fi
   network.start('large');
   await settled();
   assert.deepEqual([page.now.steps[0].asking, heard()], [true, [open[0]]]);
-  for (const rank of [1, 0]) network.ratings(played, { rank, signal: new AbortController().signal });
+  for (const rank of [1, 0]) network.answer(played, { rank, signal: new AbortController().signal });
   await pass(100);
   assert.deepEqual(heard(), [open[0], 3], 'the table');
   await pass(200);

@@ -306,7 +306,7 @@ const partOf = (shares, move) => shares.find(share => share.move === move)?.part
 /** Your move beside what a tip would have said. @param {number} move @param {Partial<import('./types.ts').Tip>} tip @returns {Said} */
 function saidOf(move, { advice, game = null }) {
   const { move: its, shares } = /** @type {Advice} */ (advice), isFar = partOf(shares, move) < FAR && partOf(shares, its) >= CLEAR;
-  return { like: move === its ? 'same' : isFar ? 'far' : 'other', advice: advice ?? null, game };
+  return { like: move === its ? 'same' : isFar ? 'far' : 'other', advice: advice ?? null, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
 
 /** A "Weiter" or "Nein" that nobody gets wrong. @param {number} move @param {Said | null} said */

@@ -29,7 +29,7 @@ const site = await serveSite({ async intercept(name) {
 } });
 const hold = () => { held = {}; held.promise = new Promise(goOn => { held.goOn = () => { held = null; goOn(); }; }); };
 const asked = () => [FILES.large, FILES.runtime].map(({ url }) => count.get(url) ?? 0);
-const browser = await launchBrowser(), { ratings } = await networkInNode('large');
+const browser = await launchBrowser(), { answer } = await networkInNode('large');
 
 // ---- What the page has to say, as the same parts say it here.
 const READY = { state: 'ready', part: 1 }, OFFER = { state: 'off', part: 0, size: FILES.large.bytes };
@@ -38,7 +38,7 @@ const drawn = (review, on, ki) => { const { spoken, says } = pastOf({ ...review,
 /** Of this deal each step of the strip, that at which the review begins once all of it is known, and how often you did as the KI, or as `all` steps stand in it; `without` the KI
  * all of its steps; and its number with the mark of each step, as they are kept. */
 async function wantedOf({ kept }) {
-  const review = await lookedBack(kept, ratings), { steps } = review, { columns, count: same } = pastOf(review, null, READY), all = steps.map(step => ({ ...step, counts: true }));
+  const review = await lookedBack(kept, answer), { steps } = review, { columns, count: same } = pastOf(review, null, READY), all = steps.map(step => ({ ...step, counts: true }));
   const bare = { ...review, steps: all.map(step => ({ ...step, like: null, advice: null, game: null })) };
   return { same, all: pastOf({ ...review, steps: all }, null, READY).count, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
     without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like }) => like)] };

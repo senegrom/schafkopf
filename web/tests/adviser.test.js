@@ -174,7 +174,7 @@ test('whoever has to name a game with a hand on which the KI would have passed h
 /** The adviser alone, without a session: `tip` is what he has told last. */
 function alone() {
   const page = { network: new MadeUpNetwork(), tip: null }, { network } = page;
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => 'immer', onChange: tip => { page.tip = tip; } });
+  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.answer(asked, how), seen), status: () => network.status, when: () => 'immer', onChange: tip => { page.tip = tip; } });
   return page;
 }
 
@@ -202,12 +202,16 @@ test('with everything that is said comes your hand in the game that is named, or
 
 test('the second choice of the KI is told unless counting would play another card in its place as well', async t => {
   const clock = clockFor(t), [GU, H8, HA, S9] = [11, 17, 23, 26], view = { phase: 'play', game: { kind: 'solo', suit: 2, tout: false }, declarer: 1, partner: null, holder: 1, yes: null, trick: null, won: [2, 2, 0, 0], trumps: [11, 23, 17], hand: [GU, H8, HA, S9] };
-  /** Your lead in the fifth trick. What is counted out in place of a card stands in `counted`, and `asked` holds every order that came to be counted. */
+  /** What the network says of the other hands. */
+  const HANDS = Float32Array.from({ length: 96 }, (_, at) => at % 3);
+  /** Your lead in the fifth trick. What is counted out in place of a card stands in `counted`, and `orders` holds every order that came to be counted, always by
+   * what the network says of the other hands. */
   async function second(says, counted = {}, choices = view.hand) {
     const page = alone(), orders = [], asks = open => ({ planes: new Uint8Array(1), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(open.includes(move))) });
-    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, counted: order => { orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
+    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, counted: (order, hands) => { assert.equal(hands, HANDS); orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
     page.adviser.look({ at: 1, choices, window: null, view }, { peek: read => read(seen), hold() {}, tipped() {} });
-    await answer(page, says);
+    page.network.left[0].say(says, HANDS);
+    await settled();
     const { state, advice, second } = page.tip;
     page.adviser.drop();
     return [state, advice.move, advice.by, second, orders];
@@ -349,12 +353,12 @@ test('where a late answer was one too many, you hear that it took too long, and 
 test('a network that has failed is tried again by a question, which comes by itself once for each position, or with your wish', async t => {
   const clock = clockFor(t);
   for (const tips of ['wunsch', 'immer']) {
-    const network = new MadeUpNetwork('failed'), { ratings } = network;
+    const network = new MadeUpNetwork('failed'), { answer } = network;
     let tried = 0;
     /** The third question comes when it is time to try again: the network is on its way before the question has its answer. */
-    network.ratings = (asked, how) => {
+    network.answer = (asked, how) => {
       if (network.status.state === 'failed' && ++tried === 3) network.stand('loading', 0);
-      return ratings.call(network, asked, how);
+      return answer.call(network, asked, how);
     };
     const page = await open(clock, SECOND_TRICK, { tips, network }), wish = async () => { if (tips === 'wunsch') page.adviser.want(); await settled(); };
     assert.deepEqual([stands(page), tried], ['none failed', tips === 'immer' ? 1 : 0]);

@@ -105,7 +105,7 @@ fn missed(game: &Game, card: Card) -> (bool, u8, u8) {
 }
 
 /// The cards that the seat to move has not seen, and all the ways in which the other three may hold them as far as it can conclude.
-struct Unseen {
+pub(crate) struct Unseen {
     cards: u32,
     /// The seat that looks and its hand, then the other three, how many cards each has left and which it may hold.
     seat: usize,
@@ -118,7 +118,7 @@ struct Unseen {
 }
 
 impl Unseen {
-    fn new(game: &Game) -> Unseen {
+    pub(crate) fn new(game: &Game) -> Unseen {
         let (seat, own) = (game.turn, game.hands[game.turn]);
         let others = [1, 2, 3].map(|step| (seat + step) % 4);
         let cards = !game.played & !own;
@@ -147,7 +147,7 @@ impl Unseen {
     }
 
     /// The four hands of one of these deals, each of them as likely as any other.
-    fn draw(&self, rng: &mut Rng) -> [u32; 4] {
+    pub(crate) fn draw(&self, rng: &mut Rng) -> [u32; 4] {
         let nth = rng.below(self.hands.last().expect("the cards lie somehow").0);
         let first = self.hands[self.hands.partition_point(|(ways, _)| *ways <= nth)].1;
         let (needed, free) = self.left_for_the_second(first);

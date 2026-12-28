@@ -65,8 +65,8 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
 
 test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`, async t => {
   const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, open: 0, ki: 0 };
-  // One that likes any move, and now and then is quite sure of it.
-  const ratings = async ({ mask }) => { const sharp = random() < .5 ? 9 : 2; return Float32Array.from(mask, can => (can ? random() * sharp : -Infinity)); };
+  // One that likes any move, now and then is quite sure of it, and thinks anything of the other hands.
+  const answer = async ({ mask }) => { const sharp = random() < .5 ? 9 : 2; return { ratings: Float32Array.from(mask, can => (can ? random() * sharp : -Infinity)), hands: Float32Array.from({ length: 96 }, () => 6 * random()) }; };
   for (let number = 0; number < DEALS; number += 1) {
     const seat = number % 4, deal = Deal.fresh(RULES, seat, word(), word());
     while (deal.turn() >= 0) {
@@ -77,7 +77,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     probe.free();
     deal.free();
     if (!length) continue;
-    const review = await lookedBack({ deal: number + 1, seat, cards, moves, paid: 0, tipped: false, found: null }, ratings), { over, bill, steps } = review;
+    const review = await lookedBack({ deal: number + 1, seat, cards, moves, paid: 0, tipped: false, found: null }, answer), { over, bill, steps } = review;
     for (const [on, step] of steps.entries()) {
       if (step.kind !== 'card') continue;
       const { move, advice, like, reached, open } = step;

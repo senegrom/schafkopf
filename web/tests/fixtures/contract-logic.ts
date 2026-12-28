@@ -6,13 +6,13 @@ import { TableSession } from '../../src/lib/session.js';
 import { readSettings, writeSettings } from '../../src/lib/settings.js';
 import { shares } from '../../src/lib/shares.js';
 import type { Store } from '../../src/lib/store.js';
-import type { Advice, Advise, Adviser, Asks, Deal, NetworkClient, Player, Question, Settings, Share, State, Tip } from '../../src/lib/types.ts';
+import type { Advice, Advise, Adviser, Answer, Asks, Deal, NetworkClient, Player, Question, Settings, Share, State, Tip } from '../../src/lib/types.ts';
 
 declare const storage: Storage | null, store: Store, network: NetworkClient, Engine: typeof Deal;
 
 const parts: (ratings: Float32Array, mask: Uint8Array) => Share[] = shares;
-const advice: (ratings: (asked: Question) => Promise<Float32Array>, seen: Asks) => Promise<Advice> = advise;
-const forYou: Advise = (seen, how) => advise(asked => network.ratings(asked, how), seen);
+const advice: (answer: (asked: Question) => Promise<Answer>, seen: Asks) => Promise<Advice> = advise;
+const forYou: Advise = (seen, how) => advise(asked => network.answer(asked, how), seen);
 const settings: Settings = readSettings(storage);
 const isKept: boolean = writeSettings(storage, { tips: 'wunsch', shares: true, offered: settings.offered + 1 });
 const player: Player = opponents(() => settings.opponent, { gross: strong(network), klein: helped(network) });

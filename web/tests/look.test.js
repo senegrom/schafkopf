@@ -6,7 +6,7 @@ import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { pastOf } from '../src/lib/past.js';
 import { moreOf } from '../src/lib/screen.js';
-import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, HELP_IS, KI, LAY, MARKS, needs, NEXT_DEAL, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
@@ -280,5 +280,5 @@ test('back, the button that brings the KI, and a step to either side, faint wher
   const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim()}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`);
   assert.deepEqual(['review', 'review-say', 'review-thrown', 'review-off', 'review-failed', 'review-loading'].map(buttons), [
     ['Zurück', STEPS.back, STEPS.on], ['Zurück', `${STEPS.back} (faint)`, STEPS.on], ['Zurück', STEPS.back, `${STEPS.on} (faint)`],
-    ['Zurück', 'KI laden, 53\u00a0MB', STEPS.back, STEPS.on], ['Zurück', 'Nochmal versuchen', STEPS.back, STEPS.on], ['Zurück', STEPS.back, STEPS.on]]);
+    ['Zurück', loadKi(FILES.large.bytes), STEPS.back, STEPS.on], ['Zurück', 'Nochmal versuchen', STEPS.back, STEPS.on], ['Zurück', STEPS.back, STEPS.on]]);
 });
