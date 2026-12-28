@@ -324,7 +324,11 @@ mod tests {
             assert_eq!((known.hands[game.turn], known.first[game.turn], known.legal()), (game.hands[game.turn], game.first[game.turn], game.legal()));
             assert_eq!(told(&known), (card, Some(known.clone())), "in {game:?}");
             changed += i32::from(card.0 != order[0]);
-            let Some(world) = dealt_anew(game, rng) else { return };
+            let Some(mut world) = dealt_anew(game, rng) else { return };
+            // Nor does the seat know which four cards the others had first.
+            for seat in (0..4).filter(|seat| *seat != game.turn) {
+                world.first[seat] = cards(world.dealt[seat]).skip(4).map(bit).sum();
+            }
             assert_eq!(told(&world), (card, Some(known)), "in {game:?}");
             worlds += 1;
             partners += i32::from(world.partner != game.partner);
@@ -354,10 +358,10 @@ mod tests {
         assert!(early > 300 && single > 300, "{early} choices before that, {single} moves without one");
     }
 
-    /// The same deals in the same order, only fewer of them.
+    /// The same deals in the same order, only fewer of them; and there is an end to what is asked of these too.
     #[test]
     fn whatever_takes_too_long_is_counted_over_fewer_deals() {
-        let (mut fewer, mut all, mut too_few) = (0, 0, 0);
+        let (mut fewer, mut all, mut too_few, mut ended) = (0, 0, 0, 0);
         late(40, 2, |game, order, rng| {
             let read = read(rng);
             let effort = Effort { from: 2, deals: 24, positions: 2 * (200 + rng.below(20_000) as u32) };
@@ -371,12 +375,17 @@ mod tests {
             assert!(counted.laid.iter().zip(&deals).all(|(laid, (deal, times))| laid.deal == *deal && laid.times == *times), "{game:?}");
             *if laid < deals.len() { &mut fewer } else { &mut all } += 1;
             let (paid, count) = (paid(&deals[..laid], order), deals[..laid].iter().map(|(_, times)| times).sum());
+            assert!(count >= TOO_FEW, "{count} deals say nothing");
             let best = counted.in_place_of(0).expect("the other half was enough");
             assert_eq!((best, order[best]), (in_place_of(0, &paid, count), card), "{laid} deals in {game:?}");
-            // Neither half goes far beyond what it was given.
+            // Neither half goes far beyond what it was given, whatever else is asked.
+            ended += i32::from((1..order.len()).any(|first| counted.in_place_of(first).is_none()));
             assert!(counted.table.looked() < effort.positions + 1_000, "{} positions for {}", counted.table.looked(), effort.positions);
         });
-        assert!(fewer > 50 && all > 50 && too_few > 10, "{fewer} times fewer deals, {all} times all of them, {too_few} times too few");
+        assert!(
+            fewer > 50 && all > 50 && too_few > 10 && ended > 10,
+            "{fewer} times fewer deals, {all} times all of them, {too_few} times too few, {ended} times an end to what was asked of them"
+        );
     }
 
     /// Whatever is still to be known of the deals once they are laid open, and cannot be found out in time, changes nothing.

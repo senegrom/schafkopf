@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Reckoner } from '../src/lib/reckoner.js';
 import { RULES } from '../src/lib/settings.js';
@@ -254,6 +255,13 @@ test('what is asked stays whole for whoever asks, and nothing of him stays behin
   assert.equal(getEventListeners(signal, 'abort').length, 1);
   await pass(100);
   assert.deepEqual([await answer, kept, getEventListeners(signal, 'abort').length], [comes(7, 1), deal(7), 0]);
+});
+
+test('nothing in the page has all four hands from the engine but its worker, and whoever looks back at a deal', () => {
+  const src = new URL('../src/', import.meta.url), modules = readdirSync(src, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => /\.(js|ts|svelte)$/.test(name) && !name.startsWith('wasm/'));
+  const naming = modules.filter(name => /\bReview\b/.test(readFileSync(new URL(name, src), 'utf8')));
+  assert.deepEqual(naming.filter(name => !['lib/reckoner.worker.js', 'lib/review.js', 'lib/types.ts'].includes(name)), []);
+  assert.ok(modules.length > 50 && naming.includes('lib/reckoner.worker.js'), `${modules.length} modules`);
 });
 
 // ---- With its own worker, in a thread of Node, and the built engine.

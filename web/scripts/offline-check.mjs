@@ -10,9 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILES as PLAYED } from '../network/files.js';
+import { adviceFrom } from '../src/lib/advise.js';
 import { RULES } from '../src/lib/settings.js';
 import { LOAD_UPDATE, MENU, MORE, PAGE } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
+import { networkInNode } from '../tests/fixtures/network-in-node.js';
+import { reckonerInNode } from '../tests/fixtures/reckoner-in-node.js';
 import { beforeLoad, browserChecks, CARDS_THERE, launchChrome, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { dealOf } from './game-page.mjs';
 import { inventory, untilStored } from './inventory.mjs';
@@ -166,7 +169,7 @@ try {
     await plays(cold);
     assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
-  await check('whoever plays against the simple opponents has his tips in flight mode too, also for a card that the engine counts out in its worker', async () => {
+  await check('whoever plays against the simple opponents has his tips in flight mode too, also for a card that the engine counts out in its worker, the same one in every browser', async () => {
     // You speak first, and have a hand to play with. Some tricks later there is a card to be counted out.
     const asked = { format: 1, rules: RULES, deal: 12, seat: 0, totals: [0, 0, 0, 0], cards: cards('HK H10 HA S8 EU EO GA SO G8 H9 SK S10 E8 EA H7 SU E7 E9 EK S7 E10 G10 H8 HO G9 GU GO SA G7 GK HU S9'), moves: [] };
     const folder = await profile(), first = await launch(folder), page = await open(first, { tips: 'wunsch' });
@@ -184,7 +187,7 @@ try {
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves, await cold.evaluate(() => window.counted.length)], [[], [], [], 0]);
     const deal = dealOf(asked);
     while (deal.turn() !== 0 || !deal.position()) deal.play(deal.plain(.5));
-    const { moves } = deal.record(), choices = deal.choices();
+    const { moves } = deal.record(), advise = adviceFrom({ network: await networkInNode('large'), reckoner: reckonerInNode }), wanted = await advise(deal, { rank: 1, signal: new AbortController().signal });
     deal.free();
     await cold.evaluate(evening => localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening)), { ...asked, moves });
     await cold.reload({ waitUntil: 'domcontentloaded' });
@@ -194,8 +197,7 @@ try {
     await ownPress();
     await cold.click('.ask button');
     await until(cold, more => document.querySelector('.flag') && document.querySelector('.ask button').textContent.trim() === more, MORE, 20000);
-    const counted = await cold.evaluate(() => window.counted.map(({ card }) => card));
-    assert.ok(counted.length === 1 && choices.includes(counted[0]), `${counted} of ${choices}`);
+    assert.deepEqual(await cold.evaluate(() => window.counted), [{ card: wanted.move, second: wanted.second }], 'as in Node');
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves], [[], [], moves]);
   });
   // Only Chrome's driver can switch the browser's own cache.
