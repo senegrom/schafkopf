@@ -156,6 +156,15 @@ export class TableSession {
     if (!this.#held.has('away')) this.#save();
   }
 
+  /** The deal on the table for whoever keeps it and looks back at it, from the picture in which it ends until the next one is dealt. While it goes on there is
+   * none, since all its cards are in it.
+   * @returns {import('./types.ts').Kept | null} */
+  kept() {
+    if (this.#isClosed || this.state.view.phase !== 'over' || this.state.at !== this.#at) return null;
+    const { deal, seat, tipped = false } = this.#evening;
+    return { deal, seat, ...this.#deal.record(), paid: this.#deal.bill()?.paid[0] ?? 0, tipped, found: null };
+  }
+
   /** Stops for good. An answer that comes later is dropped. */
   dispose() {
     if (this.#isClosed) return;
