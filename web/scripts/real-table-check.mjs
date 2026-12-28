@@ -14,7 +14,7 @@ import { TABLE_KEY } from '../src/lib/real-table.js';
 import { REAL_KEY } from '../src/lib/real.js';
 import { showReal } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
-import { cardName, CHANGE, HELP, LEAVE, LOADS_ONCE, NOT_SAVED, PRICE, REAL_TABLE, saidThere, times, TIPS_THERE, WHOLE } from '../src/lib/words.de.js';
+import { cardName, HELP, LEAVE, LOADS_ONCE, NOT_SAVED, PRICE, REAL_TABLE, saidThere, times, TIPS_THERE, WHOLE, WRONG } from '../src/lib/words.de.js';
 import { Real } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
@@ -49,6 +49,7 @@ const SHORTER = [first(3, deal => isLong(deal) && gameOf(deal) === NAME + 3), fi
 // ---- The page.
 /** Runs in the page ahead of the game, once: puts the other table's evening, the settings and what this one has kept where the page looks for them. */
 function prepare({ evening, settings, record, refuses, isFull, keys: [table, choices, own] }) {
+  if (location.protocol === 'about:') return;
   if (!sessionStorage.getItem('begun')) {
     sessionStorage.setItem('begun', 'yes');
     localStorage.setItem(choices, JSON.stringify({ pace: 'normal', opponent: 'einfach', tips: 'aus', offered: 3, ...settings }));
@@ -157,7 +158,7 @@ async function tell(page, entry, where) {
   } else {
     const aside = asks.asides.find(({ open }) => open.some(other => isSame(other, entry)));
     if (aside) await tap(page, footButton(picture, `aside-${aside.word}`));
-    if (aside && aside.open.length > 1) { await page.waitForSelector('.who button'); await settle(); await tap(page, whoButton(pictureOf(page, aside.word), `tell-${place}`)); }
+    if (aside && aside.open.length > 1) { await page.waitForSelector('.who button'); await settle(); await tap(page, whoButton(pictureOf(page, aside.word), `tell-${place}`)); page.zone = null; }
     if (!aside) await tap(page, whoButton(picture, `tell-${place}`));
     table.tell(entry);
   }
@@ -324,7 +325,7 @@ try {
   });
   async function openChange(page) {
     await tap(page, 'footer > div:last-child button');
-    await page.waitForSelector(`dialog[open][aria-label="${CHANGE}"]`);
+    await page.waitForSelector(`dialog[open][aria-label="${WRONG}"]`);
     await settle();
   }
 

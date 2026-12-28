@@ -60,6 +60,14 @@
   $effect.pre(() => { void holds; since = performance.now(); });
   const tooSoon = (event: MouseEvent) => { if (cameTooSoon(event, since)) event.stopPropagation(); };
 
+  // A card of your hand goes as the finger leaves it, and the click that comes after that finds what has taken its place: the next one's cards on a phone on its side, or the bill.
+  let gone = -Infinity;
+  function lay(card: number) { gone = performance.now(); on.tap(card); }
+  function ownClick(event: MouseEvent) {
+    if (event.detail && event.timeStamp - gone < 350) { event.stopPropagation(); event.preventDefault(); }
+    gone = -Infinity;
+  }
+
   function press({ id, entry }: RealButton) {
     const [what, which] = id.split('-');
     if (entry) on.tell(entry);
@@ -90,7 +98,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onclickcapture={ownClick} />
 
 {#snippet advice(says: NonNullable<RealPicture['says']>)}
   <div class="says list">
@@ -113,7 +121,7 @@
     {/if}
   </section>
   <div class="mine" class:aside={picture.zone === 'keys' || picture.zone === 'games' && now.asks?.place !== 0}>
-    <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || !isYours} onlift={on.lift} onplay={on.tap} onclosed={on.tap} />
+    <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || !isYours} onlift={on.lift} onplay={lay} onclosed={lay} />
   </div>
   <footer>
     {#each picture.foot as button, index (index)}
