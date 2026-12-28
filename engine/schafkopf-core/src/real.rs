@@ -317,7 +317,10 @@ impl Own {
                 _ => (0, 0),
             };
             let left = 8 - gone[seat].count_ones() as usize;
-            places.extend((0..left.max(least)).map(|at| Place { seat, takes: if at < least { may & of } else { may }, card: None }));
+            if least > left {
+                return None;
+            }
+            places.extend((0..left).map(|at| Place { seat, takes: if at < least { may & of } else { may }, card: None }));
         }
         let fits = places.len() == out.count_ones() as usize && cards(out).all(|card| lay(card, &mut places, &mut 0));
         let mut dealt = gone;
@@ -368,11 +371,12 @@ mod tests {
         names.split_whitespace().map(|name| bit(card(name))).sum()
     }
 
-    /// The cards of a deal, and every move of it.
+    /// The cards of a deal, every move of it, and how it ended.
     struct Recorded {
         rules: Rules,
         packets: [[u32; 2]; 4],
         moves: Vec<usize>,
+        over: Game,
     }
 
     /// A deal of any kind. Every other table plays all the games there are, and by turns the careful player moves and chance, to which the questions around
@@ -402,7 +406,13 @@ mod tests {
             game.apply(action);
             moves.push(action);
         }
-        Recorded { rules, packets, moves }
+        Recorded { rules, packets, moves, over: game }
+    }
+
+    /// So many deals, and of as many times twenty more those in which something happens that is rare.
+    fn of_every_kind(count: u64) -> impl Iterator<Item = (u64, Recorded)> {
+        let is_rare = |deal: &Recorded| deal.over.ran_away.is_some() || deal.over.made_tout || deal.over.re.is_some();
+        (0..21 * count).map(|seed| (seed, recorded(seed))).filter(move |(seed, deal)| *seed < count || is_rare(deal))
     }
 
     /// What people say and play in it, each with how many moves of the engine that is. Of a question that goes to all four one hears who says yes, or that
@@ -418,8 +428,8 @@ mod tests {
             }
             game.apply(*action);
         }
-        if game.contract.is_some_and(|contract| contract.kind == Kind::Sie) {
-            entries.push((Entry { seat: game.declarer, action: SIE }, 0));
+        if deal.over.contract.is_some_and(|contract| contract.kind == Kind::Sie) {
+            entries.push((Entry { seat: deal.over.declarer, action: SIE }, 0));
         }
         entries
     }
@@ -450,32 +460,29 @@ mod tests {
     #[test]
     fn every_deal_can_be_entered_as_it_was_played() {
         let mut kinds: HashMap<String, usize> = HashMap::new();
-        for seed in 0..800 {
-            let deal = recorded(seed);
+        for (seed, deal) in of_every_kind(400) {
             for seat in 0..4 {
                 enter_all(&deal, seat, |real, game, next| {
                     let (open, may, known) = (real.open(), real.may_hold(), real.known());
                     let how = || format!("seat {seat} of deal {seed} after {:?}", real.moves());
                     assert!((0..4).all(|other| game.hands[other] & !may[other] == 0) && may[seat] == game.hands[seat], "{}", how());
-                    assert!(known.is_none_or(|known| known == game.dealt), "{}", how());
                     assert!(next.map_or(open.is_empty(), |next| open.contains(&next)), "{next:?} in {open:?}, {}", how());
+                    assert!(known.is_none_or(|known| known == game.dealt), "{}", how());
+                    assert!(next.is_some() || known.is_some() == (game.played == u32::MAX), "{}", how());
                     if next.is_none_or(|next| next.action != SIE) {
                         assert_eq!(public(real.game()), public(game), "{}", how());
                         assert_eq!(real.moves(), &deal.moves[..real.moves().len()], "{}", how());
                     }
-                    if next.is_some() || seat > 0 {
-                        return;
-                    }
-                    assert_eq!(known.is_some(), game.played == u32::MAX, "{}", how());
-                    let more = [(game.kontra.is_some(), "Kontra"), (game.re.is_some(), "Re"), (game.made_tout, "made a Tout"), (game.ran_away.is_some(), "ran away")];
-                    let kind = game.contract.map_or("thrown in".into(), |contract| format!("{contract:?}"));
-                    for what in more.into_iter().filter(|(is_so, _)| *is_so).map(|(_, what)| what.into()).chain([kind]) {
-                        *kinds.entry(what).or_default() += 1;
-                    }
                 });
             }
+            let Game { contract, kontra, re, made_tout, ran_away, .. } = deal.over;
+            let more = [(kontra.is_some(), "Kontra"), (re.is_some(), "Re"), (made_tout, "made a Tout"), (ran_away.is_some(), "ran away")];
+            let kind = contract.map_or("thrown in".into(), |contract| format!("{contract:?}"));
+            for what in more.into_iter().filter(|(is_so, _)| *is_so).map(|(_, what)| what.into()).chain([kind]) {
+                *kinds.entry(what).or_default() += 1;
+            }
         }
-        for (kind, least) in [("thrown in", 40), ("Kontra", 100), ("Re", 50), ("made a Tout", 5), ("ran away", 15)] {
+        for (kind, least) in [("thrown in", 40), ("Kontra", 100), ("Re", 100), ("made a Tout", 10), ("ran away", 20)] {
             assert!(kinds.get(kind).is_some_and(|times| *times >= least), "{kind} in {kinds:?}");
         }
         assert_eq!(kinds.len(), 5 + NAMES + 1, "and every game there is, with the Sie: {kinds:?}");
@@ -544,8 +551,7 @@ mod tests {
     #[test]
     fn what_can_be_is_open_and_what_cannot_is_refused_for_what_is_so() {
         let (mut positions, mut single, mut known, mut reasons) = (0, 0, 0, HashMap::<String, usize>::new());
-        for seed in 0..1_000 {
-            let deal = recorded(seed);
+        for (seed, deal) in of_every_kind(600) {
             enter_all(&deal, seed as usize / 4 % 4, |real, game, _| {
                 if game.phase != Phase::Play || game.trick < 5 {
                     return;
@@ -561,7 +567,7 @@ mod tests {
                 for action in (0..32).filter(|card| allowed >> card & 1 == 0) {
                     let refused = real.clone().enter(Entry { seat: Some(turn), action }).unwrap_err();
                     assert!(is_true(refused, real, action as Card, &worlds), "{refused:?} for {action}, {}", how());
-                    *reasons.entry(format!("{refused:?}").replace(|letter: char| !letter.is_alphabetic(), " ")).or_default() += 1;
+                    *reasons.entry(format!("{refused:?}")).or_default() += 1;
                 }
                 positions += 1;
                 single += usize::from(open.len() == 1);
@@ -569,15 +575,23 @@ mod tests {
             });
         }
         assert!(positions > 5_000 && single > 500 && known > 500, "{positions} positions, {single} with a single card, {known} with all known");
-        panic!("{reasons:?}");
+        println!("{positions} positions, {single} with a single card, {known} with all known, {reasons:?}");
+        // Each of them comes up, for each suit that can be called and with trump.
+        let suits = [EICHEL, GRAS, SCHELLEN];
+        let sau = suits.into_iter().flat_map(|suit| [Refusal::Sought(suit), Refusal::Stays(suit), Refusal::Own(suit)]).map(Refused::Closed);
+        let others = [Refused::Fallen, Refused::Yours, Refused::Theirs, Refused::Never, Refused::Shown(None), Refused::Closed(Refusal::Trump)];
+        let plain = suits.into_iter().flat_map(|suit| [Refused::Shown(Some(suit)), Refused::Closed(Refusal::Suit(suit))]);
+        for refused in sau.chain(others).chain(plain) {
+            assert!(reasons.contains_key(&format!("{refused:?}")), "{refused:?} in {reasons:?}");
+        }
     }
 
     /// Before that there are too many ways to go through. But a deal that fits, wherever it comes from, has nothing that is ruled out here.
     #[test]
     fn nothing_is_ruled_out_that_can_be() {
         let mut worlds = 0;
-        for seed in 0..400 {
-            let (deal, me, mut rng) = (recorded(seed), seed as usize / 4 % 4, Rng(seed));
+        for (seed, deal) in of_every_kind(300) {
+            let (me, mut rng) = (seed as usize / 4 % 4, Rng(seed));
             enter_all(&deal, me, |real, game, _| {
                 if game.phase != Phase::Play || game.trick > 4 {
                     return;
