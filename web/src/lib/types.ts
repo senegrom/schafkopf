@@ -94,9 +94,13 @@ export declare class Deal {
   /** For a network that wants to play: if that place would be the first, with a hand too thin for a Rufspiel, the question which game it would name;
    * null for every other hand, and at every other turn. */
   doubt(): Question | null;
-  /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
-   * play one that gives the other side less or his own more. */
-  counted(move: number): number;
+  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card if counting finds that
+   * it is paid more, and of several the one that comes first. It counts from the fifth trick on, over any deals that fit; or from the fourth on, over those that
+   * are likely by `hands`, which is who the network thinks holds each card. */
+  counted(order: number[], hands?: Float32Array): number;
+  /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
+   * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
+  corrected(move: number): number;
   free(): void;
 }
 

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
-import { advised } from '../src/lib/players.js';
+import { advised, strong } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import { OPPONENTS, SETTINGS, STRONG } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
@@ -22,7 +22,7 @@ import { serveSite } from './static-fixture-server.mjs';
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 const { check: run, report } = browserChecks(), wait = ms => new Promise(done => setTimeout(done, ms));
 await mkdir(results, { recursive: true });
-const network = await networkInNode(), strong = advised(deal => network.ask(deal)), NETWORKS = [FILES.network.url, FILES.large.url];
+const network = await networkInNode(), small = advised(deal => network.ask(deal)), NETWORKS = [FILES.network.url, FILES.large.url];
 /** What the settings say while the opponents that are chosen play, unless they are the strong ones. */
 const COSTS = STRONG.costs(FILES.large.bytes);
 
@@ -125,7 +125,7 @@ async function play(page, isDone) {
   throw new Error('it does not go on');
 }
 /** The moves of the other three in this deal, each with the one the network makes there, with the engine at its side. */
-async function theirMoves({ moves, ...evening }, player = strong) {
+async function theirMoves({ moves, ...evening }, player = small) {
   const deal = dealOf({ ...evening, moves: [] }), made = [], { signal } = new AbortController();
   for (const move of moves) {
     if (deal.turn() !== 0) made.push([move, await player(deal, signal)]);
@@ -211,7 +211,9 @@ try {
       while (game.turn() >= 0) {
         const { planes, mask } = game.question(), move = await network.ask(game);
         questions.push([[...planes], [...mask]]);
-        if (game.view().won.reduce((sum, won) => sum + won, 0) > 3 && mask.reduce((sum, open) => sum + open, 0) > 1) late.push({ ...game.record(), move });
+        const open = [...mask.keys()].filter(one => mask[one]);
+        // The most is counted in the fourth trick, where three cards are left to play after this one.
+        if (game.view().won.reduce((sum, won) => sum + won, 0) > 2 && open.length > 1) late.push({ ...game.record(), order: [move, ...open.filter(one => one !== move)] });
         game.play(move);
       }
     }
@@ -243,9 +245,9 @@ try {
       const counts = await page.evaluate(async (engine, late, rules) => {
         const { default: init, Deal } = await import(engine);
         await init();
-        return late.map(({ cards, moves, move }) => {
+        return late.map(({ cards, moves, order }) => {
           const deal = Deal.restore(rules, 0, cards, moves), begun = performance.now();
-          deal.counted(move);
+          deal.counted(order, new Float32Array(96));
           return performance.now() - begun;
         });
       }, `${site.url}engine/schafkopf.js`, late, RULES);
@@ -343,7 +345,7 @@ try {
   });
 
   await check('the large network comes only as it is chosen, plays as in Node, and there is one worker at a time', async () => {
-    const node = await networkInNode('large'), large = advised(deal => node.ask(deal));
+    const node = await networkInNode('large'), large = strong(deal => node.says(deal));
     hold(FILES.large);
     const page = await open(await launch(), { deal: DEALS.re, isAway: true });
     await stands(page, 'ready');

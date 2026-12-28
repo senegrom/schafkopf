@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 use std::fmt::Debug;
 
+use schafkopf_core::count;
 use schafkopf_core::observe::{observe, CARDS, PLANES};
 use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
@@ -427,11 +428,26 @@ impl Deal {
         Some(asked(&game))
     }
 
-    /// The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the
-    /// last to play one that gives the other side less or his own more.
-    pub fn counted(&self, action: usize) -> usize {
+    /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
+    /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
+    /// deals that are counted out are the likely ones, and one trick more is counted.
+    pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
+        let first = *order.first().ok_or("there is no move")?;
+        let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
+        let open: Vec<Card> = order.iter().filter(|action| is_card(action)).map(|card| *card as Card).collect();
+        if !is_card(&first) {
+            return Ok(first);
+        }
+        let Some(hands) = hands else { return Ok(endgame::counted(&self.game, &open).into()) };
+        let odds = count::odds(hands).ok_or("those are not three numbers for each card")?;
+        Ok(count::best(&self.game, &open, count::AT_THE_TABLE, Some(&odds)).into())
+    }
+
+    /// The same for a network that needs the rules of thumb beside it: as the last to play also a card that gives the other side less or his own more,
+    /// and of two trumps that are thrown away the lower.
+    pub fn corrected(&self, action: usize) -> usize {
         if action < PASS {
-            endgame::counted(&self.game, action as Card).into()
+            endgame::corrected(&self.game, action as Card).into()
         } else {
             action
         }
@@ -566,7 +582,14 @@ mod tests {
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
                     assert_eq!((world.question(), world.doubt()), (deal.question(), deal.doubt()));
-                    assert!((0..ACTIONS).all(|action| world.counted(action) == deal.counted(action)));
+                    assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
+                    let order = deal.choices();
+                    assert!((0..order.len()).all(|at| world.counted(&order[at..], None) == deal.counted(&order[at..], None)));
+                    // What a network thinks of the hidden hands changes the answer, and where they really lie does not.
+                    let hands: Vec<f32> = (0..96).map(|_| rng.below(1000) as f32 / 200.0).collect();
+                    if deal.moves.len() % 3 == 0 {
+                        assert_eq!(world.counted(&order, Some(&hands)), deal.counted(&order, Some(&hands)));
+                    }
                 }
                 worlds += 1;
                 other_partner += usize::from(world.game.partner != deal.game.partner);
@@ -605,14 +628,19 @@ mod tests {
         every_state(|deals, _| {
             let deal = &deals[0];
             for action in 0..ACTIONS {
-                let better = deal.counted(action);
-                if better == action {
-                    kept += 1;
-                    continue;
+                // After this one a network likes all the others, whether they are open or not.
+                let order: Vec<usize> = [action].into_iter().chain(0..ACTIONS).collect();
+                let thinks = [1.0; 96];
+                let hands = Some(&thinks[..]).filter(|_| action % 7 == deal.moves.len() % 7);
+                for better in [deal.corrected(action), deal.counted(&order, None).unwrap(), deal.counted(&order, hands).unwrap()] {
+                    if better == action {
+                        kept += 1;
+                        continue;
+                    }
+                    let open = deal.game.legal();
+                    assert!(action < PASS && open >> action & 1 == 1 && open >> better & 1 == 1, "{action} becomes {better} after {:?}", deal.moves);
+                    changed += 1;
                 }
-                let open = deal.game.legal();
-                assert!(action < PASS && open >> action & 1 == 1 && open >> better & 1 == 1, "{action} becomes {better} after {:?}", deal.moves);
-                changed += 1;
             }
         });
         assert!(kept > 100_000 && changed > 1_000, "{kept} kept, {changed} changed");
@@ -827,7 +855,9 @@ mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.doubt(), deal.counted(5), deal.counted(usize::MAX)), (None, 5, usize::MAX));
+        assert_eq!((deal.doubt(), deal.corrected(5), deal.corrected(usize::MAX)), (None, 5, usize::MAX));
+        let counted = |order: &[usize]| deal.counted(order, None);
+        assert_eq!((counted(&[5, 6]), counted(&[usize::MAX]), counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 

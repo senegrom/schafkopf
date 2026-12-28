@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { advised, opponents } from '../src/lib/players.js';
+import { advised, opponents, strong } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
@@ -46,15 +46,46 @@ test('in the last tricks the engine has the last word', async () => {
   for (const card of open) assert.equal(await network(card).player(early, signal), card);
 });
 
-test('either network is asked for its opponents\' moves, and none for those of the simple ones', () => {
-  for (const [chosen, moves] of [['gross', [WENZ]], ['klein', [WENZ]], ['einfach', [PASS, PLAY]]]) {
-    const move = opponents(() => chosen, () => WENZ)(deal([]), signal);
+/** The large network by chance: some order of the open moves, and who it thinks holds each card. */
+function byChance() {
+  let state = 5;
+  const random = () => (state = (state * 48271) % 2147483647) / 2147483647, said = [];
+  return { said, says: async deal => {
+    const open = [...deal.question().mask].flatMap((can, move) => (can ? [move] : [])), order = open.map(move => [random(), move]).sort(([a], [b]) => a - b).map(([, move]) => move);
+    said.push({ move: order[0], order, hands: Float32Array.from({ length: 96 }, () => 6 * random()) });
+    return said.at(-1);
+  } };
+}
+
+test('the large network has no rule of thumb beside it: its own move is played, or from the fourth trick on the card that is counted out over the deals it thinks likely', async () => {
+  const { said, says } = byChance(), player = strong(says), seen = { own: 0, fourth: 0, later: 0, thinks: 0, else: 0 };
+  for (let number = 0; number < 150; number += 1) {
+    const table = Deal.fresh(RULES, number % 4, number, 77);
+    while (table.turn() >= 0) {
+      const move = await player(table, signal), { order, hands } = said.at(-1), [first] = order, { phase, won } = table.view(), tricks = won.reduce((sum, won) => sum + won, 0);
+      assert.equal(move, table.counted(order, hands), `deal ${number}`);
+      assert.ok(move === first || phase === 'play' && tricks > 2 && order.includes(move), `deal ${number}, trick ${tricks + 1}`);
+      seen[move === first ? 'own' : tricks > 3 ? 'later' : 'fourth'] += 1;
+      // Where any deals that fit would have it otherwise, and where a rule of thumb would.
+      seen.thinks += Number(tricks > 3 && move !== table.counted(order));
+      seen.else += Number(first === PLAY && table.doubt() !== null || first < PASS && tricks < 3 && table.corrected(first) !== first);
+      table.play(move);
+    }
+    table.free();
+  }
+  assert.ok(seen.own > 2000 && seen.fourth > 20 && seen.later > 100 && seen.thinks > 10 && seen.else > 50, JSON.stringify(seen));
+});
+
+test('either network is asked for its own opponents\' moves, and none for those of the simple ones', () => {
+  for (const [chosen, moves] of [['gross', [WENZ]], ['klein', [WENZ + 1]], ['einfach', [PASS, PLAY]]]) {
+    const move = opponents(() => chosen, { gross: () => WENZ, klein: () => WENZ + 1 })(deal([]), signal);
     assert.ok(moves.includes(move), `${chosen}: ${move}`);
   }
 });
 
 test('where the network has no move there is none, at once or once it has failed', async () => {
-  assert.ok(Number.isNaN(advised(() => NaN)(deal([]), signal)));
+  assert.ok(Number.isNaN(advised(() => NaN)(deal([]), signal)) && Number.isNaN(strong(() => null)(deal([]), signal)));
+  await assert.rejects(strong(() => Promise.reject(new Error('It answers too late')))(deal([]), signal), /too late/);
   await assert.rejects(advised(() => Promise.reject(new Error('It answers too late')))(deal([]), signal), /too late/);
   let turn = 0;
   await assert.rejects(advised(async () => { if (turn++) throw new Error('The deal has changed'); return PLAY; })(deal([]), signal), /has changed/);

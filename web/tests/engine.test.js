@@ -126,6 +126,7 @@ test('what cannot be is an Error, and the engine plays on', () => {
     () => Deal.restore(RULES, 0, cards.slice(1), []), () => Deal.restore(RULES, 0, [...cards.slice(1), 32], []), () => Deal.restore(RULES, 0, null, []),
     () => Deal.restore(RULES, 0, cards, [99]), () => Deal.restore(RULES, 0, cards, [null]), () => Deal.restore(RULES, 0, cards, [YES, 1.5]),
     () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23),
+    () => deal.counted([]), () => deal.counted(undefined), () => deal.counted([-1]), () => deal.corrected(undefined),
   ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
   assert.deepEqual(deal.view(), before);
   deal.play(YES);
@@ -158,6 +159,13 @@ test('a network that would be the first to play with a thin hand is asked for it
   // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out: a network leads the G10 and loses it.
   const wenz = 'GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7', first = [NO, YES, NO, NO, 37, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO];
   const lost = Deal.restore(RULES, 0, cards(wenz), [...first, ...cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8')]);
-  assert.deepEqual([...cards('G10 G7 EU'), NO, YES, 99].map(move => lost.counted(move)), [...cards('EU EU EU'), NO, YES, 99]);
+  const [ten, seven, unter] = cards('G10 G7 EU'), order = [ten, seven, unter];
+  assert.deepEqual([ten, seven, unter, NO, YES, 99].map(move => lost.corrected(move)), [unter, unter, unter, NO, YES, 99]);
+  assert.deepEqual([order, [seven, unter, ten], [unter, ten, seven], [NO, ten], [YES], [99, unter]].map(order => lost.counted(order)), [unter, unter, unter, NO, YES, 99]);
+  // The same over deals that a network thinks likely, whatever it may think. What is no answer of a network is an Error.
+  for (const hands of [new Float32Array(96), new Float32Array(96).fill(7), Float32Array.from({ length: 96 }, (_, at) => at % 5)]) assert.equal(lost.counted(order, hands), unter);
+  for (const hands of [new Float32Array(95), new Float32Array(0), new Float32Array(96).fill(NaN)]) {
+    assert.throws(() => lost.counted(order, hands), error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError));
+  }
   lost.free();
 });

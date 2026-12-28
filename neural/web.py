@@ -12,7 +12,8 @@ place and length in the whole file, all as 32-bit numbers; then follows the whol
 from its contents, and the page checks what it loads against the SHA-256 in web/network/files.js.
 
 The sample is played by the training's own engine and by the processor's own runtime: every network's decision of a few deals, as the SHA-256 of
-the planes it saw and the move it made. An engine may make more planes than a network learned from, always at the end: it sees the first ones."""
+the planes it saw and the move it made, and with every tenth what it says of each open move, which the page's tips are held to. An engine may make
+more planes than a network learned from, always at the end: it sees the first ones."""
 from __future__ import annotations
 
 import argparse
@@ -29,6 +30,8 @@ LEAST = 1024
 HEAD = "/** What the page loads for the network, and checks: written by neural/web.py. */\n"
 #: The deals of the sample begin with this one, and no training has used it.
 SEED = 3 * 10**12
+#: Of so many decisions one has its numbers in the sample.
+TOLD = 10
 
 
 def ranges(whole: bytes) -> list[tuple[int, int]]:
@@ -88,8 +91,8 @@ def learned_from(whole: bytes) -> int:
 
 
 def sample(network: bytes, known: int, deals: int) -> list[dict]:
-    """The decisions of each deal with the network at all four seats: what it saw, by its SHA-256, and what it did. Moves with nothing to
-    choose are the engine's, and are not in here."""
+    """The decisions of each deal with the network at all four seats: what it saw, by its SHA-256, what it did, and in every tenth what it says of
+    the open moves, one after another. Moves with nothing to choose are the engine's, and are not in here."""
     import onnxruntime
 
     options = onnxruntime.SessionOptions()
@@ -100,9 +103,11 @@ def sample(network: bytes, known: int, deals: int) -> list[dict]:
     while len(tables := arena.pending()[0]):
         planes, _, legal = arena.observe(tables)
         planes = np.ascontiguousarray(planes[:, :known])
-        moves = session.run(None, {"planes": planes, "legal": legal})[0].argmax(1)
-        for table, seen, move in zip(tables, planes, moves):
-            played[table].append([hashlib.sha256(seen.tobytes()).hexdigest(), int(move)])
+        ratings = session.run(None, {"planes": planes, "legal": legal})[0]
+        moves = ratings.argmax(1)
+        for table, seen, move, said, is_open in zip(tables, planes, moves, ratings, legal):
+            told = [] if len(played[table]) % TOLD else [[round(float(number), 4) for number in said[is_open != 0]]]
+            played[table].append([hashlib.sha256(seen.tobytes()).hexdigest(), int(move), *told])
         arena.step(tables, moves)
     return [{"seed": SEED + table, "decisions": decisions} for table, decisions in enumerate(played)]
 
