@@ -180,7 +180,7 @@ test('7, you play: an outline at your place, and the line says what to do or why
 
 test('7, where there is no tip the line says for a moment why, whatever else it would say', () => {
   const line = (missing, part = 0) => look(stateOf('play', named({ turn: 0, choices: cards('HO GU') })), { lifted: card('HO'), why: { missing, part } }).line;
-  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
+  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41\u00a0%', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
 });
 
 test('7, where one card may go the game has lifted it, and the line says so, or that the called Sau is sought', () => {
@@ -278,7 +278,7 @@ test('the buttons make the engine\'s moves, and the games have the engine\'s num
 
 // Help. Every tip is for the position with the number 7.
 const says = (...parts) => ({ move: parts[0][0], shares: parts.map(([move, part]) => ({ move, part })), by: 'ki', alone: parts[0][0] });
-const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, ...more });
+const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, reason: null, ...more });
 const at7 = (stage, more) => ({ ...stateOf(stage, more), at: 7 });
 const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', shares: false, offered: 0, offeredIn: null, ...settings });
 /** What the engine says of a card. */
@@ -376,10 +376,25 @@ test('behind a tip there is nothing until it is there', () => {
   for (const tip of [null, tipOf(null), tipOf(null, { state: 'asked' })]) assert.equal(moreOf(ASKED.play, tip), null);
 });
 
-test('a second choice is told as nearly as dear to the KI if there is one, and it is at most ten hundredths behind, as they are written', () => {
-  const [GU, SU] = cards('GU SU'), told = (first, other, second = SU) => behind(ASKED.play, tipOf(says([GU, first], [SU, other]), { second })).join(' ');
-  assert.deepEqual([told(.45, .35), told(.454, .346), told(.46, .35), told(.45, .35, null)], ['Fast genauso gern: Schellen-Unter.', 'Fast genauso gern: Schellen-Unter.', '', '']);
-  assert.deepEqual(behind(ASKED.play, tipOf(says([GU, 1]))), [], 'there may be no second at all');
+test('a second choice that comes along with the tip is told as nearly as dear to the KI', () => {
+  const [GU, SU] = cards('GU SU'), told = second => behind(ASKED.play, tipOf(says([GU, .45], [SU, .35]), { second }));
+  assert.deepEqual([told(SU), told(null)], [['Fast genauso gern: Schellen-Unter.'], []]);
+});
+
+test('why the KI does so is a line of its own after what the card does or the word brings, and nothing else of the table or the sheet is another for it', () => {
+  const [GU, SU] = cards('GU SU'), TRICK = { rule: 'takes', count: 14 }, HAND = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [] };
+  const said = [
+    [ASKED.play, says([GU, .5], [SU, .45], [card('HO'), .05]), { facts: factsOf('takes'), second: SU }, TRICK, 'Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 1],
+    [ASKED.play, says([GU, 1]), {}, TRICK, 'Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 0],
+    [ASKED.kontra, says([KONTRA, .97], [PASS, .03]), { hand: HAND }, { rule: 'kontra', who: 1 }, 'Warum: Deine hohen Trümpfe fehlen Resi.', 1],
+    [ASKED.say, says([PLAY, 1]), { game: says([45, 1]), hand: HAND }, { rule: 'strong', class: 5 }, 'Warum: Das ist Trumpf genug für ein Solo.', 1],
+    [ASKED.say, says([PASS, 1]), { hand: HAND }, { rule: 'higher', class: 4 }, 'Warum: Für einen Wenz fehlen dir Unter, für ein Solo Trümpfe.', 1],
+  ];
+  for (const [state, advice, more, reason, words, at] of said) {
+    const without = tipOf(advice, more), withIt = tipOf(advice, { ...more, reason }), sheet = moreOf(state, without);
+    assert.deepEqual(moreOf(state, withIt), { ...sheet, says: sheet.says.toSpliced(at, 0, words.replace(/(\d) /, '$1\u00a0')) });
+    for (const settings of [{}, { shares: true }, { tips: 'immer' }]) assert.deepEqual(helped(state, withIt, settings), helped(state, without, settings));
+  }
 });
 
 test('nothing is said of what one usually does, whatever the tip is: not of the last to play, nor of trumps thrown away, a trick taken from one\'s own side, or a thin hand', () => {

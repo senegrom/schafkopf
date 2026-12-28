@@ -3,11 +3,13 @@ import test from 'node:test';
 import { adviceFrom } from '../src/lib/advise.js';
 import { Adviser } from '../src/lib/adviser.js';
 import { gameOf } from '../src/lib/screen.js';
+import { cards } from './fixtures/cards.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { CARDS, chance, doubles, plain, playOut, record, sitDown } from './fixtures/evening.js';
 import { MadeUpDeal } from './fixtures/made-up-deal.js';
 import { MadeUpNetwork } from './fixtures/made-up-network.js';
 import { leaves, MadeUpReckoner } from './fixtures/made-up-reckoner.js';
+import { dealAt } from './fixtures/position.js';
 import { browser } from './fixtures/storage.js';
 
 const [WEITER, SPIELE, KONTRA] = [32, 33, 57], NEIN = WEITER, RUF_EICHEL = 34, RUF_GRAS = 35, RUF_SCHELLEN = 36, WENZ = 37, HERZ_TOUT = 55;
@@ -61,7 +63,7 @@ test('on request nothing is asked before you ask, then the network once, and wha
   assert.deepEqual(page.network.asked.map(({ rank, open }) => [rank, open]), [[1, choices.toSorted((a, b) => a - b)]], 'a tip after the table');
   await answer(page, { [second]: .57, [first]: .35, [third]: .08 });
   const { advice, ...tip } = page.tip, there = { about: 'safe', who: [], count: 0, over: null, ours: null, there: [0, 0, 0, 2, 3, 4, 10, 11][second & 7], does: [] };
-  assert.deepEqual(tip, { at, state: 'there', missing: null, game: null, facts: there, hand: null, second: first });
+  assert.deepEqual(tip, { at, state: 'there', missing: null, game: null, facts: there, hand: null, second: null, reason: null });
   assert.deepEqual([advice.move, advice.alone, advice.by, advice.shares.length], [second, second, 'ki', choices.length]);
   assert.deepEqual(advice.shares.slice(0, 3).map(({ move, part }) => [move, Math.round(part * 100)]), [[second, 57], [first, 35], [third, 8]]);
   page.adviser.want();
@@ -139,14 +141,14 @@ test('with "Weiter" no game is meant: nobody is asked for one, and your hand is 
 
 test('what the KI says is the tip also with a hand that is too thin for a Rufspiel by the rules of thumb', async t => {
   const thin = [0, 1, 2, 3, 5, 6, 7, 8], clock = clockFor(t), page = await open(clock, { cards: [...thin, ...CARDS.filter(card => !thin.includes(card))] }, { tips: 'immer', then: 600 });
-  await answer(page, { [SPIELE]: .6, [WEITER]: .4 }, { [RUF_GRAS]: 1 });
+  await answer(page, { [SPIELE]: .55, [WEITER]: .45 }, { [RUF_GRAS]: 1 });
   const { advice, game, hand, second } = page.tip;
   assert.deepEqual([advice.move, advice.alone, advice.by, game.move, hand.trumps, second], [SPIELE, SPIELE, 'ki', RUF_GRAS, 1, WEITER]);
   page.close();
 });
 
-test('whoever has to name a game with a hand on which the KI would have passed has no tip and hears why, it is asked no second time, and nothing is written down', async t => {
-  const clock = clockFor(t), named = { seat: 0, moves: [SPIELE, WEITER, WEITER, WEITER] }, PASSES = { [SPIELE]: .2, [WEITER]: .8 }, YES = { [SPIELE]: .8, [WEITER]: .2 };
+test('whoever has to name a game with a hand on which the KI all but surely passes has no tip and hears why, it is asked no second time, and nothing is written down', async t => {
+  const clock = clockFor(t), named = { seat: 0, moves: [SPIELE, WEITER, WEITER, WEITER] }, PASSES = { [SPIELE]: .005, [WEITER]: .995 }, YES = { [SPIELE]: .2, [WEITER]: .8 };
   for (const tips of ['wunsch', 'immer']) {
     const page = await open(clock, named, { tips }), { network } = page;
     assert.equal(page.state.view.phase, 'name');
@@ -159,13 +161,12 @@ test('whoever has to name a game with a hand on which the KI would have passed h
     for (const on of [true, false]) page.session.hold('sheet', on);
     await settled();
     assert.deepEqual([stands(page), network.asked.length], ['none passed', 1], 'the same question would have the same answer');
-    // Once the network is there again it may be asked again.
+    // Once the network is there again it is asked again.
     network.stand('loading', .5);
     assert.equal(stands(page), 'none loading');
     network.stand('ready');
-    if (tips === 'wunsch') { assert.equal(stands(page), 'none null'); page.adviser.want(); }
-    // With a hand on which it plays the tip is its first choice, also a Tout.
-    await answer(page, YES, { [HERZ_TOUT]: .7, [WENZ]: .3 });
+    // With a hand on which it plays now and then the tip is its first choice, also a Tout.
+    await answer(page, YES, { [HERZ_TOUT]: .52, [WENZ]: .48 });
     const { advice, second, hand } = page.tip;
     assert.deepEqual([stands(page), advice.move, advice.by, second, hand.trumps, page.saved.tipped, network.asked.length], ['there null', HERZ_TOUT, 'ki', WENZ, 2, true, 3]);
     page.close();
@@ -178,6 +179,27 @@ function alone(reckoner = new MadeUpReckoner(leaves)) {
   page.adviser = new Adviser({ advise: adviceFrom({ network, reckoner }), status: () => network.status, when: () => 'immer', onChange: tip => { page.tip = tip; } });
   return page;
 }
+
+test('why the KI does so comes with the tip where a rule of thumb says it, and the tip and all else of it are the same without', async t => {
+  const clock = clockFor(t);
+  /** What is told in this position as the KI is so much for these moves, one question after another. */
+  async function tipFor(position, ...says) {
+    const page = alone(), deal = dealAt(position);
+    page.adviser.look({ at: 1, choices: deal.choices(), window: null, view: deal.view() }, { peek: read => read(deal), hold() {}, tipped() {} });
+    await answer(page, ...says);
+    const { tip } = page;
+    page.adviser.drop();
+    deal.free();
+    return tip;
+  }
+  const [H7, SU, E9] = cards('H7 SU E9'), youPlay = { seat: 2, plays: 2, game: 'E', hand: 'GO HO EU SU H10 H7 SA E9', played: 'S8 SA S7 SK' }, asked = { seat: 1, asks: 'say', hand: 'EO HO EU SU HA H8 G9 S7' };
+  const [clear, open] = [await tipFor(youPlay, { [H7]: .6, [SU]: .36, [E9]: .04 }), await tipFor(youPlay, { [H7]: .6, [SU]: .22, [E9]: .18 })];
+  assert.deepEqual([clear.reason, open.reason, clear.advice.move], [{ rule: 'draws' }, null, H7]);
+  assert.deepEqual({ ...clear, advice: null, reason: null }, { ...open, advice: null });
+  // Which game it would be tells whether the trumps are enough for it.
+  assert.deepEqual([(await tipFor(asked, { [SPIELE]: 1 }, { [RUF_GRAS]: 1 })).reason, (await tipFor(asked, { [SPIELE]: 1 }, { [WENZ]: 1 })).reason, (await tipFor({ ...asked, hand: 'EU H9 H7 EA E8 GK S10 S9' }, { [WEITER]: 1 })).reason], [{ rule: 'strong', class: 1 }, null, { rule: 'weak', count: 3 }]);
+  assert.equal(clock.timers, 0);
+});
 
 test('with everything that is said comes your hand in the game that is named, or that you would name', async t => {
   const clock = clockFor(t), hands = [];
@@ -234,7 +256,7 @@ test('where nobody counts for the tip in time the engine on the page does it, an
   const clock = clockFor(t), third = { ...SECOND_TRICK, moves: [...SECOND_TRICK.moves, 1, 9, 17, 25] };
   for (const missing of ['failed', 'late', 'off']) {
     const reckoner = new MadeUpReckoner(), page = await open(clock, third, { tips: 'immer', reckoner }), [first, second] = page.state.choices;
-    await answer(page, { [second]: .6, [first]: .4 });
+    await answer(page, { [second]: .52, [first]: .48 });
     reckoner.left[0].fail(missing);
     await settled();
     assert.deepEqual([stands(page), page.tip.advice.move, page.tip.advice.by, page.tip.second], ['there null', second, 'ki', first], missing);
@@ -242,7 +264,7 @@ test('where nobody counts for the tip in time the engine on the page does it, an
   }
 });
 
-test('the second choice of the KI is told unless counting would play another card in its place as well', async t => {
+test('the second choice of the KI is told if it is nearly as much for that, unless counting would play another card in its place as well', async t => {
   const clock = clockFor(t), [GU, H8, HA, S9] = [11, 17, 23, 26], view = { phase: 'play', game: { kind: 'solo', suit: 2, tout: false }, declarer: 1, partner: null, holder: 1, yes: null, trick: null, won: [2, 2, 0, 0], trumps: [11, 23, 17], hand: [GU, H8, HA, S9] };
   /** What the network says of the other hands. */
   const HANDS = Float32Array.from({ length: 96 }, (_, at) => at % 3);
@@ -261,7 +283,8 @@ test('the second choice of the KI is told unless counting would play another car
   const SAYS = { [S9]: .5, [H8]: .4, [GU]: .06, [HA]: .04 }, order = [S9, H8, GU, HA];
   assert.deepEqual(await second(SAYS), ['there', S9, 'ki', H8, [order, [H8, S9, GU, HA]]], 'each is counted as if it came first');
   assert.deepEqual(await second(SAYS, { [H8]: HA }), ['there', S9, 'ki', null, [order, [H8, S9, GU, HA]]]);
-  assert.deepEqual((await second(SAYS, { [S9]: H8 })).slice(0, 4), ['there', H8, 'counted', null], 'where counting has decided the second is no matter');
+  assert.deepEqual(await second(SAYS, { [S9]: H8 }), ['there', H8, 'counted', null, [order]], 'where counting has decided the second is no matter');
+  assert.deepEqual(await second({ ...SAYS, [H8]: .38 }), ['there', S9, 'ki', null, [order]], 'nor is one that is farther behind, and nobody counts for it');
   assert.deepEqual((await second({ [WEITER]: .55, [SPIELE]: .45 }, {}, [WEITER, SPIELE])).slice(0, 4), ['there', WEITER, 'ki', SPIELE]);
   assert.equal(clock.timers, 0);
 });
@@ -301,10 +324,10 @@ test('nothing can be asked where a single card may go, or where it is not your t
   }
 });
 
-test('while the network is on its way, or lets itself be missed, there is no tip and why; once it is there it can be asked for, or comes by itself', async t => {
+test('while the network is on its way, or lets itself be missed, there is no tip and why; once it is there it comes by itself for whoever has asked for one, and with "immer"', async t => {
   const clock = clockFor(t);
-  for (const tips of ['wunsch', 'immer']) {
-    const network = new MadeUpNetwork('off'), page = await open(clock, SECOND_TRICK, { tips, network }), [card] = page.state.choices, wish = () => page.adviser.want();
+  for (const [tips, isWished] of [['wunsch', true], ['wunsch', false], ['immer', true], ['immer', false]]) {
+    const network = new MadeUpNetwork('off'), page = await open(clock, SECOND_TRICK, { tips, network }), [card] = page.state.choices, wish = () => { if (isWished) page.adviser.want(); };
     wish();
     assert.equal(stands(page), 'none off');
     for (const part of [0, .41, .99]) {
@@ -314,8 +337,10 @@ test('while the network is on its way, or lets itself be missed, there is no tip
     }
     await settled();
     network.stand('ready');
-    if (tips === 'wunsch') assert.deepEqual([stands(page), network.asked.length], ['none null', 0], 'nothing comes of what you asked for before');
-    if (tips === 'wunsch') wish();
+    if (tips === 'wunsch' && !isWished) {
+      assert.deepEqual([stands(page), network.asked.length], ['none null', 0], 'nobody has asked for one');
+      page.adviser.want();
+    }
     assert.equal(network.left.length, 1);
     await answer(page, { [card]: 1 });
     assert.deepEqual(told(page), ['none off', 'none loading', 'none null', 'there null']);
@@ -382,13 +407,23 @@ test('where a late answer was one too many, you hear that it took too long, and 
   assert.equal(stands(page), 'none failed');
   network.stand('loading', 0);
   network.stand('ready');
-  assert.deepEqual([stands(page), network.left.length], ['none null', 0], 'and as it comes back you may ask again');
+  assert.deepEqual([stands(page), network.left.length], ['none null', 1], 'and as it comes back it is asked again what you wanted to know');
   // It may also go only after that.
-  page.adviser.want();
   await fail(page, 'late');
   assert.equal(stands(page), 'none late');
   network.stand('failed');
   assert.equal(stands(page), 'none failed');
+  page.close();
+});
+
+test('where the network begins anew while a question to it fails you hear how it stands by then, and not why there was no answer', async t => {
+  const clock = clockFor(t), network = new MadeUpNetwork('failed'), page = await open(clock, SECOND_TRICK, { network });
+  page.set({ tips: 'immer' });
+  network.stand('loading', 0);
+  await settled();
+  assert.deepEqual([stands(page), told(page)], ['none loading', ['none failed', 'none loading']]);
+  network.stand('ready');
+  assert.equal(network.left.length, 1);
   page.close();
 });
 

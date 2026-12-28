@@ -2,6 +2,8 @@
  * answers another one is dropped. What the KI says is the tip, and nothing here weighs it or keeps it back. It plays nothing, and nothing waits for it but
  * your own time for Kontra. The strong opponents ask the same network: their questions go first, and wait only for an answer that it has begun. */
 
+import { reasonFor } from './reasons.js';
+
 /** @typedef {import('./types.ts').Tip} Tip
  * @typedef {import('./types.ts').State} State
  * @typedef {ConstructorParameters<typeof import('./types.ts').Adviser>[0]} Parts
@@ -18,6 +20,8 @@ const NO = 32, PLAY = 33, NAME = 34, RUFSPIEL = 0;
 const SOON = 200;
 /** So long the time for Kontra waits at most for a tip that comes by itself. */
 const MOST = 1000;
+/** Of the reasons why there is no answer those that are said of the network as a whole. */
+const NOT_THERE = ['off', 'loading', 'failed'];
 
 export class Adviser {
   #parts;
@@ -54,8 +58,8 @@ export class Adviser {
       const isUntried = position.tried !== network, missing = needless(state) ?? (network === 'ready' ? position.failure : network);
       this.#tell(tipOf(state, { missing }));
       // With "immer" each position is asked about once, and again as the network stands otherwise: also while it has failed, since only a question
-      // brings it back.
-      if (tips === 'immer' && isUntried && (missing === null || missing === 'failed')) this.#ask();
+      // brings it back. So is one for which you have wished a tip before the network was there.
+      if ((tips === 'immer' || position.isWanted) && isUntried && (missing === null || missing === 'failed')) this.#ask();
     }
     // The time for Kontra begins with the tip that comes by itself. The session answers with another picture, for which this is called again.
     if (position.abort && !position.isWanted && !position.most && network === 'ready' && state.window !== null) {
@@ -94,12 +98,15 @@ export class Adviser {
     /** @param {Partial<Tip>} tip */
     const come = tip => {
       if (position !== this.#position) return;
+      const { state: network } = this.#parts.status();
+      // Why the network had no answer may be true no more: it may have begun anew meanwhile, or be waiting for the other one.
+      if (tip.missing && NOT_THERE.includes(tip.missing) && network !== 'ready') tip.missing = network;
       position.abort = null;
       clearTimeout(position.soon);
       clearTimeout(position.most);
       position.isThere = tip.state === 'there';
-      position.tried = this.#parts.status().state;
-      position.failure = position.tried === 'ready' ? tip.missing ?? null : null;
+      position.tried = network;
+      position.failure = network === 'ready' ? tip.missing ?? null : null;
       if (position.isThere) session.tipped();
       // That was written down, unless another window has the game by now, and then this one has stopped.
       if (position !== this.#position) return;
@@ -136,7 +143,7 @@ export class Adviser {
 const opened = () => ({ abort: null, isThere: false, isWanted: false, failure: null, tried: null });
 
 /** @param {State} state @param {Partial<Tip>} tip @returns {Tip} */
-const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, second: null, ...tip });
+const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, second: null, reason: null, ...tip });
 
 /** Why a tip would be of no use: nothing is asked of you, or there is a single answer. A card that you may pick in a question for Kontra or Re is no answer
  * to it.
@@ -151,17 +158,17 @@ function needless({ choices, view: { phase } }) {
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. With "Ich
- * spiele" the KI is asked too which game that would be.
+ * spiele" the KI is asked too which game that would be. And once the tip stands it is looked up whether a rule of thumb explains it.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, { advise }, how) {
   const { second, ...advice } = await advise(seen, how), { move } = advice;
-  if (move < NO) return { advice, facts: seen.facts(move), second };
+  if (move < NO) return { advice, facts: seen.facts(move), second, reason: reasonFor(view, seen.question(), { advice, game: null }) };
   const after = move === PLAY ? seen.ifYes() : null;
   const game = after && await advise({ question: () => after, beforeYes: () => null, position: () => null, counted: ([first]) => first }, how);
   // With a "Weiter" no game is meant, and your hand is told as it lies there: as in a Rufspiel.
   const named = view.game ? numberOf(view.game) : move === NO ? RUFSPIEL : (game ?? advice).move - NAME;
-  return { advice, game, second, hand: seen.strength(named) };
+  return { advice, game, second, hand: seen.strength(named), reason: reasonFor(view, seen.question(), { advice, game }) };
 }
 
 /** The engine's number of a game that this table plays.

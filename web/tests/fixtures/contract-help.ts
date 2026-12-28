@@ -3,10 +3,12 @@ import { adviceFrom } from '../../src/lib/advise.js';
 import { Adviser as Asks } from '../../src/lib/adviser.js';
 import { Networks } from '../../src/lib/networks.js';
 import { helped, opponents, strong } from '../../src/lib/players.js';
+import { reasonFor } from '../../src/lib/reasons.js';
 import { Reckoner } from '../../src/lib/reckoner.js';
 import { moreOf, show } from '../../src/lib/screen.js';
 import type { TableSession } from '../../src/lib/session.js';
-import type { Deal, Held, More, NetworkStatus, Picture, Player, Seen, Settings, State } from '../../src/lib/types.ts';
+import type { Advice, Deal, Held, More, NetworkStatus, Picture, Player, Reason, Seen, Settings, State } from '../../src/lib/types.ts';
+import { because } from '../../src/lib/words.de.js';
 
 declare const session: TableSession, settings: Settings, now: State, storage: Storage | null;
 declare let held: Held, picture: Picture, more: More | null, stands: { table: NetworkStatus; tips: NetworkStatus };
@@ -18,6 +20,7 @@ const opponent: Player = opponents(() => settings.opponent, { gross: strong(advi
 networks.serve(true);
 networks.seen();
 networks.retry();
+networks.changed();
 networks.stop();
 reckoner.stop();
 adviser.look(now, session);
@@ -27,4 +30,6 @@ picture = show(now, held, settings);
 more = moreOf(now, held.tip);
 /** A deal is all that help is given. */
 const seen = (deal: Deal): Seen => deal;
-void [opponent, picture, more, seen, stands];
+/** Whoever looks back at a deal has the reason for what the KI would have done from the deal as it stood, and its shares as they are kept. */
+const reason = (deal: Deal, advice: Advice, game: Advice | null): Reason | null => reasonFor(deal.view(), deal.question(), { advice, game }), says = (reason: Reason): string => because(reason);
+void [opponent, picture, more, seen, reason, says, stands];

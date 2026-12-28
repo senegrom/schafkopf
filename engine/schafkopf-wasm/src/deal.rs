@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 /// What the strong opponents and the tips have counted out in the engine's worker: their cards from the third trick on, each over 64 deals, or over fewer
 /// where these take more than so many positions, as with one in a hundred cards of the third trick. All of these are numbers and no time, so that the
 /// same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow as on a desk.
-const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 2_500_000 };
+const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 2_500_000, sure: true };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -135,6 +135,12 @@ pub struct Item {
     count: u8,
     value: i32,
     times: i32,
+}
+
+impl From<engine::Item> for Item {
+    fn from(engine::Item { what, count, value, times }: engine::Item) -> Item {
+        Item { what: code(what), count, value, times }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
@@ -530,7 +536,7 @@ impl Deal {
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
     /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
-    /// deals that are counted out are the likely ones, and one trick more is counted.
+    /// deals that are counted out are the likely ones, one trick more is counted, and what a card is paid more has to be more than chance.
     pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
         let first = *order.first().ok_or("there is no move")?;
         let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
@@ -540,7 +546,7 @@ impl Deal {
         }
         let Some(hands) = hands else { return Ok(endgame::counted(&self.game, &open).into()) };
         let odds = count::odds(hands).ok_or(NO_HANDS)?;
-        Ok(count::best(&self.game, &open, count::AT_THE_TABLE, Some(&odds)).into())
+        Ok(count::at_the_table(&self.game, &open, &odds).into())
     }
 
     /// The deal for the engine in the worker, where a card of it is to be counted out, as whoever has the turn knows it: the cards that he has not seen lie
@@ -578,7 +584,7 @@ impl Deal {
     pub fn bill(&self) -> Option<Bill> {
         let engine::Bill { won, points, tricks, parts, value, paid } = self.game.bill()?;
         let side = [self.game.declarer, self.game.partner].into_iter().flatten().map(|seat| self.place(seat)).collect();
-        let parts = parts.into_iter().map(|part| Item { what: code(part.what), count: part.count, value: part.value, times: part.times }).collect();
+        let parts = parts.into_iter().map(Item::from).collect();
         Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: self.tricks() })
     }
 
@@ -599,7 +605,7 @@ fn asked(game: &Game) -> Question {
 }
 
 /// The page's codes are the engine's names with a small first letter.
-fn code(name: impl Debug) -> String {
+pub fn code(name: impl Debug) -> String {
     let mut code = format!("{name:?}");
     if let Some(first) = code.get_mut(..1) {
         first.make_ascii_lowercase();

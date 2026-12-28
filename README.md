@@ -52,22 +52,28 @@ theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without t
 Neither of them counts, so in the page the engine does: it draws deals that fit what the player knows, plays each to its end with all hands open, and takes
 another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the third trick,
-and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). Nothing else ever takes the place of what the large one rates
-highest (`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
+and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance:
+one and a half times its own error over these deals. Held against 1,200 deals each, 2 of 248 cards that so took the place of the network's own were worse than
+it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing else ever takes the place of what the large one rates highest
+(`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
 
 | | against | | give or take |
 |---|---|---|---|
 | from the fifth trick on, over 16 deals that the network finds likely | over any 16 that fit | 0.62 | 0.10 |
 | the same from the fourth trick on | from the fifth over any 16 | 1.00 | 0.14 |
-| the same over 64 deals | over 16 | 0.31 | 0.10 |
-| the same from the third trick on, as in the page | from the fourth | 0.54 | 0.26 |
-| from the third trick on, but over 16 deals | from the fourth over 16 | 0.16 | 0.16 |
+| from the fourth trick on, over 64 deals | over 16 | 0.37 | 0.05 |
+| from the third trick on, over 64 deals | from the fourth over 64 | 0.43 | 0.05 |
+| both of these together | from the fourth over 16 | 0.76 | 0.06 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
+
+The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
+next to nothing.
 
 Most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone, but there one in some thousands takes more than a
 second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents think within the pause that they make
 anyway. The effort is a number of deals, and of positions for the one card in a hundred of the third trick that would take too long, but never a time: the
-same position has the same answer on every device. Where the worker does not come, the engine on the page counts from the fourth trick on over 16 deals.
+same position has the same answer on every device. Where the worker does not come, the engine on the page counts from the fourth trick on, over 16 deals, and
+over 64 where another card leads in these.
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
 give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
@@ -93,17 +99,39 @@ The page can say what the strong opponents would do in your place, from the firs
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
 A tip is the move that the large network rates highest, whoever your opponents are, and from the third trick on what counting makes of it. The strong ones move
-by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
-on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
-the network would have passed, has to name a game with a hand for which it has never learned to.
+by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip or holds it back. It is made of
+what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays, with a hand on which the
+network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand.
 
-Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 55 MB, and
-is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
+Against the strong opponents tips and table have one and the same network. Against the others the large one, 55 MB, is loaded beside that of the table, and is
+there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come; what is being counted out for you is given up at once. Your own time for Kontra waits for a tip.
 
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
 is. Beside that stands how much the network is for each move, and where a card was counted out.
+
+Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
+network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
+from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals:
+
+- in words: it passes after somebody who plays, unless its hand is one for a Wenz or a Solo, 100 %, says no Kontra without a sure trick in trumps 100 %, plays with
+  six trumps, or with five if two are high and a Sau is beside them, 90 %, calls the Sau of its shortest suit 89 %;
+- as it leads: a plain suit against one who plays alone 99 %, trumps in its own Solo 98 %, the Unter first in its own Wenz 89 %;
+- as it follows: it takes a rich trick as the last 97 %, puts no trump on a plain trick of its own side except to add Augen 93 %, lays no Augen on a sure trick of the
+  other side 92 %, goes over no sure trick of its own side except to add Augen 88 %, and smears on it 88 %;
+- but it passes with a weak hand, of three trumps or fewer or of four and hardly a high one, only 75 %, seeks the called Sau 42 %, and has run away with her in 2 of
+  9 cases.
+
+## An evening with real cards
+
+Under "Hilfe" the page also has the bill for a game that was played at another table, with real cards: "Abrechnung". One taps in who played, what and with
+whom, the points of that side, the Laufende and what else counts, and there stands at once what the game costs and what each of the four gets for it. Once it is
+written down it is in their totals, and the last ten games can be taken back. All of that stays in the browser, apart from the evening against the computer, and
+needs no network and no connection.
+
+What a game costs, what is still missing and what cannot have been comes from the engine alone (`engine/schafkopf-core/src/price.rs`), by the same function that
+settles the deals of the game, so there is no second tariff. A test holds it to every bill of 500 deals and to the examples of [RULES.md](RULES.md).
 
 ## Licence
 
