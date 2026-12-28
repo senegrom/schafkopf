@@ -217,11 +217,16 @@ export declare class Adviser {
  * what it paid you; whether a tip was shown in it; and what a review has found. */
 export interface Kept { deal: number; seat: number; cards: number[]; moves: number[]; paid: number; tipped: boolean; found: Found | null }
 /** What a review has found, so that it is there at once when the deal is opened again. `net` is the network that was asked, by the beginning of its checksum
- * as in measured.js: what another one says is asked anew, while what was counted stands. Of each step, in their order, the mark, what the KI would have done
- * and by whom, its shares in hundredths by move, and the Augen and the pay that each open card comes to. Only review.js reads it. */
+ * and by how many customs it was known to break to its harm (measured.js): what another one says is asked anew, while what was counted stands. Of each step, in
+ * their order: the mark; what the KI would have done and by whom, and which game it would have been, with its shares in thousandths by move; and what each
+ * open card comes to, `tricks` being 8 for all of them, 0 for none and else 4. `reached` is null as long as it was not counted, and empty where that takes too
+ * long. Only review.js reads it. */
 export interface Found {
   net: string;
-  steps: { like: Like | null; move: number | null; by: Advice['by'] | null; shares: [move: number, hundredths: number][]; reached: [card: number, points: number, paid: number][] | null }[];
+  steps: {
+    like: Like | null; move: number | null; by: Advice['by'] | null; shares: [move: number, thousandths: number][]; game: [move: number, thousandths: number][]; hidesSau: boolean;
+    reached: [card: number, points: number, paid: number, tricks: number][] | null;
+  }[];
 }
 /** The deals that are kept, the last 60 (deals.js). */
 export declare class Deals {
@@ -250,8 +255,9 @@ export type Like = 'same' | 'other' | 'far' | 'weak';
  *
  * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice`, `game` and `hidesSau` are those of a tip, and
  * null, null and false as long as `like` is null, and where it is 'weak'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
- * the same and was sure to 99 in 100, unless you had nothing else to decide. `hand` is what you held, for a word: in the game that is named; in the auction in
- * the one that you have named in the end, else in the one that the KI would name, and where that is not known in a Rufspiel.
+ * the same and was sure to 99 in 100, unless you had nothing else to decide, or it has been on show by then, and so the step on show always does. `hand` is what
+ * you held, for a word: in the game that is named; in the auction in the one that you have named in the end, else in the one that the KI would name, and where
+ * that is not known in a Rufspiel.
  *
  * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
 export interface Judged extends Step {

@@ -150,10 +150,10 @@ const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing 
 
 /** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be; and which
  * customs it does not follow. As you are asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add; and that is
- * held to the customs like the tip that comes as you name it.
- * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise' | 'worse'>} parts @param {import('./types.ts').How} how
+ * held to the customs like the tip that comes as you name it. Whoever looks back at a deal (review.js) hears the same of it as you would have then.
+ * @param {import('./types.ts').Seen} seen @param {Pick<State, 'view' | 'choices'>} state @param {Pick<Parts, 'advise' | 'worse'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
-async function found(seen, { view, choices }, { advise, worse }, how) {
+export async function found(seen, { view, choices }, { advise, worse }, how) {
   const after = choices.includes(PLAY) ? seen.ifYes() : null;
   // A question leaves nothing here when it goes to the network.
   const customs = customsIn(view, seen.question()), calls = after ? customsIn({ ...view, phase: 'name' }, after) : [];
@@ -171,4 +171,4 @@ async function found(seen, { view, choices }, { advise, worse }, how) {
 
 /** The engine's number of a game that this table plays.
  * @param {import('./types.ts').Game} game */
-const numberOf = ({ kind, suit, tout }) => (kind === 'ruf' ? [0, 1, 3].indexOf(suit ?? 0) : kind === 'wenz' ? 3 : 9 + (suit ?? 0)) + (tout ? 10 : 0);
+export const numberOf = ({ kind, suit, tout }) => (kind === 'ruf' ? [0, 1, 3].indexOf(suit ?? 0) : kind === 'wenz' ? 3 : 9 + (suit ?? 0)) + (tout ? 10 : 0);
