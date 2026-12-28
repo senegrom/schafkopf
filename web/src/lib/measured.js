@@ -1,41 +1,35 @@
-/** What was measured of the KI before it gave its first tip (scripts/measure-help.mjs, README.md): the customs (customs.js) that one of the page's networks
- * breaks to its harm, and so there it gives no tip. It is about what is said and the first four tricks: from the fifth on the engine counts, and nothing that
- * the KI breaks then costs it anything. Whole deals decide. Where they leave it open, its own moves being neither worse by two errors nor better by one, the
- * made-up positions do. The numbers say by how many points a deal its own moves were worse; a Rufspiel is 20. */
+/** Where the KI gives no tip, by what was measured before it gave its first one (measurements.js, scripts/measure-help.mjs, README.md): the customs (customs.js)
+ * that one of the page's networks breaks to its harm. It is about what is said and the first four tricks: from the fifth on the engine counts, and nothing
+ * that the KI breaks then costs it anything. */
 import { FILES } from '../../network/files.js';
+import { MEASURED } from './measurements.js';
 
-/** By the beginning of a network's checksum. @type {Record<string, string[]>} */
-const WORSE = {
-  // The small one.
-  '258473ab7f41': [
-    'says Kontra', // 25.4 ± 3.1
-    'stops drawing', // 23.8 ± 4.3
-    'draws in a Solo', // 17.4 ± 7.2
-    'leads a plain suit against one alone', // 14.7 ± 4.5
-    'leaves a plain trick', // 10.2 ± 1.4
-    'smears', // 5.5 ± 0.5
-    'gives little', // 3.3 ± 0.6
-    'leaves the trick', // 3.1 ± 0.6
-    'runs away', // 2.7 ± 0.9
-    'calls', // 2.0 ± 0.8
-    'plays with four', // left open, and in two of four positions 23.9 ± 1.2 and 3.1 ± 1.4
-    'calls by the higher card', // left open, and in one of three positions 3.9 ± 0.9
-  ],
-  // The large one.
-  '904600c3960f': [
-    'stops drawing', // 22.5 ± 8.1
-    'runs away', // left open, and in one of four positions 3.3 ± 1.1
-  ],
-};
+/** So many points a deal, a quarter of a Rufspiel, are too many to be lost without anybody knowing it. */
+const MUCH = 5;
+/** What two errors tell is told. @param {number[]} numbers */
+const isWorse = ([mean, error]) => mean < -2 * error;
+/** Whether a tip against a custom is held back. Whole deals decide where they tell it. Where they do not, one of the positions does, if the network's own move
+ * was worse there. And where neither tells it, a move that looks worse, and may be so by much, is no tip: that nobody could tell is no reason to give one.
+ * @param {{ play: number[] | null, positions: number[][] }} measured */
+export function isHeldBack({ play, positions }) {
+  if (!play) return true;
+  const [mean, error] = play, isBetter = isWorse([-mean, error]);
+  return isWorse(play) || !isBetter && (positions.some(isWorse) || mean < 0 && mean - 2 * error < -MUCH);
+}
 
 /** The customs that a network breaks to its harm, null for one that nobody has measured yet. @param {string} sha256 of its file */
-export const worseOf = sha256 => WORSE[sha256.slice(0, 12)] ?? null;
+export function worseOf(sha256) {
+  const own = new Map(Object.entries(MEASURED)).get(sha256.slice(0, 12));
+  return own ? Object.keys(own).filter(kind => isHeldBack(own[kind])) : null;
+}
 /** The same of the network with this name. @param {import('./types.ts').NetworkName} name */
 export const worseIn = name => worseOf(FILES[name].sha256);
 
 /** From this trick on, counted from 0, the engine counts (engine/schafkopf-core/src/endgame.rs). */
 const COUNTED = 4;
+/** @param {Pick<import('./types.ts').View, 'won'>} view */
+export const isCounted = ({ won }) => won.reduce((sum, tricks) => sum + tricks, 0) >= COUNTED;
 /** Whether the KI errs too often where it moves like this for a tip to be given: `breaks` are the customs that its move breaks, and `worse` those that it
  * breaks to its harm. As long as that was not measured, it is given none against any custom.
  * @param {string[]} breaks @param {string[] | null} worse @param {Pick<import('./types.ts').View, 'won'>} view */
-export const errsTooOften = (breaks, worse, { won }) => won.reduce((sum, tricks) => sum + tricks, 0) < COUNTED && breaks.some(kind => !worse || worse.includes(kind));
+export const errsTooOften = (breaks, worse, view) => !isCounted(view) && breaks.some(kind => !worse || worse.includes(kind));

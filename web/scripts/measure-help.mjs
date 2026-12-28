@@ -1,6 +1,7 @@
 /** Whether a tip is good Schafkopf, measured before it is shown, in two ways. Everybody plays as the opponents of the page do: one of its networks, with the
  * engine at its side. What is worse is told by two errors. Among so many kinds a few look worse by chance, and others better than they are: so whatever looks
- * worse, if only by one error, is measured once more on four times as many other deals, and these alone decide.
+ * worse in a position, if only by one error, and whatever is not clearly better in play is measured once more on four times as many other deals, and these
+ * alone decide.
  *
  * **In positions.** In each position of help-positions.mjs the tip is held against the rule that the position is about. Where it differs, both moves are
  * played out on imagined deals, the same for both. A kind of positions passes if the tips are no worse there than the rule. An imagined deal has the cards
@@ -10,33 +11,36 @@
  * **In play.** The same rules, as src/lib/customs.js has them, are held against every move of whole deals that the network plays against itself. Where it
  * goes another way, the deal is played once more from there, by the rule. Here no other cards have to be imagined: everybody has played as he always does,
  * so that the cards lie as often in any way as he could have thought. Up to the fourth trick the network decides alone; from the fifth on the engine counts.
+ * Of some answers no rule says anything, and they are held against the other one: a Re and a late Tout. And now and then somebody says yes where the network
+ * would not, as whoever asks for a tip may have done: then the game that the tip names is held against the one with the most trumps.
  *
  *     node scripts/measure-help.mjs [--network large] [--deals 512] [--played 20000] [--processes 4] [--native]
+ *     node scripts/measure-help.mjs --enter some/help-measured.json others/help-measured.json
  *
  * Each way takes an hour or two on a machine of GitHub's (.github/workflows/measure.yml: gh workflow run measure --ref the-branch), and as long with the
  * large network for a fraction of the deals. `--native` takes the processor's own runtime, which is several times as fast (npm install --no-save
  * onnxruntime-node). With 0 deals the positions are only asked for their tips, and with 0 played nothing is. It is written to
- * test-results/help-measured.json and, to be read, to help-measured.md. The engine has to be built (npm run wasm). What comes out worse has to be entered
- * in src/lib/measured.js, and then the page gives no tip against that rule. */
+ * test-results/help-measured.json and, to be read, to help-measured.md. The engine has to be built (npm run wasm). `--enter` then puts together what the
+ * page needs of such results, of both ways and of all its networks, in src/lib/measurements.js, by which it holds tips back (src/lib/measured.js). */
 import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
-import { customsIn } from '../src/lib/customs.js';
+import { customsIn, NAMED_ANYHOW } from '../src/lib/customs.js';
 import { unpack } from '../src/lib/network-pack.js';
 import { strong as strongBy } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
-import { POSITIONS } from './help-positions.mjs';
+import { CUSTOMS, POSITIONS } from './help-positions.mjs';
 
-const self = fileURLToPath(import.meta.url), results = fileURLToPath(new URL('../test-results/', import.meta.url));
+const self = fileURLToPath(import.meta.url), results = fileURLToPath(new URL('../test-results/', import.meta.url)), entered = fileURLToPath(new URL('../src/lib/measurements.js', import.meta.url));
 
-// The engine's moves: 0 to 31 a card, and then these.
-const PASS = 32, PLAY = 33, NAME = 34, KONTRA = 57;
+// The engine's moves: 0 to 31 a card, and then these. Of the games those with a called Sau come first, and from TOUT on each is a Tout.
+const PASS = 32, PLAY = 33, NAME = 34, ALONE = NAME + 3, TOUT = NAME + 13, KONTRA = 57;
 /** Words and games as help-positions.mjs writes them. */
 const WORDS = { weiter: PASS, nein: PASS, spiele: PLAY, kontra: KONTRA, E: NAME, G: NAME + 1, S: NAME + 2, Wenz: NAME + 3, 'Wenz-Tout': NAME + 13 };
 for (const [at, suit] of [...'EGHS'].entries()) Object.assign(WORDS, { [`${suit}-Solo`]: NAME + 9 + at, [`${suit}-Solo-Tout`]: NAME + 19 + at });
@@ -45,6 +49,13 @@ const openOf = deal => [...deal.question().mask].flatMap((can, move) => (can ? [
 /** So many deals make a lot, each with a chance of its own, and so many are tried for a lot of imagined ones. Those that are played begin at `FIRST`, where no
  * training has been. */
 const LOT = 64, TRIES = 200 * LOT, FIRST = 5 * 10 ** 12;
+/** What no position is about, in a sentence each. */
+const BESIDE = {
+  'says Re': 'No, where a Re is open, against a Re.', 'says no to Re': 'A Re against a no.', 'says Tout': 'No, where a late Tout is open, against a Tout.', 'says no to Tout': 'A late Tout against a no.',
+  [NAMED_ANYHOW]: 'What the tip names where the network would have passed, against a Rufspiel, or else the game with the most trumps.',
+};
+/** One in so many of those who pass is made to say yes. */
+const ANYHOW = 4;
 /** Which network it is about, as network/files.js calls them, and on which runtime. */
 const given = process.argv.slice(2), option = (name, other) => (given.includes(name) ? given[given.indexOf(name) + 1] : other), NETWORK = option('--network', 'network'), IS_NATIVE = given.includes('--native');
 
@@ -179,11 +190,31 @@ export async function answered({ position, moves, open, right, all }, decided) {
   return { tip, book, isAside: rule !== undefined && !rule.among.includes(tip), alone: favourite(ratings, open), shares: { tip: share(tip), book: share(book) } };
 }
 
+/** Somebody says yes with these moves behind him, and the others what they say to that. If he comes to name a game: the tip then, held against a Rufspiel, or
+ * where he can play none against the game with the most trumps, and of as many the one with the higher ones. */
+async function namedAnyhow(all, { seat, moves }, decided, isTold) {
+  const strong = async deal => (await decided(deal)).move, deal = Deal.restore(RULES, seat, all, [...moves, PLAY]);
+  try {
+    while (deal.view().phase === 'say') {
+      const open = openOf(deal);
+      deal.play(open.length > 1 ? await strong(deal) : open[0]);
+    }
+    const open = openOf(deal), games = open.filter(move => move < TOUT), rufe = games.filter(move => move < ALONE);
+    if (deal.turn() !== 0 || !games.length) return [];
+    const { move, ratings } = await decided(deal), height = game => { const { trumps, ober, unter } = deal.strength(game - NAME); return 100 * trumps + 10 * ober + unter; };
+    const most = Math.max(...games.map(height)), book = favourite(ratings, rufe.length ? rufe : games.filter(game => height(game) === most)), position = { position: { seat: seat + 1 }, moves: deal.record().moves };
+    const better = move === book ? null : await playedOut(position, all, move, strong) - await playedOut(position, all, book, strong);
+    return [{ kind: NAMED_ANYHOW, trick: 0, share: shareOf(ratings, open)(move), better, example: isTold && better !== null ? told(deal.view(), move, book) : undefined }];
+  } finally {
+    deal.free();
+  }
+}
+
 /** One deal that the network plays at all four seats: for each time that a rule had something to say, its `kind`, the `trick`, 0 before the first, how sure the
  * network was of its move, and by how much that was better than the rule; null where it was by the rule. `only` names the kinds that are asked about, or all
  * are, and then there is also an `example` of each. */
 export async function heldToRules(seed, decided, only = null) {
-  const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), { cards: all } = deal.record(), found = [], strong = async deal => (await decided(deal)).move;
+  const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), { cards: all } = deal.record(), found = [], strong = async deal => (await decided(deal)).move, anyhow = [];
   while (deal.turn() >= 0) {
     const open = openOf(deal), seat = deal.turn(), { moves } = deal.record();
     if (open.length < 2) { deal.play(open[0]); continue; }
@@ -192,17 +223,20 @@ export async function heldToRules(seed, decided, only = null) {
     for (const { kind, right, among } of rules) {
       if (!among.includes(move) || only && !only.includes(kind)) continue;
       const book = right.includes(move) ? null : favourite(ratings, right), trick = view.phase === 'play' ? 1 + view.won.reduce((sum, tricks) => sum + tricks) : 0;
-      found.push({ kind, trick, share, seat, moves, book, example: only && book !== null ? `${seenBy(view)}: ${named(move)}, by the rule ${named(book)}` : undefined });
+      found.push({ kind, trick, share, seat, moves, book, example: only && book !== null ? told(view, move, book) : undefined });
     }
+    if (move === PASS && open.includes(PLAY) && (seed + seat) % ANYHOW === 0) anyhow.push({ seat, moves });
     deal.play(move);
   }
   const paid = deal.bill()?.paid ?? [0, 0, 0, 0], rows = [];
   deal.free();
+  for (const passed of !only || only.includes(NAMED_ANYHOW) ? anyhow : []) rows.push(...await namedAnyhow(all, passed, decided, only !== null));
   for (const { seat, moves, book, ...row } of found) {
     rows.push({ ...row, better: book === null ? null : paid[seat] - await playedOut({ position: { seat: seat + 1 }, moves }, all, book, strong) });
   }
   return rows;
 }
+const told = (view, move, book) => `${seenBy(view)}: ${named(move)}, by the rule ${named(book)}`;
 /** What somebody sees, in a line: what he is in which game, his hand, and the trick. */
 function seenBy({ game, declarer, partner, hand, trick }) {
   const is = game && (declarer === 0 ? 'plays' : partner === 0 ? 'partner of' : 'against'), lies = trick ? [0, 1, 2, 3].map(step => trick.cards[(trick.led + step) % 4]).filter(card => card !== null) : [];
@@ -227,6 +261,7 @@ export function grouped(groups) {
 }
 /** By two errors, or by so many. */
 export const isWorse = ({ mean, error }, errors = 2) => mean < -errors * error;
+const isBetter = ({ mean, error }) => isWorse({ mean: -mean, error });
 
 // ---- The work, in this process or in several.
 
@@ -348,7 +383,7 @@ async function inPlay(played, processes, say) {
   const isAlone = ({ trick }) => trick < 5, told = (deals, kind) => {
     const came = deals.flat().filter(row => row.kind === kind), [alone, counting] = [true, false].map(is => others(deals, row => row.kind === kind && isAlone(row) === is));
     const looksWorse = errors => [alone, counting].some(({ better }) => better && isWorse(better, errors));
-    return { deals: deals.length, count: came.length, same: came.filter(({ better }) => better === null).length, alone, counting, passes: !looksWorse(2), isDoubtful: looksWorse(1) };
+    return { deals: deals.length, count: came.length, same: came.filter(({ better }) => better === null).length, alone, counting, passes: !looksWorse(2), isDoubtful: looksWorse(1) || !(alone.better && isBetter(alone.better)) };
   };
   const first = await look(0, played), all = [...new Set(first.flat().map(({ kind }) => kind))], kinds = new Map(all.map(kind => [kind, told(first, kind)]));
   const doubtful = all.filter(kind => kinds.get(kind).isDoubtful);
@@ -371,7 +406,7 @@ const table = (head, rows) => ['', `| ${head.join(' | ')} |`, `|${head.map((_, a
 /** To be read. The numbers say by how many points a deal the tips are better that are not by the rule, a Rufspiel being 20. */
 function written({ network, deals, played, kinds, positions, bySureness }) {
   const lines = ['# Tips against the rules', '', `Network: ${network}. How much better the tips are than the rule where they are not by it, in points a deal, of which a Rufspiel pays 20.`];
-  lines.push('', `## In positions, ${deals} imagined deals each`, ...table(['Kind', 'By the rule', 'The others are better by', ''], kinds.map(({ kind, rule, count, same, better, passes }) => [`**${kind}**: ${rule}`, `${same} of ${count}`, better ? points(better) : '', verdict(passes)])));
+  lines.push('', `## In positions, ${deals} imagined deals each`, ...table(['Kind', 'By the rule', 'The others are better by', ''], kinds.filter(({ kind }) => !BESIDE[kind]).map(({ kind, rule, count, same, better, passes }) => [`**${kind}**: ${rule}`, `${same} of ${count}`, better ? points(better) : '', verdict(passes)])));
   const differ = positions.filter(({ looks }) => looks.length);
   if (differ.length) lines.push(...table(['Position', 'Tip', 'By the rule', 'Tip pays', 'Rule pays', 'Better by', ''], differ.map(({ name, seat, hand, plays, game, said, played, tip, book, shares, looks }) => {
     const { tip: paid, book: other, better, deals } = looks.at(-1), before = [plays ? `seat ${plays} plays ${game}` : said, played].filter(Boolean).join(', ');
@@ -394,7 +429,8 @@ async function main() {
   if (IS_NATIVE) await assertSame();
   decided = await sitDown();
   const { kinds, positions } = await inPositions(deals, processes, say), play = played ? await inPlay(played, processes, say) : { kinds: new Map(), bySureness: [] };
-  const all = { network: `${NETWORK === 'large' ? 'large' : 'small'}, ${FILES[NETWORK].sha256.slice(0, 12)}`, deals, played, kinds: kinds.map(kind => ({ ...kind, play: play.kinds.get(kind.kind) ?? null })), bySureness: play.bySureness, positions }, text = written(all);
+  const every = [...kinds, ...Object.entries(BESIDE).map(([kind, rule]) => ({ kind, rule, count: 0, same: 0, better: null, passes: null }))].map(kind => ({ ...kind, play: play.kinds.get(kind.kind) ?? null }));
+  const all = { network: `${NETWORK === 'large' ? 'large' : 'small'}, ${FILES[NETWORK].sha256.slice(0, 12)}`, deals, played, kinds: every, bySureness: play.bySureness, positions }, text = written(all);
   await mkdir(results, { recursive: true });
   await writeFile(`${results}help-measured.json`, `${JSON.stringify(all, null, 2)}\n`);
   await writeFile(`${results}help-measured.md`, text);
@@ -403,7 +439,37 @@ async function main() {
   console.log(text);
 }
 
+/** What the page needs of these results: by the beginning of a network's checksum and by kind, in whole deals [mean, error, moves], null where it hardly ever
+ * came up, and [mean, error] of each position in which the network went another way. Of a network that is measured in two parts both are put together. */
+export function forThePage(results) {
+  const all = {}, short = ({ mean, error }) => [mean, error].map(number => Number(number.toFixed(2)));
+  for (const { network, played, deals, kinds, positions } of results) {
+    const own = all[network.split(', ')[1]] ??= Object.fromEntries([...CUSTOMS, ...Object.keys(BESIDE)].map(kind => [kind, { play: null, positions: [] }]));
+    for (const { kind, play } of played ? kinds : []) if (own[kind] && play?.alone.better) own[kind].play = [...short(play.alone.better), play.alone.count];
+    for (const { kind, isAside, looks } of deals ? positions : []) if (own[kind] && !isAside && looks.at(-1)?.better) own[kind].positions.push(short(looks.at(-1).better));
+  }
+  return all;
+}
+/** The module of the page that holds this. */
+export function asModule(all) {
+  const listed = numbers => JSON.stringify(numbers).replaceAll(',', ', ');
+  const lines = Object.entries(all).flatMap(([network, kinds]) => [`  '${network}': {`, ...Object.entries(kinds).map(([kind, { play, positions }]) => `    '${kind}': { play: ${listed(play)}, positions: ${listed(positions)} },`), '  },']);
+  return `/** What was measured of the tips of the page's networks, put together by scripts/measure-help.mjs, which says how: by the beginning of a network's checksum
+ * and by custom (customs.js), how many points a deal its own moves were better where they broke it; a Rufspiel is 20. \`play\` is [mean, error, moves] in whole
+ * deals, null where it hardly ever came up, and \`positions\` [mean, error] of each made-up position in which it moved otherwise. What follows from it stands
+ * in measured.js.
+ * @type {Record<string, Record<string, { play: number[] | null, positions: number[][] }>>} */
+export const MEASURED = {
+${lines.join('\n')}
+};
+`;
+}
+
 if (process.argv[1] === self) {
+  if (given[0] === '--enter') {
+    await writeFile(entered, asModule(forThePage(given.slice(1).map(file => JSON.parse(readFileSync(file, 'utf8'))))));
+    process.exit(0);
+  }
   await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
   // The runtime of the network would keep the process open.
   if (process.argv.includes('--works')) process.on('message', async job => { process.send(await work(job)); }).on('disconnect', () => process.exit(0));

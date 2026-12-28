@@ -53,6 +53,12 @@ const KINDS = [
     { seat: 1, plays: 3, game: 'Wenz', hand: 'HU SA S10 S8 EK E7 GO H9' },
     { seat: 3, plays: 2, game: 'S-Solo', hand: 'EO HU S7 GA G9 EK E8 H10', played: 'G8 GK GA G7' },
   ] },
+  { kind: 'leads no bare Zehn', rule: 'Nobody leads a Zehn that is all he has of her suit while her Sau is out, unless he seeks with her.', positions: [
+    { seat: 1, plays: 4, game: 'G-Solo', hand: 'EO H10 E8 E7 G9 SA S9 S8', right: 'EO E8 E7 G9 SA S9 S8' },
+    { seat: 1, plays: 2, game: 'G', hand: 'HO SU H9 E10 SK S9 S8 S7', right: 'HO SU H9 SK S9 S8 S7' },
+    { seat: 1, plays: 3, game: 'Wenz', hand: 'S10 GK G9 G8 EK E9 H9 HO', right: 'GK G9 G8 EK E9 H9 HO' },
+    { seat: 3, plays: 1, game: 'E', hand: 'EU H7 S10 GK G9 G8 HA H10', played: 'H9 H8 EU HK', right: 'H7 GK G9 G8 HA H10' },
+  ] },
   { kind: 'smears', rule: 'On a trick that is surely his own side\'s everybody lays a Sau or a Zehn.', positions: [
     { seat: 3, plays: 1, game: 'G', hand: 'EO HA H9 GA G8 E10 E7 S9', played: 'GO H8', right: 'HA' },
     { seat: 3, plays: 1, game: 'G', hand: 'HA SU H8 GA GK E9 E8 S10', played: 'EO H7', right: 'HA' },
@@ -184,3 +190,5 @@ const KINDS = [
 
 /** Every position with its kind and its rule. */
 export const POSITIONS = KINDS.flatMap(({ positions, ...kind }) => positions.map((position, at) => ({ ...kind, ...position, name: `${kind.kind} ${at + 1}` })));
+/** The kinds that src/lib/customs.js has a function for: which hand is one for a Solo is not told in a few words. */
+export const CUSTOMS = KINDS.map(({ kind }) => kind).filter(kind => kind !== 'plays alone');
