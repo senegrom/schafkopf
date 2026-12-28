@@ -52,8 +52,10 @@ theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without t
 Neither of them counts, so in the page the engine does: it draws 16 deals that fit what the player knows, plays each to its end with all hands open, and
 takes another card where that is paid better. For the small one it begins with the fifth trick, and any deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the fourth, and
-draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. Nothing
-else ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
+draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. There
+another card has to be paid more by one and a half times what chance alone makes of so few deals, and as long as that is open more are drawn, up to 64: so of
+the cards that take the place of the network's one in forty-five is worse than it, where it was one in nine, and what they win in all is the same. Nothing else
+ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
 give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
