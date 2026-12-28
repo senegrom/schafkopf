@@ -18,7 +18,7 @@ pub struct Effort {
 pub const MOST: usize = 200;
 const AGAIN: usize = 4;
 /// What the page takes for a network that says who holds which card: from the fourth trick on, which a slow phone counts out in a moment too. Of the cards that
-/// 16 deals alone put in place of the first one in ten was worse than it over 1,200 of them. Where that has to be sure it was one in forty-five, for one or two
+/// 16 deals alone put in place of the first one in nine was worse than it over 1,200 of them. Where that has to be sure it was one in forty-five, for one or two
 /// deals more on average, and all of them together won as much.
 pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16, sure: true };
 /// Fewer deals than that say nothing.
@@ -246,7 +246,7 @@ mod tests {
             by_chance += i32::from(best(game, &order, Effort { sure: false, ..AT_THE_TABLE }, Some(&odds)) != first);
             sure += i32::from(best(game, &order, AT_THE_TABLE, Some(&odds)) != first);
         });
-        assert!(looked > 500 && by_chance > 20 && 3 * sure < by_chance, "of {looked} cards {by_chance} fell by chance, and {sure} though one had to be sure");
+        assert!(looked > 500 && by_chance > 20 && 3 * sure < by_chance, "{by_chance} of {looked} fell by chance, and {sure} where one had to be sure");
     }
 
     /// How much more a card is paid in how many of ten deals.

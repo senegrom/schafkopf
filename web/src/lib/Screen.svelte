@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Button as Choice, CardSet, Flag, Held, NetworkStatus, Picture, Settings, State } from './types';
+  import type { Button as Choice, CardSet, Flag, Held, NetworkStatus, Picture, RealEvening, Settings, State } from './types';
   import Bar from './Bar.svelte';
   import BillSheet from './BillSheet.svelte';
   import Button from './Button.svelte';
@@ -10,6 +10,7 @@
   import HelpSheet from './HelpSheet.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import Naming from './Naming.svelte';
+  import PriceSheet from './PriceSheet.svelte';
   import SaidSheet from './SaidSheet.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
   import Table from './Table.svelte';
@@ -28,7 +29,8 @@
     state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
-      tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void };
+      tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void;
+      real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> | null };
   } = $props();
 
   // A set that was just chosen takes the place of the last one as soon as its pictures are there.
@@ -103,9 +105,10 @@
 {#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} totals={now.totals} ontricks={() => on.sheet('tricks')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
 {#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'price' && held.real && on.real}<PriceSheet real={held.real} on={on.real} onclose={() => on.sheet(null)} />{/if}
 
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */

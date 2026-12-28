@@ -52,8 +52,10 @@ theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without t
 Neither of them counts, so in the page the engine does: it draws 16 deals that fit what the player knows, plays each to its end with all hands open, and
 takes another card where that is paid better. For the small one it begins with the fifth trick, and any deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the fourth, and
-draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. Nothing
-else ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
+draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. There
+another card has to be paid more by one and a half times what chance alone makes of so few deals, and as long as that is open more are drawn, up to 64: so of
+the cards that take the place of the network's one in forty-five is worse than it, where it was one in nine, and what they win in all is the same. Nothing else
+ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
 give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
@@ -78,16 +80,26 @@ you like, with how much the network is for each move. All of that is off until y
 
 A tip is the move that the large network rates highest, whoever your opponents are, and from the fourth trick on what counting makes of it. The strong ones move
 by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
-on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
-the network would have passed, has to name a game with a hand for which it has never learned to.
+on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays,
+with a hand on which the network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand.
 
-Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 55 MB, and
-is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
+Against the strong opponents tips and table have one and the same network. Against the others the large one, 55 MB, is loaded beside that of the table, and is
+there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come. Your own time for Kontra waits for a tip.
 
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
 is. Beside that stands how much the network is for each move, and where a card was counted out.
+
+## An evening with real cards
+
+Under "Hilfe" the page also has the bill for a game that was played at another table, with real cards: "Abrechnung". One taps in who played, what and with
+whom, the points of that side, the Laufende and what else counts, and there stands at once what the game costs and what each of the four gets for it. Once it is
+written down it is in their totals, and the last ten games can be taken back. All of that stays in the browser, apart from the evening against the computer, and
+needs no network and no connection.
+
+What a game costs, what is still missing and what cannot have been comes from the engine alone (`engine/schafkopf-core/src/price.rs`), by the same function that
+settles the deals of the game, so there is no second tariff. A test holds it to every bill of 500 deals and to the examples of [RULES.md](RULES.md).
 
 ## Licence
 
