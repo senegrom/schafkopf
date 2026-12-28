@@ -92,6 +92,17 @@ gh workflow run measure --ref the-branch                      # four parts, for 
 cd web && node scripts/measure-help.mjs --enter found/*/help-measured.json     # what they have found goes into measurements.js
 ```
 
+## Looking back
+
+After each deal, also one that was thrown in, the page goes through the player's decisions once more, with all hands open. At each of them it asks the same advice as
+a tip, by what he knew then, and says where he did something else. A mark for something quite else is no reproach: to be sure is not to be right. Where the
+network was measured to err too often nothing is said of him, as there is no tip. Beside that stands what every card of his would have come to if from there on all four
+had seen everything and played their best. That the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its own, and gives up after 20 million
+positions, which only a first trick ever needs.
+
+All of it is said of a deal that is over: the engine makes a `Review` of no other, and in the page only `web/src/lib/review.js` and that worker may ask for one. The last
+sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
+
 ## Licence
 
 GNU Affero General Public License, version 3 or later; see [LICENSE](LICENSE). The layers of Mortal's network are Equim-chan's, under the
