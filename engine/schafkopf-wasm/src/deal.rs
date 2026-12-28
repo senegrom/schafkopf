@@ -96,7 +96,7 @@ pub struct View {
     repeats: bool,
     dealer: usize,
     turn: Option<usize>,
-    hand: Vec<Card>,
+    pub(super) hand: Vec<Card>,
     gap: usize,
     hidden: usize,
     trumps: Vec<Card>,
@@ -172,8 +172,8 @@ pub struct Sorted {
 
 #[derive(Clone, PartialEq, Debug, Serialize)]
 pub struct Record {
-    cards: Vec<usize>,
-    moves: Vec<usize>,
+    pub(super) cards: Vec<usize>,
+    pub(super) moves: Vec<usize>,
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
@@ -242,8 +242,8 @@ pub struct Strength {
 }
 
 pub struct Deal {
-    game: Game,
-    seat: usize,
+    pub(super) game: Game,
+    pub(super) seat: usize,
     moves: Vec<usize>,
     said: Vec<Said>,
     /// Who took each trick, by seat.
@@ -356,7 +356,7 @@ impl Deal {
     }
 
     /// The game the hand is sorted for: a Ruf until one is named. A Sie lies open before anybody could sort for it.
-    fn order(&self) -> Contract {
+    pub(super) fn order(&self) -> Contract {
         self.game.contract.filter(|contract| contract.kind != Kind::Sie).unwrap_or(Contract::named(0))
     }
 
@@ -369,7 +369,7 @@ impl Deal {
         (seat + 4 - self.seat) % 4
     }
 
-    fn by_place<T: Copy>(&self, by_seat: [T; 4]) -> [T; 4] {
+    pub(super) fn by_place<T: Copy>(&self, by_seat: [T; 4]) -> [T; 4] {
         std::array::from_fn(|place| by_seat[(self.seat + place) % 4])
     }
 
@@ -495,9 +495,14 @@ impl Deal {
         let engine::Bill { won, points, tricks, parts, value, paid } = self.game.bill()?;
         let side = [self.game.declarer, self.game.partner].into_iter().flatten().map(|seat| self.place(seat)).collect();
         let parts = parts.into_iter().map(|part| Item { what: code(part.what), count: part.count, value: part.value, times: part.times }).collect();
+        Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: self.tricks() })
+    }
+
+    /// The tricks that are whole, each with who took it and what it is worth.
+    pub(super) fn tricks(&self) -> Vec<Counted> {
         let worth = |trick: &engine::Trick| trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
-        let all = self.game.tricks.iter().zip(&self.takers).map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) });
-        Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: all.collect() })
+        let whole = self.game.tricks.iter().zip(&self.takers);
+        whole.map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) }).collect()
     }
 }
 
@@ -528,7 +533,7 @@ fn contract(name: usize) -> Result<Contract, String> {
 
 /// The trumps, then Eichel, Gras, Herz and Schellen, each from the highest down. They are put in one by one, as the library's way to sort them would
 /// take 15 kB of the module.
-fn in_order(set: u32, contract: Contract) -> Vec<Card> {
+pub(super) fn in_order(set: u32, contract: Contract) -> Vec<Card> {
     let group = |card: Card| if contract.trumps() & bit(card) != 0 { 0 } else { 1 + (card >> 3) };
     let rank = |card: Card| (group(card), Reverse(contract.power(card)));
     let mut sorted = vec![];
@@ -539,7 +544,7 @@ fn in_order(set: u32, contract: Contract) -> Vec<Card> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::HashSet;
 
     use super::*;
@@ -551,12 +556,12 @@ mod tests {
     const TOUT: usize = 10;
 
     /// Everything the engine can be asked to play.
-    fn everything() -> Rules {
+    pub(crate) fn everything() -> Rules {
         Rules { farbwenz: true, geier: true, klopfen: true, ..Rules::default() }
     }
 
     /// The engine's own player moves. It never says Klopfen, Kontra, Re or a late Tout, so those come by chance.
-    fn next(deal: &Deal, rng: &mut Rng) -> usize {
+    pub(crate) fn next(deal: &Deal, rng: &mut Rng) -> usize {
         if matches!(deal.game.phase, Phase::Say | Phase::Name | Phase::Play) {
             return deal.plain(rng.draw()).unwrap();
         }
@@ -582,18 +587,18 @@ mod tests {
     }
 
     /// Cards as RULES.md writes them: E G H S, then A 10 K O U 9 8 7.
-    fn set(text: &str) -> u32 {
+    pub(crate) fn set(text: &str) -> u32 {
         let rank = |name: &str| ["7", "8", "9", "U", "O", "K", "10", "A"].iter().position(|rank| *rank == name).expect("a rank");
         text.split_whitespace().map(|name| 1 << ("EGHS".find(&name[..1]).expect("a suit") * 8 + rank(&name[1..]))).sum()
     }
 
-    fn names(hand: &[Card]) -> String {
+    pub(crate) fn names(hand: &[Card]) -> String {
         let name = |card: &Card| format!("{}{}", &"EGHS"[*card as usize / 8..][..1], ["7", "8", "9", "U", "O", "K", "10", "A"][*card as usize & 7]);
         hand.iter().map(name).collect::<Vec<_>>().join(" ")
     }
 
     /// The hands named, and the rest dealt out in order to the seats that have too few, as a record holds them.
-    fn table(hands: [&str; 4]) -> Vec<usize> {
+    pub(crate) fn table(hands: [&str; 4]) -> Vec<usize> {
         let hands = hands.map(set);
         let mut rest = cards(!hands.iter().fold(0u32, |all, hand| all | hand));
         let mut dealt = vec![];
