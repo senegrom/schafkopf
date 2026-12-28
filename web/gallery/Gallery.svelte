@@ -11,14 +11,18 @@
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
-  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next'].map(what => [what, nothing]));
+  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next', 'load'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
+  // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, and a review whose steps are all known.
+  let held = $state.raw(shown?.held);
+  const change = part => { held = { ...held, ...part }; }, look = on => change({ asked: null, review: { ...held.review, on } });
+  Object.assign(on, { look, price: price => change({ price }), ask: asked => change({ asked }), go: by => { const { on: from, steps } = held.review; if (steps[from + by]) look(from + by); } });
 </script>
 
 {#if name === 'cards'}
   <Cards set={setOf(cards)} size={Number(asked.get('size'))} />
 {:else if shown}
-  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} saved={shown.saved} note={shown.note} {on} />
+  <Screen state={shown.state} {held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} saved={shown.saved} note={shown.note} {on} />
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>

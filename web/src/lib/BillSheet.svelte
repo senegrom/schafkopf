@@ -2,11 +2,17 @@
   import type { Bill, Game, Place } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
-  import { ALL_TRICKS, amount, LOST, NAMES, NEXT_DEAL, names, number, part, POINTS, signed, STANDING, SUM, TRICKS_WORD, WON } from './words.de.js';
+  import Words from './Words.svelte';
+  import { Token } from './faces.js';
+  import { onePress } from './press.js';
+  import { ALL_TRICKS, amount, cardNames, LOST, NAMES, NEXT_DEAL, names, number, part, partMeans, POINTS, REVIEW, signed, STANDING, SUM, TRICKS_WORD, WON } from './words.de.js';
 
   // What the deal has brought: both sides over a bar, yours in gold, with a mark where the game is won; what the price is made of; and what
   // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
-  let { bill, game, totals, ontricks, onnext }: { bill: Bill; game: Game; totals: number[]; ontricks: () => void; onnext: () => void } = $props();
+  // A line of the price says what it stands for once it is pressed, one at a time (`open`), and the Laufenden show their cards, the first of the `trumps`. Where you had
+  // something to decide (`decided`) one can look back at the deal from here.
+  let { bill, game, trumps, totals, open = null, decided = false, onopen, ontricks, onreview, onnext }:
+    { bill: Bill; game: Game; trumps: number[]; totals: number[]; open?: number | null; decided?: boolean; onopen: (line: number | null) => void; ontricks: () => void; onreview: () => void; onnext: () => void } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3];
   let mine = $derived(bill.side.includes(0) ? 0 : 1);
@@ -23,10 +29,21 @@
     <div class="scale" class:tout={game.tout} aria-hidden="true"><i style:width="{100 * counts[mine] / whole}%"></i></div>
   {/if}
   <div class="sums">
-    <dl>
-      {#each bill.parts as entry, index (index)}<div><dt>{part(entry, game)}</dt><dd>{amount(entry)}</dd></div>{/each}
-      <div class="sum"><dt>{SUM}</dt><dd>{number(bill.value)}</dd></div>
-    </dl>
+    <div class="price">
+      {#each bill.parts as entry, line (line)}
+        {@const isOpen = open === line}
+        <button aria-expanded={isOpen} aria-controls="line-{line}" onclick={onePress(() => onopen(isOpen ? null : line))}>
+          <span>{part(entry, game)} <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg></span> <span>{amount(entry)}</span>
+        </button>
+        <div class="means" id="line-{line}">
+          {#if isOpen}
+            <p><Words words={partMeans(entry.what, bill)} /></p>
+            {#if entry.what === 'laufende'}{@const cards = trumps.slice(0, entry.count)}<p class="cards"><span class="visually-hidden">{cardNames(cards)}</span>{#each cards as card (card)}<Token {card} />{/each}</p>{/if}
+          {/if}
+        </div>
+      {/each}
+      <p class="sum"><span>{SUM}</span> <span>{number(bill.value)}</span></p>
+    </div>
     <ul>
       <li class="heading" aria-hidden="true"><span>{STANDING}</span></li>
       {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
@@ -34,11 +51,14 @@
   </div>
   {#snippet buttons()}
     {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
+    {#if decided}<div class="review"><Button words={REVIEW} opens onpress={onreview} /></div>{/if}
     <Button words={NEXT_DEAL} main onpress={onnext} />
   {/snippet}
 </Sheet>
 
 <style>
+  /* Three buttons side by side need all their room for the words. */
+  :global(.buttons):has(> .review) { --button-inner: 2px; }
   h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; font-size: 1.5em; font-weight: 700; line-height: 1.3; }
   h2 span + span { font-size: 1.17em; }
   .plus { color: var(--gold-words); }
@@ -47,9 +67,14 @@
   .scale i { display: block; height: 100%; border-radius: 6px; background: var(--gold-words); }
   .scale::after { content: ''; position: absolute; top: -4px; left: calc(50% - 1px); width: 2px; height: 20px; border-radius: 1px; background: var(--words); }
   .tout::after { left: auto; right: 0; }
-  dl { line-height: 1.5; }
-  dl div { display: flex; justify-content: space-between; gap: 12px; }
-  dd { font-variant-numeric: tabular-nums; }
+  .price { line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .price > :is(button, .sum) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
+  /* Each line is high enough for a finger, and only its sign says that there is more behind it. */
+  button { min-height: 44px; }
+  svg { width: 10px; height: 10px; margin-left: .15em; fill: none; stroke: var(--edge); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+  [aria-expanded='true'] svg { transform: scaleY(-1); }
+  .means p { padding-bottom: 6px; font-size: .875em; line-height: 1.3; }
+  .means .cards { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: .8125em; }
   /* Five columns of the longest numbers fill the sheet, however wide it is. */
   .sums { container-type: inline-size; }
   .sum { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-weight: 700; }
@@ -61,7 +86,7 @@
   @media (max-height: 500.98px) and (orientation: landscape) {
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }
     .scale { margin: 6px 0 8px; }
-    dl { line-height: 1.4; }
+    .price { line-height: 1.4; }
     ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
     li > span:first-child { text-align: left; }

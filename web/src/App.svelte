@@ -17,8 +17,9 @@
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
+  import { WayBack } from './lib/way-back.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Held, NetworkStatus, Open, Settings, State, Tip, Why } from './lib/types';
+  import type { Held, NetworkStatus, Open, Reviewed, Reviewer, Settings, State, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import Screen from './lib/Screen.svelte';
 
@@ -54,6 +55,15 @@
   const adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => settings.tips, worse: () => worseIn(chosenNetwork()), onChange: tell });
   const look = () => { if (now && session) adviser.look(now, session); };
 
+  // A deal that is over can be looked back at, from its bill or from the table on which it was thrown in, and there it ends again.
+  const reviewer = null as Reviewer | null;
+  const under = (): Open => (now?.bill ? 'bill' : null), wayBack = new WayBack(() => openSheet(under()));
+  /** Another step, or more that is known of it. The card that you ask about goes with its step. */
+  function lookedBack(review: Reviewed | null) {
+    const isSame = review?.on === held.review?.on && review?.kept.cards.join() === held.review?.kept.cards.join();
+    change({ review, asked: isSame ? held.asked : null });
+  }
+
   let picture = $derived(now && show(now, held, settings));
   let hand = $derived(now && session && held.picked !== null ? session.sorted(held.picked) : now?.view);
   const change = (part: Partial<Held>) => { held = { ...held, ...part }; };
@@ -63,7 +73,7 @@
     const { stage, view, choices } = next, naming = view.phase === 'name' && choices.length > 0;
     const sheet = stage === 'bill' ? held.sheet ?? 'bill' : held.sheet === 'bill' || held.sheet === 'tricks' ? null : held.sheet;
     now = next;
-    change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout });
+    change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout, price: stage === 'bill' ? held.price : null });
     // How often help was offered is counted once the deal is over, or the offer would go in the middle of the last one.
     if (offeredIn !== null && offeredIn !== next.deal) { set({ offered: settings.offered + 1 }); offeredIn = null; }
     if (picture?.ask?.id === 'help') offeredIn = next.deal;
@@ -100,16 +110,20 @@
     if (id === 'last' || id === 'back') return showLast(id === 'last');
     // Behind a tip that is still on its way there is nothing yet.
     if (id === 'tip' || id === 'more' && held.tip?.state !== 'there') return askForTip();
-    if (id === 'help' || id === 'more') return openSheet(id);
+    if (id === 'help' || id === 'more' || id === 'review') return openSheet(id);
     const move = now && moveOf(id, now, held);
     if (move !== null) session?.choose(move);
   }
 
   /** Nothing goes on under a sheet. The bill holds the game by itself. Whoever has found the help needs no more offers of it. */
   function openSheet(sheet: Open) {
+    const isLeft = held.sheet === 'review' && sheet !== 'review';
     note = '';
     change({ sheet });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
+    // The phone's own way back closes the review and not the game.
+    if (sheet === 'review') wayBack.open();
+    if (isLeft) { wayBack.close(); reviewer?.close(); }
     if (sheet === 'help') { offeredIn = null; if (settings.offered < OFFERS) set({ offered: OFFERS }); }
   }
 
@@ -148,6 +162,11 @@
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
+    price: (price: number | null) => change({ price }),
+    look: (step: number) => reviewer?.show(step),
+    go: (by: -1 | 1) => reviewer?.go(by),
+    ask: (asked: number | null) => change({ asked }),
+    load: () => { if (network.status.state === 'failed') network.retry(); else network.start(chosenNetwork()); },
   };
 
   /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */
@@ -162,7 +181,7 @@
     network.stop();
     // Whatever is set in the other window, nothing is loaded here any more.
     session = null;
-    change({ sheet: null });
+    openSheet(null);
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
   }
 
@@ -222,6 +241,7 @@
       leave();
       clearInterval(late);
       clearTimeout(standing);
+      wayBack.dispose();
       unwatch();
       document.removeEventListener('visibilitychange', away);
       window.removeEventListener('pagehide', leave);

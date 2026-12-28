@@ -1,12 +1,13 @@
 /** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons and the width of a sheet are asked about.
- * What is scrolled out of sight is not looked at: a list may scroll everywhere, and a whole sheet in a low window, as on a phone on its side, or in large text. */
+ * What is scrolled out of sight is not looked at: a list may scroll everywhere, and a whole sheet in a low window, as on a phone on its side, or in large text; and
+ * what is said in the review where the window is not much higher than the smallest phone. */
 export function look(large) {
-  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501;
+  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501, mayWords = large || innerHeight < 600;
   const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
   const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.getAttribute('class') || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
-  const isOut = (element, box) => [[element.closest('.list'), true], [element.closest('.content'), mayScroll]].some(([frame, scrolls]) => frame && scrolls && !within(box, frame.getBoundingClientRect(), .5));
+  const isOut = (element, box) => [[element.closest('.list'), true], [element.closest('.content'), mayScroll], [element.closest('.aside'), mayWords]].some(([frame, scrolls]) => frame && scrolls && !within(box, frame.getBoundingClientRect(), .5));
   /** What lies over one of these points of a box, or that nothing does. */
   const coverOf = (element, box, points) => {
     const [hit] = points.map(([x, y]) => document.elementFromPoint(box.left + x * box.width, box.top + y * box.height)).filter(hit => !hit || !element.contains(hit) && !hit.contains(element));
@@ -21,24 +22,26 @@ export function look(large) {
   for (const element of over.querySelectorAll('*')) {
     const { overflowX, overflowY } = getComputedStyle(element);
     if (element instanceof SVGElement || !shown(element)) continue;
-    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !element.matches('.list') && !(element.matches('.content') && mayScroll)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
+    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !element.matches('.list') && !(element.matches('.content') && mayScroll) && !(element.matches('.aside') && mayWords)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
     // Down it may scroll, but at its side nothing may be lost, unless the page is enlarged as well.
-    const mayBeCut = large && !(element.matches('.content') && innerWidth >= 320);
+    const mayBeCut = large && !(element.matches('.content, .aside') && innerWidth >= 320);
     if (element.scrollWidth > element.clientWidth + 1 && element.textContent.trim() && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
   }
 
-  for (const button of over.querySelectorAll('button, a[href], label')) {
+  for (const button of over.querySelectorAll('button, a[href], label, [role="slider"]')) {
     if (!shown(button)) continue;
-    const box = button.getBoundingClientRect(), card = button.closest('.hand');
+    // The strip of the review takes a touch as the hand does. Where that is lower, on the lowest phone on its side, there is no room for more.
+    const box = button.getBoundingClientRect(), card = button.closest('.hand, .yours'), least = button.matches('.strip') && innerHeight <= 300 ? 39.9 : 43.9;
     if (button.closest('.content') && !within(box, button.closest('.content').getBoundingClientRect(), 1) || isOut(button, box)) continue;
     if (!within(box, all, .5)) wrong.add(`the button ${called(button)} leaves the window`);
     const cover = coverOf(button, box, [[.5, .5], [.12, .15], [.88, .15], [.12, .85], [.88, .85]]);
     if (cover) wrong.add(`the button ${called(button)} is ${cover}`);
-    if (!card && Math.min(box.width, box.height) < 43.9) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
+    if (!card && Math.min(box.width, box.height) < least) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
   }
 
   // A box may not grow over its neighbour.
-  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, p.line, .ask')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
+  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, p.line, .ask, .past > :not(.steps, .others), .column, .other, .aside > *')].filter(element => shown(element) && element.getClientRects().length)
+    .map(element => [element, element.getBoundingClientRect()]).filter(([element, box]) => !isOut(element, box));
   for (const [element, box] of boxes) {
     if (!within(box, all, .5)) wrong.add(`${called(element)} leaves the window`);
     for (const [other, its] of boxes) if (element !== other && box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5) wrong.add(`${called(element)} lies on ${called(other)}`);
@@ -46,7 +49,7 @@ export function look(large) {
 
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    const parent = text.parentElement, held = parent.closest('.flag, button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
+    const parent = text.parentElement, held = parent.closest('.flag, button, a, .seat, .bubble, .you, .line, .what, .other > p, .aside li, header, .sheet') ?? parent;
     const holder = getComputedStyle(held).display === 'contents' ? held.parentElement : held;
     if (!text.textContent.trim() || !shown(parent) || large && !parent.closest('button, a, label')) continue;
     const range = document.createRange();

@@ -341,5 +341,25 @@ export interface Picture {
  * `card` is null for a word. */
 export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
 
+/** A column of the strip, for the decision at this place in `Reviewed.steps`. `words` stand over it, and where there are none a bubble does. `mark` is 'asked' while the KI's
+ * answer is still to come, and null where there is none. `won`: with open cards your side would have won from before your card on, and from after it, null where that is
+ * not known; for a word there is no such line at all. */
+export interface Column { step: number; words: string; mark: Exclude<Like, 'weak'> | 'asked' | null; won: [boolean | null, boolean | null] | null }
+/** One of the other three just before your move: who he is and what he was in this deal, and his hand, `gap` of it before the gap. `lies` is his card in the trick,
+ * which may have led it, have taken it in the end, or have come only after yours (`later`). */
+export interface Other { place: Place; name: string; tag: string; lies: number | null; led: boolean; takes: boolean; later: boolean; hand: number[]; gap: number }
+/** A card of yours there. `open`: it might have gone, and so can be asked about; `closed`: it might not; for a word it is neither. `asked`: what is said is about this one. */
+export interface Own { card: number; open: boolean; closed: boolean; played: boolean; asked: boolean; flag: Flag | null }
+/** An answer that there was to a question, in full and as short as beside the sign of its `suit`. */
+export interface Answer { move: number; words: string; short: string; suit: number | null; said: boolean; flag: Flag | null }
+/** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and how often you did what the KI would have
+ * done; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. Of that a card's name or
+ * the like comes first (`about`), and what is not `known` stands in place of something that is still to come. `loads` is on the button that brings the KI. */
+export interface Past {
+  title: string; played: string; stake: string; count: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
+  trumps: number[]; had: string; took: string; others: Other[]; hand: Own[]; gap: number; answers: Answer[];
+  says: { about: string; words: string; known: boolean }[]; loads: string;
+}
+
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }

@@ -359,8 +359,12 @@ export const bothHad = ([yours, theirs], [own, other], isTout = false) =>
 export const tookIt = (place, points = null) => `${takes(place)}${points === null ? '' : `: ${points}`}`;
 /** Whose cards lie in a row. @param {number} place */
 export const cardsOf = place => (place === 0 ? YOUR_CARDS : `Karten von ${NAMES[place]}`);
-/** Heard after a card of the trick: it led, or came only after yours; and after your own: it is the one you played. */
-export const LAY = { led: 'ausgespielt', later: 'erst nach deiner', yours: 'gespielt' };
+/** The strip as a whole, which is only heard. */
+export const DECISIONS = 'Deine Entscheidungen';
+/** Heard after a card of the trick: it led, or came only after yours; and after your own: it is the one you played, or what you said. */
+export const LAY = { led: 'ausgespielt', later: 'erst nach deiner', yours: 'gespielt', said: 'gesagt' };
+/** A game beside the sign of its suit, where a few of them stand in one row: "Sau", "Solo-Tout", "Wenz". @param {Game} game */
+export const besideSign = ({ kind, tout }) => `${kind === 'ruf' ? RANKS[7] : kind === 'wenz' ? WENZ : SOLO}${tout ? `-${TOUT}` : ''}`;
 /** Over the KI's choice where that is none of its own numbers, and before the number as it is heard. */
 export const KI_FLAG = 'KI';
 /** "KI, 57 Prozent" @param {number | null} part */
@@ -412,6 +416,9 @@ export const openCards = (own, other, best, { isTout = false, isPlayed = true } 
   if (isTout) return says(ended);
   return says(isEqual ? `die beste: ${own.points} ${POINTS}, ${ended}` : `waren ${best.points} ${POINTS} drin, so sind es ${own.points}: ${ended} so oder so`);
 };
+/** As long as the KI has not answered yet, and as nothing is counted out yet. */
+export const KI_ASKED = `${KI_FLAG} …`;
+export const OPENING = 'Mit offenen Karten …';
 /** In place of what the KI says as long as it does not. That it is on its way says `noTip`. */
 export const WITHOUT_KI = 'Ohne KI: nur die offenen Karten';
 export const TRY_AGAIN = 'Nochmal versuchen';
@@ -419,8 +426,8 @@ export const TRY_AGAIN = 'Nochmal versuchen';
 export const loadKi = megabytes => `KI laden, ${megabytes} MB`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
-/** Its marks, for the list of all of them as soon as it is there. */
-export const REVIEW_MARKS = [
+/** Its marks, for the list of all of them. */
+const REVIEW_MARKS = [
   { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: Da irrt die KI zu oft.' },
   { mark: 'opened', name: 'Mit offenen Karten', means: 'So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.' },
   { mark: 'halves', name: 'Goldene und rote Linie', means: 'Mit offenen Karten von hier an gewonnen oder verloren.' },
@@ -441,6 +448,7 @@ export const MARKS = [
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'share', name: percent(.57), means: 'So sicher ist sie sich, keine Gewinnchance. Andere Karten müssen nicht schlechter sein.' },
   { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },
+  ...REVIEW_MARKS,
   { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
   { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer.' },
 ];

@@ -2,18 +2,19 @@
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Flag from './Flag.svelte';
+  import Mark from './Mark.svelte';
   import Sheet from './Sheet.svelte';
   import { DONE, GUIDE, HELP, MARKS, NAMES, TIP } from './words.de.js';
 
-  // What the marks of the table mean, each beside a small sample of it. What is no mark but a word stands there as that word. The keys are only for whoever
-  // has some.
+  // What the marks of the table and of the review mean, each beside a small sample of it. What is no mark but a word stands there as that word. The keys are only
+  // for whoever has some.
   let { onclose }: { onclose: () => void } = $props();
   /** Cards on which the marks lie: a Herz-Neun as a trump, and a Schellen-Neun. */
   const TRUMP = 18, PLAIN = 26;
   const CARDS: Record<string, { number: number; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' }> = {
-    trump: { number: TRUMP, trump: true }, takes: { number: PLAIN, ring: 'takes' }, lifted: { number: PLAIN, ring: 'lifted' }, veiled: { number: PLAIN, veiled: true },
+    trump: { number: TRUMP, trump: true }, takes: { number: PLAIN, ring: 'takes' }, lifted: { number: PLAIN, ring: 'lifted' }, veiled: { number: PLAIN, veiled: true }, later: { number: PLAIN, veiled: true },
   };
-  const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'help', 'tip', 'share'];
+  const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'help', 'tip', 'share', 'likes', 'halves'];
 </script>
 
 <Sheet title={GUIDE} lists {onclose}>
@@ -27,6 +28,8 @@
               {#if CARDS[mark]}<span class="small"><Card {...CARDS[mark]} /></span>
               {:else if mark === 'led'}<b>1.</b>
               {:else if mark === 'next'}<b class="next">{NAMES[1]}</b>
+              {:else if mark === 'likes'}<span class="likes"><Mark mark="same" /><Mark mark="other" /><Mark mark="far" /></span>
+              {:else if mark === 'halves'}<span class="halves"><i></i><i></i></span>
               {:else if mark === 'help'}<svg viewBox="0 3 24 18"><path d="M3 6H21M3 12H21M3 18H21" /></svg><span class="help">{HELP}</span>
               {:else}<Flag flag={mark === 'tip' ? { kind: 'tip', words: TIP, spoken: '' } : { kind: 'share', words: name, spoken: '' }} />{/if}
             </span>
@@ -53,6 +56,12 @@
   .next { padding: 3px .5em; border: 0; border-radius: 8px; box-shadow: 0 0 0 1.5px var(--gold-words); }
   svg { width: 24px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   span.help { color: var(--gold-words); font-size: .75em; line-height: 1.15; }
+  .likes { display: flex; gap: 3px; }
+  .halves { display: grid; grid-template-columns: 20px 20px; }
+  i { height: 4px; background: var(--gold-words); }
+  i + i { background: var(--lost); transform: translateY(3px); }
+  /* The longest of the names that are words. */
+  [data-mark='opened'] dt { font-size: .8125em; width: 4.4em; line-height: 1.25; }
   .sample > :global(.flag) { width: 36px; margin: 1px; }
   @media (hover: none), (pointer: coarse) { .list > [data-mark='keys'] { display: none; } }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }

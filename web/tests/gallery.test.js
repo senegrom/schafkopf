@@ -4,9 +4,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HELPED, LOOKED_BACK, pictures } from '../gallery/pictures.js';
 import * as reviews from '../gallery/reviews.js';
-import { gameOf, moreOf, wordsOf } from '../src/lib/screen.js';
+import { pastOf } from '../src/lib/past.js';
+import { gameOf, moreOf } from '../src/lib/screen.js';
 import { RULES } from '../src/lib/settings.js';
-import { asTheKi, bothHad, cardsDo, column, kiSays, LIKES, openCards, partMeans, percent, plays, stepSpoken, tookIt, yourHand } from '../src/lib/words.de.js';
+import { LIKES, partMeans, percent } from '../src/lib/words.de.js';
 import { Deal } from './fixtures/engine.js';
 
 // What the gallery shows is made up, and all that draws or checks a picture rests on it.
@@ -121,7 +122,7 @@ const BEFORE = {
   dealt: 'e7c71dcf', others: '59485db1', speak: '0e69754b', 'speak-no-call': '7c325056', name: '97a4dba1', 'name-first': '26ac2061', 'name-tout': 'f7cc3831', named: 'dc085f41',
   'named-solo': '8d36a0e6', 'named-wenz': '2e311ed9', first: 'c8af5360', kontra: '7687fe3e', turn: '3d3d12cb', lifted: 'f475fe0c',
   closed: '32b661ab', only: '0970a360', full: '282e32a3', last: 'f85d5ada', bill: '4df32346', 'bill-lost': '9749d2e8', 'bill-tout': '37c5b056',
-  'bill-sie': '8c040144', tricks: '4df32346', thrown: '18b04c04', sie: 'dd79bd2f', said: '3d3d12cb', 'said-early': '0e69754b',
+  'bill-sie': '8c040144', tricks: '4df32346', thrown: 'f867d8a8', sie: 'dd79bd2f', said: '3d3d12cb', 'said-early': '0e69754b',
   'said-wenz': '89df83c7', settings: '3d3d12cb', 'settings-update': 'b02efc85', 'settings-unsaved': '3d3d12cb', 'settings-large': '3d3d12cb', 'settings-loading': '3d3d12cb',
   'settings-failed': '3d3d12cb', 'settings-simple': '3d3d12cb', elsewhere: '3d3d12cb', failed: '7e81b758', 'longest-say': '39230194',
   'longest-have': 'a29688a6', 'longest-play': 'a0de8348', 'longest-bill': 'f50f0f4c', 'longest-said': '7afacc2e',
@@ -195,24 +196,19 @@ test('what the KI says there and what was counted fit together', () => {
   }
 });
 
-/** What the review says of the step on show, top, strip and sentences, by the words that there are for it. */
-function saidBack({ state, held: { review: { kept, over, bill, steps, on }, asked } }) {
-  const shown = steps.filter(({ counts }) => counts), judged = shown.filter(({ like }) => like && like !== 'weak'), step = steps[on], { kind, view, move, facts, points: had, after, like, advice, hand, reached } = step;
-  const card = asked ?? move, isCard = kind === 'card', other = advice && advice.move !== card ? advice.move : null, of = one => reached.find(({ card }) => card === one), isTout = Boolean(over.game?.tout);
-  const best = reached?.reduce((best, one) => (one.paid > best.paid || one.paid === best.paid && one.points > best.points ? one : best));
-  const sides = bill && [bill.side.includes(0), !bill.side.includes(0)].map(isTheirs => [0, 1, 2, 3].filter(place => bill.side.includes(place) === isTheirs)), sum = places => places.reduce((sum, place) => sum + (isTout ? view.won : had)[place], 0);
+/** What the page draws of this picture of a review. */
+const past = ({ network, held: { review, asked } }) => pastOf(review, asked, network);
+/** The words of it: top, strip, with a star at the step on show, and sentences, those in brackets that only stand in place of one. */
+function saidBack(picture) {
+  const { played, stake, count, columns, at, had, took, says } = past(picture);
   return [
-    `${over.game ? plays(over.declarer, over.game) : 'Zusammengeworfen'}${over.stake > 1 ? ` ×${over.stake}` : ''}`, asTheKi(kept.deal, judged.filter(({ like }) => like === 'same').length, judged.length),
-    shown.map(one => `${one === step ? '*' : ''}${column(one) || 'o'}${one.asking ? '…' : LIKES[one.like] ?? ''}`).join(' '),
-    ...(isCard ? [`${bothHad(sides, sides.map(sum), isTout)}, ${tookIt(after.best, isTout ? null : after.points)}`] : []),
-    ...(isCard ? cardsDo({ card, facts: facts[card] }, other === null ? null : { card: other, facts: facts[other] }) : [yourHand(hand.strength, hand.game)]),
-    ...(like ? [kiSays(asked !== null && like !== 'weak' ? 'other' : like, advice?.by ?? 'ki', wordsOf(advice?.move ?? move, { ...state, view }), isCard)] : []),
-    ...(reached ? [openCards(of(card), other === null ? null : of(other), best, { isTout, isPlayed: asked === null })] : []),
+    `${played}${stake && ` ${stake}`}`, count, columns.map(({ words, mark }, nth) => `${nth === at ? '*' : ''}${words || 'o'}${mark === 'asked' ? '…' : LIKES[mark] ?? ''}`).join(' '),
+    ...(had ? [`${had}, ${took}`] : []), ...says.map(({ about, words, known }) => { const said = `${about} ${words}`.trim(); return known ? said : `(${said})`; }),
   ];
 }
 test('the review says of every state what it is, in the words of the table', () => {
   const twelve = (strip, ...more) => ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · 5 von 8 wie die KI', strip, ...more], second = ['Ihr 17, sie 0 Augen, Stich für Sepp: 21', 'Gras-Zehn: sucht die Sau, gibt 10 Augen mit.'];
-  const alone = [...second, 'Mit offenen Karten die beste: 67 Augen, gewonnen.'], solo = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, 1 Sau, in Gras und Herz frei.', six = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
+  const BEST = 'Mit offenen Karten die beste: 67 Augen, gewonnen.', solo = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, 1 Sau, in Gras und Herz frei.', six = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
   const lost = (strip, ...more) => ['Du spielst ein Schellen-Solo', 'Spiel 16 · 5 von 8 wie die KI', strip, ...more], wenz = (strip, ...more) => ['Du spielst einen Wenz', 'Spiel 17 · 7 von 9 wie die KI', strip, ...more];
   const errs = (strip, ...more) => ['Du spielst mit der Gras-Sau', 'Spiel 14 · 4 von 6 wie die KI', strip, ...more];
   assert.deepEqual(Object.fromEntries(backs.filter(([, { held: { review } }]) => review.on !== null).map(([name, picture]) => [name, saidBack(picture)])), {
@@ -223,12 +219,12 @@ test('the review says of every state what it is, in the words of the table', () 
     'review-kontra': twelve('*×2✓ 1.✓ 2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', six, 'Wie die KI.'),
     'review-card': twelve('×2✓ 1.✓ 2.≠ *3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Beide: Resi kann drüber.', 'Die KI hätte Gras-Unter gespielt.', 'Mit offenen Karten gleich: 66 Augen, gewonnen.'),
     // As long as the KI has not said something everything else stands there, and of all that a card comes to only what is best.
-    'review-asked': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · 2 von 2 wie die KI', '×2✓ 1.✓ *2.… 3.… 4.… 5.… 6.… 7.…', ...alone],
-    'review-counting': twelve('×2✓ 1.✓ *2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', ...second, 'Herz-Acht: 5 höhere draußen, zieht Trumpf.', 'Die KI war klar für Herz-Acht.'),
+    'review-asked': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · 2 von 2 wie die KI', '×2✓ 1.✓ *2.… 3.… 4.… 5.… 6.… 7.…', ...second, '(KI …)', BEST],
+    'review-counting': twelve('×2✓ 1.✓ *2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', ...second, 'Herz-Acht: 5 höhere draußen, zieht Trumpf.', 'Die KI war klar für Herz-Acht.', '(Mit offenen Karten …)'),
     'review-uncounted': twelve('×2✓ *1.✓ 2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 0, sie 0 Augen, Dein Stich: 17', 'Eichel-Ober: Stich sicher.', 'Wie die KI.'),
-    'review-loading': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12', 'o… ×2… 1.… *2.… 3.… 4.… 5.… 6.… 7.…', ...alone],
-    'review-failed': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12', 'o ×2 1. *2. 3. 4. 5. 6. 7.', ...alone],
-    'review-off': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12', 'o ×2 1. *2. 3. 4. 5. 6. 7.', ...alone],
+    'review-loading': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12', 'o… ×2… 1.… *2.… 3.… 4.… 5.… 6.… 7.…', ...second, '(Lädt noch: 41 %)', BEST],
+    'review-failed': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12', 'o ×2 1. *2. 3. 4. 5. 6. 7.', ...second, 'Ohne KI: nur die offenen Karten', BEST],
+    'review-off': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12', 'o ×2 1. *2. 3. 4. 5. 6. 7.', ...second, 'Ohne KI: nur die offenen Karten', BEST],
     'review-say': wenz('*o✓ o✓ 1.✓ 2.≠ 3.✓ 4.✓ 5.✓ 6.✓ 7.≠', 'Dein Blatt: 1 Unter, 3 Sauen.', 'Wie die KI.'),
     'review-name': lost('o✓ *o✓ 1.✓ 2.≠ 3.≠ 4.≠ 5.✓ 7.✓', solo, 'Wie die KI.'),
     'review-lost': lost('o✓ o✓ 1.✓ 2.≠ *3.≠ 4.≠ 5.✓ 7.✓', 'Du 21, sie 17 Augen, Dein Stich: 13', 'Beide: Stich sicher.', 'Die KI war klar für Eichel-Unter.', 'Mit offenen Karten war das das Spiel: 51 statt 77 Augen.'),
@@ -243,7 +239,7 @@ test('the review says of every state what it is, in the words of the table', () 
     'review-counted': errs('o✓ o 1.· 2.✓ 4. 5.✓ *6.· 7.✓', 'Ihr 24, sie 49 Augen, Dein Stich: 24', 'Gras-Zehn: Resi kann stechen, macht dich in Gras frei.', 'Eichel-Unter: 1 höherer draußen, zieht Trumpf.', 'Ausgezählt: Eichel-Unter.', 'Mit offenen Karten gleich: 71 Augen, gewonnen.'),
     'review-tout': ['Du spielst ein Herz-Solo-Tout', 'Spiel 15 · 2 von 9 wie die KI', 'o✓ o≠ 1.· *2.≠ 3.· 4.≠ 5.≠ 6.✓ 7.≠', 'Du 1, sie 0 Stiche, Stich für Sepp', 'Schellen-Sau: noch nicht sicher, Schellen wurden noch nicht angespielt.',
       'Herz-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Die KI war klar für Herz-Ober.', 'Mit offenen Karten war das das Spiel.'],
-    'review-thrown': ['Zusammengeworfen', 'Spiel 13 · 0 von 1 wie die KI', '*o≠', six, 'Die KI war klar für „Ich spiele“.'],
+    'review-thrown': ['Zusammengeworfen', 'Spiel 13 · 0 von 1 wie die KI', '*o≠', six, 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau.'],
     'review-thin': ['Zusammengeworfen', 'Spiel 21 · 1 von 1 wie die KI', '*o✓', 'Dein Blatt: 4 Trümpfe, davon 1 Unter, in Eichel frei.', 'Wie die KI.'],
     'review-re': ['Du spielst ein Schellen-Solo ×2', 'Spiel 20 · 7 von 11 wie die KI', 'o✓ o✓ *×4≠ o✓ ×4✓ 1.✓ 2.≠ 3.≠ 4.≠ 5.✓ 7.✓', solo, 'Die KI war klar für „Re“.'],
     'longest-review': ['Toni spielt ein Schellen-Solo ×4', 'Spiel 1.128 · 10 von 14 wie die KI', 'o✓ o✓ o✓ o✓ o✓ ×4≠ o✓ ×4✓ 1.✓ 2.≠ 3.≠ *4.· 5.✓ 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23',
@@ -252,11 +248,7 @@ test('the review says of every state what it is, in the words of the table', () 
 });
 
 test('the strip says of the step on show what was won there and what was lost', () => {
-  const spoken = name => {
-    const { state, held: { review: { steps, on } } } = LOOKED_BACK.ReviewSheet[name], { view, move, reached, ...step } = steps[on], shown = steps.filter(({ counts }) => counts);
-    const isWon = one => one.paid > 0, [before, after] = reached ? [reached.some(isWon), isWon(reached.find(({ card }) => card === move))] : [null, null];
-    return stepSpoken({ ...step, move: wordsOf(move, { ...state, view }), before, after, nth: shown.indexOf(steps[on]) + 1, steps: shown.length });
-  };
+  const spoken = name => past(LOOKED_BACK.ReviewSheet[name]).spoken;
   assert.deepEqual(['review', 'review-other', 'review-lost', 'review-worse', 'review-weak', 'review-kontra', 'review-thrown'].map(spoken), [
     '2. Stich, Gras-Zehn, die KI klar anders, zu gewinnen vorher und nachher, 3 von 8', '3. Stich, Herz-Ober, die KI anders, zu gewinnen vorher und nachher, 4 von 8', '3. Stich, Eichel-Ober, die KI klar anders, zu gewinnen vorher, nachher nicht mehr, 5 von 8',
     '4. Stich, Eichel-Sau, die KI klar anders, nicht zu gewinnen, 6 von 8', '4. Stich, Schellen-Unter, da irrt die KI zu oft, zu gewinnen vorher und nachher, 5 von 8', 'Kontra? Kontra, wie die KI, 1 von 8', 'Spielst du? Weiter, die KI klar anders, 1 von 1']);

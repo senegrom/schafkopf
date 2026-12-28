@@ -181,8 +181,8 @@ test('every mark is explained beside a sample of it, which is not read out', () 
   MARKS.forEach(({ mark, name, means }, index) => {
     const entry = entries[index], isDrawn = entry.includes('aria-hidden="true"');
     assert.ok(plain(entry).includes(name) && plain(entry).endsWith(means), mark);
-    assert.equal(isDrawn, !['ki', 'sure', 'prices', 'keys'].includes(mark), mark);
+    assert.equal(isDrawn, !['ki', 'sure', 'opened', 'prices', 'keys'].includes(mark), mark);
   });
-  assert.deepEqual(each(html, /<span class="card([^"]*)"/g).map(classes => ['trump', 'veiled'].filter(mark => new RegExp(`\\b${mark}\\b`).test(classes))), [['trump'], [], [], ['veiled']]);
+  assert.deepEqual(each(html, /<span class="card([^"]*)"/g).map(classes => ['trump', 'veiled'].filter(mark => new RegExp(`\\b${mark}\\b`).test(classes))), [['trump'], [], [], ['veiled'], ['veiled']]);
   assert.deepEqual(each(html, /data-ring="(\w+)"/g), ['takes', 'lifted']);
 });

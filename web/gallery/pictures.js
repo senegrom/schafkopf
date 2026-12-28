@@ -3,8 +3,8 @@ import { show } from '../src/lib/screen.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
 import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from './reviews.js';
 
-/** How wide the game draws its cards, in the hand, in a trick, in all tricks and on either side of what a small card is (lib/print.js). */
-export const SIZES = [28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
+/** How wide the game draws its cards, in the hand, in a trick, in all tricks, in the review and on either side of what a small card is (lib/print.js). */
+export const SIZES = [24, 28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
 
 /** Made-up pictures of every state a deal can be in, for the gallery: what the session would show and what the screen holds, from which the game's
  * own `show` makes the picture. One deal runs through most of them: you deal, Resi plays with the Gras-Sau, which Sepp has, and you say Kontra and
@@ -297,6 +297,6 @@ export const LOOKED_BACK = {
     'longest-review': longest(),
   },
 };
-const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet'];
+const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet', 'BillSheet', 'ReviewSheet'];
 
 export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component] ?? LOOKED_BACK[component])) };

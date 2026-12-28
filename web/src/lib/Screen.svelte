@@ -10,6 +10,7 @@
   import HelpSheet from './HelpSheet.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import Naming from './Naming.svelte';
+  import ReviewSheet from './ReviewSheet.svelte';
   import SaidSheet from './SaidSheet.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
   import Table from './Table.svelte';
@@ -18,6 +19,7 @@
   import { heard } from './heard.js';
   import { Shapes } from './faces.js';
   import { ready, showSet } from './card-pictures.js';
+  import { pastOf } from './past.js';
   import { moreOf, moveOf } from './screen.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
@@ -27,7 +29,8 @@
     state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
-      tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void };
+      tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void;
+      price(line: number | null): void; look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; load(): void };
   } = $props();
 
   // A set that was just chosen takes the place of the last one as soon as its pictures are there.
@@ -52,6 +55,7 @@
   let flagsOfGames = $derived(Object.fromEntries(Object.entries(picture.flags).filter(([move]) => Number(move) >= NAME_A_GAME).map(([move, flag]) => [Number(move) - NAME_A_GAME, flag])));
   const flagOn = (button: Choice | null): Flag | null => (button && button.id !== 'name' ? picture.flags[moveOf(button.id, now, held) ?? -1] ?? null : null);
   let more = $derived(held.sheet === 'more' ? moreOf(now, held.tip) : null);
+  let past = $derived(held.sheet === 'review' && held.review ? pastOf(held.review, held.asked, network) : null);
 
   // Going to the last trick and back changes the cards on the table without anybody playing them.
   let still = $state.raw(false), looked = false;
@@ -91,12 +95,14 @@
 <p class="visually-hidden" role="status">{picture.tip}</p>
 
 {#if held.sheet === 'said'}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} totals={now.totals} ontricks={() => on.sheet('tricks')} onnext={on.next} />{/if}
+{#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={now.totals} open={held.price} decided={held.decided} onopen={on.price} ontricks={() => on.sheet('tricks')} onreview={() => on.sheet('review')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
 {#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'help'}<HelpSheet {settings} {network} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
+<!-- Back to where it was opened from: a deal that was thrown in has no bill. -->
+{#if past}<ReviewSheet {past} onlook={on.look} ongo={on.go} onask={on.ask} onload={on.load} onclose={() => on.sheet(now.bill ? 'bill' : null)} />{/if}
 
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */

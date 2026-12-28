@@ -2,7 +2,7 @@
 
 import {
   again, atLeast, BACK, called, cardDoes, cardName, countedOut, dealing, doubles, givenAway, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, noTip, only, percent,
-  percentSpoken, plays, said, SIE, signed, tag, takes, THIN, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, usually, wants, why, YOUR_GAME, yourHand,
+  percentSpoken, plays, REVIEW, said, SIE, signed, tag, takes, THIN, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, usually, wants, why, YOUR_GAME, yourHand,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -127,7 +127,7 @@ function large({ stage, view }) {
 
 /** The last thing somebody is. Who has the called Sau stands in the view only once it may be known.
  * @param {number} place @param {View} view */
-function tagOf(place, { game, dealer, declarer, partner, said }) {
+export function tagOf(place, { game, dealer, declarer, partner, said }) {
   if (!game || game.kind === 'sie') return place === dealer ? tag(place, 'deals') : '';
   const doubled = said.findLast(entry => entry.place === place && (entry.word === 'kontra' || entry.word === 're'));
   if (doubled) return tag(place, doubled.word === 'kontra' ? 'kontra' : 're');
@@ -170,6 +170,8 @@ function standing({ stage, view, choices }, place) {
  * @param {State} state @param {Held} held @returns {Pick<Picture, 'left' | 'right' | 'wide'>} */
 function foot({ stage, view, choices }, held) {
   const { phase, yes, won } = view;
+  // There is no bill from which one could look back at a deal that was thrown in.
+  if (stage === 'thrown') return { left: null, right: held.decided ? button('review', REVIEW) : null, wide: false };
   if (held.last) return { left: button('back', BACK), right: null, wide: false };
   if (stage === 'say' && choices.length) {
     if (phase === 'name') return { left: null, right: naming(choices, held), wide: true };

@@ -37,7 +37,7 @@ const SAID = [
   ...codes('Part').flatMap(what => [true, false].flatMap(won => [[1, 2], [0]].map(side => words.partMeans(what, { side, won })))), words.cardNames([4, 12, 20]),
   words.reviewOf(12), words.asTheKi(12), words.asTheKi(12, 5, 8), ...['kontra', 're'].map(kind => words.column({ kind, trick: null })), words.column({ kind: 'card', trick: 1 }),
   ...KINDS.flatMap(kind => [...LIKES, null].flatMap(like => [[null, null], [true, true], [true, false], [false, false]].map(([before, after]) => words.stepSpoken({ kind, trick: kind === 'card' ? 1 : null, move: 'Weiter', like, before, after, nth: 3, steps: 8 })))),
-  ...[false, true].map(isTout => words.bothHad([[0], [1, 2, 3]], [17, 21], isTout)), ...PLACES.flatMap(place => [words.tookIt(place), words.tookIt(place, 21), words.cardsOf(place)]), words.kiSpoken(), words.kiSpoken(.57),
+  ...[false, true].map(isTout => words.bothHad([[0], [1, 2, 3]], [17, 21], isTout)), ...PLACES.flatMap(place => [words.tookIt(place), words.tookIt(place, 21), words.cardsOf(place)]), words.kiSpoken(), words.kiSpoken(.57), ...GAMES.slice(0, -1).map(words.besideSign),
   ...[...codes('About'), null].flatMap(about => [[1], [1, 3]].flatMap(who => codes('Does').flatMap(what => words.cardsDo({ card: 14, facts: facts(about, { who, count: who.length, does: [does(what, { suit: 1, points: 10 })] }) })))),
   ...LIKES.flatMap(like => BYS.flatMap(by => [true, false].map(isCard => words.kiSays(like, by, 'Weiter', isCard)))),
   ...OPEN.flatMap(([own, other]) => [false, true].flatMap(isTout => [true, false].flatMap(isPlayed => [other, null].map(beside => words.openCards(own, beside, other, { isTout, isPlayed }))))), words.loadKi(8),
@@ -187,6 +187,9 @@ test('the review says what both sides had, what became of the trick, and whose c
     ['Ihr 17, sie 0 Augen', 'Du 40, sie 12 Augen', 'Ihr 17, Sepp 20 Augen', 'Du 3, sie 1 Stiche']);
   assert.deepEqual([words.tookIt(2, 21), words.tookIt(0, 17), words.tookIt(2), words.tookIt(1, 0)], ['Stich für Sepp: 21', 'Dein Stich: 17', 'Stich für Sepp', 'Stich für Resi: 0']);
   assert.deepEqual([words.cardsOf(0), words.cardsOf(1), words.kiSpoken(.569), words.kiSpoken()], ['Deine Karten', 'Karten von Resi', 'KI, 57 Prozent', 'KI']);
+  // Beside a sign the suit needs no name.
+  assert.deepEqual([{ kind: 'ruf', suit: 1, tout: false }, { kind: 'wenz', suit: null, tout: true }, { kind: 'solo', suit: 3, tout: false }, { kind: 'solo', suit: 3, tout: true }].map(words.besideSign), ['Sau', 'Wenz-Tout', 'Solo', 'Solo-Tout']);
+  assert.deepEqual([words.KI_ASKED, words.OPENING], ['KI …', 'Mit offenen Karten …'], 'where something is still to come its sentence has begun');
 });
 
 test('two cards are set beside each other in short words, each with what the other does not do', () => {
@@ -241,10 +244,10 @@ test('in a Tout the review counts no Augen', () => {
     ['gleich: gewonnen', 'gleich: verloren', 'war das das Spiel', 'hat das das Spiel gerettet', 'gewonnen', 'verloren', 'war das das Spiel', 'wäre das das Spiel gewesen'].map(what => `Mit offenen Karten ${what}.`));
 });
 
-test('the marks of the review are explained in words of their own, which stand nowhere before the page has it', () => {
-  assert.deepEqual(words.REVIEW_MARKS.map(({ mark, name }) => [mark, name]), [['likes', '✓ · ≠'], ['opened', 'Mit offenen Karten'], ['halves', 'Goldene und rote Linie'], ['later', 'Dunkle Karte im Rückblick']]);
-  assert.ok(words.REVIEW_MARKS.every(({ mark }) => !words.MARKS.some(other => other.mark === mark)));
-  const [likes, opened, halves, later] = words.REVIEW_MARKS.map(({ means }) => means);
+test('the marks of the review are explained beside those of the table', () => {
+  const marks = words.MARKS.filter(({ mark }) => ['likes', 'opened', 'halves', 'later'].includes(mark));
+  assert.deepEqual(marks.map(({ mark, name }) => [mark, name]), [['likes', '✓ · ≠'], ['opened', 'Mit offenen Karten'], ['halves', 'Goldene und rote Linie'], ['later', 'Dunkle Karte im Rückblick']]);
+  const [likes, opened, halves, later] = marks.map(({ means }) => means);
   assert.equal(likes, `Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: ${words.kiSays('weak', 'ki', '')}`);
   assert.deepEqual([opened, halves, later], ['So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.', 'Mit offenen Karten von hier an gewonnen oder verloren.', 'Kam erst nach deiner.']);
 });
@@ -256,7 +259,7 @@ test('what is needed to win is that of the game, and the prices are those of the
   const { means } = words.MARKS.find(({ mark }) => mark === 'prices');
   assert.ok(means.startsWith(`Rufspiel ${RULES.ruf}, Wenz und Solo ${RULES.solo}. Schneider ${RULES.extra}, Schwarz noch einmal ${RULES.extra}, Laufende je ${RULES.extra}, `), means);
   // What the page does not have yet is explained nowhere.
-  assert.deepEqual(words.MARKS.map(({ mark }) => mark), ['trump', 'takes', 'lifted', 'veiled', 'led', 'next', 'help', 'ki', 'tip', 'share', 'sure', 'prices', 'keys']);
+  assert.deepEqual(words.MARKS.map(({ mark }) => mark), ['trump', 'takes', 'lifted', 'veiled', 'led', 'next', 'help', 'ki', 'tip', 'share', 'sure', 'likes', 'opened', 'halves', 'later', 'prices', 'keys']);
 });
 
 // ---- No German anywhere else. A string or a text of the page is German if it has an umlaut or one of the page's own words that begins with a capital, or

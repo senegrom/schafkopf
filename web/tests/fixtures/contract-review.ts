@@ -1,8 +1,10 @@
 /** How the page puts the review of a deal together, by the types of its parts, and that there are words for all it is given. It is only checked, never run
  * (types.test.js). */
+import { pastOf } from '../../src/lib/past.js';
 import { wordsOf } from '../../src/lib/screen.js';
+import { WayBack } from '../../src/lib/way-back.js';
 import { asTheKi, bothHad, cardsDo, column, kiSays, openCards, partMeans, stepSpoken, tookIt, yourHand } from '../../src/lib/words.de.js';
-import type { Advise, Deals, Held, Kept, NetworkStatus, Reached, Reckoner, Review, Reviewed, Reviewer, Rules } from '../../src/lib/types.ts';
+import type { Advise, Deals, Held, Kept, NetworkStatus, Past, Reached, Reckoner, Review, Reviewed, Reviewer, Rules } from '../../src/lib/types.ts';
 
 declare const Engine: typeof Review, AllDeals: typeof Deals, Counting: typeof Reckoner, Reviewing: typeof Reviewer;
 declare const storage: Storage | null, advise: Advise, status: NetworkStatus, rules: Rules, kept: Kept;
@@ -17,6 +19,10 @@ reviewer.show(0);
 reviewer.go(1);
 reviewer.look();
 reviewer.close();
+/** What the sheet draws, and the way back that closes it. */
+const drawn: Past | null = held.review && pastOf(held.review, held.asked, status), wayBack = new WayBack(() => reviewer.close());
+wayBack.open();
+wayBack.close();
 
 /** What the engine's review knows of a step is what the page is given of it. */
 const review = Engine.of(rules, kept.seat, kept.cards, kept.moves), [step] = review.steps();
@@ -31,7 +37,7 @@ const said = ({ over, bill, steps, on }: Reviewed): string[] => {
     like && advice ? kiSays(like, advice.by, wordsOf(advice.move, { view }), kind === 'card') : '', openCards(own, null, own, { isPlayed: false }), bill ? partMeans(bill.parts[held.price ?? 0].what, bill) : '',
   ];
 };
-void [known, counted, said];
+void [known, counted, said, drawn];
 
 // @ts-expect-error What a review has found has to be kept somewhere.
 new Reviewing({ advise, status: () => status, net: () => '', worse: () => null, reckoner, deals: { all: () => [] }, onChange() {} });
