@@ -7,9 +7,10 @@ export function look(large) {
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
   const isOut = (element, box) => [[element.closest('.list'), true], [element.closest('.content'), mayScroll]].some(([frame, scrolls]) => frame && scrolls && !within(box, frame.getBoundingClientRect(), .5));
-  /** What lies over one of these points of a box, or that nothing does. */
+  /** What lies over one of these points of a box, or that nothing does. A point too near its side may be the neighbour's. */
   const coverOf = (element, box, points) => {
-    const [hit] = points.map(([x, y]) => document.elementFromPoint(box.left + x * box.width, box.top + y * box.height)).filter(hit => !hit || !element.contains(hit) && !hit.contains(element));
+    const across = x => box.left + Math.max(Math.min(2, box.width / 2), Math.min(x * box.width, box.width - 2));
+    const [hit] = points.map(([x, y]) => document.elementFromPoint(across(x), box.top + y * box.height)).filter(hit => !hit || !element.contains(hit) && !hit.contains(element));
     return hit === undefined ? null : `covered by ${hit && called(hit)}`;
   };
   // What lets a press through is seen all the same, so for this look everything takes one.
@@ -84,20 +85,21 @@ export function look(large) {
 }
 
 /** Where a photograph of the screen does not show that a list or a sheet goes on beyond its edge, or shows it where it does not, as sentences: a shadow lies
- * there, darker than the sheet, between the words. Runs in the page. */
+ * there, darker than the sheet. Runs in the page. */
 export async function lookAtEdges(shot) {
   const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = [], SHEET = [22, 54, 39];
   image.src = shot;
   await image.decode();
   const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
   context.drawImage(image, 0, 0);
-  const luma = ([r, g, b]) => .299 * r + .587 * g + .114 * b;
+  const luma = ([r, g, b]) => .299 * r + .587 * g + .114 * b, light = (x, y) => luma(context.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data);
   for (const part of over.querySelectorAll('.content, .list')) {
-    const { left, top, right, bottom, height } = part.getBoundingClientRect(), { scrollTop } = part, below = part.scrollHeight - part.clientHeight - scrollTop;
-    if (!/auto|scroll/.test(getComputedStyle(part).overflowY) || height < 60) continue;
+    const { left, top, bottom, height } = part.getBoundingClientRect(), { overflowY, paddingLeft } = getComputedStyle(part), { scrollTop } = part, below = part.scrollHeight - part.clientHeight - scrollTop;
+    if (!/auto|scroll/.test(overflowY) || height < 60) continue;
+    // Beside the words, where nothing reaches over the edge; but not in the round corners of a sheet, behind which it is dark.
+    const beside = left + parseFloat(paddingLeft) - Math.min(4, parseFloat(paddingLeft) / 2);
     for (const [where, more, y] of [['below', below, bottom - 2], ['above', scrollTop, top + 2]]) {
-      // Words and cards that reach over the edge are lighter, and the round corners of a sheet darker: a quarter of the points is enough to tell.
-      const points = Array.from({ length: 200 }, (_, at) => luma(context.getImageData(Math.floor((left + (at + .5) / 200 * (right - left)) * scale), Math.floor(y * scale), 1, 1).data)).toSorted((a, b) => a - b), isDark = points[50] < luma(SHEET) - 8;
+      const isDark = light(beside, y) < luma(SHEET) - 8;
       // A shadow that has only begun to come out from under its cover is no matter.
       if (more > 14 && !isDark || more < 1 && isDark) wrong.push(`"${part.textContent.trim().slice(0, 30)}" ${isDark ? 'seems to go on' : 'goes on'} ${where}, ${isDark ? 'and does not' : 'and nothing shows it'}`);
     }

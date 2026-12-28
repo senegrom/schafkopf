@@ -31,8 +31,8 @@
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
-  /* As many words as there are in most deals are always in sight. */
-  ol { min-height: calc(var(--least) * (1.0625em * 1.35 + 4px)); }
+  /* As many words as there are in most deals are always in sight. The shadow at an edge can be seen beside them. */
+  ol { min-height: calc(var(--least) * (1.0625em * 1.35 + 4px)); margin-inline: -4px; padding-inline: 4px; }
   /* Where the longest word does not fit beside the name, the words go under it. */
   ol li { display: flex; flex-wrap: wrap; align-items: baseline; padding-block: 2px; font-size: 1.0625em; line-height: 1.35; }
   ol li > span { flex: none; width: 3.8em; }
