@@ -64,9 +64,9 @@ highest (`web/src/lib/advise.js`). This is what each step has brought it, in poi
 | from the third trick on, but over 16 deals | from the fourth over 16 | 0.16 | 0.16 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
 
-Most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone, but there one in some thousands takes almost two
-seconds. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents think within the pause that they make
-anyway. The effort is a number of deals, and of positions for the one card in three hundred of the third trick that would take too long, but never a time: the
+Most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone, but there one in some thousands takes more than a
+second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents think within the pause that they make
+anyway. The effort is a number of deals, and of positions for the one card in a hundred of the third trick that would take too long, but never a time: the
 same position has the same answer on every device. Where the worker does not come, the engine on the page counts from the fourth trick on over 16 deals.
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would

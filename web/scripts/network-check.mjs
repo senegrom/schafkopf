@@ -209,7 +209,7 @@ async function cardsToCount() {
   return asks;
 }
 
-const times = {};
+const times = {}, longest = new Map();
 /** How long the answers of its network took on this page, in milliseconds, or the cards that were counted out. */
 const took = (page, wanted = 'network') => page.evaluate(wanted => window.answers.filter(({ what, ms }) => what === wanted && ms !== undefined).map(({ ms }) => ms), wanted);
 /** The workers of this page that count. */
@@ -272,12 +272,13 @@ try {
       for (const [at, { ms }] of found.entries()) (byTrick[asks[at].trick] ??= []).push(ms);
       times[`a card counted out, ${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { start: Math.round(start), ...Object.fromEntries(Object.entries(byTrick).map(([trick, ms]) => [trick, summary(ms)])) };
       assert.deepEqual(found.map(({ answer }) => answer), wanted, 'the same cards as in Node');
-      assert.ok(Math.max(...found.map(({ ms }) => ms)) < 2500, `${slowed}: ${JSON.stringify(times)}`);
+      longest.set(slowed, Math.max(...found.map(({ ms }) => ms)));
+      assert.ok(longest.get(slowed) < 2500, `${slowed}: ${JSON.stringify(times)}`);
       await browser.close();
     }
   });
 
-  await check('an answer comes long before the careful player would move in its place, also with the processor slowed down', async () => {
+  await check('an answer comes long before the careful player would move in its place, also with the processor slowed down, and a card of the strong opponents with all that is counted for it within two and a half seconds', async () => {
     const assets = await readdir(new URL('../dist/assets/', import.meta.url)), [worker, loader] = ['network.worker-', 'ort-wasm-'].map(name => `${site.url}assets/${assets.find(file => file.startsWith(name))}`);
     const questions = [], late = [];
     for (const deal of Object.values(DEALS)) {
@@ -326,7 +327,8 @@ try {
         });
       }, `${site.url}engine/schafkopf.js`, late, RULES);
       times[`${name === 'large' ? 'the large one, ' : ''}${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { ...summary(answers), start: Math.round(ready), counting: summary(counts) };
-      assert.ok(Math.max(...answers) < 2500, `${name} ${slowed}: ${JSON.stringify(summary(answers))}`);
+      const most = Math.max(...answers) + (name === 'large' ? longest.get(slowed) : 0);
+      assert.ok(most < 2500, `${name} ${slowed}: ${Math.round(most)}, ${JSON.stringify(summary(answers))}`);
       assert.ok(counts.length > 10 && Math.max(...counts) < 400, `${slowed}: ${JSON.stringify(summary(counts))}`);
       await browser.close();
     }
