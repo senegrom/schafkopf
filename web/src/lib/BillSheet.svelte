@@ -20,6 +20,8 @@
   let sides = $derived([true, false].map(yours => PLACES.filter(place => (bill.side.includes(place) === bill.side.includes(0)) === yours)));
   let counts = $derived(game.tout ? bill.tricks : bill.points);
   let whole = $derived(game.tout ? 8 : 120);
+  /** What a line says comes into sight with it, where a low window or large words leave no room for everything. */
+  const intoSight = (words: HTMLElement) => { words.closest('.entry')?.scrollIntoView({ block: 'nearest' }); };
 </script>
 
 <Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
@@ -32,14 +34,16 @@
     <div class="price">
       {#each bill.parts as entry, line (line)}
         {@const isOpen = open === line}
-        <button aria-expanded={isOpen} aria-controls="line-{line}" onclick={onePress(() => onopen(isOpen ? null : line))}>
-          <span>{part(entry, game)} <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg></span> <span>{amount(entry)}</span>
-        </button>
-        <div class="means" id="line-{line}">
-          {#if isOpen}
-            <p><Words words={partMeans(entry.what, bill)} /></p>
-            {#if entry.what === 'laufende'}{@const cards = trumps.slice(0, entry.count)}<p class="cards"><span class="visually-hidden">{cardNames(cards)}</span>{#each cards as card (card)}<Token {card} />{/each}</p>{/if}
-          {/if}
+        <div class="entry">
+          <button aria-expanded={isOpen} aria-controls="line-{line}" onclick={onePress(() => onopen(isOpen ? null : line))}>
+            <span>{part(entry, game)} <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg></span> <span>{amount(entry)}</span>
+          </button>
+          <div class="means" id="line-{line}">
+            {#if isOpen}
+              <p use:intoSight><Words words={partMeans(entry.what, bill)} /></p>
+              {#if entry.what === 'laufende'}{@const cards = trumps.slice(0, entry.count)}<p class="cards"><span class="visually-hidden">{cardNames(cards)}</span>{#each cards as card (card)}<Token {card} />{/each}</p>{/if}
+            {/if}
+          </div>
         </div>
       {/each}
       <p class="sum"><span>{SUM}</span> <span>{number(bill.value)}</span></p>
@@ -68,7 +72,7 @@
   .scale::after { content: ''; position: absolute; top: -4px; left: calc(50% - 1px); width: 2px; height: 20px; border-radius: 1px; background: var(--words); }
   .tout::after { left: auto; right: 0; }
   .price { line-height: 1.5; font-variant-numeric: tabular-nums; }
-  .price > :is(button, .sum) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
+  button, .sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; }
   /* Each line is high enough for a finger, and only its sign says that there is more behind it. */
   button { min-height: 44px; }
   svg { width: 10px; height: 10px; margin-left: .15em; fill: none; stroke: var(--edge); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }

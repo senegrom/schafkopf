@@ -27,9 +27,9 @@
 <style>
   /* How large the names and the cards are says the review, which has to find room for everything. */
   .other { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: var(--line); }
-  p { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; padding-right: 5px; line-height: 1.25; white-space: nowrap; }
+  p { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; padding-right: 4px; line-height: 1.25; white-space: nowrap; }
   strong { font-size: .9375em; font-weight: 700; }
-  b { padding: 0 .35em; border: 1px solid var(--gold-words); border-radius: 5px; font-size: .75em; line-height: 1.3; }
+  b { padding: 0 .3em; border: 1px solid var(--gold-words); border-radius: 5px; font-size: .75em; line-height: 1.3; }
   span { grid-column: 1 / 3; min-height: 1.25em; color: var(--gold-words); font-size: .8125em; font-weight: 700; }
   ul { --ring-wide: 2px; display: flex; gap: 2px; }
   li { flex: none; width: var(--small); }

@@ -35,6 +35,11 @@
     if (by < 0 ? past.earlier : past.later) ongo(by);
   }
 
+  // At another step, or with another card, its sentences are read from the first one, however far the last ones were scrolled.
+  const sentences: HTMLElement[] = [];
+  let shown = $derived(`${past.at} ${past.hand.findIndex(({ asked }) => asked)}`);
+  $effect(() => { if (shown) sentences[0]?.parentElement?.scrollTo(0, 0); });
+
   // The step that is looked at is told, and what comes to be known of it. A line has to be there before its words are heard.
   let told = $state(''), before: Past | null = null;
   $effect(() => {
@@ -75,7 +80,7 @@
         {/each}
       </ul>
     {/if}
-    {#each past.says as { about, words, known }, nth (nth)}<p class="says" class:waits={!known}>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} /></p>{/each}
+    {#each past.says as { about, words, known }, nth (nth)}<p class="says" class:waits={!known} bind:this={sentences[nth]}>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} /></p>{/each}
   {/snippet}
   {#snippet buttons()}
     <div class="back"><Button words={BACK} onpress={onclose} /></div>
@@ -110,7 +115,7 @@
 
   /* An answer is no button, for nothing comes of a press on it. Yours has the ring of the card that you played. */
   ul { --flag: calc(1.35 * var(--size-flag)); display: flex; justify-content: center; gap: 8px; margin: calc(var(--flag) / 2 + 2px) 3px 8px; font-size: min(.9375em, 4.4vw); }
-  li { position: relative; flex: 0 1 auto; min-width: 4.5em; padding: calc(var(--flag) / 2 + 2px) 10px 6px; border-radius: 9px; background: var(--felt-deep); font-weight: 700; line-height: 1.2; text-align: center; }
+  li { position: relative; flex: 0 1 auto; align-content: center; min-width: 4.5em; padding: calc(var(--flag) / 2 + 2px) 10px 6px; border-radius: 9px; background: var(--felt-deep); font-weight: 700; line-height: 1.2; text-align: center; }
   .chosen { box-shadow: 0 0 0 3px var(--blue); }
   .answer { display: flex; align-items: center; justify-content: center; gap: .35em; }
   i { flex: none; width: 1.4em; height: 1.4em; }
@@ -145,9 +150,9 @@
     div.loads { --size-button: min(1.125rem, max(16px, 2.6vh)); }
   }
   /* On its side, where the sentences stand beside the cards, the height alone is scarce. All four rows are as high as each other and begin at one line, and the
-     flags, which need more than such a card is wide, go a little beyond it. */
+     flags, which need more than such a card is wide, go a little beyond it. "99 %" is up to 2.7 times as wide as its letters are high. */
   @media (max-height: 600px) and (orientation: landscape) {
-    .past { --size-flag: min(.75rem, 2.2vw, .42 * var(--mine) + 3.5px); --flag: calc(1.2 * var(--size-flag)); --inner: calc(var(--across) - 16px); --size-names: min(1rem, 2.8vw, max(.875rem, 5.2vh)); --fits: min((var(--high) - 148px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); --mine: var(--small); --lift: 8px; }
+    .past { --size-flag: min(.75rem, 2.2vw, .366 * (var(--mine) + 7px)); --flag: calc(1.2 * var(--size-flag)); --inner: calc(var(--across) - 16px); --size-names: min(1rem, 2.8vw, max(.875rem, 5.2vh)); --fits: min((var(--high) - 148px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); --mine: var(--small); --lift: 8px; }
     .yours { justify-content: start; margin-inline: 0; padding-left: calc(var(--names) - .2 * var(--mine)); }
     button { flex-basis: calc(var(--mine) * 1.4); }
     .own > :global(.over) { inset-inline: -3.5px; }

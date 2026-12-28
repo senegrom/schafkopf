@@ -143,6 +143,30 @@ try {
     await tap(page, '.price button', 0);
     assert.deepEqual([await open_(), page.wrong], [means(-1), []]);
   });
+
+  await check('what a line of the bill says comes into sight on a phone on its side too, and the second half of a double tap opens no other line', async () => {
+    const page = await open('bill-lost', SIDE), place = await middle(page, '.price button', 2), sight = () => page.evaluate(() => {
+      const content = document.querySelector('dialog[open] .content'), frame = content.getBoundingClientRect(), its = document.querySelector('[aria-expanded="true"]')?.parentElement.getBoundingClientRect();
+      return { open: [...document.querySelectorAll('.price button')].findIndex(line => line.ariaExpanded === 'true'), scrolled: content.scrollTop > 0, isSeen: Boolean(its && its.top >= frame.top - .5 && its.bottom <= frame.bottom + .5) };
+    });
+    assert.deepEqual(await sight(), { open: -1, scrolled: false, isSeen: false });
+    await page.touchscreen.tap(...place);
+    await page.touchscreen.tap(...place);
+    await wait(60);
+    await page.screenshot({ path: `${results}look-back-line.png` });
+    assert.deepEqual([await sight(), page.wrong], [{ open: 2, scrolled: true, isSeen: true }, []]);
+  });
+
+  await check('in large text the sentences of a step are read from the first, however far the last ones were scrolled', async () => {
+    const page = await open('review'), down = () => page.$eval('.aside', aside => { aside.scrollTop = 30; return aside.scrollTop; }), at = () => page.$eval('.aside', aside => aside.scrollTop);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
+    assert.equal(await down(), 30);
+    await tap(page, '.step.first button');
+    assert.deepEqual([await at(), await shown(page)], [0, of(1)]);
+    assert.equal(await down(), 30);
+    await tap(page, '.yours button', 1);
+    assert.deepEqual([await at(), page.wrong], [0, []], 'and with a card that is asked about');
+  });
 } finally {
   await browser.close();
   await server.close();

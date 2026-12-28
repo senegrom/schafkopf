@@ -40,7 +40,9 @@
     animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
   dialog::backdrop { background: #0a1a1299; animation: dim .22s ease-out; }
   .sheet { display: flex; flex-direction: column; max-height: inherit; padding-bottom: env(safe-area-inset-bottom, 0px); border: 1px solid var(--gold); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sheet); box-shadow: 0 -8px 40px #0006; }
-  .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain; }
+  /* What scrolls as a whole has the shadow only below: covers above would lie over the round corners of the sheet. */
+  .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain;
+    background: linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px no-repeat local, linear-gradient(transparent, #000b) 50% calc(100% - 1px) / calc(100% - 4px) 12px no-repeat; }
   .lists { display: flex; flex-direction: column; }
   .lists > :global(*) { flex: none; }
   .lists > :global(.list) { flex: 0 1 auto; }
