@@ -23,7 +23,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
     if (!said.has(key)) said.set(key, asks(asked));
     return said.get(key);
   };
-  const advise = adviceFrom({ network: { answer }, reckoner: reckonerInNode }), opponent = strong(advise), ratings = async asked => (await answer(asked)).ratings;
+  const advise = adviceFrom({ network: { answer, status: { state: 'ready', part: 1 } }, reckoner: reckonerInNode }), opponent = strong(advise), ratings = async asked => (await answer(asked)).ratings;
   let at = 0;
   /** What help may ask of a deal (`Seen` in types.ts): the engine has rules of thumb and players of its own, and none of them is asked for a tip. */
   const SEEN = ['question', 'ifYes', 'beforeYes', 'position', 'counted', 'facts', 'strength'];

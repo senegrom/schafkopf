@@ -4,7 +4,7 @@ import { shares } from './shares.js';
 /** @typedef {import('./types.ts').Question} Question
  * @typedef {(asked: Question) => Promise<import('./types.ts').Answer>} Asked what a network says
  * What the page hands it: the large network, and the engine in its worker.
- * @typedef {{ network: Pick<import('./types.ts').NetworkClient, 'answer'>, reckoner: Pick<import('./types.ts').Reckoner, 'wake' | 'best'> }} Parts */
+ * @typedef {{ network: Pick<import('./types.ts').NetworkClient, 'answer' | 'status'>, reckoner: Pick<import('./types.ts').Reckoner, 'wake' | 'best'> }} Parts */
 
 // The engine's "Weiter".
 const PASS = 32;
@@ -26,7 +26,8 @@ export async function ranked(answer, asked) {
  * @param {Parts} parts @returns {import('./types.ts').Advise} */
 export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
   const answer = (/** @type {Question} */ asked) => network.answer(asked, how), before = seen.beforeYes(), position = seen.position();
-  reckoner.wake();
+  // While the network thinks its worker can start, also in the deal's first tricks, where there is nothing to count yet.
+  if (network.status.state === 'ready') reckoner.wake();
   if (before && (await ranked(answer, before)).all[0].move === PASS) throw Object.assign(new Error('It would have passed with this hand, and has never learned to name a game with it'), { missing: 'passed' });
   const { all, hands } = await ranked(answer, seen.question()), order = all.map(({ move }) => move), [alone] = order;
   const { card, second } = (position && await reckoner.best(position, order, hands, how).catch(error => {

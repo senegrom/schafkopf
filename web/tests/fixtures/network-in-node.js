@@ -34,7 +34,7 @@ export async function networkInNode(name = 'network', files = FILES, isAlone = f
   await ready;
   const answer = ({ planes, mask }) => new Promise((resolve, reject) => { waiting.set(++id, { resolve, reject }); onmessage({ data: { id, planes, mask } }); });
   return {
-    said, answer,
+    said, answer, status: { state: 'ready', part: 1 },
     /** The network's move for the player whose turn it is. */
     async ask(deal) {
       const asked = deal.question();

@@ -2,7 +2,7 @@
  * after another: what counting makes of a card at the table, or what each open card comes to at one step of a deal that is over. */
 import init, { Deal, Review } from '../wasm/schafkopf.js';
 
-/** After so many positions a step is given up, and there is no answer to it. That happens with one of some 250 cards of the first trick, and with none later. */
+/** After so many positions a step is given up, and there is no answer to it. That happens with one of some 350 cards of the first trick, and with none later. */
 const MOST = 20_000_000;
 const ready = init();
 

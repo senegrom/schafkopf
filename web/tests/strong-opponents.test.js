@@ -96,10 +96,9 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
   assert.ok(counted > 0 && deals > 5, `${counted} of the cards are the engine's, in ${deals} deals`);
 });
 
-test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
-  const { page, pass, made } = await evening(t, [{ ms: 100 }]), gaps = [];
-  await pass(60000);
-  assert.ok(made[0].asked > 80);
+/** How long after the card before it each one came that one of the others has added to another's. */
+function gapsOf(page) {
+  const gaps = [];
   let lay = [null, null, null, null], since = 0;
   for (const { at, state: { view: { trick } } } of page.shown) {
     const lies = trick?.cards ?? [null, null, null, null], came = lies.findIndex((card, place) => card !== null && lay[place] === null);
@@ -107,36 +106,38 @@ test('each card of the others comes as long after the last one, whether there wa
     if (came >= 0) since = at;
     lay = lies;
   }
+  return gaps;
+}
+
+test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
+  const { page, pass, made } = await evening(t, [{ ms: 100 }]);
+  await pass(60000);
+  assert.ok(made[0].asked > 80);
+  const gaps = gapsOf(page);
   assert.ok(gaps.length > 20, `${gaps.length} cards`);
   assert.deepEqual([...new Set(gaps)], [350]);
 });
 
-test('whoever counts his cards out plays within the pause that he makes anyway, and where that takes longer the table waits for him', async t => {
+test('whoever has his cards counted out plays within the pause that he makes anyway, and where that takes longer the table waits for him', async t => {
   const gaps = {};
   for (const ms of [0, 200, 1000]) {
-    const reckoner = new MadeUpReckoner(), { page, clock, pass } = await evening(t, [{ ms: 100 }], { reckoner, chosen: () => 'gross', name: 'large' }), asked = new Map(), found = [];
-    let before = null;
-    while (clock.now < 120_000) {
+    const reckoner = new MadeUpReckoner(), { page, clock, pass } = await evening(t, [{ ms: 100 }], { reckoner, chosen: () => 'gross', name: 'large' }), since = new Map();
+    while (clock.now < 90_000) {
       for (const question of reckoner.left) {
-        if (!asked.has(question)) asked.set(question, clock.now);
-        if (clock.now - asked.get(question) >= ms) question.say(leaves(question));
+        if (!since.has(question)) since.set(question, clock.now);
+        if (clock.now - since.get(question) >= ms) question.say(leaves(question));
       }
       await pass(20);
-      // How long each card that was counted out came after the one before it.
-      const { deal, moves } = page.saved, isTheirs = before && before.deal === deal && moves.length === before.moves.length + 1 && [...asked.keys()].some(({ position }) => position.moves.length === before.moves.length && position.moves.join() === before.moves.join());
-      if (!before || moves.length !== before.moves.length || deal !== before.deal) {
-        if (isTheirs && page.shown.findLast(({ at }) => at < clock.now)?.state.stage === 'play') found.push(clock.now - before.at);
-        before = { deal, moves, at: clock.now };
-      }
     }
     page.session.dispose();
     t.mock.restoreAll();
-    assert.ok(found.length > 20, `${found.length} cards after ${ms} ms`);
-    gaps[ms] = [...new Set(found)];
+    assert.ok(since.size > 30, `${since.size} cards counted out`);
+    gaps[ms] = gapsOf(page);
   }
-  // At this pace a card lies for 350 ms, of which the network has 100.
-  assert.deepEqual([gaps[0], gaps[200]], [[350], [350]], 'as if nothing were counted');
-  assert.ok(gaps[1000].length === 1 && gaps[1000][0] >= 1100 && gaps[1000][0] <= 1160, `${gaps[1000]}`);
+  assert.deepEqual([0, 200].map(ms => [...new Set(gaps[ms])]), [[350], [350]], 'as if nothing were counted');
+  // In the first two tricks, and where a single card may go, nothing is, and all the others come as soon as they can.
+  const slow = gaps[1000].filter(gap => gap !== 350);
+  assert.ok(slow.length > 10 && slow.length < gaps[1000].length && slow.every(gap => gap >= 1100 && gap <= 1160), `${gaps[1000]}`);
 });
 
 test('until it is there the careful player moves in its place, and from then on the network', async t => {

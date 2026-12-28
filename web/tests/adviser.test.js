@@ -392,12 +392,12 @@ test('where a late answer was one too many, you hear that it took too long, and 
 test('a network that has failed is tried again by a question, which comes by itself once for each position, or with your wish', async t => {
   const clock = clockFor(t);
   for (const tips of ['wunsch', 'immer']) {
-    const network = new MadeUpNetwork('failed'), { ratings } = network;
+    const network = new MadeUpNetwork('failed'), { answer } = network;
     let tried = 0;
     /** The third question comes when it is time to try again: the network is on its way before the question has its answer. */
-    network.ratings = (asked, how) => {
+    network.answer = (asked, how) => {
       if (network.status.state === 'failed' && ++tried === 3) network.stand('loading', 0);
-      return ratings.call(network, asked, how);
+      return answer.call(network, asked, how);
     };
     const page = await open(clock, SECOND_TRICK, { tips, network }), wish = async () => { if (tips === 'wunsch') page.adviser.want(); await settled(); };
     assert.deepEqual([stands(page), tried], ['none failed', tips === 'immer' ? 1 : 0]);

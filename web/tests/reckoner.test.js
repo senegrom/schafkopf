@@ -265,8 +265,8 @@ const TWELVE = { seat: 3, cards: cards('GO SO EU HU H9 E10 E7 G8 H7 HK EA E8 GA 
 /** A Wenz whose first card takes some ten million positions, and a Herz-Solo in which it takes more than a step is given. */
 const LONG = { seat: 0, cards: [8, 11, 27, 31, 2, 3, 18, 23, 14, 17, 21, 24, 10, 13, 15, 26, 12, 19, 20, 29, 7, 9, 22, 28, 1, 16, 25, 30, 0, 4, 5, 6], step: 2,
   moves: [33, 32, 32, 32, 37, 32, 32, 32, 32, 3, 32, 32, 32, 32, 24, 19, 0, 31, 26, 28, 25, 23, 17, 20, 16, 8, 15, 12, 30, 10, 9, 1, 2, 13, 29, 4, 27, 18, 21, 22, 6, 7, 5, 11, 14] };
-const ENDLESS = { seat: 0, cards: [10, 21, 25, 26, 1, 14, 27, 31, 16, 17, 19, 22, 4, 11, 13, 20, 3, 6, 23, 28, 5, 12, 15, 18, 7, 9, 29, 30, 0, 2, 8, 24], step: 2,
-  moves: [32, 33, 32, 32, 45, 32, 32, 32, 32, 31, 32, 32, 32, 32, 4, 5, 24, 20, 18, 0, 21, 11, 3, 7, 27, 15, 8, 10, 13, 6, 2, 1, 22, 19, 28, 30, 14, 12, 29, 25, 16, 23, 9, 26, 17] };
+const ENDLESS = { seat: 0, cards: [12, 15, 19, 27, 16, 20, 22, 23, 0, 6, 8, 10, 2, 17, 26, 31, 1, 9, 13, 29, 11, 24, 25, 30, 4, 5, 7, 18, 3, 14, 21, 28], step: 2,
+  moves: [33, 32, 32, 32, 45, 32, 32, 32, 32, 12, 32, 32, 32, 32, 17, 11, 4, 7, 20, 0, 1, 19, 8, 24, 28, 5, 16, 2, 9, 27, 10, 25, 3, 14, 15, 26, 13, 23, 6, 29, 18, 22, 31, 30, 21] };
 const realOne = t => {
   const threads = [], reckoner = new Reckoner(() => { threads.push(new WorkerInNode(new URL('../src/lib/reckoner.worker.js', import.meta.url))); return threads.at(-1); });
   t.after(() => reckoner.stop());

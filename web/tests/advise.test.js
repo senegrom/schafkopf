@@ -24,7 +24,7 @@ function network(...says) {
   return { asked, ratings };
 }
 /** What the KI advises where its network says this, and counting leaves every card as it is unless the test has it otherwise. */
-const advise = (ratings, seen, reckoner = new MadeUpReckoner(leaves), how = { rank: 1, signal }) => adviceFrom({ network: { answer: async asked => ({ ratings: await ratings(asked), hands: null }) }, reckoner })(seen, how);
+const status = { state: 'ready', part: 1 }, advise = (ratings, seen, reckoner = new MadeUpReckoner(leaves), how = { rank: 1, signal }) => adviceFrom({ network: { answer: async asked => ({ ratings: await ratings(asked), hands: null }), status }, reckoner })(seen, how);
 // The first to speak has three small trumps and no Sau, the second a hand full of trumps.
 const HANDS = cards('H9 H8 H7 E8 GK G8 S10 S7 EO GO HO GU HA H10 HK E7 EU HU SU SO EA GA SA E9 E10 EK G10 G9 G7 SK S9 S8');
 const deal = moves => Deal.restore(RULES, 0, HANDS, moves);
@@ -75,7 +75,7 @@ test('from the third trick on whoever counts is given the deal as its player kno
   const hands = Float32Array.from({ length: 96 }, (_, at) => at), seen = { asked: 0, not: 0 };
   for (let played = 0; played <= 20; played += 1) {
     const deal = wenz(played), open = openIn(deal.question().mask), order = open.toReversed(), reckoner = new MadeUpReckoner(({ order }) => ({ card: order.at(-1), second: null })), how = { rank: 1, signal };
-    const answer = async ({ mask }) => ({ ratings: Float32Array.from(mask, (isOpen, move) => (isOpen ? move : -Infinity)), hands }), advice = await adviceFrom({ network: { answer }, reckoner })(deal, how);
+    const answer = async ({ mask }) => ({ ratings: Float32Array.from(mask, (isOpen, move) => (isOpen ? move : -Infinity)), hands }), advice = await adviceFrom({ network: { answer, status }, reckoner })(deal, how);
     assert.equal(reckoner.woken, 1, 'he is there by the time he is needed');
     if (played >= 8 && open.length > 1) {
       const [{ position, order: given, hands: read, rank, signal: whose }] = reckoner.asked;
@@ -125,7 +125,7 @@ function byChance(random, yes) {
   };
 }
 /** The network's client for a player, who has to say that the table goes first. */
-const asClient = ratings => ({ answer: async (asked, how) => { assert.deepEqual(how, { rank: 0, signal }, 'the table goes first'); return { ratings: await ratings(asked), hands: null }; } });
+const asClient = ratings => ({ status, answer: async (asked, how) => { assert.deepEqual(how, { rank: 0, signal }, 'the table goes first'); return { ratings: await ratings(asked), hands: null }; } });
 /** Counting by chance, and the same whenever it is asked the same. */
 function countsByChance(random) {
   const said = new Map();
@@ -198,13 +198,15 @@ test('the small network at the table has the rules of thumb at its side, as befo
 });
 
 test('neither has a move where the network has no answer, and the question says when nobody waits for it any more', async () => {
-  for (const player of [network => strong(adviceFrom({ network, reckoner: new MadeUpReckoner(leaves) })), helped]) {
+  const reckoner = new MadeUpReckoner(leaves), byTheLarge = network => strong(adviceFrom({ network, reckoner }));
+  for (const player of [byTheLarge, helped]) {
     const asked = new MadeUpNetwork(), abort = new AbortController(), answer = player(asked)(deal([PASS]), abort.signal);
     assert.deepEqual([asked.left.length, asked.left[0].rank, asked.left[0].signal === abort.signal], [1, 0, true]);
     abort.abort();
     await assert.rejects(answer, { missing: 'dropped' });
     asked.stand('failed');
     await assert.rejects(player(asked)(deal([PASS]), signal), { missing: 'failed' });
+    assert.equal(reckoner.woken, 1, 'without the network nobody has to count, nor for the small one');
     assert.equal(asked.asked.length, 1);
   }
 });
