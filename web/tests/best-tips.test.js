@@ -51,7 +51,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
         deal.play(open[0]);
         continue;
       }
-      const isCounted = phase === 'play' && tricks > 1, wanted = isCounted ? deal.best(open.toSorted((a, b) => numbers[b] - numbers[a]), (await answer(asked)).hands).card : first;
+      const isCounted = phase === 'play' && tricks > 1, wanted = isCounted ? deal.best(open.toSorted((a, b) => numbers[b] - numbers[a]), hands).card : first;
       assert.deepEqual([tip.state, tip.advice?.move, tip.advice?.alone, await opponent(deal, signal)], ['there', wanted, first, wanted], where);
       if (first === PLAY) { const after = deal.ifYes(); assert.equal(tip.game.move, best(await ratings(after), openIn(after.mask)), where); }
       seen[phase === 'play' ? (isCounted ? 'late' : 'early') : phase === 're' || phase === 'tout' ? 'kontra' : phase] += 1;

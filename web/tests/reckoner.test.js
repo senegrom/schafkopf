@@ -9,7 +9,7 @@ import { clockFor, settled } from './fixtures/clock.js';
 import { Deal } from './fixtures/engine.js';
 import { WorkerInNode } from './fixtures/worker-in-node.js';
 
-const TABLE = 0, TIP = 1, MINUTE = 60_000;
+const TABLE = 0, TIP = 1, OVER = 2, MINUTE = 60_000;
 /** Deal n, of which nothing but its moves tells it from another. What it comes to is made up as well: at step s its card s, with n Augen. A card of it that is
  * counted out is its card n. */
 const deal = n => ({ seat: 3, cards: [1, 2, 3], moves: [n] }), position = n => ({ rules: RULES, cards: [1, 2, 3], moves: [n] });
@@ -88,6 +88,20 @@ test('the table goes first, then a tip, then a deal that is over; and whoever is
   await pass(2000);
   assert.deepEqual(ended, [['4', 4, 100], ['6', 6, 200], ['3', 3, 300], ['5', 5, 400], ['1.0', '1.0', 500], ['2.0', '2.0', 600]], 'the table as if nobody else had asked');
   assert.deepEqual([made.length, it.reached.at(-1)], [3, ['4', '6', '3', '5', '1.0', '2.0']]);
+});
+
+test('of a deal that is over what the KI would have played goes before what its cards come to, but breaks nothing off, and waits for no other worker where one fails', async t => {
+  const it = sit(t, [{ ms: 300 }]);
+  it.ask(1); it.ask(2); it.best(3, OVER);
+  await it.pass(1000);
+  assert.deepEqual([it.reached, it.ended], [[['1.0', '3', '2.0']], [['1.0', '1.0', 300], ['3', 3, 600], ['2.0', '2.0', 900]]]);
+  it.reckoner.stop();
+  t.mock.restoreAll();
+  const other = sit(t, [{ says: () => new Error('unreachable') }, {}]);
+  other.ask(1); other.best(2, OVER); other.ask(3);
+  await other.pass(1000);
+  assert.deepEqual(other.ended, [['2', 'failed', 100], ['1.0', '1.0', 200], ['3.0', '3.0', 300]]);
+  other.reckoner.stop();
 });
 
 test('a question that nobody needs any more never reaches the worker', async t => {
