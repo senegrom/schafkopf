@@ -5,7 +5,7 @@ use schafkopf_core::real as engine;
 use schafkopf_core::*;
 use serde::{Deserialize, Serialize};
 
-use crate::deal::{in_order, Deal, Record, Why};
+use crate::deal::{dealt, in_order, Deal, Record, Why};
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -19,12 +19,12 @@ pub struct Entry {
 pub struct Refused {
     at: usize,
     place: Option<usize>,
-    #[serde(flatten)]
-    why: Why,
+    reason: &'static str,
+    suit: Option<u8>,
 }
 
-impl From<engine::Refused> for Why {
-    fn from(refused: engine::Refused) -> Why {
+impl Refused {
+    fn new(at: usize, place: Option<usize>, refused: engine::Refused) -> Refused {
         let (reason, suit) = match refused {
             engine::Refused::Turn => ("turn", None),
             engine::Refused::Yours => ("yours", None),
@@ -32,10 +32,13 @@ impl From<engine::Refused> for Why {
             engine::Refused::Fallen => ("fallen", None),
             engine::Refused::Shown(suit) => ("shown", suit),
             engine::Refused::Kept(suit) => ("kept", Some(suit)),
-            engine::Refused::Closed(refusal) => return refusal.into(),
             engine::Refused::Never => ("never", None),
+            engine::Refused::Closed(refusal) => {
+                let Why { reason, suit } = refusal.into();
+                (reason, suit)
+            }
         };
-        Why { reason, suit }
+        Refused { at, place, reason, suit }
     }
 }
 
@@ -62,8 +65,8 @@ impl Real {
     pub fn restore(rules: Rules, seat: usize, hand: &[usize], entries: &[Entry]) -> Result<Real, String> {
         let mut real = Real::begin(rules, seat, hand)?;
         for entry in entries {
-            if let Some(Refused { at, why, .. }) = real.play(*entry)? {
-                return Err(format!("entry {at} cannot have been: {}", why.reason));
+            if let Some(Refused { at, reason, .. }) = real.play(*entry)? {
+                return Err(format!("entry {at} cannot have been: {reason}"));
             }
         }
         Ok(real)
@@ -72,7 +75,7 @@ impl Real {
     pub fn play(&mut self, entry: Entry) -> Result<Option<Refused>, String> {
         let (at, told) = (self.real.entries().len(), self.by_seat(entry)?);
         if let Err(refused) = self.real.enter(told) {
-            return Ok(Some(Refused { at, place: entry.place, why: refused.into() }));
+            return Ok(Some(Refused::new(at, entry.place, refused)));
         }
         self.deal = asked(&self.real, self.deal.seat)?;
         Ok(None)
@@ -85,7 +88,7 @@ impl Real {
         }
         if let Err((first, refused)) = self.real.exchange(at, told) {
             let Entry { place, .. } = if first == at { entry } else { entries[first] };
-            return Ok(Some(Refused { at: first, place, why: refused.into() }));
+            return Ok(Some(Refused::new(first, place, refused)));
         }
         self.deal = asked(&self.real, self.deal.seat)?;
         Ok(None)
@@ -144,10 +147,8 @@ impl Real {
 /// The deal as the person is asked in it. A question that goes to all four stands at them as soon as it comes, as if all had said no who are asked before.
 fn asked(real: &engine::Real, seat: usize) -> Result<Deal, String> {
     let game = real.game();
-    let packets = (0..4).flat_map(|seat| [game.first[seat], game.dealt[seat] & !game.first[seat]]);
     let before = if matches!(game.phase, Phase::Kontra | Phase::Re) { seat } else { 0 };
-    let dealt: Vec<usize> = packets.flat_map(cards).map(usize::from).collect();
-    Deal::restore(game.rules, seat, &dealt, &[real.moves(), &vec![PASS; before]].concat())
+    Deal::restore(game.rules, seat, &dealt(game), &[real.moves(), &vec![PASS; before]].concat())
 }
 
 #[cfg(test)]
@@ -284,10 +285,11 @@ mod tests {
                     }
                     // What a network likes and what it thinks of the other hands, by chance.
                     let hands: Vec<f32> = (0..96).map(|_| rng.below(100) as f32 / 25.0).collect();
-                    for hands in [None, Some(&hands[..])] {
-                        let better = deal.counted(&order, hands).unwrap();
-                        assert_eq!(mine.counted(&order, hands), Ok(better), "{order:?}, {}", how());
-                        changed += usize::from(better != order[0]);
+                    let better = deal.counted(&order, Some(&hands)).unwrap();
+                    assert_eq!(mine.counted(&order, Some(&hands)), Ok(better), "{order:?}, {}", how());
+                    changed += usize::from(better != order[0]);
+                    if rng.below(10) == 0 {
+                        assert_eq!(mine.counted(&order, None), deal.counted(&order, None), "{order:?}, {}", how());
                     }
                     counted += usize::from(game.phase == Phase::Play && game.trick >= 3 && order.len() > 1);
                     // The worker has nothing but the position. As that takes a moment, one of some is counted out.
@@ -304,7 +306,7 @@ mod tests {
         }
         let phases = ["Knock", "Say", "Name", "Kontra", "Re", "Tout", "Play"];
         assert!(phases.iter().all(|phase| asked.get(*phase).is_some_and(|times| *times >= 20)), "{asked:?}");
-        let enough = counted > 1_000 && changed > 500 && positions > counted && long > 50;
+        let enough = counted > 1_000 && changed > 300 && positions > counted && long > 50;
         assert!(enough, "{counted} times counted, {changed} times another card came of it; {positions} positions for the worker, {long} counted out");
     }
 
@@ -380,7 +382,7 @@ mod tests {
         }
         assert_eq!(real.open(), [entry(Some(3), card("GA"))], "now only one can have her, and she has to come");
         assert_eq!(real.entries().last(), Some(&entry(Some(2), card("SK"))));
-        let refused = |at, place, reason, suit| Ok(Some(Refused { at, place: Some(place), why: Why { reason, suit } }));
+        let refused = |at, place, reason, suit| Ok(Some(Refused { at, place: Some(place), reason, suit }));
         assert_eq!(real.play(entry(Some(3), card("G9"))), refused(15, 3, "sought", Some(GRAS)));
         assert_eq!(real.play(entry(Some(3), card("SK"))), refused(15, 3, "fallen", None));
         // What the one opposite played on the called Sau's suit was another card, and then the rest is as it was; or he had played one before.

@@ -302,8 +302,7 @@ impl Deal {
     }
 
     pub fn record(&self) -> Record {
-        let packets = (0..4).flat_map(|seat| [self.game.first[seat], self.game.dealt[seat] & !self.game.first[seat]]);
-        Record { cards: packets.flat_map(cards).map(usize::from).collect(), moves: self.moves.clone() }
+        Record { cards: dealt(&self.game), moves: self.moves.clone() }
     }
 
     pub fn play(&mut self, action: usize) -> Result<(), String> {
@@ -588,6 +587,12 @@ impl Deal {
         let whole = self.game.tricks.iter().zip(&self.takers);
         whole.map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) }).collect()
     }
+}
+
+/// The 32 cards as a record holds them.
+pub(super) fn dealt(game: &Game) -> Vec<usize> {
+    let packets = (0..4).flat_map(|seat| [game.first[seat], game.dealt[seat] & !game.first[seat]]);
+    packets.flat_map(cards).map(usize::from).collect()
 }
 
 /// What whoever has the turn knows, and which moves are open to him.
