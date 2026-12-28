@@ -36,7 +36,7 @@
   }
 
   // At another step, or with another card, its sentences are read from the first one, however far the last ones were scrolled.
-  const sentences: HTMLElement[] = [];
+  const sentences: HTMLElement[] = $state([]);
   let shown = $derived(`${past.at} ${past.hand.findIndex(({ asked }) => asked)}`);
   $effect(() => { if (shown) sentences[0]?.parentElement?.scrollTo(0, 0); });
 
