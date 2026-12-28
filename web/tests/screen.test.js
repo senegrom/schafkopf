@@ -278,7 +278,7 @@ test('the buttons make the engine\'s moves, and the games have the engine\'s num
 
 // Help. Every tip is for the position with the number 7.
 const says = (...parts) => ({ move: parts[0][0], shares: parts.map(([move, part]) => ({ move, part })), by: 'ki', alone: parts[0][0] });
-const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, breaks: [], ...more });
+const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, hidesSau: false, facts: null, hand: null, breaks: [], ...more });
 const at7 = (stage, more) => ({ ...stateOf(stage, more), at: 7 });
 const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', shares: false, offered: 0, ...settings });
 /** What is asked of you, one after another: whether you play, which game, Kontra before the lead and on the first card, where the next one is yours, Re, Tout, and a card. */
@@ -404,6 +404,12 @@ test('what is usual is said where the tip breaks a custom, beside what the card 
   // One of several is enough, and the first tells the most.
   assert.deepEqual(said(ASKED.play, HO, { facts: facts('robs'), breaks: ['leaves the trick', 'smears'] }), [`Ist schon euer Stich. ${usual('Dem Mitspieler lässt man den Stich')}`]);
   assert.deepEqual(said(ASKED.say, PASS, { game: says([35, 1]), hand: HAND, breaks: ['plays'] }).at(-1), `Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei. ${usual('Mit so einem Blatt spielt man')}`);
+});
+
+test('with "Ich spiele" comes which game it would be, but no Sau where the KI errs too often in that', () => {
+  const HAND = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [] }, said = (move, more) => moreOf(ASKED.say, tipOf(says([move, 1]), { game: says([34, 1]), hand: HAND, ...more })).says;
+  const YOURS = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter.';
+  assert.deepEqual([said(PLAY), said(PLAY, { hidesSau: true }), said(PASS, { hidesSau: true })], [['Am liebsten mit der Eichel-Sau.', YOURS], ['Am liebsten ein Rufspiel.', YOURS], [YOURS]]);
 });
 
 test('whoever takes a trick from his own side hears what is usual also where that may still be lost, but not if he adds to it or has no other card', () => {

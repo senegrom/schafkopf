@@ -78,9 +78,9 @@ that everybody has who teaches the game (`web/src/lib/customs.js`), it says what
 A network that learned by playing against itself has habits that nobody would teach. So its tips were measured before the first one was shown
 (`web/scripts/measure-help.mjs`): 28 such customs are held against every move of whole deals that the network plays with itself, and against its tips in a
 hundred made-up positions, and wherever it moves otherwise both moves are played out. Mostly its own is worth as much. Where it is worth less, by more than
-two errors, the page gives no tip against the custom, up to the fourth trick; from the fifth on the engine counts. The whole deals decide that, and the
-positions only where a custom comes up too rarely in them. Which customs these are stands in `web/src/lib/measured.js`, for each network by its checksum. A
-network that nobody has measured gives no tip against any custom, so whoever publishes another one measures it as well:
+two errors, the page gives no tip against the custom, up to the fourth trick; from the fifth on the engine counts. The whole deals decide that, and where
+they leave it open the positions do. Which customs these are stands in `web/src/lib/measured.js`, for each network by its checksum. A network that nobody
+has measured gives no tip against any custom, so whoever publishes another one measures it as well:
 
 ```sh
 gh workflow run measure --ref the-branch     # GitHub's machines take some hours; what comes out worse has to be entered in web/src/lib/measured.js

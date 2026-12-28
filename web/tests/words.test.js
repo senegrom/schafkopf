@@ -33,7 +33,7 @@ const SAID = [
   ...SUITS.flatMap(suit => [...codes('About'), null].flatMap(about => [[], [1], [1, 3]].flatMap(who => codes('Does').flatMap(what =>
     words.cardDoes(facts(about, { who, count: who.length, there: 10, does: [does(what, { suit, points: 10 })] }), suit * 8 + 6))))),
   ...CUSTOMS.map(words.usually),
-  ...GAMES.slice(0, -1).flatMap(game => [words.likes(game), words.needs(game), words.yourHand(strength(), game), words.yourHand(strength({ trumps: 6, ober: 2, unter: 2, saus: 2, free: SUITS }), game)]),
+  words.likes(GAMES[0], true), ...GAMES.slice(0, -1).flatMap(game => [words.likes(game), words.needs(game), words.yourHand(strength(), game), words.yourHand(strength({ trumps: 6, ober: 2, unter: 2, saus: 2, free: SUITS }), game)]),
   ...['kontra', 're', 'tout'].flatMap(word => [words.doubles(word), words.doubles(word, { tout: true, suit: 1 })]),
   ...MISSING.map(missing => words.noTip({ missing, part: .41 })), words.KI.first(8), words.KI.loading(.41), words.KI.failed(), words.KI.ready(), words.HELP_IS(true), words.HELP_IS(false), words.MENU(false, true), words.MENU(true, true),
   words.percent(.57), words.percentSpoken(.57), words.tipPercent(.57), words.tipSpoken(), words.tipSpoken(.57), words.tipFor('Gras-Unter'), words.tipHeard('Gras-Unter'), words.tipHeard('Gras-Unter', .57), words.nearly('Herz-Zehn'), words.countedOut('Gras-Zehn'), words.givenAway('Gras-Zehn'),
@@ -131,7 +131,7 @@ test('what is usual is one short sentence for every custom', () => {
 
 test('the hand, the game and the three words that double are told in the words of the table', () => {
   const [gras, wenz, solo] = [{ kind: 'ruf', suit: 1, tout: false }, { kind: 'wenz', suit: null, tout: false }, { kind: 'solo', suit: 2, tout: true }];
-  assert.deepEqual([gras, wenz, solo].map(words.likes), ['Am liebsten mit der Gras-Sau.', 'Am liebsten einen Wenz.', 'Am liebsten ein Herz-Solo-Tout.']);
+  assert.deepEqual([...[gras, wenz, solo].map(game => words.likes(game)), words.likes(gras, true)], ['Am liebsten mit der Gras-Sau.', 'Am liebsten einen Wenz.', 'Am liebsten ein Herz-Solo-Tout.', 'Am liebsten ein Rufspiel.']);
   const hand = (more, game = gras) => words.yourHand(strength(more), game);
   assert.equal(hand({ trumps: 6, ober: 2, unter: 2, free: [0] }), 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.');
   assert.equal(hand({ trumps: 6, ober: 2, unter: 2, saus: 1, free: [0] }), 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, 1 Sau, in Eichel frei.');

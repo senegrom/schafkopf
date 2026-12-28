@@ -1,14 +1,30 @@
-/** What was measured of the KI before it gave its first tip (scripts/measure-help.mjs, README.md): in what is said and in the first four tricks, the customs
- * (customs.js) that one of the page's networks breaks to its harm. Its moves against them brought less than the custom, by more than two errors, and so there
- * it gives no tip. From the fifth trick on the engine counts, and nothing that it breaks costs it anything. */
+/** What was measured of the KI before it gave its first tip (scripts/measure-help.mjs, README.md): the customs (customs.js) that one of the page's networks
+ * breaks to its harm, and so there it gives no tip. It is about what is said and the first four tricks: from the fifth on the engine counts, and nothing that
+ * the KI breaks then costs it anything. Whole deals decide. Where they leave it open, its own moves being neither worse by two errors nor better by one, the
+ * made-up positions do. The numbers say by how many points a deal its own moves were worse; a Rufspiel is 20. */
 import { FILES } from '../../network/files.js';
 
 /** By the beginning of a network's checksum. @type {Record<string, string[]>} */
 const WORSE = {
   // The small one.
-  '258473ab7f41': ['runs away', 'smears', 'gives little', 'draws in a Solo', 'stops drawing', 'says Kontra'],
+  '258473ab7f41': [
+    'says Kontra', // 25.4 ± 3.1
+    'stops drawing', // 23.8 ± 4.3
+    'draws in a Solo', // 17.4 ± 7.2
+    'leads a plain suit against one alone', // 14.7 ± 4.5
+    'leaves a plain trick', // 10.2 ± 1.4
+    'smears', // 5.5 ± 0.5
+    'gives little', // 3.3 ± 0.6
+    'leaves the trick', // 3.1 ± 0.6
+    'runs away', // 2.7 ± 0.9
+    'calls', // 2.0 ± 0.8
+    'plays with four', // 0.5 ± 3.5, and in two of four positions 23.9 ± 1.2 and 3.1 ± 1.4
+  ],
   // The large one.
-  '904600c3960f': ['stops drawing'],
+  '904600c3960f': [
+    'stops drawing', // 22.5 ± 8.1
+    'runs away', // 1.5 ± 1.9, and in two of four positions 2.7 ± 0.7 and 4.3 ± 0.8
+  ],
 };
 
 /** The customs that a network breaks to its harm, null for one that nobody has measured yet. @param {string} sha256 of its file */

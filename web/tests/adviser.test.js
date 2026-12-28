@@ -60,7 +60,7 @@ test('on request nothing is asked before you ask, then the network once, and wha
   assert.deepEqual(page.network.asked.map(({ rank, open }) => [rank, open]), [[1, choices.toSorted((a, b) => a - b)]], 'a tip after the table');
   await answer(page, { [second]: .57, [first]: .35, [third]: .08 });
   const { advice, ...tip } = page.tip, there = { about: 'safe', who: [], count: 0, there: [0, 0, 0, 2, 3, 4, 10, 11][second & 7], does: [] };
-  assert.deepEqual(tip, { at, state: 'there', missing: null, game: null, facts: there, hand: null, breaks: [] });
+  assert.deepEqual(tip, { at, state: 'there', missing: null, game: null, facts: there, hand: null, breaks: [], hidesSau: false });
   assert.deepEqual([advice.move, advice.alone, advice.by, advice.shares.length], [second, second, 'ki', choices.length]);
   assert.deepEqual(advice.shares.slice(0, 3).map(({ move, part }) => [move, Math.round(part * 100)]), [[second, 57], [first, 35], [third, 8]]);
   page.adviser.want();
@@ -129,6 +129,19 @@ test('as you are asked whether you play, the network is asked twice, and the gam
   const { advice, game } = page.tip;
   assert.deepEqual([advice.move, advice.alone, advice.by, game.move, page.tip.breaks], [WEITER, SPIELE, 'thin', RUF_GRAS, []], 'held to the customs is what the tip says, not what the network alone would do');
   page.close();
+});
+
+test('which Sau it would call is told ahead of time only where a tip would come as you name your game', async t => {
+  // Three plain Eichel and one Gras, so by custom it is the Gras-Sau.
+  const clock = clockFor(t), hand = [1, 2, 5, 10, 12, 18, 22, 23], cards = [...hand, ...CARDS.filter(card => !hand.includes(card))];
+  const cases = [[['calls'], RUF_EICHEL, true], [['calls'], RUF_GRAS, false], [['calls'], WENZ, false], [['smears'], RUF_EICHEL, false]];
+  for (const [worse, move, hides] of cases) {
+    const page = await open(clock, { cards }, { tips: 'immer', worse, then: 600 });
+    await answer(page, { [SPIELE]: 1 }, { [move]: 1 });
+    const { state, advice, game, hidesSau } = page.tip;
+    assert.deepEqual([state, advice.move, game.move, hidesSau], ['there', SPIELE, move, hides], `${worse}, ${move}`);
+    page.close();
+  }
 });
 
 /** The adviser alone, without a session: `tip` is what he has told last. */

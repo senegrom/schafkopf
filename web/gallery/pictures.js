@@ -115,7 +115,7 @@ function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, breaks: [] });
+const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, hidesSau: false, facts: null, hand: null, breaks: [] });
 const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, ...more });
 const facts = (about, there, more) => ({ about, who: [], count: 0, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
 const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };

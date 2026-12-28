@@ -279,14 +279,14 @@ function wordsOf(move, { view: { phase, yes } }) {
  * @param {State} state @param {Tip | null} tip @returns {import('./types.ts').More | null} */
 export function moreOf(state, tip) {
   if (!tip?.advice) return null;
-  const { advice, game, facts, hand } = tip, { move, shares, by, alone } = advice, { view } = state;
+  const { advice, game, hidesSau, facts, hand } = tip, { move, shares, by, alone } = advice, { view } = state;
   const named = view.game ?? gameIn(game ?? advice), [first, second] = shares, custom = customOf(state, tip), usual = custom ? usually(custom) : '';
   const words = (/** @type {number} */ other) => wordsOf(other, state), hundredths = (/** @type {number} */ part) => Math.round(part * 100);
   const isNear = second !== undefined && hundredths(first.part) - hundredths(second.part) <= NEAR, together = (/** @type {string[]} */ ...sentences) => sentences.filter(Boolean).join(' ');
   return {
     title: tipFor(words(move)),
     says: [
-      facts ? together(...cardDoes(facts, move), usual) : brings(move, view, game),
+      facts ? together(...cardDoes(facts, move), usual) : brings(move, view, game, hidesSau),
       by === 'thin' ? THIN : by === 'counted' ? (isGivenAway(move, alone, view) ? givenAway : countedOut)(words(alone)) : isNear ? nearly(words(second.move)) : '',
       hand && named ? together(yourHand(hand, named), usual) : '',
     ].filter(Boolean),
@@ -298,10 +298,10 @@ export function moreOf(state, tip) {
 const gameIn = ({ move }) => (move >= NAME && move < KONTRA ? gameOf(move - NAME) : null);
 
 /** What comes of a word: which game it would be, or what is doubled. A no brings nothing.
- * @param {number} move @param {View} view @param {Advice | null} after which game, as you are asked whether you play */
-function brings(move, { phase, game, hand }, after) {
+ * @param {number} move @param {View} view @param {Advice | null} after which game, as you are asked whether you play @param {boolean} hidesSau */
+function brings(move, { phase, game, hand }, after, hidesSau) {
   const liked = move === PLAY && after ? gameIn(after) : null;
-  if (liked) return likes(liked);
+  if (liked) return likes(liked, hidesSau);
   if (move === KONTRA && phase === 'kontra') return doubles('kontra', { tout: Boolean(game?.tout) });
   // The called Sau is a secret only while you hold it.
   if (move === KONTRA) return doubles('re', { suit: game?.kind === 'ruf' && game.suit !== null && hand.includes(game.suit * 8 + SAU) ? game.suit : null });

@@ -134,7 +134,7 @@ export class Adviser {
 const opened = () => ({ abort: null, isThere: false, isWanted: false, failure: null, tried: null });
 
 /** @param {State} state @param {Partial<Tip>} tip @returns {Tip} */
-const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, breaks: [], ...tip });
+const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, hidesSau: false, facts: null, hand: null, breaks: [], ...tip });
 
 /** Why a tip would be of no use: nothing is asked of you, or there is a single answer. A card that you may pick in a question for Kontra or Re is no answer
  * to it.
@@ -149,11 +149,14 @@ function needless({ choices, view: { phase } }) {
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'failed');
 
 /** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be; and which
- * customs it does not follow. As you are asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add.
+ * customs it does not follow. As you are asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add; and that is
+ * held to the customs like the tip that comes as you name it.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise' | 'worse'>} parts @param {import('./types.ts').How} how
- * @returns {Promise<Pick<Tip, 'advice' | 'game' | 'facts' | 'hand' | 'breaks'>>} */
+ * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view, choices }, { advise, worse }, how) {
-  const after = choices.includes(PLAY) ? seen.ifYes() : null, customs = customsIn(view, seen.question());
+  const after = choices.includes(PLAY) ? seen.ifYes() : null;
+  // A question leaves nothing here when it goes to the network.
+  const customs = customsIn(view, seen.question()), calls = after ? customsIn({ ...view, phase: 'name' }, after) : [];
   const advice = await advise(seen, how), breaks = brokenBy(customs, advice.move);
   if (errsTooOften(breaks, worse(), view)) throw Object.assign(new Error('It errs too often where it moves like this'), { missing: 'weak' });
   const ahead = after && {
@@ -162,7 +165,8 @@ async function found(seen, { view, choices }, { advise, worse }, how) {
   };
   const game = ahead && await advise(ahead, how);
   if (advice.move < NO) return { advice, game, facts: seen.facts(advice.move), hand: null, breaks };
-  return { advice, game, facts: null, breaks, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
+  const hidesSau = game !== null && errsTooOften(brokenBy(calls, game.move), worse(), view);
+  return { advice, game, hidesSau, facts: null, breaks, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
 }
 
 /** The engine's number of a game that this table plays.

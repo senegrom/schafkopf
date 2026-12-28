@@ -163,11 +163,12 @@ export interface Advice { move: number; shares: Share[]; by: 'ki' | 'thin' | 'co
 /** One function for the opponents and for your tip, so that no tip names a card which the strong opponent himself would not play. */
 export type Advise = (seen: Seen, how: How) => Promise<Advice>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
- * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand`
- * in the game that is named, or would be. `breaks` are the customs that the tip does not follow, by their kinds (customs.js). */
+ * As you are asked whether you play, `game` is the advice which game it would be, and `hidesSau` says that the KI errs too often in which Sau it would call.
+ * With a card come its `facts`, and with everything that is said your `hand` in the game that is named, or would be. `breaks` are the customs that the tip
+ * does not follow, by their kinds (customs.js). */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
-  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; breaks: string[];
+  advice: Advice | null; game: Advice | null; hidesSau: boolean; facts: Facts | null; hand: Strength | null; breaks: string[];
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {

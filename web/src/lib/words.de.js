@@ -293,8 +293,8 @@ export const countedOut = move => `Ausgezählt über mögliche Verteilungen: bes
 export const givenAway = move => `Als Letzter verschenkt man keine Augen: besser als ${move}.`;
 /** Under the shares. */
 export const SURE = 'So sicher ist sich die KI, keine Gewinnchance.';
-/** Which game it would be, after "Tipp: Ich spiele". @param {Game} game */
-export const likes = game => `Am liebsten ${played(game)}.`;
+/** Which game it would be, after "Tipp: Ich spiele", and of a Rufspiel perhaps not with which Sau. @param {Game} game */
+export const likes = (game, hidesSau = false) => `Am liebsten ${hidesSau ? 'ein Rufspiel' : played(game)}.`;
 /** "Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, 1 Sau, in Eichel frei.", and for a Wenz "Dein Blatt: 3 Unter, 2 Sauen, in Gras frei."
  * @param {import('./types.ts').Strength} hand @param {Game} game */
 export const yourHand = ({ trumps, ober, unter, saus, free }, game) => {
