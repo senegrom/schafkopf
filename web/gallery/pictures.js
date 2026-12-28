@@ -41,7 +41,7 @@ const AT = 1;
 function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
   const state = { stage, choices, bill, deal, totals, window, stands, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
-  const set = { ...SET, ...settings }, isOn = set.tips !== 'aus', all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, price: null, decided: false, review: null, asked: null, ...held }, picture = { ...show(state, all, set), ...words };
+  const set = { ...SET, ...settings }, isOn = set.tips !== 'aus', all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
   return { state, held: all, hand: hand ?? state.view, picture, settings: set, network: { state: 'ready', part: 1 }, ki: { state: isOn ? 'ready' : 'off', part: Number(isOn) }, saved: true, note: '', ...rest };
 }
@@ -112,12 +112,48 @@ const PLAIN = {
     [0, 'weiter'], [1, 'game', 9, { ...SCHELLEN_SOLO, tout: true }], [0, 'kontra'], [1, 're']) }, held: { sheet: 'said' } }),
 };
 
+/** An evening with real cards, over the same table: what is told of the game, what the engine says to that, and what else can be told. tests/real.test.js taps each of
+ * these pictures in, and finds the same. */
+const NOT_TOLD = { declarer: null, kind: null, partner: null, points: null, runs: 0, tout: false, schwarz: false, all: null, kontra: false, re: false };
+const LAST = { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', points: 71 }, paid: [-50, -50, 150, -50] };
+const real = ({ told = {}, priced = {}, open = {}, ...more } = {}) => made({ ...third, held: { sheet: 'price', real: {
+  told: { ...NOT_TOLD, ...told }, begun: Object.keys(told).length > 0, priced: { cannot: null, lacks: null, laufende: null, price: null, ...priced },
+  open: { tout: true, schwarz: false, kontra: true, re: Boolean(told.kontra), points: [true, true], runs: [told.runs > 0, true], ...open },
+  news: null, totals: [-140, -20, 120, 40], last: LAST, asks: false, saved: true, newer: false, ...more,
+} } });
+const NOTHING_YET = { priced: { lacks: 'declarer' }, open: { schwarz: true, runs: [false, false] } };
+const RUF_AT_71 = { told: { declarer: 2, kind: 'ruf', partner: 3, points: 71, runs: 3, kontra: true }, open: { tout: false },
+  priced: { laufende: [3, 14], price: { won: true, parts: [part('game', 20), part('laufende', 30, 1, 3), part('kontra', 0, 2)], value: 100, paid: [-100, -100, 100, 100] } } };
+export const REAL = {
+  price: real(NOTHING_YET),
+  'price-first': real({ ...NOTHING_YET, totals: [0, 0, 0, 0], last: null }),
+  'price-ruf': real(RUF_AT_71),
+  'price-wenz': real({ told: { declarer: 0, kind: 'wenz', points: 28, runs: 2 }, priced: { laufende: [2, 4], price: { won: false, parts: [part('game', 50), part('schneider', 10), part('laufende', 20, 1, 2)], value: 80, paid: [-240, 80, 80, 80] } } }),
+  'price-schwarz': real({ told: { declarer: 1, kind: 'solo', points: 120, schwarz: true }, open: { schwarz: true, points: [true, false] },
+    priced: { laufende: [3, 8], price: { won: true, parts: [part('game', 50), part('schneider', 10), part('schwarz', 10)], value: 70, paid: [-70, 210, -70, -70] } } }),
+  'price-tout': real({ told: { declarer: 3, kind: 'solo', tout: true, runs: 4 }, priced: { lacks: 'all', laufende: [3, 13] } }),
+  'price-tout-lost': real({ told: { declarer: 3, kind: 'solo', tout: true, all: false, runs: 4, kontra: true },
+    priced: { laufende: [3, 13], price: { won: false, parts: [part('game', 50), part('laufende', 40, 1, 4), part('tout', 0, 2), part('kontra', 0, 2)], value: 360, paid: [360, 360, 360, -1080] } } }),
+  'price-sie': real({ told: { declarer: 0, kind: 'sie' }, open: { tout: false, kontra: false, runs: [false, false] },
+    priced: { price: { won: true, parts: [part('game', 50), part('laufende', 80, 1, 8), part('sie', 0, 4)], value: 520, paid: [1560, -520, -520, -520] } } }),
+  'price-lacks': real({ told: { declarer: 2, kind: 'ruf', points: 71 }, open: { tout: false }, priced: { lacks: 'partner', laufende: [3, 14] }, news: { what: 'lacks', part: 'partner' } }),
+  'price-cannot': real({ ...RUF_AT_71, news: { what: 'cannot', part: 'schwarz' } }),
+  'price-written': real({ ...NOTHING_YET, totals: [-240, -120, 220, 140], last: { told: { ...NOT_TOLD, ...RUF_AT_71.told }, paid: [-100, -100, 100, 100] }, news: { what: 'written' } }),
+  'price-back': real({ told: LAST.told, priced: { laufende: [3, 13], price: { won: true, parts: [part('game', 50)], value: 50, paid: LAST.paid } }, totals: [-90, 30, -30, 90], last: null, news: { what: 'back' } }),
+  'price-no-more': real({ ...NOTHING_YET, last: null, news: { what: 'nothing' } }),
+  'price-asks': real({ ...RUF_AT_71, asks: true }),
+  'price-unsaved': real({ ...NOTHING_YET, totals: [0, 0, 0, 0], last: null, saved: false }),
+  'longest-price': real({ told: { declarer: 2, kind: 'solo', points: 0, schwarz: true, runs: 13, kontra: true, re: true }, open: { schwarz: true, points: [false, true], runs: [true, false] }, totals: [-12340, 12340, -1340, 1340],
+    priced: { laufende: [3, 13], price: { won: false, parts: [part('game', 50), part('schneider', 10), part('schwarz', 10), part('laufende', 130, 1, 13), part('kontra', 0, 2), part('re', 0, 2)], value: 800, paid: [800, 800, -2400, 800] } } }),
+  'longest-last': real({ ...NOTHING_YET, totals: [-12340, 12340, -1340, 1340], last: { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', tout: true, all: false, runs: 13, kontra: true, re: true }, paid: [1440, 1440, -4320, 1440] } }),
+};
+
 /** What the network says, in hundredths, the most first: in this deal and in the next one what it did say, the rest is made up. */
 function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null });
+const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
 /** Where nothing was counted out, its second choice comes along. */
 const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' ? advice.shares[1].move : null, ...more });
 /** What the engine says of a card. Whoever leads takes no trick from anybody, and else it is the others' unless `more` says so. */
@@ -143,7 +179,9 @@ const ALL_EIGHT = tip(ki([c('H8'), 31], [c('SU'), 21], [c('S9'), 14], [c('G10'),
 const GRAS_SOLO = { kind: 'solo', suit: 1, tout: false }, GRAS_TRUMPS = cards('EO GO HO SO EU GU HU SU GA G10 GK G9 G8 G7');
 const against = (place, game, view) => ({ stage: 'play', view: { ...called, phase: 'play', turn: 0, declarer: place, holder: place, game, trumps: game.kind === 'wenz' ? WENZ : GRAS_TRUMPS, said: said([place, 'spiele', 1], ...[1, 2, 3].map(step => [(place + step) % 4, 'weiter']), [place, 'game', game.kind === 'wenz' ? 4 : 5, game]), ...view } });
 const toni = { ...against(3, GRAS_SOLO, { dealer: 3, hand: cards('EO G9 E8 E7 H10 SA S9 S8'), gap: 2 }), choices: cards('EO G9 E8 E7 H10 SA S9 S8') };
-const BARE = tip(ki([c('H10'), 99.2], [c('EO'), .5], [c('SA'), .3], ...cards('G9 E8 E7 S9 S8').map(card => [card, 0])), { facts: facts('under', 10, { over: c('HA'), does: [does('frees', 0, 2), does('fresh', 0, 2)] }) });
+const BARE = tip(ki([c('H10'), 99.2], [c('EO'), .5], [c('SA'), .3], ...cards('G9 E8 E7 S9 S8').map(card => [card, 0])), { facts: facts('under', 10, { over: c('HA'), does: [does('frees', 0, 2), does('fresh', 0, 2)] }), reason: { rule: 'plain' } });
+/** Hardly anything for a trump there, but something for each of the eight. */
+const ALL_BUT_TRUMPS = tip(ki([c('SA'), 26], [c('S9'), 22], [c('E8'), 17], [c('H10'), 11], [c('S8'), 9], [c('E7'), 7], [c('EO'), 5], [c('G9'), 3]), { facts: facts('top', 11, { does: [does('fresh', 0, 3)] }), reason: { rule: 'plain' } });
 const sepp = { ...against(2, GRAS_SOLO, { dealer: 1, hand: cards('SO GA EA E9 HK H8 S10 S7'), gap: 2, trick: trick('- - GO G9', 2, 2) }), choices: cards('SO GA') };
 const ADDED = tip(ki([c('GA'), 98.6], [c('SO'), 1.4]), { facts: facts('misses', 14, { who: [1], does: [does('adds', 11)] }) });
 const resi = { ...against(1, A_WENZ, { dealer: 1, hand: cards('GU E9 E8 GA GK H8 S9 S7'), gap: 1, trick: trick('- - G7 G10', 2, 3) }), choices: cards('GA GK') };
@@ -154,10 +192,10 @@ const FINE = { hand: cards('EO SO EU HU HA H9 G9 S7'), gap: 6 }, next = { deal: 
 const speaking = { ...next, view: { ...FINE, dealer: 1, turn: 0, said: said([2, 'weiter'], [3, 'weiter']), yes: { word: 'spiele', class: 1, least: 1 } }, choices: [NO, YES] };
 const naming = { ...next, view: { ...FINE, dealer: 1, turn: 0, phase: 'name', holder: 0, promised: 1, said: said([2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [1, 'weiter']) }, choices: FINE_GAMES };
 const BEST = ki([35, 95.5], [36, 4.4], [45, .04], [46, .02], [44, .02], [55, .01], [54, .01], [56, 0], [37, 0], [47, 0]), SIX_TRUMPS = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [0] };
-const SAYS_YES = tip(ki([YES, 99.97], [NO, .03]), { game: BEST, hand: SIX_TRUMPS });
+const SAYS_YES = tip(ki([YES, 99.97], [NO, .03]), { game: BEST, hand: SIX_TRUMPS, reason: { rule: 'strong', class: 1 } });
 /** The one after two more, where you speak first with a hand on which nobody calls a Sau. */
 const thin = { deal: 15, view: { hand: cards('H9 H8 H7 E8 GK G8 S10 S7'), gap: 3, dealer: 3, turn: 0, yes: { word: 'spiele', class: 1, least: 1 } }, choices: [NO, YES] };
-const SAYS_WEITER = tip(ki([NO, 97.6], [YES, 2.4]), { hand: { trumps: 3, ober: 0, unter: 0, saus: 0, free: [] } });
+const SAYS_WEITER = tip(ki([NO, 97.6], [YES, 2.4]), { hand: { trumps: 3, ober: 0, unter: 0, saus: 0, free: [] }, reason: { rule: 'weak', count: 3 } });
 /** Resi plays already, and you could name nothing below a Wenz. You may say that you play all the same, and then you need a game, for which the network has no
  * tip: with this hand it would have passed. */
 const LITTLE = { hand: cards('HO SU H10 EA E9 E8 E7 G10'), gap: 3 }, late = { view: { ...LITTLE, turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES] };
@@ -167,7 +205,7 @@ const anyhow = { view: { ...LITTLE, turn: 0, phase: 'name', holder: 0, promised:
 const higher = { view: { phase: 'name', turn: 0, holder: 0, promised: 4 }, choices: games(3, 10, 11, 12, 13, 20, 21, 22) };
 const A_TOUT = tip(ki([55, 58], [45, 31], [37, 6], [47, 2], [44, 1.5], [46, 1], [54, .3], [56, .2]), { hand: SIX_TRUMPS });
 
-const kontra = { stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }, SAYS_KONTRA = tip(ki([KONTRA, 99.97], [NO, .03]), { hand: SIX_TRUMPS });
+const kontra = { stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }, SAYS_KONTRA = tip(ki([KONTRA, 99.97], [NO, .03]), { hand: SIX_TRUMPS, reason: { rule: 'kontra', who: 1 } });
 /** Toni plays and has led, and you may play your card, which means no. */
 const kontraOrCard = { stage: 'play', view: { ...called, dealer: 2, holder: 3, declarer: 3, repeats: true, turn: 0, trick: trick('- - - GO', 3, 3), said: said([3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [2, 'weiter'], [3, 'game', 1, GRAS]) }, choices: [NO, KONTRA, ...cards('EO HO GU SU H10 H8')] };
 /** You have called the Gras-Sau yourself, and are asked for a Re. */
@@ -182,9 +220,11 @@ const tout = { stage: 'named', view: { ...called, hand: cards('EO GO HO SO EU HA
 const SAYS_TOUT = tip(ki([55, 71], [NO, 29]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } });
 const SOUGHT = { stage: 'play', view: { ...playing, dealer: 3, partner: null, game: { ...GRAS, suit: 3 }, hand: cards('HO GU H10 EA E10 S10 SK S9'), gap: 3, turn: 0 }, choices: cards('HO GU H10 EA E10 S10 SK S9') };
 const A_TEN = tip(ki([c('S10'), 24], [c('SK'), 21], [c('S9'), 17], [c('EA'), 13], [c('E10'), 11], [c('HO'), 6], [c('GU'), 5], [c('H10'), 3]), { facts: facts('comes', 10, { does: [does('seeks', 0, 3), does('gives', 10)] }) });
-/** The called Sau is yours, with three more of her suit, and you lead an Eichel. */
+/** The called Sau is yours, with three more of her suit, and you lead an Eichel, or a trump. */
 const MINE_CALLED = { stage: 'play', view: { ...called, phase: 'play', dealer: 3, partner: 0, game: { ...GRAS, suit: 3 }, hand: cards('HO GU EA E10 SA S10 SK S9'), gap: 2, turn: 0 }, choices: cards('HO GU EA E10 SA S10 SK S9') };
 const NOT_AWAY = tip(ki([c('EA'), 23], [c('SK'), 21], [c('S9'), 17], [c('E10'), 13], [c('SA'), 11], [c('HO'), 6], [c('GU'), 5], [c('S10'), 4]), { facts: facts('top', 11, { does: [does('fresh', 0, 0)] }) });
+/** With the longest of all reasons. */
+const DRAWN_FOR_HER = tip(ki([c('GU'), 48], [c('HO'), 44], [c('EA'), 2], [c('SK'), 2], ...cards('S9 E10 SA S10').map(card => [card, 1])), { facts: facts('higher', 2, { count: 4, does: [does('draws')] }), reason: { rule: 'helps' } });
 
 /** One of these, with the tip on it, and with the sheet behind it. */
 const tipped = (picture, tip, { held, ...more } = {}) => made({ settings: ON, ...picture, ...more, held: { ...picture.held, tip, ...held } });
@@ -253,6 +293,8 @@ export const HELPED = {
     'more-tout': behind(tout, SAYS_TOUT),
     'more-seeks': behind(SOUGHT, A_TEN),
     'longest-more': behind(MINE_CALLED, NOT_AWAY),
+    'longest-why': behind(toni, ALL_BUT_TRUMPS),
+    'longest-draws': behind(MINE_CALLED, DRAWN_FOR_HER),
   },
   GuideSheet: {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),
@@ -260,7 +302,7 @@ export const HELPED = {
 };
 
 /** One of the bills with this line of its price open. */
-const opened = (name, price) => { const { state, held, ...bill } = PLAIN[name]; return { ...bill, state, held: { ...held, price } }; };
+const opened = (name, part) => { const { state, held, ...bill } = PLAIN[name]; return { ...bill, state, held: { ...held, part } }; };
 /** Whether there is a step to go to from this one: each of these deals is the last that was played, but not the first that is kept. */
 export const endsAt = (steps, on) => ({ earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (on ?? 0)) });
 /** The review of a deal at one of its decisions: that of a trick, or the first of a kind. `known` goes over what is known of each, by its place and that of the one
@@ -323,4 +365,4 @@ export const LOOKED_BACK = {
 };
 const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet', 'BillSheet', 'ReviewSheet'];
 
-export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component] ?? LOOKED_BACK[component])) };
+export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component] ?? LOOKED_BACK[component])), ...REAL };

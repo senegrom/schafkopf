@@ -55,7 +55,7 @@ test('the bill names the row of the totals, all tricks have the mark of the card
 
 test('red is for what binds you or takes something from you, and every other button is not', () => {
   const red = Object.entries(pictures).filter(([, shown]) => /<button class="[^"]*\bcosts\b/.test(drawn(shown))).map(([name]) => name);
-  assert.deepEqual(red, Object.entries(pictures).filter(([, { picture }]) => picture.right && picture.wide).map(([name]) => name));
+  assert.deepEqual(red, Object.entries(pictures).filter(([, { picture, held }]) => picture.right && picture.wide || held.real?.asks).map(([name]) => name));
   for (const name of ['bill', 'bill-sie', 'tricks', 'settings-update']) assert.match(drawn(pictures[name]), /<button class="[^"]*\bmain\b/, name);
 });
 

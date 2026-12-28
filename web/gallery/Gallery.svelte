@@ -20,7 +20,8 @@
     const { on, steps } = held.review, nth = by < 0 ? steps.findLastIndex(({ counts }, nth) => counts && nth < on) : steps.findIndex(({ counts }, nth) => counts && nth > on);
     if (nth >= 0) look(nth);
   }
-  Object.assign(on, { look, go, sheet: sheet => change({ sheet }), price: price => change({ price }), ask: asked => change({ asked }) });
+  Object.assign(on, { look, go, sheet: sheet => change({ sheet }), part: part => change({ part }), ask: asked => change({ asked }) });
+  on.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
 
 {#if name === 'cards'}

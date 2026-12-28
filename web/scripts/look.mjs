@@ -29,7 +29,7 @@ export function look(large) {
     if (element.scrollWidth > element.clientWidth + 1 && element.textContent.trim() && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
   }
 
-  for (const button of over.querySelectorAll('button, a[href], label, [role="slider"]')) {
+  for (const button of over.querySelectorAll('button, a[href], label, input[inputmode], [role="slider"]')) {
     if (!shown(button)) continue;
     // The strip of the review takes a touch as the hand does. Where that is lower, on the lowest phone on its side, there is no room for more.
     const box = button.getBoundingClientRect(), card = button.closest('.hand, .yours'), least = button.matches('.strip') && innerHeight <= 300 ? 39.9 : 43.9;

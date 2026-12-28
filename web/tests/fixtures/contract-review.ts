@@ -34,7 +34,7 @@ const said = ({ over, bill, steps, on }: Reviewed): string[] => {
   return [
     asTheKi(kept.deal, 5, 8), column({ kind, trick }), stepSpoken({ kind, trick, move: wordsOf(move, { view }), like, before: own.paid > 0, after: null, nth: 1, steps: steps.length }),
     bothHad([[0, 3], [1, 2]], points, Boolean(over.game?.tout)), after ? tookIt(after.best, after.points) : '', ...cardsDo({ card: move, facts: facts[move] }), hand ? yourHand(hand.strength, hand.game) : '',
-    like && advice ? kiSays(like, advice.by, wordsOf(advice.move, { view }), kind === 'card') : '', openCards(own, null, own, { isPlayed: false }), bill ? partMeans(bill.parts[held.price ?? 0].what, bill) : '',
+    like && advice ? kiSays(like, advice.by, wordsOf(advice.move, { view }), kind === 'card') : '', openCards(own, null, own, { isPlayed: false }), bill ? partMeans(bill.parts[held.part ?? 0].what, bill) : '',
   ];
 };
 void [known, counted, said, drawn];

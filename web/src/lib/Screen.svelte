@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Button as Choice, CardSet, Flag, Held, NetworkStatus, Picture, Settings, State } from './types';
+  import type { Button as Choice, CardSet, Flag, Held, NetworkStatus, Picture, RealEvening, Settings, State } from './types';
   import Bar from './Bar.svelte';
   import BillSheet from './BillSheet.svelte';
   import Button from './Button.svelte';
@@ -10,6 +10,7 @@
   import HelpSheet from './HelpSheet.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import Naming from './Naming.svelte';
+  import PriceSheet from './PriceSheet.svelte';
   import ReviewSheet from './ReviewSheet.svelte';
   import SaidSheet from './SaidSheet.svelte';
   import SettingsSheet from './SettingsSheet.svelte';
@@ -32,7 +33,8 @@
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
       tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void;
-      price(line: number | null): void; look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; load(): void };
+      part(line: number | null): void; look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; load(): void;
+      real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> | null };
   } = $props();
 
   // A set that was just chosen takes the place of the last one as soon as its pictures are there.
@@ -105,12 +107,13 @@
 <p class="visually-hidden" role="status">{picture.tip}</p>
 
 {#if held.sheet === 'said'}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={now.totals} open={held.price} decided={held.decided} onopen={on.price} ontricks={() => on.sheet('tricks')} onreview={() => on.sheet('review')} onnext={on.next} />{/if}
+{#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={now.totals} open={held.part} decided={held.decided} onopen={on.part} ontricks={() => on.sheet('tricks')} onreview={() => on.sheet('review')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
 {#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'price' && held.real && on.real}<PriceSheet real={held.real} on={on.real} onclose={() => on.sheet(null)} />{/if}
 <!-- Back to where it was opened from: a deal that was thrown in has no bill. -->
 {#if past}<ReviewSheet {past} onlook={on.look} ongo={on.go} onask={on.ask} onload={on.load} onclose={() => on.sheet(now.bill ? 'bill' : null)} />{/if}
 

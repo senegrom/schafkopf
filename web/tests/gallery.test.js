@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { HELPED, LOOKED_BACK, pictures } from '../gallery/pictures.js';
+import { HELPED, LOOKED_BACK, pictures, REAL } from '../gallery/pictures.js';
 import * as reviews from '../gallery/reviews.js';
 import { pastOf } from '../src/lib/past.js';
+import { reasonFor } from '../src/lib/reasons.js';
 import { gameOf, moreOf } from '../src/lib/screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { LIKES, partMeans, percent } from '../src/lib/words.de.js';
@@ -53,11 +54,12 @@ function strengthOf(hand, { kind, suit }) {
   return { trumps: trumps.length, ober: of(4), unter: of(3), saus: plain.filter(card => (card & 7) === 7).length, free: [0, 1, 2, 3].filter(one => one !== own && !plain.some(card => card >> 3 === one)) };
 }
 
+/** What may be answered: where Kontra, Re or a Tout is asked for, a card is no answer. */
+const openIn = choices => (choices.includes(NO) ? choices.filter(move => move >= NO) : choices);
+
 test('the tips there are such as could be given: open moves, shares that make a whole, and the facts of card and hand', () => {
   for (const [name, { state, held }] of tips) {
-    const { view, choices, at } = state, { advice, game, facts, hand } = held.tip, trick = view.trick?.cards ?? [null, null, null, null];
-    // Where Kontra, Re or a Tout is asked for, a card is no answer.
-    const open = choices.includes(NO) ? choices.filter(move => move >= NO) : choices, answers = [[advice, open], ...(game ? [[game, null]] : [])];
+    const { view, choices, at } = state, { advice, game, facts, hand } = held.tip, trick = view.trick?.cards ?? [null, null, null, null], answers = [[advice, openIn(choices)], ...(game ? [[game, null]] : [])];
     assert.equal(held.tip.at, at, name);
     for (const [{ move, shares, by, alone }, moves] of answers) {
       const parts = shares.map(({ part }) => part), all = shares.map(share => share.move);
@@ -85,34 +87,55 @@ test('the tips there are such as could be given: open moves, shares that make a 
   assert.ok(tips.length > 20, `${tips.length} tips`);
 });
 
+/** The question to which a tip in the gallery answers, with what the engine would tell of the others as far as the picture shows it: whatever is not seen may be with
+ * any of them; and once somebody else is known to have the called Sau she has fallen, so her suit was led. */
+function askedIn({ choices, view: { hand, trick, last, game, partner } }) {
+  const planes = new Uint8Array(100 * 32), fill = (plane, isIn = () => true) => { for (let card = 0; card < 32; card++) if (isIn(card)) planes[plane * 32 + card] = 255; }, seen = [...hand, ...trick?.cards ?? [], ...last?.cards ?? []];
+  const mask = new Uint8Array(59);
+  for (const move of openIn(choices)) mask[move] = 1;
+  const holder = game?.kind !== 'ruf' ? null : hand.includes(game.suit * 8 + 7) ? 0 : partner;
+  for (const place of [1, 2, 3]) fill(90 + place, card => !seen.includes(card));
+  if (holder !== null) fill(96 + holder);
+  if (holder) fill(95);
+  return { planes, mask };
+}
+test('a tip in the gallery has the reason that the page would give for it, or none', () => {
+  for (const [name, { state, held: { tip } }] of tips) assert.deepEqual(reasonFor(state.view, askedIn(state), tip), tip.reason, name);
+  assert.deepEqual([...new Set(tips.flatMap(([, { held: { tip } }]) => tip.reason?.rule ?? []))].toSorted(), ['helps', 'kontra', 'plain', 'strong', 'weak']);
+});
+
 /** What the sheet behind a tip says, a paragraph in each line, and then its shares, with a star at the tip's. */
 function told({ state, held }) {
   const { title, says, rows } = moreOf(state, held.tip), isAsShown = rows.every(({ move, card }) => card === (move < NO ? move : null));
   assert.ok(isAsShown, title);
   return [title, ...says, ...(rows.length ? [rows.map(({ words, part, isTip }) => `${isTip ? '*' : ''}${words} ${percent(part)}`).join(', ')] : [])].map(words => words.replaceAll('\u00a0', ' '));
 }
-test('the sheet behind a tip says what the card does or the word brings, how strong the hand is, and what was counted out', () => {
-  const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
+test('the sheet behind a tip says what the card does or the word brings, why by a rule of thumb, how strong the hand is, and what was counted out', () => {
+  const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.', PLAIN = 'Warum Farbe: Wer nicht spielt, kommt nicht mit Trumpf raus.';
   assert.deepEqual(Object.fromEntries(Object.entries(HELPED.MoreSheet).map(([name, picture]) => [name, told(picture)])), {
     more: ['Tipp: Gras-Unter', 'Sticht, Resi kann noch drüber, 16 Augen.', '*Gras-Unter 57 %, Herz-Zehn 35 %, Schellen-Unter 7 %'],
     'more-leads': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf.', '*Herz-Acht 99 %'],
     'more-nearly': ['Tipp: Herz-Acht', 'Sticht nicht. Kostet am wenigsten Augen.', 'Fast genauso gern: Schellen-Unter.', '*Herz-Acht 45 %, Schellen-Unter 40 %, Gras-Unter 14 %'],
     // Where a card was counted out there are no shares, or the tip would have the least of all.
     'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.'],
-    'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', '*Herz-Zehn 99 %'],
+    'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', PLAIN, '*Herz-Zehn 99 %'],
     'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann noch drüber.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
     'more-ours': ['Tipp: Gras-Sau', 'Euer Stich, aber Resi kann noch drüber. Schmiert 11 Augen.', '*Gras-Sau 97 %, Gras-König 3 %'],
-    'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', HAND],
-    'more-pass': ['Tipp: Weiter', 'Dein Blatt: 3 Trümpfe.'],
+    'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', 'Warum: Das ist Trumpf genug für ein Rufspiel.', HAND],
+    'more-pass': ['Tipp: Weiter', 'Warum: Für ein Spiel fehlen dir Trümpfe.', 'Dein Blatt: 3 Trümpfe.'],
     'more-higher': ['Tipp: Weiter', 'Möglich wäre nur ein Wenz oder ein Solo.', 'Dein Blatt: 3 Trümpfe, davon 1 Ober und 1 Unter, dazu 1 Sau, in Schellen frei.'],
     'more-name': ['Tipp: Mit der Gras-Sau', HAND],
-    'more-kontra': ['Tipp: Kontra', 'Verdoppelt alles. Euch reichen weiter 60 Augen.', HAND, '*Kontra 99 %'],
+    'more-kontra': ['Tipp: Kontra', 'Verdoppelt alles. Euch reichen weiter 60 Augen.', 'Warum: Deine hohen Trümpfe fehlen Resi.', HAND, '*Kontra 99 %'],
     'more-re': ['Tipp: Re', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.', HAND.replace(', in', ', dazu 1 Sau, in'), '*Re 71 %, Nein 29 %'],
     'more-tout': ['Tipp: Tout', 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.', 'Dein Blatt: 7 Trümpfe, davon 4 Ober und 1 Unter, dazu 1 Sau, in Eichel und Gras frei.', '*Tout 71 %, Nein 29 %'],
     'more-seeks': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit.', 'Fast genauso gern: Schellen-König.',
       '*Schellen-Zehn 24 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Sau 13 %, Eichel-Zehn 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Herz-Zehn 3 %'],
     'longest-more': ['Tipp: Eichel-Sau', 'Höchste Eichel, kann gestochen werden. Eichel wurde noch nicht angespielt.', 'Fast genauso gern: Schellen-König.',
       '*Eichel-Sau 23 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Zehn 13 %, Schellen-Sau 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Schellen-Zehn 4 %'],
+    'longest-why': ['Tipp: Schellen-Sau', 'Höchste Schellen, kann gestochen werden. Schellen wurden noch nicht angespielt.', PLAIN, 'Fast genauso gern: Schellen-Neun.',
+      '*Schellen-Sau 26 %, Schellen-Neun 22 %, Eichel-Acht 17 %, Herz-Zehn 11 %, Schellen-Acht 9 %, Eichel-Sieben 7 %, Eichel-Ober 5 %, Gras-Neun 3 %'],
+    'longest-draws': ['Tipp: Gras-Unter', '4 höhere sind noch draußen. Zieht Trumpf.', 'Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen.', 'Fast genauso gern: Herz-Ober.',
+      '*Gras-Unter 48 %, Herz-Ober 44 %, Eichel-Sau 2 %, Schellen-König 2 %, Schellen-Neun 1 %, Eichel-Zehn 1 %, Schellen-Sau 1 %, Schellen-Zehn 1 %'],
   });
 });
 
@@ -137,7 +160,7 @@ const BEFORE = {
 };
 test('while no help is on, every picture is what it was before there was any', () => {
   const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
-  const names = [...helped, ...looked].map(([name]) => name), now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
+  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
     assert.deepEqual([help, ask, flags, tip], [false, null, {}, ''], name);
     return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
   });
@@ -150,7 +173,7 @@ test('after every deal but a Sie there is a review, and of each kind of line one
   const bills = Object.entries(pictures).filter(([, { state }]) => state.bill || state.stage === 'thrown');
   assert.deepEqual(bills.filter(([, { held }]) => !held.decided).map(([name]) => name), ['bill-sie']);
   assert.ok(Object.values(pictures).every(({ state, held }) => !held.decided || state.bill || state.stage === 'thrown'), 'and none before it is over');
-  const open = Object.values(LOOKED_BACK.BillSheet).map(({ state: { bill, view }, held }) => { const { what, count } = bill.parts[held.price]; return `${partMeans(what, bill)}${what === 'laufende' ? view.trumps.slice(0, count).length : ''}`; });
+  const open = Object.values(LOOKED_BACK.BillSheet).map(({ state: { bill, view }, held }) => { const { what, count } = bill.parts[held.part]; return `${partMeans(what, bill)}${what === 'laufende' ? view.trumps.slice(0, count).length : ''}`; });
   assert.deepEqual(open, ['Der Grundpreis.', 'Die Spieler haben keine 31 Augen.', 'Die höchsten Trümpfe ohne Lücke auf einer Seite:3', 'Die Gegenspieler haben keine 30 Augen und keinen Stich.', 'Die höchsten Trümpfe ohne Lücke auf einer Seite:14']);
 });
 
