@@ -600,6 +600,21 @@ mod tests {
         );
     }
 
+    /// Every open card of a thousand deals, as counting leaves it or changes it. If this number changes, the strong opponents play other cards than those
+    /// they were measured with, and so do the tips.
+    #[test]
+    fn counting_at_the_table_always_gives_the_same_cards() {
+        let (mut sum, mut changed) = (0u64, 0);
+        late(1_000, 0, |game, _| {
+            for card in cards(game.legal() as u32) {
+                let better = counted(game, card);
+                sum = sum.wrapping_mul(0x0100_0000_01b3) ^ u64::from(better);
+                changed += u32::from(better != card);
+            }
+        });
+        assert_eq!((sum, changed), (15_478_161_852_022_808_929, 4_688));
+    }
+
     #[test]
     fn a_single_card_is_left_as_it_is() {
         let game = after(
