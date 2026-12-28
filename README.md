@@ -101,6 +101,16 @@ from playing against itself alone, and has found most of them by itself, so that
 - but it passes with a weak hand, of three trumps or fewer or of four and hardly a high one, only 75 %, seeks the called Sau 42 %, and has run away with her in 2 of
   9 cases.
 
+## An evening with real cards
+
+Under "Hilfe" the page also has the bill for a game that was played at another table, with real cards: "Abrechnung". One taps in who played, what and with
+whom, the points of that side, the Laufende and what else counts, and there stands at once what the game costs and what each of the four gets for it. Once it is
+written down it is in their totals, and the last ten games can be taken back. All of that stays in the browser, apart from the evening against the computer, and
+needs no network and no connection.
+
+What a game costs, what is still missing and what cannot have been comes from the engine alone (`engine/schafkopf-core/src/price.rs`), by the same function that
+settles the deals of the game, so there is no second tariff. A test holds it to every bill of 500 deals and to the examples of [RULES.md](RULES.md).
+
 ## Licence
 
 GNU Affero General Public License, version 3 or later; see [LICENSE](LICENSE). The layers of Mortal's network are Equim-chan's, under the

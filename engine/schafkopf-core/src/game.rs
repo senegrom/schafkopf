@@ -102,6 +102,23 @@ pub struct Item {
     pub times: i32,
 }
 
+/// All that a game is paid by, whoever knows it: the engine of a deal of its own, or those who have played with real cards (`price`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Played {
+    pub contract: Contract,
+    pub declarer: usize,
+    pub partner: Option<usize>,
+    /// What the declarers took, and what the others took.
+    pub points: [u32; 2],
+    pub tricks: [u8; 2],
+    /// The run of trumps from the highest down, whichever side had it (R48).
+    pub runs: u8,
+    /// How many have knocked (X1).
+    pub knocks: u8,
+    pub kontra: bool,
+    pub re: bool,
+}
+
 /// What a deal comes to, and why.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Bill {
@@ -600,55 +617,33 @@ impl Game {
 
     /// What the deal comes to, once it is over (R44 to R58, X1). There is no bill for one that was thrown in.
     pub fn bill(&self) -> Option<Bill> {
-        let contract = self.contract.filter(|_| self.phase == Phase::Over)?;
+        if self.phase != Phase::Over || self.contract.is_none() {
+            return None;
+        }
         let side = |ours: bool| (0..4).filter(move |seat| self.declares(*seat) == ours);
         let points = [true, false].map(|ours| side(ours).map(|seat| self.taken[seat]).sum::<u32>());
         let tricks = [true, false].map(|ours| side(ours).map(|seat| self.won[seat]).sum::<u8>());
-        Some(self.bill_for(contract, points, tricks))
-    }
-
-    /// The bill if the declarers and the others end with these points and tricks.
-    fn bill_for(&self, contract: Contract, points: [u32; 2], tricks: [u8; 2]) -> Bill {
-        let won = if contract.tout { tricks[0] == 8 } else { contract.kind == Kind::Sie || points[0] >= 61 };
-        // The declarers are out of Schneider with 31 points, the others with 30 (R46).
-        let schneider = if won { points[0] >= 91 } else { points[0] <= 30 };
-        let schwarz = if won { tricks[0] == 8 } else { tricks[0] == 0 };
-        let parts = self.parts(contract, schneider, schwarz);
-        let value = parts.iter().map(|part| part.value).sum::<i32>() * parts.iter().map(|part| part.times).product::<i32>();
-        let each = if won { value } else { -value };
-        let share = if self.partner.is_none() { 3 } else { 1 };
-        let paid = std::array::from_fn(|seat| if self.declares(seat) { share * each } else { -each });
-        Bill { won, points, tricks, parts, value, paid }
+        Some(bill_for(&self.rules, &self.played(points, tricks)))
     }
 
     /// What this seat gets if the declarers end with these points and tricks.
     pub fn paid(&self, seat: usize, points: u32, tricks: u8) -> i32 {
-        let contract = self.contract.expect("a game is named before it is counted");
-        self.bill_for(contract, [points, 120 - points], [tricks, 8 - tricks]).paid[seat]
+        bill_for(&self.rules, &self.played([points, 120 - points], [tricks, 8 - tricks])).paid[seat]
     }
 
-    /// What the price of this deal is made of.
-    fn parts(&self, contract: Contract, schneider: bool, schwarz: bool) -> Vec<Item> {
-        let Rules { ruf, solo, extra, .. } = self.rules;
-        let sie = contract.kind == Kind::Sie;
-        // Neither counts in a Tout (R54), nor in a Sie, of which no card is played (R25).
-        let counted = !contract.tout && !sie;
-        let runs = self.runs();
-        let knocks = self.knocked.iter().filter(|knocked| **knocked).count() as u8;
-        let adds = |what, count: u8, each: i32| Item { what, count, value: i32::from(count) * each, times: 1 };
-        let multiplies = |what, count: u8, times: i32| Item { what, count, value: 0, times };
-        let parts = [
-            (true, adds(Part::Game, 1, if matches!(contract.kind, Kind::Ruf(_)) { ruf } else { solo })),
-            (counted && schneider, adds(Part::Schneider, 1, extra)),
-            (counted && schwarz, adds(Part::Schwarz, 1, extra)),
-            (runs >= contract.runs_from(), adds(Part::Laufende, runs, extra)),
-            (contract.tout, multiplies(Part::Tout, 1, 2)),
-            (sie, multiplies(Part::Sie, 1, 4)),
-            (knocks > 0, multiplies(Part::Klopfen, knocks, 1 << knocks)),
-            (self.kontra.is_some(), multiplies(Part::Kontra, 1, 2)),
-            (self.re.is_some(), multiplies(Part::Re, 1, 2)),
-        ];
-        parts.into_iter().filter(|(applies, _)| *applies).map(|(_, part)| part).collect()
+    /// The deal as it is paid if the declarers and the others end with these points and tricks.
+    fn played(&self, points: [u32; 2], tricks: [u8; 2]) -> Played {
+        Played {
+            contract: self.contract.expect("a game is named before it is counted"),
+            declarer: self.declarer.expect("whoever has named it plays it"),
+            partner: self.partner,
+            points,
+            tricks,
+            runs: self.runs(),
+            knocks: self.knocked.iter().filter(|knocked| **knocked).count() as u8,
+            kontra: self.kontra.is_some(),
+            re: self.re.is_some(),
+        }
     }
 
     /// Ends the deal with what everybody gets.
@@ -656,6 +651,44 @@ impl Game {
         self.phase = Phase::Over;
         self.payment = self.bill().expect("only a game that was played is settled").paid;
     }
+}
+
+/// What a game comes to (R44 to R58, X1). There is no other tariff, neither for a deal of the program nor for a game with real cards.
+pub fn bill_for(rules: &Rules, played: &Played) -> Bill {
+    let Played { contract, declarer, partner, points, tricks, .. } = *played;
+    let won = if contract.tout { tricks[0] == 8 } else { contract.kind == Kind::Sie || points[0] >= 61 };
+    // The declarers are out of Schneider with 31 points, the others with 30 (R46).
+    let schneider = if won { points[0] >= 91 } else { points[0] <= 30 };
+    let schwarz = if won { tricks[0] == 8 } else { tricks[0] == 0 };
+    let parts = parts(rules, played, schneider, schwarz);
+    let value = parts.iter().map(|part| part.value).sum::<i32>() * parts.iter().map(|part| part.times).product::<i32>();
+    let each = if won { value } else { -value };
+    let share = if partner.is_none() { 3 } else { 1 };
+    let paid = std::array::from_fn(|seat| if seat == declarer || Some(seat) == partner { share * each } else { -each });
+    Bill { won, points, tricks, parts, value, paid }
+}
+
+/// What the price of a game is made of.
+fn parts(rules: &Rules, played: &Played, schneider: bool, schwarz: bool) -> Vec<Item> {
+    let Rules { ruf, solo, extra, .. } = *rules;
+    let Played { contract, runs, knocks, kontra, re, .. } = *played;
+    let sie = contract.kind == Kind::Sie;
+    // Neither counts in a Tout (R54), nor in a Sie, of which no card is played (R25).
+    let counted = !contract.tout && !sie;
+    let adds = |what, count: u8, each: i32| Item { what, count, value: i32::from(count) * each, times: 1 };
+    let multiplies = |what, count: u8, times: i32| Item { what, count, value: 0, times };
+    let parts = [
+        (true, adds(Part::Game, 1, if matches!(contract.kind, Kind::Ruf(_)) { ruf } else { solo })),
+        (counted && schneider, adds(Part::Schneider, 1, extra)),
+        (counted && schwarz, adds(Part::Schwarz, 1, extra)),
+        (runs >= contract.runs_from(), adds(Part::Laufende, runs, extra)),
+        (contract.tout, multiplies(Part::Tout, 1, 2)),
+        (sie, multiplies(Part::Sie, 1, 4)),
+        (knocks > 0, multiplies(Part::Klopfen, knocks, 1 << knocks)),
+        (kontra, multiplies(Part::Kontra, 1, 2)),
+        (re, multiplies(Part::Re, 1, 2)),
+    ];
+    parts.into_iter().filter(|(applies, _)| *applies).map(|(_, part)| part).collect()
 }
 
 #[cfg(test)]
