@@ -96,7 +96,7 @@ pub(crate) struct Table {
     known: Vec<Known>,
     /// How far a number is shifted to be a place among those.
     shift: u32,
-    /// How many positions have been looked at, and how many may be. After that nothing that is said here counts.
+    /// How many positions have been looked at, and how many may be. Beyond that whatever is said here is wrong, and soon said.
     looked: u32,
     limit: u32,
     /// For each number of tricks that are left, when each card was the last to settle a position by being led.
@@ -105,11 +105,15 @@ pub(crate) struct Table {
 
 impl Table {
     pub(crate) fn new(contract: Contract, room: u32, limit: u32) -> Table {
-        let mut order: [Card; 32] = std::array::from_fn(|card| card as Card);
-        order.sort_by_key(|card| (contract.trumps() & bit(*card) == 0, contract.group(*card), Reverse(contract.power(*card))));
-        let mut number = [0; 32];
-        for (at, card) in order.iter().enumerate() {
-            number[*card as usize] = at as Card;
+        // How far down a card stands. Its number is how many stand above it: the library's way to sort them would take 5 kB of the page's module.
+        let depth: [i32; 32] = std::array::from_fn(|card| {
+            let kind = if contract.trumps() & bit(card as Card) != 0 { 0 } else { 1 + card as i32 / 8 };
+            100 * kind - i32::from(contract.power(card as Card))
+        });
+        let number = depth.map(|own| depth.iter().filter(|other| **other < own).count() as Card);
+        let mut order = [0; 32];
+        for (card, number) in number.iter().enumerate() {
+            order[*number as usize] = card as Card;
         }
         let mut table = Table {
             number,
@@ -205,7 +209,7 @@ impl Table {
     fn exactly(&mut self, start: Start, card: Card, guess: i32) -> i32 {
         let Start { left, lying, marks, .. } = start;
         let (mut least, mut most, mut value) = (0, ALL, guess);
-        while least < most && self.looked <= self.limit {
+        while least < most {
             let high = value.max(least + 1);
             value = self.play(left, lying, marks, card, high - 1, high);
             if value < high {
@@ -250,9 +254,6 @@ impl Table {
             return if i32::from(known.least) >= high { known.least } else { known.most }.into();
         }
         let value = self.follow(left, Lying { turn: usize::from(marks & 3), ..Lying::default() }, marks, low, high);
-        if self.looked > self.limit {
-            return value;
-        }
         if value > low {
             known.least = value as u8;
         }
