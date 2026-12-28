@@ -76,7 +76,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
       return advise(asked => network.ratings(asked, how), seen);
     },
     reckoner: { reached(kept, step, signal) { ask('reckoner', { cards: kept.cards, step }); return page.reckoner.reached(kept, step, signal); } },
-    status: () => network.status, net: 'large', deals: page.deals,
+    status: () => network.status, net: 'large', needs() {}, deals: page.deals,
     onChange(review) { page.review = review; onReview(review, page); },
   }, Review);
   network.onStatus = () => { if (page.session) page.look(); };

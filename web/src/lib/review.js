@@ -130,10 +130,10 @@ export class Reviewer {
     end.free();
     // A deal that could not be kept is the last one that was played.
     const all = this.#parts.deals.all(), at = all.findIndex(other => isSame(other, kept)), [older, newer] = at < 0 ? [all, []] : [all.slice(0, at), all.slice(at + 1)];
-    const known = all[at]?.found ?? kept.found;
+    const known = all[at]?.found ?? kept.found, net = known?.net ?? null, decisions = steps.map((step, nth) => decisionOf(review, step, nth, known?.steps?.length === steps.length ? known.steps[nth] : null));
+    if (net !== this.#parts.net || decisions.some(({ said }) => !said)) this.#parts.needs();
     const open = this.#open = {
-      kept, review, over, bill, decisions: steps.map((step, nth) => decisionOf(review, step, nth, known?.steps?.length === steps.length ? known.steps[nth] : null)), net: known?.net ?? null,
-      from, on: null, isLate: false, timer: undefined, earlier: older.findLast(other => this.has(other)) ?? null, later: newer.find(other => this.has(other)) ?? null,
+      kept, review, over, bill, decisions, net, from, on: null, isLate: false, timer: undefined, earlier: older.findLast(other => this.has(other)) ?? null, later: newer.find(other => this.has(other)) ?? null,
       question: null, count: null, isNew: false, stands: '',
     };
     this.#goOn(open);

@@ -26,7 +26,7 @@
   const since = performance.now();
   const go = (by: -1 | 1, isOpen: boolean) => (event: MouseEvent) => { if (isOpen && !cameTooSoon(event, since)) ongo(by); };
   /** That button goes as soon as it has done its work, and would take the focus with it. */
-  const load = (event: MouseEvent) => { (event.currentTarget as HTMLElement).closest('dialog')?.focus({ preventScroll: true }); onload(); };
+  const load = (event: MouseEvent) => { if (cameTooSoon(event, since)) return; (event.currentTarget as HTMLElement).closest('dialog')?.focus({ preventScroll: true }); onload(); };
   const BY: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
   function key(event: KeyboardEvent) {
     const by = BY[event.key];

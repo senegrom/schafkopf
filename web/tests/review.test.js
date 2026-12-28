@@ -26,7 +26,7 @@ const LARGE = '904600c3960f', NEXT = '0123456789ab';
  * reckoner was given. */
 function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), net = LARGE, Engine = Review, onChange = () => {} } = {}) {
   const clock = clockFor(t), ats = [], page = {
-    clock, deals, network, reckoner: new MadeUpReckoner(), told: [], reviewer: null,
+    clock, deals, network, needs: 0, reckoner: new MadeUpReckoner(), told: [], reviewer: null,
     get now() { return page.told.at(-1) ?? null; },
     get asked() { return ats.map(at => page.now.steps.findIndex(step => step.at === at)); },
     get counted() { return page.reckoner.asked.map(({ step }) => step); },
@@ -37,7 +37,7 @@ function lookBack(t, { deals = new Deals(browser().window()), network = new Made
   page.reviewer = new Reviewer({
     // Asked for the game that it would be, the KI is not given the deal itself.
     advise(seen, how) { if (seen.record) ats.push(seen.record().moves.length); return advise(asked => network.ratings(asked, how), seen); },
-    status: () => network.status, net, reckoner: page.reckoner, deals, onChange(reviewed) { page.told.push(reviewed); onChange(reviewed, page); },
+    status: () => network.status, net, needs() { page.needs += 1; }, reckoner: page.reckoner, deals, onChange(reviewed) { page.told.push(reviewed); onChange(reviewed, page); },
   }, Engine);
   network.onStatus = () => page.reviewer.look();
   return page;
@@ -102,7 +102,7 @@ test('the review shows of every deal in the gallery what stands there, and all o
     told.length = 0;
     // As the table hands it over, with nothing found.
     reviewer.open(kept);
-    assert.deepEqual([told.length, page.questions, page.clock.timers], [1, questions, 0], 'nothing is asked or counted twice');
+    assert.deepEqual([told.length, page.questions, page.clock.timers, page.needs], [1, questions, 0, 1], 'nothing is asked or counted twice, and nobody wants the KI for it');
     assertAlike(page.now, wanted, `${name} again`);
     reviewer.close();
     t.mock.restoreAll();
@@ -286,7 +286,7 @@ test('what another network has said is asked anew, and what was counted stands; 
   // A new version of the game brings another one.
   for (const answers of [0, 1]) {
     const next = version(NEXT);
-    assert.deepEqual([likes(next), next.now.steps.map(({ reached }) => reached), next.questions], [none, REACHED, [1, 0]]);
+    assert.deepEqual([likes(next), next.now.steps.map(({ reached }) => reached), next.questions, next.needs], [none, REACHED, [1, 0], 1]);
     assert.deepEqual([next.asked, next.now.steps[0].hand.game.kind], [[0], 'ruf']);
     for (let answer = 0; answer < answers; answer += 1) await say(next, { [WEITER]: 1 });
     next.reviewer.close();
@@ -597,6 +597,7 @@ test('whatever stands in the storage in place of what was found is found anew, a
   const page = openAt(t, TWELVE), { deals, reviewer } = page, { kept } = TWELVE, step = 4;
   await answerAll(page, TWELVE);
   reviewer.close();
+  assert.equal(page.needs, 1);
   const [{ found }] = deals.all(), entry = found.steps[step], all = page.questions;
   const damaged = more => ({ ...found, steps: found.steps.map((one, nth) => (nth === step ? more && { ...entry, ...more } : one)) });
   const open = wrong => { deals.found(kept, wrong); reviewer.open(kept); const { now } = page, asks = page.network.left.length, counts = page.reckoner.left.length; reviewer.close(); return { now, asks, counts }; };

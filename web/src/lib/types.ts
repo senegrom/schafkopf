@@ -284,8 +284,9 @@ export interface Reviewed { kept: Kept; over: View; bill: Bill | null; steps: Ju
 /** Goes through a deal that is over (review.js): asks the KI about every decision and has every card counted out, the step on show first, and tells of each
  * change; null once it is closed. */
 export declare class Reviewer {
-  /** `status` is that of the large network, and `net` its name as in `Found`. `Engine` is another one than that of the page, for the tests. */
-  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
+  /** `status` is that of the large network, and `net` its name as in `Found`; `needs` is told as a deal is opened of which that has not said everything yet. `Engine` is
+   * another one than that of the page, for the tests. */
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; needs(): void; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
     onChange(reviewed: Reviewed | null): void }, Engine?: typeof Review);
   /** Whether you had anything to decide in this deal. */
   has(kept: Kept): boolean;

@@ -191,6 +191,9 @@ test('for a deal that is looked back at the large network comes by itself where 
     assert.equal(it.back, 'loading', 'for a moment nobody knows whether it is there');
     await settled();
     assert.deepEqual([it.back, it.alive, it.stands[1]], [OFFERED, table, 'off'], 'nothing is loaded before somebody says so');
+    const { length } = at.asked;
+    await it.lookBack();
+    assert.deepEqual([it.back, at.asked.length], [OFFERED, length], 'another deal needs it too, and it is known how that stands');
     it.networks.bring();
     await settled();
     assert.deepEqual([it.back, it.networks.review.part, it.alive], ['loading', .5, ['large', ...table]]);

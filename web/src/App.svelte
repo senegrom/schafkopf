@@ -54,7 +54,7 @@
   // A deal that is over is kept, and can be looked back at from its bill or from the table on which it was thrown in, where that ends again. The KI is asked as for a
   // tip, by what you knew then, and what the cards come to with open hands is counted out beside the page.
   const deals = new Deals(storage), reckoner = new Reckoner();
-  const reviewer = new Reviewer({ advise: ki, status: () => networks.review, net: FILES.large.sha256.slice(0, 12), reckoner, deals, onChange: lookedBack });
+  const reviewer = new Reviewer({ advise: ki, status: () => networks.review, net: FILES.large.sha256.slice(0, 12), needs: () => networks.lookBack(true), reckoner, deals, onChange: lookedBack });
   const under = (): Open => (now?.bill ? 'bill' : null), wayBack = new WayBack(() => openSheet(under()));
   /** Another step, or more that is known of it. The card that you ask about goes with its step. */
   function lookedBack(review: Reviewed | null) {
@@ -122,9 +122,9 @@
     note = '';
     change({ sheet });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
-    // The phone's own way back closes the review and not the game. The KI is there for as long as that is open.
-    if (kept) { wayBack.open(); networks.lookBack(true); reviewer.open(kept); }
-    if (isLeft) { wayBack.close(); reviewer.close(); networks.lookBack(false); }
+    // The phone's own way back closes the review and not the game. What that has needed is let go with it.
+    if (kept) { wayBack.open(); reviewer.open(kept); }
+    if (isLeft) { wayBack.close(); reviewer.close(); reckoner.stop(); networks.lookBack(false); }
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
   }
 

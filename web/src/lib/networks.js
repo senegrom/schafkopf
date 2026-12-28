@@ -91,10 +91,11 @@ export class Networks {
     this.#parts.onChange();
   }
 
-  /** You look back at a deal, or have closed it again. For that the large one comes by itself where it is on the device. Anywhere else it is a download, which is for
-   * you to say.
+  /** You look back at a deal that needs the large one, or have closed it again. For that it comes by itself where it is on the device. Anywhere else it is a download,
+   * which is for you to say.
    * @param {boolean} isOpen */
   async lookBack(isOpen) {
+    if (isOpen && this.#back !== 'closed') return;
     this.#back = !isOpen ? 'closed' : this.#needed.includes('large') ? 'needed' : 'sought';
     if (!isOpen) this.#letGo();
     this.#parts.onChange();
