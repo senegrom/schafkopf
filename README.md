@@ -4,8 +4,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 <https://senegrom.github.io/schafkopf/>.
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
-- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; the last
-  tricks counted out; and two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever
+- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; cards
+  counted out; and two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever
   the network does not come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
@@ -34,34 +34,52 @@ npm run verify      # all that GitHub checks of the page before main is publishe
 
 ## The strong opponents
 
-The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.3 million,
-`stark`, whose 53 MB are loaded only by those who choose it, or tips. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
+The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 27.2 million,
+`stark`, whose 55 MB are loaded only by those who choose it, or tips. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
 layers that weigh what both say of every move. It sees what its player knows, planes made by `engine/schafkopf-core/src/observe.rs`, and plays the open
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
-is surely with whom. They came later, and the two networks in the page learned from the first 205. Both learned from nothing, by playing at all four seats,
-the small one 820,000 deals and the large one 3.7 million so far, with a judge beside them that saw every hand and said what each move was worth. This is
-what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
+is surely with whom. The large network sees all of them, the small one the first 205. Both learned from nothing, by playing at all four seats, the small one
+820,000 deals and the large one 5.5 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
+theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
 
 | | small | large | give or take |
 |---|---|---|---|
-| alone against three of the plain player | 6.8 | 7.9 | 0.4 |
-| alone against three of the careful one | 5.5 | 7.3 | 0.4 |
-| two of each at one table | −2.9 | 2.9 | 0.2 |
+| alone against three of the plain player | 6.8 | 8.3 | 0.4 |
+| alone against three of the careful one | 5.5 | 7.8 | 0.4 |
+| two of each at one table | −3.4 | 3.4 | 0.2 |
 
-Neither of them counts, so in the page the engine does from the fifth trick on (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the
-player knows, plays each to its end with all hands open, and takes another card where that is paid better. Nothing else ever takes the place of what the large
-one rates highest (`web/src/lib/advise.js`). The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a
-table would. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth
-as much the higher one is not thrown away; and with three trumps or fewer, or with four and no Ober, it calls no Sau but says "Weiter", which costs it nothing
-and spares its partner. With all this the small one wins 3.3 points a deal against three of itself without it, and 8.3 against three of the careful player.
-The large one won 8.7 against those, and 2.0 against three of the small one, while it still had these rules beside it as well; with the counting alone it was
-not measured. All of these are right to 0.4.
+Neither of them counts, so in the page the engine does: it draws deals that fit what the player knows, plays each to its end with all hands open, and takes
+another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
+(`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the third trick,
+and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). Nothing else ever takes the place of what the large one rates
+highest (`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
+
+| | against | | give or take |
+|---|---|---|---|
+| from the fifth trick on, over 16 deals that the network finds likely | over any 16 that fit | 0.62 | 0.10 |
+| the same from the fourth trick on | from the fifth over any 16 | 1.00 | 0.14 |
+| the same over 64 deals | over 16 | 0.31 | 0.10 |
+| the same from the third trick on, as in the page | from the fourth | 0.54 | 0.26 |
+| the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
+
+A card of the third trick may take a slow phone a second or two, though half of them take TIMES. So the engine that counts them has a worker of its own
+(`web/src/lib/reckoner.js`), and the strong opponents think within the pause that they make anyway. The effort is a number of deals, and of positions for the
+one card in a hundred that would take too long, but never a time: the same position has the same answer on every device. Where the worker does not come, the
+engine on the page counts from the fourth trick on over 16 deals.
+
+The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
+give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
+away; and with three trumps or fewer, or with four and no Ober, it calls no Sau but says "Weiter", which costs it nothing and spares its partner. With all
+this it wins 3.3 points a deal against three of itself without it, and 8.3 against three of the careful player. The large one, as it was after 3.7 million
+deals, with the counting of the small one and these rules, won 8.7 against those and 2.0 against three of the small one. All of these are right to 0.4.
 
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
 python -m neural.web network.onnx web                     # into web/network, its weights at half their size, with deals for the page's tests
-python -m neural.web large.onnx web --as large --deals 3  # the large one, beside the small one
+python -m neural.web large.onnx web --as large --deals 3  # the large one, beside the small one, and what counting makes of its cards
+python -m neural.counted web                              # cards that the training's library counts out, for the page's engine to find the same
+python -m neural.duel runs/full/mean.pt --counting 3 64 --against runs/full/mean.pt --its-counting 4 16   # what more counting brings
 ```
 
 The page loads each that it needs in a worker of its own with ONNX Runtime, built with only the operators that such networks need, once for all; both files are
@@ -73,15 +91,15 @@ were used last. Until they are there, and wherever they fail, the careful player
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
-A tip is the move that the large network rates highest, whoever your opponents are, and from the fifth trick on what counting makes of it. The strong ones move
+A tip is the move that the large network rates highest, whoever your opponents are, and from the third trick on what counting makes of it. The strong ones move
 by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
 on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
 the network would have passed, has to name a game with a hand for which it has never learned to.
 
-Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 53 MB, and
+Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 55 MB, and
 is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
-or more, where you play before your tip has come. Your own time for Kontra waits for a tip.
+or more, where you play before your tip has come; what is being counted out for you is given up at once. Your own time for Kontra waits for a tip.
 
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
 is. Beside that stands how much the network is for each move, and where a card was counted out.

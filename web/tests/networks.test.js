@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { wasCutOff } from '../src/lib/heavy-start.js';
 import { Networks } from '../src/lib/networks.js';
+import { adviceFrom } from '../src/lib/advise.js';
 import { helped, opponents, strong } from '../src/lib/players.js';
 import { cacheStorage } from './fixtures/cache-storage.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { Deal } from './fixtures/engine.js';
 import { chance, sitDown } from './fixtures/evening.js';
+import { leaves, MadeUpReckoner } from './fixtures/made-up-reckoner.js';
 import { MadeUpWorker } from './fixtures/made-up-worker.js';
 import { browser } from './fixtures/storage.js';
 
@@ -205,10 +207,10 @@ async function evening(t, { opponent, tips, large = {}, during = () => {} }) {
   t.mock.method(Math, 'random', chance(5));
   const seen = [], moves = [], gives = { onStatus() {} }, it = page(t, { opponent, tips, plans: { network: [{ ms: 60 }], large: [{ ms: 60, rate: first, ...large }, { rate: first }, { rate: first }] }, onChange: () => gives.onStatus() });
   Object.defineProperty(gives, 'status', { get: () => it.networks.tips });
-  gives.ratings = (asked, how) => it.networks.large.ratings(asked, how);
+  gives.answer = (asked, how) => it.networks.large.answer(asked, how);
   it.networks.serve();
   await settled();
-  const player = opponents(() => it.settings.opponent, { gross: strong(it.networks.large), klein: helped(it.networks.small) });
+  const player = opponents(() => it.settings.opponent, { gross: strong(adviceFrom({ network: it.networks.large, reckoner: new MadeUpReckoner(leaves) })), klein: helped(it.networks.small) });
   const table = await sitDown(it.clock, { players: [null, player, player, player], network: gives, tips, pace: 'flott', random: chance(3), Deal, onTip: tip => { if (tip) seen.push(tip); } });
   let known = '';
   for (let ms = 0; ms < 120_000; ms += 20) {

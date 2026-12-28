@@ -1,13 +1,15 @@
 /** The session with everything that can happen to it in any order: time passes, you act, tap, open sheets, leave the page and come back to it, load it
  * again or open it twice; the players answer at once, late, in the wrong order or not at all. So do the networks, the small one that plays for the others and
- * the large one that does too, or gives you tips: they come and go, tips are switched on and off, and you ask for one at any time. After each step the rules
+ * the large one that does too, or gives you tips, and whoever counts its cards out: they come and go, tips are switched on and off, and you ask for one at any time. After each step the rules
  * hold that must never break, and in the end the game still goes on. An evening's number is all its chance, so one that fails can be played again. */
 import assert from 'node:assert/strict';
+import { adviceFrom } from '../../src/lib/advise.js';
 import { helped, strong } from '../../src/lib/players.js';
 import { moveOf, show } from '../../src/lib/screen.js';
 import { settled } from './clock.js';
 import { assertSaved, chance, HELD, sitDown } from './evening.js';
 import { MadeUpNetwork } from './made-up-network.js';
+import { MadeUpReckoner } from './made-up-reckoner.js';
 import { browser } from './storage.js';
 
 const STEPS = 150, STEP = 50;
@@ -58,15 +60,15 @@ export async function walk(clock, evening, seen, Deal) {
   });
   const mixed = (deal, signal) => (random() < 0.5 ? quick(deal) : slow(deal, signal));
   /** The networks of the page play, the large or the small one, unless the simple opponents are chosen. */
-  const network = ({ settings, network, small }) => (deal, signal) => ({ gross: strong(network), klein: helped(small), einfach: quick })[settings.opponent](deal, signal);
+  const network = ({ settings, network, small, reckoner }) => (deal, signal) => ({ gross: strong(adviceFrom({ network, reckoner })), klein: helped(small), einfach: quick })[settings.opponent](deal, signal);
   const players = [1, 2, 3].map(() => pick([quick, quick, mixed, slow, network, network]));
 
   /** Opens a window. Its first picture has nothing before it. */
   async function open() {
     const [large, small] = [1, 2].map(() => new MadeUpNetwork(pick(['ready', 'ready', 'ready', 'ready', 'loading', 'failed']), { isDeaf: evening % 4 === 0 }));
-    const mine = { settings: { opponent: 'klein' }, network: large, small };
+    const mine = { settings: { opponent: 'klein' }, network: large, small, reckoner: new MadeUpReckoner() };
     let page = null;
-    page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? (deal, signal) => network(mine)(deal, signal) : player))], network: large, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal,
+    page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? (deal, signal) => network(mine)(deal, signal) : player))], network: large, reckoner: mine.reckoner, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal,
       onChange: held(state => { if (page) watch(page, state); }), onTip: held(onTip) });
     Object.assign(page, { small, held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), asks: { at: page.state.at, open: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false });
     mine.settings = page.settings;
@@ -139,7 +141,7 @@ export async function walk(clock, evening, seen, Deal) {
   // ---- The tips.
 
   /** The questions for a tip that this page waits for. */
-  const asked = page => page.network.left.filter(({ rank, signal }) => rank === 1 && !signal.aborted);
+  const asked = page => [...page.network.left, ...page.reckoner.left].filter(({ rank, signal }) => rank === 1 && !signal.aborted);
 
   /** What is told of a tip is for the position on the screen. One that is there says what can be done, and is kept with the deal. */
   function onTip(tip, page) {
@@ -158,7 +160,7 @@ export async function walk(clock, evening, seen, Deal) {
       assert.deepEqual([shares.some(share => share.move === move), shares[0].move], [true, alone]);
       assert.ok(Math.abs(shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
       assert.equal(by === 'ki', move === alone);
-      if (by !== 'ki') assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 3, 'nothing but counting puts another card in place of the network\'s');
+      if (by !== 'ki') { count('counted out'); assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 1, 'nothing but counting puts another card in place of the network\'s'); }
     }
     assert.ok(tip.second === null || tip.second === advice.shares[1].move && advice.by === 'ki');
     assert.deepEqual(advice.shares.map(({ move }) => move).toSorted(byNumber), open.toSorted(byNumber));
@@ -195,8 +197,10 @@ export async function walk(clock, evening, seen, Deal) {
   }
 
   const alive = () => pages.filter(page => page.isOpen && !page.told.includes('conflict'));
-  /** The questions that wait for an answer of either network. */
-  const waiting = ({ network, small }) => [...network.left, ...small.left];
+  /** The questions that wait for an answer of either network, or of whoever counts. */
+  const waiting = ({ network, small, reckoner }) => [...network.left, ...small.left, ...reckoner.left];
+  /** Counting leaves the network's first card, or it plays any other. */
+  const counted = ({ order: [first, second = null, ...others] }) => (random() < 0.5 ? { card: first, second: pick([second, null]) } : { card: pick([second ?? first, ...others]), second: null });
   /** Nobody is waited for, neither you nor one of the others. */
   const isIdle = page => !page.state.choices.length && !page.held.size && page.state.stage !== 'bill'
     && ![...thinking, ...waiting(page).filter(({ rank }) => rank === 0)].some(({ signal }) => !signal.aborted);
@@ -259,6 +263,10 @@ export async function walk(clock, evening, seen, Deal) {
       if (signal.aborted) count('late answer');
       else if (alive().some(page => page.held.size)) count('held answer');
       if (hasFailed) count('failed answer');
+      if (one.order) {
+        if (hasFailed) one.fail(pick(['late', 'failed'])); else one.say(counted(one));
+        return;
+      }
       if (one.say) {
         const favourite = any(one.open);
         if (hasFailed) one.fail(pick(['late', 'late', new Error('lost')])); else one.say({ [favourite]: .7, [pick(one.open)]: .1 + .2 * random() });
@@ -367,7 +375,7 @@ export async function walk(clock, evening, seen, Deal) {
   for (let step = 0; page.state.deal < deal + 2; step += 1) {
     assert.ok(step < 2000, `it goes on from ${page.state.stage}, ${page.state.view.phase}`);
     for (const { resolve, move: answer } of thinking.splice(0)) resolve(answer);
-    for (const question of waiting(page)) question.say({ [any(question.open)]: 1 });
+    for (const question of waiting(page)) question.say(question.order ? counted(question) : { [any(question.open)]: 1 });
     await settled();
     await acts.time(page, 3200);
     if (page.state.choices.length) acts.choose(page);

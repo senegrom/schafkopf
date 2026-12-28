@@ -4,13 +4,21 @@
 use std::cmp::Reverse;
 use std::fmt::Debug;
 
+use schafkopf_core::count::{self, Effort};
 use schafkopf_core::facts::Does;
 use schafkopf_core::observe::{observe, CARDS, PLANES};
 use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
+/// What the strong opponents and the tips have counted out in the engine's worker: their cards from the third trick on, each over 64 deals, or over fewer
+/// where these take more than so many positions, as with one in three hundred cards of the third trick. All of these are numbers and no time, so that the
+/// same position has the same answer on every device.
+const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 4_000_000 };
+/// What is wrong with other numbers than a network has for the other hands.
+const NO_HANDS: &str = "those are not three numbers for each card";
+
 /// What the table has agreed on, as the page writes it.
-#[derive(Deserialize)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Agreed {
     farbwenz: bool,
@@ -28,6 +36,13 @@ impl From<Agreed> for Rules {
     fn from(agreed: Agreed) -> Rules {
         let Agreed { farbwenz, geier, kontra, partner_re, klopfen, ruf, solo, extra } = agreed;
         Rules { farbwenz, geier, kontra, partner_re, klopfen, ruf: ruf.into(), solo: solo.into(), extra: extra.into() }
+    }
+}
+
+impl From<Rules> for Agreed {
+    fn from(rules: Rules) -> Agreed {
+        let Rules { farbwenz, geier, kontra, partner_re, klopfen, ruf, solo, extra } = rules;
+        Agreed { farbwenz, geier, kontra, partner_re, klopfen, ruf: ruf as u16, solo: solo as u16, extra: extra as u16 }
     }
 }
 
@@ -96,7 +111,7 @@ pub struct View {
     repeats: bool,
     dealer: usize,
     turn: Option<usize>,
-    hand: Vec<Card>,
+    pub(super) hand: Vec<Card>,
     gap: usize,
     hidden: usize,
     trumps: Vec<Card>,
@@ -143,8 +158,8 @@ pub struct Bill {
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 pub struct Why {
-    pub(super) reason: &'static str,
-    pub(super) suit: Option<u8>,
+    reason: &'static str,
+    suit: Option<u8>,
 }
 
 impl From<Refusal> for Why {
@@ -174,6 +189,20 @@ pub struct Sorted {
 pub struct Record {
     pub(super) cards: Vec<usize>,
     pub(super) moves: Vec<usize>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct Position {
+    pub(super) rules: Agreed,
+    pub(super) cards: Vec<usize>,
+    pub(super) moves: Vec<usize>,
+}
+
+/// The card to be played, and a network's second choice where that would stand as well.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct Best {
+    card: Card,
+    second: Option<Card>,
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
@@ -361,7 +390,7 @@ impl Deal {
         Sorted { hand: in_order(own, contract), gap: (own & trumps).count_ones() as usize, trumps: in_order(trumps, contract) }
     }
 
-    pub(super) fn place(&self, seat: usize) -> usize {
+    fn place(&self, seat: usize) -> usize {
         (seat + 4 - self.seat) % 4
     }
 
@@ -500,12 +529,40 @@ impl Deal {
     }
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
-    /// last tricks, if counting finds that it is paid more.
-    pub fn counted(&self, order: &[usize]) -> Result<usize, String> {
+    /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
+    /// deals that are counted out are the likely ones, and one trick more is counted.
+    pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
         let first = *order.first().ok_or("there is no move")?;
         let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
         let open: Vec<Card> = order.iter().filter(|action| is_card(action)).map(|card| *card as Card).collect();
-        Ok(if is_card(&first) { endgame::counted(&self.game, &open).into() } else { first })
+        if !is_card(&first) {
+            return Ok(first);
+        }
+        let Some(hands) = hands else { return Ok(endgame::counted(&self.game, &open).into()) };
+        let odds = count::odds(hands).ok_or(NO_HANDS)?;
+        Ok(count::best(&self.game, &open, count::AT_THE_TABLE, Some(&odds)).into())
+    }
+
+    /// The deal for the engine in the worker, where a card of it is to be counted out, as whoever has the turn knows it: the cards that he has not seen lie
+    /// in it as they may, and not as they do. None before the third trick, and where a single card may go.
+    pub fn position(&self) -> Option<Position> {
+        let game = count::as_known(&self.game, EFFORT)?;
+        let known = Deal { game, seat: self.seat, moves: self.moves.clone(), said: vec![], takers: vec![] };
+        let Record { cards, moves } = known.record();
+        Some(Position { rules: self.game.rules.into(), cards, moves })
+    }
+
+    /// What counting makes of a card in such a position. `order` are the open cards in the order in which a network likes them, and `hands` what it says of
+    /// the other hands: a number for each of the three and each card, the larger, the likelier. Without them all deals that fit are as likely.
+    pub fn best(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Best, String> {
+        let open: Vec<usize> = (0..PASS).filter(|card| self.game.phase == Phase::Play && self.game.legal() >> card & 1 == 1).collect();
+        if order.is_empty() || order.len() != open.len() || !open.iter().all(|card| order.contains(card)) {
+            return Err("these are not the open cards".into());
+        }
+        let odds = hands.map(|hands| count::odds(hands).ok_or(NO_HANDS)).transpose()?;
+        let order: Vec<Card> = order.iter().map(|card| *card as Card).collect();
+        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
+        Ok(Best { card, second })
     }
 
     /// The same for a network that needs the rules of thumb beside it: as the last to play also a card that gives the other side less or his own more,
@@ -522,9 +579,14 @@ impl Deal {
         let engine::Bill { won, points, tricks, parts, value, paid } = self.game.bill()?;
         let side = [self.game.declarer, self.game.partner].into_iter().flatten().map(|seat| self.place(seat)).collect();
         let parts = parts.into_iter().map(|part| Item { what: code(part.what), count: part.count, value: part.value, times: part.times }).collect();
+        Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: self.tricks() })
+    }
+
+    /// The tricks that are whole, each with who took it and what it is worth.
+    pub(super) fn tricks(&self) -> Vec<Counted> {
         let worth = |trick: &engine::Trick| trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
-        let all = self.game.tricks.iter().zip(&self.takers).map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) });
-        Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: all.collect() })
+        let whole = self.game.tricks.iter().zip(&self.takers);
+        whole.map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) }).collect()
     }
 }
 
@@ -620,7 +682,7 @@ pub(super) mod tests {
     }
 
     /// The hands named, and the rest dealt out in order to the seats that have too few, as a record holds them.
-    fn table(hands: [&str; 4]) -> Vec<usize> {
+    pub(crate) fn table(hands: [&str; 4]) -> Vec<usize> {
         let hands = hands.map(set);
         let mut rest = cards(!hands.iter().fold(0u32, |all, hand| all | hand));
         let mut dealt = vec![];
@@ -663,16 +725,57 @@ pub(super) mod tests {
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
                     assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
-                    assert_eq!(world.is_thin(), deal.is_thin());
+                    assert_eq!((world.is_thin(), world.position()), (deal.is_thin(), deal.position()));
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
-                    assert!((0..order.len()).all(|at| world.counted(&order[at..]) == deal.counted(&order[at..])));
+                    assert!((0..order.len()).all(|at| world.counted(&order[at..], None) == deal.counted(&order[at..], None)));
+                    // What a network thinks of the hidden hands changes the answer, and where they really lie does not.
+                    let hands: Vec<f32> = (0..96).map(|_| rng.below(1000) as f32 / 200.0).collect();
+                    if deal.moves.len() % 3 == 0 {
+                        assert_eq!(world.counted(&order, Some(&hands)), deal.counted(&order, Some(&hands)));
+                    }
                 }
                 worlds += 1;
                 other_partner += usize::from(world.game.partner != deal.game.partner);
             }
         });
         assert!(worlds > 10_000 && other_partner > 1_000, "{worlds} worlds, in {other_partner} of them another partner");
+    }
+
+    /// The engine in the worker gets another deal than the one on the table, and finds the same card for it.
+    #[test]
+    fn a_position_is_counted_out_elsewhere_as_it_would_be_at_the_table() {
+        let (mut positions, mut other_hands, mut counted, mut changed, mut without) = (0, 0, 0, 0, 0);
+        every_state(|deals, rng| {
+            let deal = &deals[0];
+            let open: Vec<usize> = (0..PASS).filter(|card| deal.game.phase == Phase::Play && deal.game.legal() >> card & 1 == 1).collect();
+            let position = deal.position();
+            assert_eq!(position.is_some(), open.len() > 1 && deal.game.trick >= 2, "after {:?}", deal.moves);
+            let Some(Position { rules, cards, moves }) = position else { return };
+            let known = Deal::restore(rules.into(), 0, &cards, &moves).unwrap();
+            assert_eq!((known.question(), known.game.rules), (deal.question(), deal.game.rules));
+            positions += 1;
+            other_hands += usize::from(known.game.hands != deal.game.hands);
+            // To count takes a moment, so that is done with one of some.
+            if rng.below(40) > 0 {
+                return;
+            }
+            let order = [&open[1..], &open[..1]].concat();
+            let hands: Vec<f32> = (0..96).map(|_| rng.below(100) as f32 / 25.0).collect();
+            for hands in [Some(&hands[..]), None] {
+                let best = deal.best(&order, hands).unwrap();
+                assert_eq!(known.best(&order, hands), Ok(best));
+                assert!(
+                    open.contains(&best.card.into())
+                        && best.second.is_none_or(|second| (usize::from(best.card), usize::from(second)) == (order[0], order[1]))
+                );
+                counted += 1;
+                changed += usize::from(usize::from(best.card) != order[0]);
+                without += usize::from(best.second.is_none());
+            }
+        });
+        assert!(positions > 5_000 && other_hands > 4_000, "{positions} positions, in {other_hands} of them the others hold other cards");
+        assert!(counted > 200 && changed > 40 && without > changed, "{counted} counted, {changed} changed, {without} without a second choice");
     }
 
     #[test]
@@ -762,7 +865,9 @@ pub(super) mod tests {
             for action in 0..ACTIONS {
                 // After this one a network likes all the others, whether they are open or not.
                 let order: Vec<usize> = [action].into_iter().chain(0..ACTIONS).collect();
-                for better in [deal.corrected(action), deal.counted(&order).unwrap()] {
+                let thinks = [1.0; 96];
+                let hands = (action % 7 == deal.moves.len() % 7).then_some(&thinks[..]);
+                for better in [deal.corrected(action), deal.counted(&order, None).unwrap(), deal.counted(&order, hands).unwrap()] {
                     if better == action {
                         kept += 1;
                         continue;
@@ -985,10 +1090,29 @@ pub(super) mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5)), (None, false, None, None));
+        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5), deal.position()), (None, false, None, None, None));
         assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
-        assert_eq!((deal.counted(&[5, 6]), deal.counted(&[usize::MAX]), deal.counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
+        let counted = |order: &[usize]| deal.counted(order, None);
+        assert_eq!((counted(&[5, 6]), counted(&[usize::MAX]), counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
+    }
+
+    #[test]
+    fn only_the_open_cards_are_counted_out_and_only_by_numbers() {
+        let (mut rng, mut deal) = (Rng(9), Deal::fresh(Rules::default(), 0, 9).unwrap());
+        assert!(deal.best(&[PASS, PLAY], None).is_err() && deal.best(&[], None).is_err(), "no card is to be played yet");
+        while deal.position().is_none() {
+            deal.play(next(&deal, &mut rng)).unwrap();
+        }
+        let open: Vec<usize> = (0..PASS).filter(|card| deal.game.legal() >> card & 1 == 1).collect();
+        let closed = (0..PASS).find(|card| !open.contains(card)).unwrap();
+        for order in [&open[1..], &[&open[1..], &[closed]].concat(), &[&open[..], &[closed]].concat(), &[&open[1..], &open[1..2]].concat(), &[]] {
+            assert!(deal.best(order, None).is_err(), "{order:?} of {open:?}");
+        }
+        for hands in [vec![0.0; 95], vec![f32::NAN; 96], vec![f32::INFINITY; 96]] {
+            assert!(deal.best(&open, Some(&hands)).is_err());
+        }
+        assert!(deal.best(&open, Some(&[0.0; 96])).is_ok());
     }
 
     /// Example 6 of RULES.md, whose seats count from 1.
