@@ -110,10 +110,12 @@
   function openSheet(sheet: Open) {
     note = '';
     if (sheet === 'price') {
-      on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real }) });
+      on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real, waits: held.waits || real.newer }) });
       // Whoever comes back to it is not asked again what he left without an answer.
       on.real.ask(false);
     }
+    // At another table one is as far away as in another app, and forgets a question for Kontra.
+    if (sheet === 'price' || held.sheet === 'price') session?.hold('away', sheet === 'price');
     change({ sheet });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
@@ -170,7 +172,8 @@
     network.stop();
     // Whatever is set in the other window, nothing is loaded here any more.
     session = null;
-    change({ sheet: null });
+    // The bill for a game with real cards needs none at this table: what is being told there stays, and the notice waits until its sheet is closed.
+    if (held.sheet !== 'price') change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
   }
 
@@ -210,7 +213,7 @@
     });
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
-    const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
+    const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
     const away = () => { session?.hold('away', document.hidden); if (network.status.state === 'loading') mark(network.status); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
     const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); network.stop(); on.real?.dispose(); };
@@ -256,4 +259,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={networkStatus} {saved} {note} {on} />{/if}{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={networkStatus} {saved} {note} {on} />{/if}{#if trouble && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
