@@ -7,6 +7,8 @@ pub mod bot;
 pub mod cards;
 pub mod count;
 pub mod endgame;
+#[cfg(test)]
+mod experiment;
 pub mod facts;
 pub mod game;
 pub mod observe;

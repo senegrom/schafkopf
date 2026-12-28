@@ -17,9 +17,9 @@ pub enum About {
     Safe,
     /// Led: a trump, and higher ones are out.
     Higher,
-    /// Led: somebody surely has none of its suit, as he has shown or as the others are all gone, and can have a trump.
+    /// Led: somebody has shown that he has none of its suit, and can have a trump.
     Ruffed,
-    /// Led: a plain card, and a higher one of its suit is out; of one that is worth nothing only where there is nothing else to say.
+    /// Led: a plain card that is worth something, and a higher one of its suit is out.
     Under,
     /// Led: the highest that is left of its suit.
     Top,
@@ -52,8 +52,7 @@ pub enum Does {
     Adds(u8),
     /// Is the lowest of several that surely take the trick.
     Lowest,
-    /// Has the fewest points of all that may go, no lower card has as few, and it does not take the trick. Of one that is his own side's for certain this is
-    /// not said, as no points are lost there.
+    /// Has the fewest points of all that may go, no lower card has as few, and it leaves the trick to somebody else.
     Least,
     /// Is his last of a plain suit, led or thrown away while there is a trick left in which that counts.
     Frees(u8),
@@ -87,13 +86,8 @@ pub fn of_card(game: &Game, card: Card) -> Option<Facts> {
         return None;
     }
     let look = Look { game, contract: game.contract?, seat: game.turn };
-    let (mut about, who, count) = look.stands(card);
-    // It is a plain one from the middle of a suit that was led before.
-    let is_silent = about.is_none() && look.leading(card, about).iter().all(|(applies, _)| !applies);
-    let over = if is_silent || about == Some(About::Under) { look.over(card) } else { None };
-    if over.is_some() {
-        about = Some(About::Under);
-    }
+    let (about, who, count) = look.stands(card);
+    let over = if about == Some(About::Under) { look.over(card) } else { None };
     let ours = game.best().and_then(|(holder, _)| game.same_side(look.seat, holder));
     let there = game.tricks[game.trick].cards.iter().flatten().chain([&card]).map(|card| u32::from(points(*card))).sum();
     let facts = Facts { about, who, count, over, ours, there, does: vec![] };
@@ -126,16 +120,10 @@ impl Look<'_> {
         cards(counts).filter(|other| self.contract.power(*other) > self.contract.power(card)).map(bit).sum()
     }
 
-    /// The cards that this seat may hold and could play now, if he is `with` him, or against him, or either. Whoever still has a card of the suit that is
-    /// led cannot trump it.
-    fn could_play(&self, other: usize, led: u32, with: Option<bool>) -> u32 {
+    /// The cards that this seat may hold and could play now. Whoever still has a card of the suit that is led cannot trump it.
+    fn could_play(&self, other: usize, led: u32) -> u32 {
         let (game, may) = (self.game, self.game.may_hold(self.seat, other));
         let Some(sau) = game.called().filter(|sau| led & bit(*sau) != 0) else { return may };
-        if let (Some(with), None) = (with, game.same_side(self.seat, other)) {
-            // The sides hang on who has the called Sau. As long as one does not know that, her suit is led for the first time, and she has to come (R35).
-            let has_her = with == game.declares(self.seat);
-            return if has_her { may & bit(sau) } else { may & !bit(sau) };
-        }
         let has_played = |set: u32| game.tricks.iter().filter_map(|trick| trick.cards[other]).any(|card| set & bit(card) != 0);
         // One knows it of the called Sau's holder, if one knows him, and of whoever called her: he had one (R11).
         let has_her = game.known_partner(self.seat) == Some(other) && !has_played(bit(sau));
@@ -149,9 +137,9 @@ impl Look<'_> {
     /// Who of those that still play can be above, and with which of these cards: all but whoever is known to be with him, or to be against him, or all.
     fn can_be_above(&self, but: Option<bool>, led: u32, above: u32) -> Vec<(usize, u32)> {
         let later = (1..4 - self.game.on_table).map(|step| (self.seat + step) % 4);
-        // Whose side is not known may be on either, and is taken here to be on the one that is asked for.
+        // Whose side is not known may be on either.
         let those = later.filter(|other| but.is_none() || self.game.same_side(self.seat, *other) != but);
-        those.map(|other| (other, self.could_play(other, led, but.map(|but| !but)) & above)).filter(|(_, cards)| *cards != 0).collect()
+        those.map(|other| (other, self.could_play(other, led) & above)).filter(|(_, cards)| *cards != 0).collect()
     }
 
     /// How the trick would stand with this card, and the seats and the number of trumps that this speaks of.
@@ -180,12 +168,11 @@ impl Look<'_> {
         if self.contract.trumps() & bit(card) != 0 {
             return (Some(About::Higher), vec![], (above & self.unseen()).count_ones());
         }
-        // Once he holds all that is left of it nobody else has any.
-        let is_last = self.unseen() & led == 0;
-        let void: Vec<(usize, u32)> = after.into_iter().filter(|(other, _)| is_last || game.lacks[*other] & led != 0).collect();
+        let void: Vec<(usize, u32)> = after.into_iter().filter(|(other, _)| game.lacks[*other] & led != 0).collect();
         if !void.is_empty() {
             return (Some(About::Ruffed), seats(void), 0);
         }
+        // Under what a card is led that is worth nothing is no matter.
         if points(card) >= FAT && self.over(card).is_some() {
             return (Some(About::Under), vec![], 0);
         }
@@ -243,7 +230,7 @@ impl Look<'_> {
             let is_alike = group & bit(other) != 0;
             points(other) == worth && if is_alike { self.contract.power(other) < self.contract.power(card) } else { group == trumps }
         };
-        let is_left = misses || facts.about == Some(About::OursOpen);
+        let is_left = misses || matches!(facts.about, Some(About::Ours | About::OursOpen));
         vec![
             (is_ours && worth >= FAT, Does::Smears(worth)),
             (is_theirs && worth >= FAT, Does::Gives(worth)),
@@ -343,7 +330,7 @@ mod tests {
     type Deal<'a> = ([&'a str; 4], &'a [(&'a str, &'a [&'a str])]);
 
     /// Deals that were worked out by hand.
-    const DEALS: [Deal; 9] = [
+    const DEALS: [Deal; 7] = [
         // Seat 0 plays with the Gras-Sau, which seat 1 has, and seat 3 says Kontra.
         (
             ["GO SO EU HU H9 E10 E7 G8", "HK H7 EA E8 GA G7 SK S7", "HA EK E9 GK G9 SA S10 S8", "EO HO GU SU H10 H8 G10 S9"],
@@ -376,8 +363,8 @@ mod tests {
                 ("- + - - 11 - - - -", &["SA Top, 11: Fresh(3)", "S10 -, 10: Fresh(3)", "H7 Higher x13, 0: Draws"]),
                 // His last of the suit, but he has only followed with it.
                 ("SA - - - -", &["S9 Misses, 11"]),
-                ("S9", &["SK Ours, 15: Smears(4)", "S8 Ours, 11"]),
-                ("SK", &["E10 Ours, 25: Smears(10)", "GA Ours, 26: Smears(11) Frees(1)", "E8 Ours, 15", "HU Robs, 17", "H9 Robs, 15"]),
+                ("S9", &["SK Ours, 15: Smears(4)", "S8 Ours, 11: Least"]),
+                ("SK", &["E10 Ours, 25: Smears(10)", "GA Ours, 26: Smears(11) Frees(1)", "E8 Ours, 15: Least", "HU Robs, 17", "H9 Robs, 15"]),
                 // A small trump is not the least of it while a plain card without points may go, nor is the higher of two of these.
                 ("E10 S7 H10 S8", &["HU Takes, 12", "GA Misses, 21: Gives(11) Frees(1)", "H9 Misses, 10", "E9 Misses, 10", "E8 Misses, 10: Least"]),
                 ("HU", &["GA Top, 11: Frees(1) Fresh(1)", "EK Under EA, 4: Fresh(0)", "H9 Higher x9, 0: Draws"]),
@@ -395,11 +382,10 @@ mod tests {
             ["GA G10 G8 G7 EU HA S8 S7", "GO HO SO GU HU H10 HK G9", "EO H9 H8 EA E9 E7 SA SK", "SU H7 E10 EK E8 GK S10 S9"],
             &[
                 ("- + - - 1 - - - -", &["G7 -, 0: Runs(1) Fresh(1)", "GA Top, 11: Fresh(1)", "EU Higher x4, 2: Draws"]),
-                // Seat 3 may be on either side, so the Eichel-Sau may still come home. As an enemy it would have the Gras-Sau and could play nothing else.
-                ("G7 - - - - G9", &["EO Takes, 3", "H9 Takes, 0", "H8 Takes, 0: Lowest", "EA Misses 3, 11: Adds(11)", "E7 Misses 3, 0: Least"]),
+                // Seat 3 may be on either side, so the Eichel-Sau may still come home.
+                ("G7 - - - - G9", &["EO Takes, 3", "H9 Open 3, 0", "EA Misses 3, 11: Adds(11)", "E7 Misses 3, 0: Least"]),
                 ("EO GK H8", &["H7 OursOpen 0 1, 0: Least", "SU Open 0 1, 2"]),
-                // Seat 2 has shown that it has no Gras. Of seat 3 one knows it since all that is left lies in his own hand.
-                ("H7 EU HK", &["GA Ruffed 2 3, 11", "HA Higher x6, 11: Draws"]),
+                ("H7 EU HK", &["GA Ruffed 2, 11", "HA Higher x6, 11: Draws"]),
                 ("GA", &["HU Takes, 13: Lowest", "H10 Open 2 3, 21"]),
             ],
         ),
@@ -421,9 +407,8 @@ mod tests {
                         "EK Under EA, 4: Frees(0) Fresh(0)",
                     ],
                 ),
-                // Whoever called her has Gras and cannot trump. The one who has her has to bring her, and if seat 3 has not he is no enemy. Whose trick it is
-                // nobody can know yet, so anybody may still take it.
-                ("G9 - - - -", &["H7 Takes, 0: Lowest", "HU Takes, 2", "EA Misses 2 3, 11: Adds(11)", "S7 Misses 2 3, 0: Least"]),
+                // Whoever called her has Gras and cannot trump. Whose trick it is nobody can know yet, so anybody may still take it.
+                ("G9 - - - -", &["H7 Open 3, 0", "EA Misses 2 3, 11: Adds(11)", "S7 Misses 2 3, 0: Least"]),
             ],
         ),
         // The same, and seat 0 has said Kontra. So seat 1 knows who has her, and that she will come.
@@ -438,22 +423,6 @@ mod tests {
                 ("+ - - - 3 - - - -", &["EU Safe, 2: Draws", "HU Higher x1, 2: Draws", "SO -, 3: Fresh(3)", "E7 -, 0: Frees(0) Fresh(0)"]),
                 ("E7 - - - -", &["EA Takes, 11", "EK Takes, 4: Lowest"]),
             ],
-        ),
-        // Seat 1 plays with the Gras-Sau, which seat 2 has. All have followed to the Schellen that were led first, and seat 0 has the last two.
-        (
-            ["S10 SK S7 HO SU H9 H7 E7", "SA EO GO SO EU H10 HK G7", "S8 GA G8 HU E9 E8 H8 EK", "S9 GU HA EA E10 G10 GK G9"],
-            &[
-                ("- + - - 1 - - - - S7 - - - - SA S8 S9 EO H8 GU H7 SO HU HA", &["HO Takes, 19", "H9 Misses, 16: Least"]),
-                ("HO", &["SK Ruffed 1 2 3, 4", "S10 Ruffed 1 2 3, 10", "E7 -, 0: Frees(0) Fresh(0)"]),
-            ],
-        ),
-        // Seat 1 plays a Herz-Solo. Seat 0 leads Eichel once more, of which it has another and the Zehn is out.
-        (
-            ["E9 E8 E7 SA S7 GA G7 H7", "EK SK EO GO EU GU HA H10", "EA E10 S8 GK G10 HK H9 HO", "S10 S9 G9 G8 H8 SO HU SU"],
-            &[(
-                "- + - - 11 - - - - E7 - - - - EK EA G8 S8 S9 SA SK",
-                &["E8 Under E10, 0", "E9 Under E10, 0", "S7 -, 0: Frees(3)", "G7 -, 0: Fresh(1)", "GA Top, 11: Fresh(1)"],
-            )],
         ),
     ];
 
@@ -567,8 +536,7 @@ mod tests {
             Some(About::Ruffed) => (leads, facts.who.iter().all(|seat| game.hands[*seat] & group == 0)),
             Some(About::Under) => {
                 let over = facts.over.unwrap();
-                let is_out = group & bit(over) != 0 && higher(over) && others().any(|seat| game.hands[seat] & bit(over) != 0);
-                (leads && (points(card) >= 4 || facts.does.is_empty()), is_out)
+                (leads && points(card) >= 4, group & bit(over) != 0 && higher(over) && others().any(|seat| game.hands[seat] & bit(over) != 0))
             }
             Some(About::Top) => (leads, !cards(!game.played & group).any(higher)),
             // Whoever has it keeps it, or his side, unless somebody takes it who was named.
@@ -621,7 +589,7 @@ mod tests {
                     let (fewest, most) = (cards(open).map(points).min(), cards(open).map(points).max());
                     let is_lower = |other: Card| if group & bit(other) != 0 { contract.power(other) < contract.power(card) } else { group == trumps };
                     let has_lower = cards(open).any(|other| Some(points(other)) == fewest && is_lower(other));
-                    !leads && !goes_over && facts.about != Some(About::Ours) && fewest == Some(points(card)) && fewest < most && !has_lower
+                    !leads && !goes_over && fewest == Some(points(card)) && fewest < most && !has_lower
                 }
                 Does::Frees(suit) => suit == card >> 3 && group != trumps && hand & group == bit(card) && game.trick < 6,
                 Does::Fresh(suit) => {
