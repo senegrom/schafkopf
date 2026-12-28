@@ -61,7 +61,7 @@
   thead, tbody { display: grid; gap: 2px; }
   tr { display: grid; grid-template-columns: 1.2em repeat(4, minmax(0, 1fr)); gap: 4px; align-items: center; }
   th, td { padding: 0; }
-  thead th { font-size: .875em; font-weight: 400; text-align: center; }
+  thead th { font-size: min(.875em, 5.2vw); font-weight: 400; text-align: center; }
   tbody th { text-align: left; font-variant-numeric: tabular-nums; }
   @media (max-height: 500.98px) and (orientation: landscape) { .own { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 </style>

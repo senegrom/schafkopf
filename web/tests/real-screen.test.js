@@ -123,7 +123,7 @@ test('at his place stands what somebody is, and the card that he has laid into t
 test('on your turn the card of the KI lies there large, with why, and the shares are on your cards', () => {
   const html = main(drawn('there-turn')), { says, flags } = pictureOf('there-turn');
   assert.equal(says.card, card('GU'));
-  assert.match(html, /<div class="spot[^"]*">(?:<!--.*?-->)*<button aria-label="Tipp: Gras-Unter"/);
+  assert.match(html, /<div class="spot[^"]*">(?:<!--[^>]*>)*<button aria-label="Tipp: Gras-Unter"/);
   assert.deepEqual(Object.values(flags).map(({ words, kind }) => [words, kind]).toSorted(), [['35 %', 'share'], ['57 %', 'tip'], ['7 %', 'share']]);
   assert.equal(each(html, /(aria-label="Gras-Unter, Trumpf, Tipp, 57 Prozent")/g).length, 1);
   // Its place is there before it comes, and without tips there is nothing to wait for.

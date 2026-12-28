@@ -196,7 +196,7 @@
   @media (min-width: 761px) and (min-height: 501px) {
     .real { --around: 526px; }
     .line { line-height: max(32px, var(--size) * 1.8); }
-    footer { --size-button: min(1.0625rem, max(15px, 2.4vh)); }
+    footer { --size-button: min(1.0625rem, max(15px, 2.4vh), 20px); }
   }
 
   /* Where the page is enlarged as well the hand gives its place to the cards to tap on and to the games. */
