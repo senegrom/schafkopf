@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SAVE_KEY } from '../src/lib/store.js';
 import { clockFor, settled } from './fixtures/clock.js';
-import { assertReloads, CARDS, doubles, plain, playOut, record, sitDown } from './fixtures/evening.js';
+import { assertReloads, CARDS, chance, doubles, plain, playOut, record, sitDown } from './fixtures/evening.js';
 import { MadeUpDeal } from './fixtures/made-up-deal.js';
 import { browser } from './fixtures/storage.js';
 
@@ -848,6 +848,78 @@ test('that you were shown a tip is kept with its deal, and with no other', async
     assert.equal(isTipped(), 'not a word of it');
     page.close();
   }
+});
+
+// ---- What is kept of a deal that is over.
+
+test('a deal is handed over once it is over, as it was played, and not a card of it before', async t => {
+  const clock = clockFor(t), page = await sitDown(clock, { saved: record(), random: chance(4) });
+  let pictures = 0;
+  for (let deal = 5; deal < 8; deal += 1) {
+    const from = page.shown.length;
+    assert.equal(page.session.kept(), null);
+    playOut(clock, page, 300);
+    const { bill } = page.state, { cards, moves, seat } = page.saved, kept = page.session.kept();
+    assert.deepEqual(kept, { deal, seat, cards, moves, paid: bill.paid[0], tipped: false, found: null });
+    // Before that nobody was told of it, in any picture: they are gone through again, each as its page would have been loaded then.
+    for (const [index, { state }] of page.shown.entries()) if (index >= from) {
+      const again = await sitDown(clock, { saved: page.records[index] });
+      assert.equal(again.session.kept() !== null, state.view.phase === 'over', state.stage);
+      again.close();
+      pictures += 1;
+    }
+    // The last trick lies there still when it is handed over.
+    const [first] = page.shown.slice(from).filter(({ state }) => state.view.phase === 'over');
+    assert.equal(first.state.stage, 'full');
+    page.session.next();
+  }
+  assert.ok(pictures > 100, `${pictures} pictures`);
+  assert.deepEqual(page.deals.all().map(({ deal }) => deal), [5, 6, 7], 'and kept by the page, each once');
+  page.close();
+  assert.equal(page.session.kept(), null, 'nobody plays here any more');
+});
+
+test('a deal thrown in is handed over too, and a Sie, and what is loaded again at its end is kept no second time', async t => {
+  const clock = clockFor(t), site = browser(), pass = () => WEITER, all = { site, players: [null, pass, pass, pass] };
+  let page = await sitDown(clock, { ...all, saved: record() });
+  clock.pass(600);
+  page.session.choose(WEITER);
+  page.session.tipped();
+  clock.pass(2700);
+  const kept = { deal: 5, seat: 0, cards: CARDS, moves: [WEITER, WEITER, WEITER, WEITER], paid: 0, tipped: true, found: null };
+  assert.deepEqual([page.state.stage, page.session.kept(), page.deals.all()], ['thrown', kept, [kept]]);
+  for (let times = 0; times < 2; times += 1) {
+    page.close();
+    page = await sitDown(clock, all);
+    assert.deepEqual([page.state.stage, page.session.kept(), page.deals.all()], ['thrown', kept, [kept]]);
+  }
+  clock.pass(1800);
+  assert.deepEqual([page.state.deal, page.session.kept(), page.deals.all()], [6, null, [kept]]);
+  page.close();
+  const SIE = [3, 4, 11, 12, 19, 20, 27, 28], cards = [...CARDS.filter(card => !SIE.includes(card)), ...SIE];
+  page = await sitDown(clock, { ...all, saved: record({ cards, seat: 2 }) });
+  const { bill, ...sie } = { deal: 5, seat: 2, cards, moves: [], paid: -10, tipped: false, found: null };
+  assert.deepEqual([bill, page.session.kept(), page.deals.all()], [undefined, sie, [kept, sie]]);
+  page.close();
+});
+
+test('looked back at, a deal that was thrown in stays on the table until one is back, and then for what was left of its time', async t => {
+  const clock = clockFor(t), pass = () => WEITER, page = await sitDown(clock, { saved: record({ moves: [WEITER, WEITER, WEITER], seat: 1 }), players: [null, pass, pass, pass] });
+  clock.pass(900);
+  assert.equal(page.state.stage, 'thrown');
+  clock.pass(1000);
+  page.lookBack();
+  assert.deepEqual([page.review.kept.deal, page.review.steps.length, page.review.on], [5, 1, 0]);
+  clock.pass(600_000);
+  page.session.hurry();
+  assert.deepEqual([page.state.stage, page.state.deal], ['thrown', 5]);
+  page.back();
+  await settled();
+  clock.pass(799);
+  assert.equal(page.state.stage, 'thrown');
+  clock.pass(1);
+  assert.deepEqual([page.state.stage, page.state.deal], ['dealt', 6]);
+  page.close();
 });
 
 test('a page that nobody sees takes the game from no other window with a tip, and writes it down with its first move', async t => {
