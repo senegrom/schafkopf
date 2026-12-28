@@ -67,13 +67,13 @@ export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 
 export interface Question { planes: Uint8Array; mask: Uint8Array }
 
 /** How the trick would stand with a card of yours, as far as you can know it. You lead: a called Sau that is not yours has to come; nobody who may be
- * against you can be above; higher trumps are out; somebody has shown that he has none of its suit, and may trump it; it is worth something, and a higher
- * one of its suit is out; it is only the top of its suit. You do not lead: it takes the trick for certain, or somebody can still be above; it does not take
+ * against you can be above; higher trumps are out; somebody surely has none of its suit, and may trump it; a higher one of its suit is out, and it is worth
+ * something or there is nothing else to say; it is only the top of its suit. You do not lead: it takes the trick for certain, or somebody can still be above; it does not take
  * it; your side has the trick already, for certain, or somebody can still be above; it takes it from your own side for nothing. */
 export type About = 'comes' | 'safe' | 'higher' | 'ruffed' | 'under' | 'top' | 'takes' | 'open' | 'misses' | 'ours' | 'oursOpen' | 'robs';
 /** What else the card does: it seeks the called Sau of the other side, draws trumps, or runs away from your own Sau; it gives Augen to your side, or to the
- * others, or adds them to a trick that may still be yours; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go; it is
- * your last of a plain suit, or the first of one that anybody leads. */
+ * others, or adds them to a trick that may still be yours; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go, where
+ * they could be lost; it is your last of a plain suit, or the first of one that anybody leads. */
 export type Does = 'seeks' | 'draws' | 'runs' | 'smears' | 'gives' | 'adds' | 'lowest' | 'least' | 'frees' | 'fresh';
 /** `who` are the places that `about` speaks of, else none: who can be above, or still take a trick that the card does not. `count` is how many higher trumps
  * are out if it speaks of them, else 0, and `over` the highest card of its suit that is. `ours`: whether your side has the trick before this card, null if

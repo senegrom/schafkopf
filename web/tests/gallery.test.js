@@ -87,7 +87,7 @@ test('the sheet behind a tip says what the card does or the word brings, how str
     // Where a card was counted out there are no shares, or the tip would have the least of all.
     'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.'],
     'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', '*Herz-Zehn 99 %'],
-    'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann noch drüber.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
+    'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann den Stich noch holen.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
     'more-ours': ['Tipp: Gras-Sau', 'Euer Stich, aber Resi kann noch drüber. Schmiert 11 Augen.', '*Gras-Sau 97 %, Gras-König 3 %'],
     'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', HAND],
     'more-pass': ['Tipp: Weiter', 'Dein Blatt: 3 Trümpfe.'],
