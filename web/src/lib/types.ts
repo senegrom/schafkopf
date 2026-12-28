@@ -143,7 +143,7 @@ export declare class Review {
   points(step: number): number[];
   /** The trick to which you played this card as it ended, null for a word. */
   after(step: number): (Trick & { points: number }) | null;
-  /** What each open card comes to, null for a word, and where counting it out takes more than `most` positions. */
+  /** What each open card comes to, in any order; null for a word, and where counting it out takes more than `most` positions. */
   reached(step: number, most: number): Reached[] | null;
   free(): void;
 }
@@ -251,7 +251,7 @@ export type Like = 'same' | 'other' | 'far' | 'weak';
  * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice`, `game` and `hidesSau` are those of a tip, and
  * null, null and false as long as `like` is null, and where it is 'weak'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
  * the same and was sure to 99 in 100, unless you had nothing else to decide. `hand` is what you held, for a word: in the game that is named; in the auction in
- * the one that you have named in the end, else in the one that the KI would name, and until that is known in a Rufspiel.
+ * the one that you have named in the end, else in the one that the KI would name, and where that is not known in a Rufspiel.
  *
  * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
 export interface Judged extends Step {
@@ -266,11 +266,13 @@ export interface Reviewed { kept: Kept; over: View; bill: Bill | null; steps: Ju
 /** Goes through a deal that is over (review.js): asks the KI about every decision and has every card counted out, the step on show first, and tells of each
  * change; null once it is closed. */
 export declare class Reviewer {
-  /** `net` is the network that is asked, as in `Found`, and `worse` are the customs that it breaks to its harm, as for the tips. */
+  /** `net` is the network that is asked, as in `Found`, and `worse` are the customs that it breaks to its harm, as for the tips. `Engine` is another one than
+   * that of the page, for the tests. */
   constructor(parts: { advise: Advise; status: () => NetworkStatus; net: () => string; worse: () => string[] | null; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
-    onChange(reviewed: Reviewed | null): void });
+    onChange(reviewed: Reviewed | null): void }, Engine?: typeof Review);
   /** Whether you had anything to decide in this deal. */
   has(kept: Kept): boolean;
+  /** Looks at this deal, in place of the one that was open. */
   open(kept: Kept): void;
   /** Another step is looked at, by its place in `steps`. */
   show(step: number): void;

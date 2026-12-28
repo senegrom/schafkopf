@@ -182,7 +182,9 @@ test('what the KI says there and what was counted fit together', () => {
     // Of a place where the KI errs too often nothing of what it says is there to be shown.
     assert.deepEqual([Boolean(advice), asking && like !== null, counting && reached !== null], [like !== null && like !== 'weak', false, false], name);
     if (isWord) assert.deepEqual([counting, reached], [false, null], name);
-    if (reached) assert.deepEqual([reached.map(({ card }) => card), reached.every(({ points, paid }) => Math.sign(paid) === Math.sign(points - (state.view.declarer === 0 ? 60.5 : 59.5)) || state.view.game.tout)], [open, true], name);
+    // Whoever plays needs 61, and the others 60. In a Tout only all tricks are enough.
+    const isWon = ({ points, all }) => (state.view.game.tout ? all : points > (state.view.declarer === 0 ? 60 : 59));
+    if (reached) assert.deepEqual([reached.map(({ card }) => card).toSorted((a, b) => a - b), reached.filter(({ paid }) => paid > 0)], [open.toSorted((a, b) => a - b), reached.filter(isWon)], name);
     if (!advice) continue;
     assert.deepEqual(advice.shares.map(share => share.move).toSorted((a, b) => a - b), open.toSorted((a, b) => a - b), name);
     assert.ok(Math.abs(advice.shares.reduce((sum, share) => sum + share.part, 0) - 1) < .02, name);
