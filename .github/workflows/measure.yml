@@ -6,7 +6,7 @@ name: measure
 # or by a push to the branch "measure".
 on:
   push:
-    branches: [measure]
+    branches: [measure, help]
   workflow_dispatch:
 
 permissions:
