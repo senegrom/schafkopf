@@ -507,35 +507,70 @@ mod tests {
         }
     }
 
-    /// The deal in every way in which the cards can lie that he has not seen, if all that was entered can have been so.
-    fn every_world(real: &Real) -> Vec<Game> {
+    /// The deal with these cards left to the three others, counted from the next one on, if all that was entered can have been so.
+    fn world(real: &Real, left: [u32; 3]) -> Option<Game> {
         let (game, own) = (&real.game, &real.own);
-        let hands = |from: u32, seat: usize| {
-            let all = std::iter::successors(Some(from), move |some: &u32| some.checked_sub(1).map(|less| less & from));
-            all.filter(move |some| some.count_ones() == game.hands[seat].count_ones())
-        };
-        let [one, two, three] = [1, 2, 3].map(|step| (own.seat + step) % 4);
-        let (out, mut worlds) = (!game.played & !own.hand(), vec![]);
-        for first in hands(out, one) {
-            for second in hands(out & !first, two) {
-                let mut packets = [own.packets; 4];
-                for (seat, left) in [(one, first), (two, second), (three, out & !first & !second)] {
-                    packets[seat] = [left | game.dealt[seat] & !game.hands[seat], 0];
-                }
-                worlds.extend(after(Game::with(own.rules, packets), real.moves()));
-            }
+        let mut packets = [own.packets; 4];
+        for (step, left) in left.into_iter().enumerate() {
+            let seat = (own.seat + 1 + step) % 4;
+            packets[seat] = [left | game.dealt[seat] & !game.hands[seat], 0];
         }
-        worlds
+        after(Game::with(own.rules, packets), real.moves())
     }
 
-    /// Whether this is why whoever has the turn cannot have played this card, however the cards lie.
-    fn is_true(refused: Refused, real: &Real, card: Card, worlds: &[Game]) -> bool {
+    /// The cards that he has not seen, and how many of them each of the three others has.
+    fn unseen(real: &Real) -> (u32, [u32; 3]) {
+        let count = |step: usize| real.game.hands[(real.own.seat + step) % 4].count_ones();
+        (!real.game.played & !real.own.hand(), [count(1), count(2), count(3)])
+    }
+
+    /// The deal in every way in which these cards can lie.
+    fn every_world(real: &Real) -> Vec<Game> {
+        let (out, [one, two, _]) = unseen(real);
+        let hands = |from: u32, count: u32| {
+            let all = std::iter::successors(Some(from), move |some: &u32| some.checked_sub(1).map(|less| less & from));
+            all.filter(move |some| some.count_ones() == count)
+        };
+        let both = hands(out, one).flat_map(|first| hands(out & !first, two).map(move |second| [first, second, out & !first & !second]));
+        both.filter_map(|left| world(real, left)).collect()
+    }
+
+    /// The cards that could change places with this one and nobody would notice. What may be played hangs on the suit that a card is of, or that it is trump, on
+    /// the called Sau, and on what is an Ober or Unter: whoever plays needs another card of his suit, and a Sie is laid open.
+    fn alike(real: &Real, card: Card) -> u32 {
+        let (contract, sau) = (real.game.contract.unwrap(), real.game.called().map_or(0, bit));
+        let sort = |card: Card| (contract.group(card), bit(card) & (OBERS | UNTERS) == 0, bit(card) & sau);
+        cards(u32::MAX).filter(|other| sort(*other) == sort(card)).map(bit).sum()
+    }
+
+    /// One deal for each way in which these cards can be shared out by their sorts, none if there are too many ways.
+    fn a_world_of_every_sort(real: &Real) -> Option<Vec<Game>> {
+        let (mut out, counts) = unseen(real);
+        let mut shares = vec![[0; 3]];
+        while out != 0 {
+            let sort: Vec<u32> = cards(out & alike(real, out.trailing_zeros() as Card)).map(bit).collect();
+            let sum = |some: &[u32]| some.iter().sum::<u32>();
+            let cuts = || (0..=sort.len()).flat_map(|one| (one..=sort.len()).map(move |two| (one, two)));
+            let shared = shares.iter().flat_map(|had: &[u32; 3]| {
+                cuts().map(|(one, two)| [had[0] | sum(&sort[..one]), had[1] | sum(&sort[one..two]), had[2] | sum(&sort[two..])])
+            });
+            shares = shared.filter(|hands| hands.iter().zip(counts).all(|(hand, count)| hand.count_ones() <= count)).collect();
+            out &= !sum(&sort);
+            if shares.len() > 100_000 {
+                return None;
+            }
+        }
+        Some(shares.into_iter().filter_map(|left| world(real, left)).collect())
+    }
+
+    /// Whether this is why whoever has the turn cannot have played this card, however the cards lie. `alike` are those of which one stands for all.
+    fn is_true(refused: Refused, real: &Real, card: Card, alike: u32, worlds: &[Game]) -> bool {
         let (game, set, seat, contract) = (&real.game, bit(card), real.game.turn, real.game.contract.unwrap());
         let (is_out, is_own, is_his_turn) = (game.played & set == 0, real.own.hand() & set != 0, seat == real.own.seat);
         let (sau, called) = game.called().map_or((0, 0), |sau| (bit(sau), contract.group(sau)));
         let group = |trick: &Trick| trick.cards[trick.leader].map_or(0, |card| contract.group(card));
         let (led, before) = (group(&game.tricks[game.trick]), &game.tricks[..game.trick]);
-        let having: Vec<&Game> = worlds.iter().filter(|world| world.hands[seat] & set != 0).collect();
+        let having: Vec<&Game> = worlds.iter().filter(|world| world.hands[seat] & alike != 0).collect();
         let always_has = |some: u32| !having.is_empty() && having.iter().all(|world| world.hands[seat] & some != 0);
         let is_sought = led & sau != 0 && game.ran_away.is_none();
         let follows = |of: u32| led == of && led & set == 0 && always_has(led) && !(is_sought && always_has(sau));
@@ -566,32 +601,40 @@ mod tests {
         }
     }
 
-    /// From the sixth trick on all the ways can be gone through in which the cards can lie. What one of them allows is open, what somebody has in one of
-    /// them he may hold, and what none of them allows is refused with a reason that is true in all.
+    /// Holds all that is told of the others to these deals, and notes for what reasons a card was refused: what one of them allows is open, what somebody has
+    /// in one of them he may hold, and what none of them allows is refused with a reason that is true in all.
+    fn assert_exact(real: &Real, worlds: &[Game], alike: impl Fn(Card) -> u32, reasons: &mut HashMap<String, usize>, how: &str) {
+        let ((out, _), own, turn) = (unseen(real), real.own.seat, real.game.turn);
+        let every = |seat: usize, set: u32| if seat == own { set } else { cards(set).fold(0, |all, card| all | alike(card) & out) };
+        let held = std::array::from_fn(|seat| every(seat, worlds.iter().fold(0, |held, world| held | world.hands[seat])));
+        assert_eq!(real.may_hold(), held, "{how}");
+        let is_known = (0..4).all(|seat| (0..seat).all(|other| held[seat] & held[other] == 0));
+        assert_eq!(real.known(), is_known.then(|| worlds[0].dealt), "{how}");
+        let allowed = every(turn, worlds.iter().fold(0, |allowed, world| allowed | world.legal() as u32));
+        let entry = |card: Card| Entry { seat: Some(turn), action: card.into() };
+        assert_eq!(real.open(), cards(allowed).map(entry).collect::<Vec<_>>(), "{how}");
+        for card in cards(!allowed) {
+            let refused = real.clone().enter(entry(card)).unwrap_err();
+            let alike = if turn == own { bit(card) } else { alike(card) };
+            assert!(is_true(refused, real, card, alike, worlds), "{refused:?} for {card}, {how}");
+            *reasons.entry(format!("{refused:?}")).or_default() += 1;
+        }
+    }
+
+    /// From the sixth trick on all the ways can be gone through in which the cards can lie.
     #[test]
     fn what_can_be_is_open_and_what_cannot_is_refused_for_what_is_so() {
-        let (mut positions, mut single, mut known, mut reasons) = (0, 0, 0, HashMap::<String, usize>::new());
+        let (mut positions, mut single, mut known, mut reasons) = (0, 0, 0, HashMap::new());
         for (seed, deal) in of_every_kind(300).into_iter().chain(of_a_shown_partner(12_000)) {
             enter_all(&deal, seed as usize / 4 % 4, |real, game, _| {
-                if game.phase != Phase::Play || game.trick < 5 {
-                    return;
+                if game.phase == Phase::Play && game.trick >= 5 {
+                    let worlds = every_world(real);
+                    assert!(worlds.iter().any(|world| world.dealt == game.dealt));
+                    assert_exact(real, &worlds, bit, &mut reasons, &format!("seat {} of deal {seed} after {:?}", real.own.seat, real.moves()));
+                    positions += 1;
+                    single += usize::from(real.open().len() == 1);
+                    known += usize::from(worlds.len() == 1);
                 }
-                let (worlds, turn) = (every_world(real), real.game.turn);
-                let how = || format!("seat {} of deal {seed} after {:?}", real.own.seat, real.moves());
-                assert!(worlds.iter().any(|world| world.dealt == game.dealt), "{}", how());
-                let held: [u32; 4] = std::array::from_fn(|seat| worlds.iter().fold(0, |held, world| held | world.hands[seat]));
-                assert_eq!((real.may_hold(), real.known()), (held, (worlds.len() == 1).then_some(game.dealt)), "{}", how());
-                let allowed = worlds.iter().fold(0, |allowed, world| allowed | world.legal());
-                let open: Vec<Entry> = (0..32).filter(|card| allowed >> card & 1 == 1).map(|action| Entry { seat: Some(turn), action }).collect();
-                assert_eq!(real.open(), open, "{}", how());
-                for action in (0..32).filter(|card| allowed >> card & 1 == 0) {
-                    let refused = real.clone().enter(Entry { seat: Some(turn), action }).unwrap_err();
-                    assert!(is_true(refused, real, action as Card, &worlds), "{refused:?} for {action}, {}", how());
-                    *reasons.entry(format!("{refused:?}")).or_default() += 1;
-                }
-                positions += 1;
-                single += usize::from(open.len() == 1);
-                known += usize::from(worlds.len() == 1);
             });
         }
         assert!(positions > 5_000 && single > 500 && known > 500, "{positions} positions, {single} with a single card, {known} with all known");
@@ -602,37 +645,24 @@ mod tests {
         }
     }
 
-    /// Before that there are too many ways to go through. But a deal that fits, wherever it comes from, has nothing that is ruled out here.
+    /// Before that there are too many, but by the sorts of the cards mostly some thousands. So one position of some is looked at.
     #[test]
-    fn nothing_is_ruled_out_that_can_be() {
-        let mut worlds = 0;
-        for (seed, deal) in of_every_kind(300) {
-            let (me, mut rng) = (seed as usize / 4 % 4, Rng(seed));
-            enter_all(&deal, me, |real, game, _| {
-                if game.phase != Phase::Play || game.trick > 4 {
-                    return;
-                }
-                let (open, may) = (real.open(), real.may_hold());
-                for _ in 0..12 {
-                    let mut out: Vec<Card> = cards(!game.played & !game.hands[me]).collect();
-                    for i in (1..out.len()).rev() {
-                        out.swap(i, rng.below(i + 1));
-                    }
-                    let mut out = out.into_iter();
-                    let hands = std::array::from_fn(|seat| match game.hands[seat] {
-                        own if seat == me => own,
-                        hand => out.by_ref().take(hand.count_ones() as usize).map(bit).sum(),
-                    });
-                    let Some(world) = game.with_hands(hands) else { continue };
-                    let how = || format!("{hands:?} for seat {me} of deal {seed} after {:?}", real.moves());
-                    let is_open = |action: usize| open.contains(&Entry { seat: Some(game.turn), action });
-                    assert!((0..4).all(|seat| hands[seat] & !may[seat] == 0), "{}", how());
-                    assert!((0..32).all(|card| world.legal() >> card & 1 == 0 || is_open(card)), "{}", how());
-                    worlds += 1;
+    fn in_the_first_tricks_too_all_that_can_be_is_open_and_nothing_else() {
+        let (mut rng, mut positions, mut most) = (Rng(4), [0; 5], 0);
+        let mut look = |real: &Real, trick: usize, how: &str| {
+            let Some(worlds) = a_world_of_every_sort(real) else { return };
+            assert_exact(real, &worlds, |card| alike(real, card), &mut HashMap::new(), how);
+            positions[trick] += 1;
+            most = most.max(worlds.len());
+        };
+        for (seed, deal) in of_every_kind(300).into_iter().chain(of_a_shown_partner(12_000)) {
+            enter_all(&deal, seed as usize / 4 % 4, |real, game, _| {
+                if game.phase == Phase::Play && game.trick < 5 && rng.below(40) == 0 {
+                    look(real, game.trick, &format!("seat {} of deal {seed} after {:?}", real.own.seat, real.moves()));
                 }
             });
         }
-        assert!(worlds > 5_000, "{worlds} deals that fit");
+        assert!(positions.iter().all(|count| *count > 20) && most > 5_000, "{positions:?} positions by trick, with up to {most} deals");
     }
 
     /// Before the second card one can say by hand who may do what. Whoever names a game with a Sau or a suit needs a card of it that is out. Whoever says

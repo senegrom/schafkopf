@@ -114,7 +114,7 @@ impl Real {
 
     /// The whole deal, once nobody can have a card that somebody else can have too: then the cards lie here as they were dealt.
     pub fn record(&self) -> Option<Record> {
-        self.real.known().map(|_| Record { moves: self.real.moves().to_vec(), ..self.deal.record() })
+        self.real.known().map(|_| self.deal.record())
     }
 
     /// For what hangs on nothing but the person's own cards and what everybody has heard and seen.
@@ -390,6 +390,12 @@ mod tests {
         assert_eq!(real.exchange(9, entry(Some(2), card("S7"))), refused(14, 2, "shown", None));
         assert_eq!(real.exchange(14, entry(Some(3), card("H9"))), refused(14, 3, "turn", None));
         assert_eq!(real.entries()[14], entry(Some(2), card("H9")));
+        // The one on the right has brought the Sau and led to the next trick. Had she come from the one opposite, he would have led.
+        assert_eq!(real.exchange(14, entry(Some(2), card("SK"))), Ok(None));
+        for name in ["GA", "S7"] {
+            assert_eq!(real.play(entry(Some(3), card(name))), Ok(None));
+        }
+        assert_eq!(real.exchange(14, entry(Some(2), card("GA"))), refused(16, 3, "turn", None));
     }
 
     #[test]
@@ -425,13 +431,14 @@ mod tests {
         // It is the turn of somebody whose cards nobody knows.
         assert!(real.mine().is_err() && real.deal().choices().is_empty() && real.deal().facts(card("EO")).is_none());
         // Whatever comes, in any order: it is taken or refused, and nothing else happens.
-        let (mut rng, mut taken) = (Rng(3), 0);
+        let (mut rng, mut taken, mut exchanged) = (Rng(3), 0, 0);
         for _ in 0..200 {
             let mut deck: Vec<usize> = (0..32).collect();
             for at in (1..32).rev() {
                 deck.swap(at, rng.below(at + 1));
             }
-            let mut real = Real::begin(if rng.below(2) == 0 { Rules::default() } else { everything() }, rng.below(4), &deck[..8]).unwrap();
+            let (rules, seat) = (if rng.below(2) == 0 { Rules::default() } else { everything() }, rng.below(4));
+            let mut real = Real::begin(rules, seat, &deck[..8]).unwrap();
             for _ in 0..300 {
                 let (open, before) = (real.open(), real.entries());
                 let any = entry(Some(rng.below(5)).filter(|place| *place < 4), rng.below(engine::SIE + 1));
@@ -439,6 +446,10 @@ mod tests {
                 if rng.below(8) == 0 && !before.is_empty() {
                     let refused = real.exchange(rng.below(before.len()), wanted).unwrap();
                     assert!(refused.is_none() || real.entries() == before);
+                    exchanged += usize::from(refused.is_none() && real.entries() != before);
+                    // The same as if it had been entered so from the first.
+                    let again = Real::restore(rules, seat, &deck[..8], &real.entries()).unwrap();
+                    assert_eq!((again.deal.view(), again.open()), (real.deal.view(), real.open()));
                 } else {
                     let refused = real.play(wanted).unwrap();
                     assert_eq!((refused.is_none(), real.entries().len()), (open.contains(&wanted), before.len() + usize::from(refused.is_none())));
@@ -446,7 +457,7 @@ mod tests {
                 }
             }
         }
-        assert!(taken > 3_000, "{taken} taken");
+        assert!(taken > 3_000 && exchanged > 50, "{taken} taken, {exchanged} exchanged");
     }
 
     /// Whoever enters a card waits for nothing. On a slow phone all of this takes some ten times as long.
