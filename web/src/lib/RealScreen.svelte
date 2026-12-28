@@ -54,9 +54,10 @@
   $effect.pre(() => { void [now.at, now.change]; tout = false; });
   const name = (game: number | null) => { if (game !== null) on.tell({ place: (now.change ?? now.asks)?.place ?? null, move: NAME + game }); };
 
-  // Where the zone holds something else, the second half of a double tap would answer what nobody has read yet.
-  let since = 0;
-  $effect.pre(() => { void picture.zone; since = performance.now(); });
+  // Where the zone holds something else, the second half of a double tap would answer what nobody has read yet. The cards to tap on stay as they are from one answer to the next, and whoever
+  // is quick with them loses none.
+  let holds = $derived(picture.zone === 'keys' ? 'keys' : [picture.zone, held.aside, now.change?.about, now.asks?.what, now.deal].join()), since = 0;
+  $effect.pre(() => { void holds; since = performance.now(); });
   const tooSoon = (event: MouseEvent) => { if (cameTooSoon(event, since)) event.stopPropagation(); };
 
   function press({ id, entry }: RealButton) {
@@ -157,7 +158,7 @@
   .zone { container: table / size; position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; margin-inline: 2px; }
   .zone > :global(.keys) { margin: auto; }
   /* Where it goes on beyond its edge a shadow lies there, as in a sheet. */
-  .zone > :global(.list) { overflow: auto; overscroll-behavior: contain; padding: 2px 3px; border: 1px solid var(--edge-quiet); border-radius: 12px; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
+  .zone > :global(.list) { overflow: auto; overscroll-behavior: contain; padding: 2px 3px; border-radius: 12px; box-shadow: 0 0 0 1px var(--edge-quiet); background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
     linear-gradient(#000b, transparent) top / 100% 12px, linear-gradient(transparent, #000b) bottom / 100% 12px, var(--sheet); background-repeat: no-repeat; background-attachment: local, local, scroll, scroll, local; }
   .says { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; align-items: safe center; width: 100%; max-width: 560px; margin-inline: auto; font-size: min(1rem, 4.7vw); line-height: 1.3; }
   .zone > :global(.says.list) { padding: 8px 12px; }
@@ -191,7 +192,7 @@
   }
 
   /* Where the page is enlarged as well the hand gives its place to the cards to tap on and to the games. */
-  @media (max-width: 307.98px) { .aside, .real:has(:global(.naming)) > .mine { display: none; } }
+  @media (max-width: 307.98px) { .aside, .real:has(:global(.naming)) > .mine { display: none; } .zone > :global(.keys.list) { border-radius: 3px; } }
 
   /* On its side: the four at the left, the buttons at the right, and the line in the bar. While a card of somebody else is told the hand gives its place to the cards to tap on, or they would have none. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -204,7 +205,7 @@
     .real:has(> .aside) .zone { grid-area: 2 / 2 / 4 / 3; }
     .aside { display: none; }
     .mine { --card: min((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - min(18.7vw, 128px) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high)); grid-area: 3 / 2; }
-    .who { flex-wrap: nowrap; }
+    .who { --under-flag: calc(var(--flags) + 2px); flex-wrap: nowrap; }
     .who > div { flex: 1 1 0; }
     footer { --one: 64px; grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); grid-template: repeat(4, minmax(0, var(--one))) / minmax(0, 1fr); align-content: end; gap: 2px; width: calc(var(--buttons) + 16px); min-height: 0; padding: 2px 8px calc(4px + env(safe-area-inset-bottom, 0px)); background: none; }
     .after { grid-template-columns: 1fr; }

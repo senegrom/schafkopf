@@ -74,7 +74,7 @@
     @container table (max-height: 268px) { .naming { --row: 54px; --middle: 46px; --sau: 62px; --sign: calc(26px - var(--flags) * .2); } }
   }
   @media (orientation: portrait) {
-    @container table (max-height: 240px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 25px; padding: 6px; } }
+    @container table (max-height: 252px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 25px; padding: 6px; } }
     @container table (max-height: 236px) { .naming { --sign: 19px; } }
   }
 

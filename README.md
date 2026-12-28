@@ -133,6 +133,21 @@ needs no network and no connection.
 What a game costs, what is still missing and what cannot have been comes from the engine alone (`engine/schafkopf-core/src/price.rs`), by the same function that
 settles the deals of the game, so there is no second tariff. A test holds it to every bill of 500 deals and to the examples of [RULES.md](RULES.md).
 
+## A whole game with real cards
+
+"Ganzes Spiel" stands beside it: four people play with real cards, and one of them taps in his eight cards and then what everybody says and plays. At each of his own
+decisions the page says what the large network would do in his place, by the function that moves the strong opponents, with the same counting.
+
+Nobody at such a table waits for a phone, so the page asks for one thing at a time, offers only what that player can still have by all that was played, and asks nothing
+that has a single answer, nor what is nearly always the same: that all others pass, and that nobody says Kontra. A deal takes 39 taps on average, 8 of them for one's own
+hand. Each can be taken back, and a card, a word or the game that was entered wrongly is put right where it lies, while all that came after it stays, if it can still have
+been. At the end the bill goes into the totals of "Abrechnung". Everything is kept in the browser after each tap, and all but the tips works without the network.
+
+What can have been is the engine's to say (`engine/schafkopf-core/src/real.rs`), and what is asked and kept is in `web/src/lib/real-table.js`. The tests tell 160
+recorded deals to it, from each of the four seats: every question has an answer, the bill is the one that the engine paid, and at 1,300 decisions, some of them with the
+network itself and the rest with one that answers by chance, the tip is what the strong opponent does who sits there. In the built page whole evenings are told by finger
+(`web/scripts/real-table-check.mjs`).
+
 ## Licence
 
 GNU Affero General Public License, version 3 or later; see [LICENSE](LICENSE). The layers of Mortal's network are Equim-chan's, under the

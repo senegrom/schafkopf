@@ -60,7 +60,7 @@
   /* On its side they stand below each other at the left, each with his card at the right of his name. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     ul { --size-name: min(1rem, max(14px, 2.3vw)); --size-tag: min(.875rem, max(11.5px, 1.9vw)); grid-template: repeat(4, minmax(0, 1fr)) / minmax(0, 1fr); gap: 3px; height: 100%; padding: 4px 0 4px 4px; }
-    .seat { grid-template: 1fr 1fr / minmax(0, 1fr) auto; column-gap: 2px; height: 100%; min-height: 44px; }
+    .seat { grid-template: 1fr 1fr / minmax(0, 1fr) auto; column-gap: 4px; height: 100%; min-height: 44px; }
     .seat > :global(.tricks) { grid-area: 2 / 1; justify-self: start; }
     .tag { grid-area: 2 / 1; }
     .tag:not(:empty) { justify-self: start; }
@@ -68,7 +68,7 @@
     .tag:empty { display: none; }
     .laid { grid-area: 1 / 2 / 3 / 3; flex-direction: column; justify-content: end; align-items: center; gap: 4px; padding-bottom: 2px; }
     b { line-height: 1; }
-    i { width: 40px; }
+    i { width: 38px; }
   }
   @keyframes come { from { opacity: 0; transform: scale(.8); } }
 </style>
