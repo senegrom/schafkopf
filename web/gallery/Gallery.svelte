@@ -3,8 +3,7 @@
   import Screen from '../src/lib/Screen.svelte';
   import Notice from '../src/lib/Notice.svelte';
   import Cards from './Cards.svelte';
-  import { pictures, SIZES } from './pictures.js';
-  import { endsAt } from './reviews.js';
+  import { endsAt, pictures, SIZES } from './pictures.js';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
   // gallery.html?picture=...&cards=... shows one as the game would, with this set of cards; with &size=... all cards of the set. It is no part of the site.

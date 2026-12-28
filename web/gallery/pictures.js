@@ -1,7 +1,7 @@
 import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
-import { endsAt, ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from './reviews.js';
+import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from './reviews.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks, in the review and on either side of what a small card is (lib/print.js). */
 export const SIZES = [24, 28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
@@ -238,6 +238,8 @@ export const HELPED = {
 
 /** One of the bills with this line of its price open. */
 const opened = (name, price) => { const { state, held, ...bill } = PLAIN[name]; return { ...bill, state, held: { ...held, price } }; };
+/** Whether there is a step to go to from this one: each of these deals is the last that was played, but not the first that is kept. */
+export const endsAt = (steps, on) => ({ earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (on ?? 0)) });
 /** The review of a deal at one of its decisions: that of a trick, or the first of a kind. `known` goes over what is known of each, by its place and that of the one
  * on show; `asked` is the card that you ask about; and `ends` is for a deal before which none is kept. */
 const inTrick = nth => ({ steps }) => steps.findIndex(({ trick }) => trick === nth - 1), at = kind => ({ steps }) => steps.findIndex(step => step.kind === kind);

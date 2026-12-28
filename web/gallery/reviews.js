@@ -128,9 +128,6 @@ const partOf = ({ shares }, move) => shares.find(share => share.move === move)?.
 /** Another move is far off if the KI gave it under 5 in 100 and its own 60 or more. */
 const likeOf = (move, advice) => (move === advice.move ? 'same' : advice.by === 'ki' && partOf(advice, move) < .05 && partOf(advice, advice.move) >= .6 ? 'far' : 'other');
 
-/** Whether there is a step to go to from this one: of these deals each is the last that was played, but not the first that is kept. */
-export const endsAt = (steps, on) => ({ earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (on ?? 0)) });
-
 /** A deal by its number, your seat, the hands by place, its record, and what was `found` of each of your decisions: what the KI `says`, and what the engine puts
  * `instead`, for which reason it does (`by`); whether the KI `errs` too often there; which `game` it would name; and what the cards come to with `open` hands,
  * in Augen or as "all" tricks. */
@@ -152,7 +149,7 @@ function reviewed({ deal, seat, hands, record, found }) {
   });
   const [first] = [step => step.like === 'far', step => step.counts].map(is => steps.findIndex(is)).filter(at => at >= 0);
   const kept = { deal, seat, cards: PLACES.flatMap(nth => dealt[(nth - seat + 4) % 4]), moves, paid: bill?.paid[0] ?? 0, tipped: false, found: null };
-  return { kept, over, bill, steps, on: first ?? null, ...endsAt(steps, first ?? null) };
+  return { kept, over, bill, steps, on: first ?? null, earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (first ?? 0)) };
 }
 
 /** Resi plays with the Gras-Sau, which Sepp has; you say Kontra and win with Toni. */

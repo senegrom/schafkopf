@@ -84,8 +84,11 @@ try {
     const page = await open('review-other'), [HO, SU] = cards('HO SU'), ofCard = asked => of(3, asked).slice(1);
     const rings = () => page.$$eval('.yours button', all => all.map(card => [card.querySelector('[data-ring]') && 'ring', card.classList.contains('played') && 'lifted'].filter(Boolean).join(' ')));
     assert.deepEqual([(await shown(page)).slice(1), await rings()], [ofCard(HO), ['ring lifted', '', '', '', '', '']]);
-    await tap(page, '.yours button', 2);
-    assert.deepEqual([(await shown(page)).slice(1), await rings()], [ofCard(SU), ['lifted', '', 'ring', '', '', '']]);
+    const place = await middle(page, '.yours button', 2);
+    await page.touchscreen.tap(...place);
+    await page.touchscreen.tap(...place);
+    await wait(60);
+    assert.deepEqual([(await shown(page)).slice(1), await rings()], [ofCard(SU), ['lifted', '', 'ring', '', '', '']], 'also with a double tap');
     await atRest(page);
     await page.screenshot({ path: `${results}look-back-asked.png` });
     await wait(400);

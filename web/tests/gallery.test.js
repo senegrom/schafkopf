@@ -160,7 +160,7 @@ test('every state of the review has a picture', () => {
 });
 
 test('the deals of the review are such as the engine gives, at every decision', () => {
-  for (const [name, { kept, over, bill, steps }] of Object.entries(reviews).filter(([, deal]) => deal.kept)) {
+  for (const [name, { kept, over, bill, steps }] of Object.entries(reviews)) {
     const { seat, cards, moves } = kept, asIt = (nth, place = 0) => Deal.restore(RULES, (seat + place) % 4, cards, moves.slice(0, nth)), end = asIt(moves.length);
     assert.deepEqual([over, bill, kept.paid], [end.view(), end.bill(), end.bill()?.paid[0] ?? 0], name);
     const choices = moves.map((_, nth) => nth).filter(nth => { const deal = asIt(nth); return deal.turn() === 0 && deal.question().mask.reduce((sum, can) => sum + can) > 1; });

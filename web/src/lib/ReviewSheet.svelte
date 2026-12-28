@@ -9,7 +9,7 @@
   import Words from './Words.svelte';
   import { Sign } from './faces.js';
   import { heardBack } from './heard.js';
-  import { cameTooSoon } from './press.js';
+  import { cameTooSoon, onePress } from './press.js';
   import { BACK, cardName, LAY, STEPS, YOUR_CARDS } from './words.de.js';
 
   // A deal that is over, once more, with all hands open: what was played, and how often you did what the KI would have done; the strip of your decisions; and
@@ -19,12 +19,14 @@
     { past: Past; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onload: () => void; onclose: () => void } = $props();
 
   const spoken = ({ card, played, flag }: Own) => [cardName(card, past.trumps.includes(card)), played ? LAY.yours : '', flag?.spoken].filter(Boolean).join(', ');
-  /** A second press on a card asks about the one that was played again. */
-  const ask = ({ card, open, played, asked }: Own) => { if (open) onask(played || asked ? null : card); };
+  /** Another press on the same card asks about the one that was played again, but not the second half of a double tap. */
+  const ask = ({ card, open, played, asked }: Own) => onePress(() => { if (open) onask(played || asked ? null : card); });
 
   // Whoever taps twice on what opens the review has not gone a step yet.
   const since = performance.now();
   const go = (by: -1 | 1, isOpen: boolean) => (event: MouseEvent) => { if (isOpen && !cameTooSoon(event, since)) ongo(by); };
+  /** That button goes as soon as it has done its work, and would take the focus with it. */
+  const load = (event: MouseEvent) => { (event.currentTarget as HTMLElement).closest('dialog')?.focus({ preventScroll: true }); onload(); };
   const BY: Record<string, -1 | 1> = { ArrowLeft: -1, ArrowRight: 1 };
   function key(event: KeyboardEvent) {
     const by = BY[event.key];
@@ -55,7 +57,7 @@
     <div class="yours" role="group" aria-label={YOUR_CARDS}>
       {#each past.hand as own, nth (own.card)}
         {@const { card, open, closed, played, asked, flag } = own}
-        <button class:split={nth === past.gap && nth > 0} class:played tabindex={open ? 0 : -1} aria-disabled={!open || undefined} aria-pressed={open ? asked : undefined} aria-label={spoken(own)} onclick={() => ask(own)}>
+        <button class:split={nth === past.gap && nth > 0} class:played tabindex={open ? 0 : -1} aria-disabled={!open || undefined} aria-pressed={open ? asked : undefined} aria-label={spoken(own)} onclick={ask(own)}>
           <span class="own"><Card number={card} trump={past.trumps.includes(card)} veiled={closed} ring={asked ? 'lifted' : null} />{#if flag}<Flag {flag} place="card" />{/if}</span>
         </button>
       {/each}
@@ -77,7 +79,7 @@
   {/snippet}
   {#snippet buttons()}
     <div class="back"><Button words={BACK} onpress={onclose} /></div>
-    {#if past.loads}<div class="loads"><Button words={past.loads} onpress={onload} /></div>{/if}
+    {#if past.loads}<div class="loads"><Button words={past.loads} onpress={load} /></div>{/if}
     <div class="step first"><Button words={STEPS.back} way="back" faint={!past.earlier} onpress={go(-1, past.earlier)} /></div>
     <div class="step"><Button words={STEPS.on} way="on" faint={!past.later} onpress={go(1, past.later)} /></div>
   {/snippet}
