@@ -396,6 +396,16 @@ mod tests {
             assert_eq!(real.play(entry(Some(3), card(name))), Ok(None));
         }
         assert_eq!(real.exchange(14, entry(Some(2), card("GA"))), refused(16, 3, "turn", None));
+        // Words are put right too. If nobody has said Kontra nobody was asked for Re, and that entry goes; and with the Kontra it is back.
+        let (nobody, cards) = (entry(None, PASS), real.entries()[9..].to_vec());
+        assert_eq!((real.exchange(7, nobody), real.entries()[7..].to_vec()), (Ok(None), [vec![nobody], cards.clone()].concat()));
+        assert_eq!((real.exchange(7, entry(Some(0), KONTRA)), real.entries()[8..].to_vec()), (Ok(None), [vec![nobody], cards.clone()].concat()));
+        // Now somebody has said Re to it. What cannot have been is named by its number and place among the entries as they are, even if there would be fewer.
+        assert_eq!(real.exchange(8, entry(Some(1), KONTRA)), Ok(None));
+        assert_eq!(real.exchange(7, nobody), refused(8, 1, "turn", None));
+        assert_eq!(real.exchange(5, entry(Some(0), KONTRA)), Ok(None), "it came before the lead, and only the Re after it");
+        assert_eq!(real.entries()[5..9], [entry(Some(0), KONTRA), nobody, entry(Some(1), card("GO")), entry(Some(1), KONTRA)]);
+        assert_eq!((real.exchange(5, nobody), real.entries()[9..].to_vec()), (refused(8, 1, "turn", None), cards));
     }
 
     #[test]

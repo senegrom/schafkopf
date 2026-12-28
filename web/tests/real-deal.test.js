@@ -109,6 +109,21 @@ test('what is entered is taken, or refused with a reason, and a card that was wr
   ran.free();
 });
 
+test('a Kontra that was missed is put in when the deal is over already, and one that never was is taken out, and no card has to be entered again', () => {
+  const auction = BEGUN.slice(0, 5), lead = by(1, 'GO'), nobody = { place: null, move: NO }, kontra = { place: 0, move: KONTRA }, re = { place: 1, move: KONTRA };
+  const rest = ['2H7 3HA 0EO', '0G10 1G8 2GA 3G9', '2HK 3S10 0HO 1H9', '0S9 1HU 2SK 3S8', '1EU 2EA 3E9 0H8', '1SO 2G7 3EK 0SU', '1E10 2E8 3SA 0H10', '0GU 1E7 2S7 3GK'].join(' ').split(' ').map(one => by(Number(one[0]), one.slice(1)));
+  const real = Real.restore(RULES, 3, HAND, [...auction, nobody, lead, nobody, ...rest]), { value } = real.bill();
+  for (const [at, entry, words, times] of [
+    [7, kontra, [nobody, lead, kontra, nobody], 2],
+    // No, you said it before the lead; and to that somebody said Re; or nobody did; and in the end there was no Kontra either.
+    [5, kontra, [kontra, nobody, lead, nobody], 2],
+    [6, re, [kontra, re, lead], 4],
+    [6, nobody, [kontra, nobody, lead, nobody], 2],
+    [5, nobody, [nobody, lead, nobody], 1],
+  ]) assert.deepEqual([real.exchange(at, entry), real.entries(), real.bill().value, real.view().stake], [null, [...auction, ...words, ...rest], times * value, times]);
+  real.free();
+});
+
 test('a deal is begun anew from what the browser has kept of it, also from less of it, and at the end there is all of it to look back at', async () => {
   let ends = 0;
   for (let number = 0; number < 40; number++) {
