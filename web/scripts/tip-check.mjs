@@ -1,9 +1,9 @@
 /** Tips in the built game, in Chrome, given by the large network whoever the opponents are. For every kind of decision, in both phones and on its side, a tip is
  * what the strong opponent would do there, also where the engine has counted out another card in its worker, which "Genauer" says; and it neither plays nor lifts
- * anything; the time for Kontra stands while you look at one; the others move no later for
- * it; and the red button that comes where "Tipp" was takes no press at first, nor does what comes where somebody taps on the table. Whoever has to name a game
- * with a hand on which the KI would have passed has no tip. Help is offered in the first three deals, chosen in its sheet, which says what it costs, and loads
- * the large network beside the one of the table. The pictures are written to test-results/tips. */
+ * anything; the time for Kontra stands while you look at one; the others move no later for it; and the red button that comes where "Tipp" was takes no press at
+ * first, nor does what comes where somebody taps on the table. Whoever has to name a game with a hand on which the KI would have passed has no tip. Help is offered
+ * in the first three deals, chosen in its sheet, which says what it costs, and loads the large network beside the one of the table. The pictures are written to
+ * test-results/tips. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

@@ -191,8 +191,8 @@ export declare class Real {
    * have been, that is thrown as an Error; `play` would say why. */
   static restore(rules: Rules, seat: number, hand: number[], entries: Entry[]): Real;
   entries(): Entry[];
-  /** All that can come next, as far as you can know, and each of them is taken: first what can be said, then the cards, trumps first. If it is a single one, nobody has
-   * to be asked. [] at the end. */
+  /** All that can come next, as far as you can know, and each of them is taken: first what can be said, then the cards, trumps first. The first one tells whose turn it
+   * is, or with nobody's that all four are asked. If it is a single one, nobody has to be asked. [] at the end. */
   open(): Entry[];
   /** Enters it; or says why it cannot have been, and then nothing has changed. */
   play(entry: Entry): Refused | null;
