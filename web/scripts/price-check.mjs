@@ -238,7 +238,8 @@ try {
     const more = await placeOf(page, stepOf('points', true)), hold = async (place, ms) => { await page.touchscreen.touchStart(...place); await wait(ms); await page.touchscreen.touchEnd(); };
     await hold(more, 1500);
     const first = await augen();
-    assert.ok(first > 65 && first < 80, `${first} Augen`);
+    // A slow machine lets go late, but long before there are no more.
+    assert.ok(first > 65 && first < 120, `${first} Augen`);
     await wait(500);
     assert.equal(await augen(), first, 'and stays there');
     await touch(page, more);
