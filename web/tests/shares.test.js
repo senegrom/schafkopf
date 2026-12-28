@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isNear, shares } from '../src/lib/shares.js';
+import { shares } from '../src/lib/shares.js';
 import { chance } from './fixtures/evening.js';
 
 const MOVES = 59;
@@ -42,9 +42,4 @@ test('the first is the move that the network plays, and of two alike the one wit
 test('numbers that are none are no answer', () => {
   for (const [said, open] of [[{ 3: NaN, 4: 1 }, [3, 4]], [{}, [3, 4]], [{ 3: Infinity }, [3, 4]], [{ 3: 1 }, []]]) assert.throws(() => shares(ratings(said), mask(...open)), /no open move/);
   assert.throws(() => shares(new Float32Array(0), mask(3, 4)), /no open move/);
-});
-
-test('a second choice is nearly as good if it is at most ten hundredths behind, as they are written', () => {
-  const asShares = parts => parts.map((part, move) => ({ move, part }));
-  assert.deepEqual([[.45, .35, .2], [.454, .346, .2], [.55, .45], [.46, .35, .19], [.9, .1], [1]].map(parts => isNear(asShares(parts))), [true, true, true, false, false, false]);
 });

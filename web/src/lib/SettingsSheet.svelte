@@ -15,8 +15,7 @@
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
   // Whoever has tips has what the strong ones need already.
   let isPaid = $derived(settings.opponent === 'gross' || settings.tips !== 'aus');
-  let failed = $derived(network.isGivenUp ? STRONG.givenUp() : STRONG.failed());
-  let stands = $derived(network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? failed : isPaid ? '' : STRONG.costs(FILES.large.bytes));
+  let stands = $derived(network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? STRONG.failed() : isPaid ? '' : STRONG.costs(FILES.large.bytes));
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau, in one small picture, as the others of a set come only when it is chosen.
