@@ -1,6 +1,5 @@
 import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
-import { isNear } from '../src/lib/shares.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks and on either side of what a small card is (lib/print.js). */
@@ -96,7 +95,6 @@ const PLAIN = {
   'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' } }),
   'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
-  'settings-given-up': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'failed', part: 0, isGivenUp: true } }),
   'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
@@ -112,50 +110,14 @@ const PLAIN = {
     [0, 'weiter'], [1, 'game', 9, { ...SCHELLEN_SOLO, tout: true }], [0, 'kontra'], [1, 're']) }, held: { sheet: 'said' } }),
 };
 
-/** An evening with real cards, over the same table: what is told of the game, what the engine says to that, and what else can be told. tests/real.test.js taps each of
- * these pictures in, and finds the same. */
-const NOT_TOLD = { declarer: null, kind: null, partner: null, points: null, runs: 0, tout: false, schwarz: false, all: null, kontra: false, re: false };
-const LAST = { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', points: 71 }, paid: [-50, -50, 150, -50] };
-const real = ({ told = {}, priced = {}, open = {}, ...more } = {}) => made({ ...third, held: { sheet: 'price', real: {
-  told: { ...NOT_TOLD, ...told }, begun: Object.keys(told).length > 0, priced: { cannot: null, lacks: null, laufende: null, price: null, ...priced },
-  open: { tout: true, schwarz: false, kontra: true, re: Boolean(told.kontra), points: [true, true], runs: [told.runs > 0, true], ...open },
-  news: null, totals: [-140, -20, 120, 40], last: LAST, asks: false, saved: true, newer: false, ...more,
-} } });
-const NOTHING_YET = { priced: { lacks: 'declarer' }, open: { schwarz: true, runs: [false, false] } };
-const RUF_AT_71 = { told: { declarer: 2, kind: 'ruf', partner: 3, points: 71, runs: 3, kontra: true }, open: { tout: false },
-  priced: { laufende: [3, 14], price: { won: true, parts: [part('game', 20), part('laufende', 30, 1, 3), part('kontra', 0, 2)], value: 100, paid: [-100, -100, 100, 100] } } };
-export const REAL = {
-  price: real(NOTHING_YET),
-  'price-first': real({ ...NOTHING_YET, totals: [0, 0, 0, 0], last: null }),
-  'price-ruf': real(RUF_AT_71),
-  'price-wenz': real({ told: { declarer: 0, kind: 'wenz', points: 28, runs: 2 }, priced: { laufende: [2, 4], price: { won: false, parts: [part('game', 50), part('schneider', 10), part('laufende', 20, 1, 2)], value: 80, paid: [-240, 80, 80, 80] } } }),
-  'price-schwarz': real({ told: { declarer: 1, kind: 'solo', points: 120, schwarz: true }, open: { schwarz: true, points: [true, false] },
-    priced: { laufende: [3, 8], price: { won: true, parts: [part('game', 50), part('schneider', 10), part('schwarz', 10)], value: 70, paid: [-70, 210, -70, -70] } } }),
-  'price-tout': real({ told: { declarer: 3, kind: 'solo', tout: true, runs: 4 }, priced: { lacks: 'all', laufende: [3, 13] } }),
-  'price-tout-lost': real({ told: { declarer: 3, kind: 'solo', tout: true, all: false, runs: 4, kontra: true },
-    priced: { laufende: [3, 13], price: { won: false, parts: [part('game', 50), part('laufende', 40, 1, 4), part('tout', 0, 2), part('kontra', 0, 2)], value: 360, paid: [360, 360, 360, -1080] } } }),
-  'price-sie': real({ told: { declarer: 0, kind: 'sie' }, open: { tout: false, kontra: false, runs: [false, false] },
-    priced: { price: { won: true, parts: [part('game', 50), part('laufende', 80, 1, 8), part('sie', 0, 4)], value: 520, paid: [1560, -520, -520, -520] } } }),
-  'price-lacks': real({ told: { declarer: 2, kind: 'ruf', points: 71 }, open: { tout: false }, priced: { lacks: 'partner', laufende: [3, 14] }, news: { what: 'lacks', part: 'partner' } }),
-  'price-cannot': real({ ...RUF_AT_71, news: { what: 'cannot', part: 'schwarz' } }),
-  'price-written': real({ ...NOTHING_YET, totals: [-240, -120, 220, 140], last: { told: { ...NOT_TOLD, ...RUF_AT_71.told }, paid: [-100, -100, 100, 100] }, news: { what: 'written' } }),
-  'price-back': real({ told: LAST.told, priced: { laufende: [3, 13], price: { won: true, parts: [part('game', 50)], value: 50, paid: LAST.paid } }, totals: [-90, 30, -30, 90], last: null, news: { what: 'back' } }),
-  'price-no-more': real({ ...NOTHING_YET, last: null, news: { what: 'nothing' } }),
-  'price-asks': real({ ...RUF_AT_71, asks: true }),
-  'price-unsaved': real({ ...NOTHING_YET, totals: [0, 0, 0, 0], last: null, saved: false }),
-  'longest-price': real({ told: { declarer: 2, kind: 'solo', points: 0, schwarz: true, runs: 13, kontra: true, re: true }, open: { schwarz: true, points: [false, true], runs: [true, false] }, totals: [-12340, 12340, -1340, 1340],
-    priced: { laufende: [3, 13], price: { won: false, parts: [part('game', 50), part('schneider', 10), part('schwarz', 10), part('laufende', 130, 1, 13), part('kontra', 0, 2), part('re', 0, 2)], value: 800, paid: [800, 800, -2400, 800] } } }),
-  'longest-last': real({ ...NOTHING_YET, totals: [-12340, 12340, -1340, 1340], last: { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', tout: true, all: false, runs: 13, kontra: true, re: true }, paid: [1440, 1440, -4320, 1440] } }),
-};
-
 /** What the network says, in hundredths, the most first: in this deal and in the next one what it did say, the rest is made up. */
 function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
 const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null });
-/** Where nothing was counted out, a second choice that is nearly as good comes along. */
-const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, ...more });
+/** Where nothing was counted out, its second choice comes along. */
+const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' ? advice.shares[1].move : null, ...more });
 /** What the engine says of a card. Whoever leads takes no trick from anybody, and else it is the others' unless `more` says so. */
 const facts = (about, there, more) => ({ about, who: [], count: 0, over: null, ours: ['comes', 'higher', 'under', 'top'].includes(about) ? null : false, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
 const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };
@@ -245,7 +207,6 @@ export const HELPED = {
     'tip-asked': tipped(third, noTip(null, 'asked')),
     'tip-comes': tipped(third, noTip(), { settings: WITH_SHARES }),
     'tip-loading': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: .41 } }, ki: { state: 'loading', part: .41 } }),
-    'tip-gets-ready': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: 1 } }, ki: { state: 'loading', part: 1 } }),
     'tip-failed': tipped(third, noTip('failed'), { held: { why: { missing: 'failed', part: 0 } }, ki: { state: 'failed', part: 0 } }),
     'tip-late': tipped(third, noTip('late'), { held: { why: { missing: 'late', part: 1 } } }),
     'tip-passed': tipped(anyhow, noTip('passed'), { held: { why: { missing: 'passed', part: 1 } } }),
@@ -297,4 +258,4 @@ export const HELPED = {
 };
 const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet'];
 
-export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component])), ...REAL };
+export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component])) };

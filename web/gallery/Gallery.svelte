@@ -13,7 +13,6 @@
   const nothing = () => {};
   const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
-  on.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
 
 {#if name === 'cards'}

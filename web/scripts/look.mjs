@@ -28,7 +28,7 @@ export function look(large) {
     if (element.scrollWidth > element.clientWidth + 1 && element.textContent.trim() && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
   }
 
-  for (const button of over.querySelectorAll('button, a[href], label, input[inputmode]')) {
+  for (const button of over.querySelectorAll('button, a[href], label')) {
     if (!shown(button)) continue;
     const box = button.getBoundingClientRect(), card = button.closest('.hand');
     if (button.closest('.content') && !within(box, button.closest('.content').getBoundingClientRect(), 1) || isOut(button, box)) continue;

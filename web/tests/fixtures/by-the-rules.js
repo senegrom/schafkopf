@@ -74,41 +74,35 @@ export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {
     return place === declarer ? 'theirs' : null;
   };
 
-  /** Whether somebody can have a card and could play it to a trick led with this kind, by what one knows for certain; `whose` if he is thought to be on that side.
-   * Where one does not know it that says whether he has the called Sau: then she has to come as somebody else leads her suit (R35), and else he has not got her. */
-  const couldPlay = (place, one, led, whose) => {
+  /** Whether somebody can have a card and could play it to a trick led with this kind, by what one knows for certain. */
+  const couldPlay = (place, one, led) => {
     if (!isOut(one) || hasNone(place, kind(one)) || one === sau && !canHave(place)) return false;
-    if (led === called && whose && side(place) === null) return (one === sau) === (whose === (declarer === 0 ? 'ours' : 'theirs'));
     if (led !== called || kind(one) === called) return true;
     // Nobody trumps a suit of which he has a card (R29): the Sau, if one knows who has her, or the one with which he could call her (R11).
     return !(place === partner && isOut(sau)) && !(place === declarer && !played(place).some(before => kind(before) === called));
   };
-  /** Who may be on this side, or on either, and could still play a higher card, and which. */
-  const above = (best, led, whose = null) => [1, 2, 3].filter(place => table.cards[place] === null && (!whose || [whose, null].includes(side(place))))
-    .map(place => ({ place, cards: DECK.filter(one => beats(one, best, led) && couldPlay(place, one, led, whose)) })).filter(({ cards }) => cards.length);
-  const places = found => found.map(({ place }) => place);
+  const above = (best, led, who) => [1, 2, 3].filter(place => table.cards[place] === null && who(side(place)))
+    .map(place => ({ place, cards: DECK.filter(one => beats(one, best, led) && couldPlay(place, one, led)) })).filter(({ cards }) => cards.length);
+  const mayBeAgainst = whose => whose !== 'ours', mayBeWith = whose => whose !== 'theirs', places = found => found.map(({ place }) => place);
 
   const leads = lying.length === 0, led = leads ? null : ledTo(table), best = leads ? null : lying.reduce((top, one) => (beats(one, top, led) ? one : top));
   const has = leads ? null : side(table.cards.indexOf(best)), ours = has && has === 'ours';
   const says = (about, who = [], count = 0, over = null) => ({ about, who, count, over, ours });
   const isSearch = leads && kind(card) === called && !searches.length && !hand.includes(sau);
-  const suitFromTheTop = ranks.map(rank => suitOf(card) + rank).filter(one => kind(one) !== 'trump');
-  /** The highest of its suit above it that an enemy can have. */
-  const higher = () => suitFromTheTop.find(one => above(card, kind(card), 'theirs').some(({ cards }) => cards.includes(one)));
   const ledCard = () => {
-    // Nobody else has any of a suit of which the rest is in one's own hand.
-    const danger = above(card, kind(card), 'theirs'), isLast = !suitFromTheTop.some(isOut), shown = danger.filter(({ place, cards }) => (isLast || hasNone(place, kind(card))) && cards.some(one => kind(one) === 'trump'));
+    const danger = above(card, kind(card), mayBeAgainst), shown = danger.filter(({ place, cards }) => hasNone(place, kind(card)) && cards.some(one => kind(one) === 'trump'));
     if (isSearch) return says('comes');
     if (!danger.length) return says('safe');
     if (kind(card) === 'trump') return says('higher', [], trumps.slice(0, trumps.indexOf(card)).filter(isOut).length);
     if (shown.length) return says('ruffed', places(shown));
-    if (higher() && augen(card) >= 4) return says('under', [], 0, DECK.indexOf(higher()));
-    return says(suitFromTheTop.find(one => !lies.includes(one)) === card ? 'top' : null);
+    const suit = ranks.map(rank => suitOf(card) + rank).filter(one => kind(one) !== 'trump'), over = suit.find(one => danger.some(({ cards }) => cards.includes(one)));
+    if (over && augen(card) >= 4) return says('under', [], 0, DECK.indexOf(over));
+    return says(suit.find(one => !lies.includes(one)) === card ? 'top' : null);
   };
   const added = one => {
-    const before = above(best, led, 'theirs'), after = above(one, led, 'theirs');
+    const before = above(best, led, mayBeAgainst), after = above(one, led, mayBeAgainst);
     if (!beats(one, best, led)) {
-      if (has !== 'ours') return says('misses', places(above(best, led, has ? 'ours' : null)));
+      if (has !== 'ours') return says('misses', places(above(best, led, has ? mayBeWith : () => true)));
       return before.length ? says('oursOpen', places(before)) : says('ours');
     }
     if (has === 'ours' && JSON.stringify(before) === JSON.stringify(after)) return says('robs', places(after));
@@ -129,17 +123,15 @@ export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {
     add(isLastOfSuit, 'frees', { suit });
     add(kind(card) !== 'trump' && !begun.some(trick => ledTo(trick) === kind(card)), 'fresh', { suit });
   } else {
-    const goesOver = beats(card, best, led), surely = open.filter(one => added(one).about === 'takes'), isLost = has === 'theirs' && !above(best, led, 'ours').length;
+    const goesOver = beats(card, best, led), surely = open.filter(one => added(one).about === 'takes'), isLost = has === 'theirs' && !above(best, led, mayBeWith).length;
     add(has === 'ours' && points >= 4 && (!goesOver || stands.about === 'robs'), 'smears', { points });
     add(isLost && points >= 4 && !goesOver, 'gives', { points });
     add(has !== 'ours' && !isLost && points >= 4 && !goesOver, 'adds', { points });
     add(surely.includes(card) && surely.length > 1 && surely.every(one => one === card || beats(one, card, led)), 'lowest');
-    // Of what is worth as little a plain card goes before a trump, and the lower one before the higher one. On a trick of one's own that is safe no Augen are lost.
+    // Of what is worth as little a plain card goes before a trump, and the lower one before the higher one.
     const isCheaper = one => augen(one) === points && (kind(one) === kind(card) ? beats(card, one, kind(card)) : kind(card) === 'trump');
-    add(!goesOver && stands.about !== 'ours' && open.every(one => augen(one) >= points) && open.some(one => augen(one) > points) && !open.some(isCheaper), 'least');
+    add(!goesOver && open.every(one => augen(one) >= points) && open.some(one => augen(one) > points) && !open.some(isCheaper), 'least');
     add(isLastOfSuit && kind(card) !== led, 'frees', { suit });
   }
-  // Where there is nothing else to say of a card that is led, it is at least said that a higher one is out.
-  const all = leads && stands.about === null && !does.length && higher() ? says('under', [], 0, DECK.indexOf(higher())) : stands;
-  return { ...all, there: [...lying, card].reduce((sum, one) => sum + augen(one), 0), does };
+  return { ...stands, there: [...lying, card].reduce((sum, one) => sum + augen(one), 0), does };
 }
