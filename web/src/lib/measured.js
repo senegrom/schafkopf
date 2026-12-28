@@ -24,7 +24,7 @@ const WORSE = {
   // The large one.
   '904600c3960f': [
     'stops drawing', // 22.5 ± 8.1
-    'runs away', // left open, and in two of four positions 2.7 ± 0.7 and 4.3 ± 0.8
+    'runs away', // left open, and in one of four positions 3.3 ± 1.1
   ],
 };
 
