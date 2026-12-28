@@ -197,8 +197,12 @@ def self_play(
 
 
 @torch.no_grad()
-def settle_norms(net: Combined, planes: torch.Tensor, batch: int, rounds: int = 8) -> None:
-    """Takes the running figures of Mortal's BatchNorm anew from positions just played. They stand still while the policy learns."""
+def settle_norms(net: Combined, rollout: Rollout, batch: int, rounds: int = 8) -> None:
+    """Takes the running figures of Mortal's BatchNorm anew from positions just played. They stand still while the policy learns.
+
+    The cards that were counted out are left aside: with them the mixture would be another one from one generation to the next, and the network
+    would play differently without having learned it."""
+    mine = (rollout.logp < TOLD / 2).nonzero().squeeze(1)
     norms = [module for module in net.mortal.modules() if isinstance(module, nn.BatchNorm1d)]
     for norm in norms:
         norm.reset_running_stats()
@@ -206,7 +210,7 @@ def settle_norms(net: Combined, planes: torch.Tensor, batch: int, rounds: int = 
         norm.train()
     for _ in range(rounds):
         with autocast():
-            net.mortal.brain(planes[torch.randint(len(planes), (batch,), device="cuda")].float() / 255)
+            net.mortal.brain(rollout.planes[mine[torch.randint(len(mine), (batch,), device="cuda")]].float() / 255)
     for norm in norms:
         norm.momentum = 0.01
         norm.eval()
@@ -556,14 +560,14 @@ def main() -> None:
             played = time.perf_counter()
             if generation == 0:
                 # Before the first lesson: nothing changes by it, as every move is still equally likely.
-                settle_norms(net, rollout.planes, args.batch)
+                settle_norms(net, rollout, args.batch)
             learned = learn(teach, optimiser, rollout, args, entropy, guard)
-            settle_norms(net, rollout.planes, args.batch)
+            settle_norms(net, rollout, args.batch)
             mean.add(args.mean)
             finished = generation + 1
             if is_due(finished):
                 with mean.worn():
-                    settle_norms(net, rollout.planes, args.batch)
+                    settle_norms(net, rollout, args.batch)
             results = rollout.results
             named = np.bincount(results["name"][results["name"] >= 0], minlength=len(NAMES)) / args.deals
             shares = {"none": 1 - named.sum(), "ruf": named[:3].sum(), "wenz": named[3], "solo": named[9:13].sum(), "tout": named[13:23].sum()}
