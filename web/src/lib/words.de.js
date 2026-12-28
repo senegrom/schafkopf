@@ -430,14 +430,14 @@ export const kiSays = (like, by, move, isCard = true, trumps = 0) => {
  * @param {import('./types.ts').Reached} own @param {import('./types.ts').Reached | null} other @param {import('./types.ts').Reached} best */
 export const openCards = (own, other, best, { isTout = false, isPlayed = true } = {}) => {
   const beside = other ?? best, isWon = own.paid > 0, ended = isWon ? 'gewonnen' : 'verloren', isEqual = isTout || own.points === beside.points;
-  const says = (/** @type {string} */ what) => `Mit offenen Karten ${what}.`, counts = `${own.points} statt ${beside.points} ${POINTS}`;
+  const says = (/** @type {string} */ what) => `Mit offenen Karten ${what}.`, mine = some(own.points, POINTS), counts = `${own.points} statt ${some(beside.points, POINTS)}`;
   if (isWon !== beside.paid > 0) {
     const turned = isWon ? `${isPlayed ? 'hat' : 'hätte'} das das Spiel gerettet` : isPlayed ? 'war das das Spiel' : 'wäre das das Spiel gewesen';
     return says(isTout ? turned : `${turned}: ${counts}`);
   }
-  if (other) return says(isTout ? `gleich: ${ended}` : isEqual ? `gleich: ${own.points} ${POINTS}, ${ended}` : `${counts}, ${ended} so oder so`);
+  if (other) return says(isTout ? `gleich: ${ended}` : isEqual ? `gleich: ${mine}, ${ended}` : `${counts}, ${ended} so oder so`);
   if (isTout) return says(ended);
-  return says(isEqual ? `die beste: ${own.points} ${POINTS}, ${ended}` : `waren ${best.points} ${POINTS} drin, so sind es ${own.points}: ${ended} so oder so`);
+  return says(isEqual ? `die beste: ${mine}, ${ended}` : `waren ${some(best.points, POINTS)} drin, so sind es ${own.points}: ${ended} so oder so`);
 };
 /** As long as the KI has not answered yet, and as nothing is counted out yet. */
 export const KI_ASKED = `${KI_FLAG} …`;

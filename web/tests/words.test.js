@@ -245,7 +245,7 @@ test('the review says what the KI would have done, where the engine has decided,
 });
 
 test('with open cards the review says what your card came to, beside the KI\'s or the best, and how the game would have ended', () => {
-  const says = (own, other, best = other, more = {}) => words.openCards(reached(own), other === null ? null : reached(other), reached(best), more);
+  const says = (own, other, best = other, more = {}) => loose(words.openCards(reached(own), other === null ? null : reached(other), reached(best), more));
   assert.deepEqual([says(71, 71), says(69, 66), says(45, 50), says(50, 45), says(58, 66), says(66, 58)], [
     'gleich: 71 Augen, gewonnen', '69 statt 66 Augen, gewonnen so oder so', '45 statt 50 Augen, verloren so oder so', '50 statt 45 Augen, verloren so oder so',
     'war das das Spiel: 58 statt 66 Augen', 'hat das das Spiel gerettet: 66 statt 58 Augen'].map(what => `Mit offenen Karten ${what}.`));
@@ -254,7 +254,7 @@ test('with open cards the review says what your card came to, beside the KI\'s o
     'die beste: 71 Augen, gewonnen', 'waren 69 Augen drin, so sind es 66: gewonnen so oder so', 'die beste: 45 Augen, verloren', 'waren 50 Augen drin, so sind es 45: verloren so oder so',
     'war das das Spiel: 58 statt 66 Augen'].map(what => `Mit offenen Karten ${what}.`));
   // The other side wins with 60 already.
-  assert.equal(words.openCards(reached(60, false), reached(61), reached(61)), 'Mit offenen Karten war das das Spiel: 60 statt 61 Augen.');
+  assert.equal(words.openCards(reached(60, false), reached(61), reached(61)), 'Mit offenen Karten war das das Spiel: 60 statt 61\u00a0Augen.', 'and the number stays with its word on one line');
   // A card that you only ask about was not played.
   assert.deepEqual([says(58, 66, 66, { isPlayed: false }), says(66, 58, 66, { isPlayed: false }), says(64, 66, 69, { isPlayed: false })],
     ['wäre das das Spiel gewesen: 58 statt 66 Augen', 'hätte das das Spiel gerettet: 66 statt 58 Augen', '64 statt 66 Augen, gewonnen so oder so'].map(what => `Mit offenen Karten ${what}.`));
