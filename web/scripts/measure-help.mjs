@@ -374,7 +374,7 @@ function written({ network, deals, played, kinds, positions, bySureness }) {
     const { tip: paid, book: other, better, deals } = looks.at(-1), before = [plays ? `seat ${plays} plays ${game}` : said, played].filter(Boolean).join(', ');
     if (!better) return [`${name}. Seat ${seat}: ${hand}${before ? `; ${before}` : ''}`, `${named(tip)} ${percent(shares.tip)}`, `${named(book)} ${percent(shares.book)}`, '', '', '', `too rare, ${deals} deals`];
     return [`${name}. Seat ${seat}: ${hand}${before ? `; ${before}` : ''}`, `${named(tip)} ${percent(shares.tip)}`, `${named(book)} ${percent(shares.book)}`, `${points(paid)}, won ${percent(paid.won)}`, `${points(other)}, won ${percent(other.won)}`, points(better),
-      `${isWorse(better) ? '**worse**' : ''}${looks.length > 1 ? ` ${deals} deals; before ${points(looks[0].better)}` : ''}`];
+      `${isWorse(better) ? '**worse**' : ''}${looks.length > 1 ? ` ${deals} deals; before ${looks[0].better ? points(looks[0].better) : 'too rare'}` : ''}`];
   })));
   if (!played) return `${lines.join('\n')}\n`;
   const part = ({ count, better }) => (better ? `${points(better)} (${count})` : '');
