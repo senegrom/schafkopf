@@ -1,9 +1,10 @@
-"""Writes a network as ONNX for the browser: what it plays, without the judge and without the reading of hands, which only serve the training.
+"""Writes a network as ONNX for the browser: what it plays and who it thinks holds which card, without the judge, who only serves the training.
 
     python -m neural.export runs/third/mean.pt network.onnx
 
 In go the planes (`observe.rs`, bytes) and the open moves (bytes, 0 or 1), out comes a number for every move, minus infinity for one that is
-not open: the largest is played. The file is checked with the processor's own runtime against the network itself, on positions of real deals.
+not open: the largest is played. And for every card three numbers, one for each of the others from the next to play on: the larger, the likelier
+he holds it; the engine counts the last tricks by them. The file is checked with the processor's own runtime against the network itself, on positions of real deals.
 `neural.web` then puts it into the page."""
 from __future__ import annotations
 
@@ -44,6 +45,17 @@ def without_softplus(module: nn.Module) -> None:
             without_softplus(child)
 
 
+class ForThePage(nn.Module):
+    """A network that is asked for the two answers of its file."""
+
+    def __init__(self, net: nn.Module) -> None:
+        super().__init__()
+        self.net = net
+
+    def forward(self, planes: torch.Tensor, legal: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return self.net.moves(planes, legal, None)
+
+
 def positions(deals: int = 24) -> tuple[np.ndarray, np.ndarray]:
     """What is seen and what is open at every decision of a few deals, played by chance."""
     arena, seen, rng = Arena(deals, 2 * 10**12, np.full((deals, 4), NETWORK)), [], np.random.default_rng(1)
@@ -63,14 +75,14 @@ def main() -> None:
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     torch.set_num_threads(2)
-    net = load(args.network, "cpu")
+    net = ForThePage(load(args.network, "cpu"))
     planes, legal = positions()
     with torch.no_grad():
-        wanted = net(torch.from_numpy(planes), torch.from_numpy(legal)).numpy()
+        wanted, hands = (part.numpy() for part in net(torch.from_numpy(planes), torch.from_numpy(legal)))
     without_softplus(net)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     example = torch.zeros((2, PLANES, CARDS), dtype=torch.uint8), torch.ones((2, ACTIONS), dtype=torch.uint8)
-    names = ["planes", "legal"], ["moves"]
+    names = ["planes", "legal"], ["moves", "hands"]
     torch.onnx.export(
         net, example, str(args.out), input_names=names[0], output_names=names[1], dynamic_axes={name: {0: "batch"} for name in sum(names, [])},
         opset_version=17, dynamo=False,
@@ -79,9 +91,10 @@ def main() -> None:
     if missing := {node.op_type for node in graph.node} - OPERATORS:
         raise SystemExit(f"the page's runtime cannot compute {sorted(missing)}")
     session = onnxruntime.InferenceSession(str(args.out), providers=["CPUExecutionProvider"])
-    got = np.concatenate([session.run(None, {"planes": planes[i : i + 64], "legal": legal[i : i + 64]})[0] for i in range(0, len(planes), 64)])
+    answers = [session.run(None, {"planes": planes[i : i + 64], "legal": legal[i : i + 64]}) for i in range(0, len(planes), 64)]
+    got, read = (np.concatenate(parts) for parts in zip(*answers))
     is_open = legal > 0
-    apart, same = np.abs(got - wanted)[is_open].max(), (got.argmax(1) == wanted.argmax(1)).mean()
+    apart, same = max(np.abs(got - wanted)[is_open].max(), np.abs(read - hands).max()), (got.argmax(1) == wanted.argmax(1)).mean()
     if apart > 1e-3 or same < 1 or np.isfinite(got[~is_open]).any():
         raise SystemExit(f"the file does not play like the network: {apart} apart, {same:.4f} of the moves the same")
     data = args.out.read_bytes()

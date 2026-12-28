@@ -2,6 +2,7 @@
 //! page is tested before the engine sees it: the engine asserts, and a panic leaves the module useless.
 
 mod deal;
+mod real;
 
 use deal::Agreed;
 use serde::Serialize;
@@ -86,12 +87,98 @@ impl Deal {
         js(&told(self.0.strength(whole(game)?))?)
     }
 
-    pub fn counted(&self, order: JsValue, hands: Option<Vec<f32>>) -> Result<usize, JsError> {
-        told(self.0.counted(&from_value::<Vec<usize>>(order)?, hands.as_deref()))
+    pub fn counted(&self, order: JsValue) -> Result<usize, JsError> {
+        told(self.0.counted(&from_value::<Vec<usize>>(order)?))
     }
 
     pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
         Ok(self.0.corrected(whole(action)?))
+    }
+}
+
+#[wasm_bindgen]
+pub struct Real(real::Real);
+
+#[wasm_bindgen]
+impl Real {
+    pub fn begin(rules: JsValue, seat: f64, hand: JsValue) -> Result<Real, JsError> {
+        told(real::Real::begin(from_value::<Agreed>(rules)?.into(), whole(seat)?, &from_value::<Vec<usize>>(hand)?)).map(Real)
+    }
+
+    pub fn restore(rules: JsValue, seat: f64, hand: JsValue, entries: JsValue) -> Result<Real, JsError> {
+        let (hand, entries): (Vec<usize>, Vec<real::Entry>) = (from_value(hand)?, from_value(entries)?);
+        told(real::Real::restore(from_value::<Agreed>(rules)?.into(), whole(seat)?, &hand, &entries)).map(Real)
+    }
+
+    pub fn entries(&self) -> Result<JsValue, JsError> {
+        js(&self.0.entries())
+    }
+
+    pub fn open(&self) -> Result<JsValue, JsError> {
+        js(&self.0.open())
+    }
+
+    pub fn play(&mut self, entry: JsValue) -> Result<JsValue, JsError> {
+        js(&told(self.0.play(from_value(entry)?))?)
+    }
+
+    pub fn exchange(&mut self, at: f64, entry: JsValue) -> Result<JsValue, JsError> {
+        js(&told(self.0.exchange(whole(at)?, from_value(entry)?))?)
+    }
+
+    pub fn may(&self) -> Result<JsValue, JsError> {
+        js(&self.0.may())
+    }
+
+    pub fn record(&self) -> Result<JsValue, JsError> {
+        js(&self.0.record())
+    }
+
+    pub fn view(&self) -> Result<JsValue, JsError> {
+        js(&self.0.deal().view())
+    }
+
+    pub fn choices(&self) -> Result<JsValue, JsError> {
+        js(&self.0.deal().choices())
+    }
+
+    pub fn why(&self, action: f64) -> Result<JsValue, JsError> {
+        js(&self.0.deal().why(whole(action)?))
+    }
+
+    pub fn sorted(&self, game: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.deal().sorted(whole(game)?))?)
+    }
+
+    pub fn bill(&self) -> Result<JsValue, JsError> {
+        js(&self.0.deal().bill())
+    }
+
+    pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
+        js(&self.0.deal().facts(whole(card)?))
+    }
+
+    pub fn strength(&self, game: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.deal().strength(whole(game)?))?)
+    }
+
+    pub fn question(&self) -> Result<JsValue, JsError> {
+        js(&told(self.0.mine().and_then(deal::Deal::question))?)
+    }
+
+    #[wasm_bindgen(js_name = ifYes)]
+    pub fn if_yes(&self) -> Result<JsValue, JsError> {
+        js(&self.0.mine().ok().and_then(deal::Deal::if_yes))
+    }
+
+    #[wasm_bindgen(js_name = beforeYes)]
+    pub fn before_yes(&self) -> Result<JsValue, JsError> {
+        js(&self.0.mine().ok().and_then(deal::Deal::before_yes))
+    }
+
+    pub fn counted(&self, order: JsValue) -> Result<usize, JsError> {
+        let order: Vec<usize> = from_value(order)?;
+        told(self.0.mine().and_then(|deal| deal.counted(&order)))
     }
 }
 

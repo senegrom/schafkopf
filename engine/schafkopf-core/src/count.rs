@@ -14,8 +14,6 @@ pub struct Effort {
 }
 
 pub const MOST: usize = 200;
-/// What the page takes for a network that says who holds which card: from the fourth trick on, which a slow phone counts out in a moment too.
-pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16 };
 /// Fewer deals than that say nothing.
 const TOO_FEW: usize = 4;
 /// What another card has to be paid more than the first in one of them on average.
@@ -65,22 +63,6 @@ pub fn best(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -
         return order[0];
     }
     order[paid.iter().position(|paid| *paid == most).expect("one of them")]
-}
-
-/// The odds of a network, whose numbers for each card count beside each other alone: 3 x 32 of them, the next to play first.
-pub fn odds(hands: &[f32]) -> Option<Vec<f32>> {
-    if hands.len() != 96 || hands.iter().any(|number| !number.is_finite()) {
-        return None;
-    }
-    let mut odds = hands.to_vec();
-    for card in 0..32 {
-        let most = (0..3).map(|other| hands[other * 32 + card]).fold(f32::NEG_INFINITY, f32::max);
-        let all: f32 = (0..3).map(|other| (hands[other * 32 + card] - most).exp()).sum();
-        for other in 0..3 {
-            odds[other * 32 + card] = hands[other * 32 + card] - most - all.ln();
-        }
-    }
-    Some(odds)
 }
 
 /// `wanted` of these deals, each as often as it is likely beside the others.
@@ -146,19 +128,6 @@ mod tests {
             *if card == order[0] { &mut first } else { &mut other } += 1;
         });
         assert!(first > 4_000 && other > 400, "{first} times the first card, {other} times another");
-    }
-
-    /// Of the three numbers for a card only the distances count, and as odds they add up to one.
-    #[test]
-    fn the_odds_of_a_card_add_up_to_one() {
-        let hands: Vec<f32> = (0..96).map(|at| ((at * 37) % 23) as f32 / 3.0 - 2.0).collect();
-        let odds = odds(&hands).unwrap();
-        for card in 0..32 {
-            let all: f32 = (0..3).map(|other| odds[other * 32 + card].exp()).sum();
-            assert!((all - 1.0).abs() < 1e-5);
-            assert!((odds[card] - odds[32 + card] - hands[card] + hands[32 + card]).abs() < 1e-5);
-        }
-        assert!(super::odds(&hands[1..]).is_none() && super::odds(&[f32::NAN; 96]).is_none());
     }
 
     /// Who sees nothing more than its own hand and the table has the same answer however the other cards lie; and with everything known it is right.

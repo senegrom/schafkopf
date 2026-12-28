@@ -4,7 +4,6 @@
 use std::cmp::Reverse;
 use std::fmt::Debug;
 
-use schafkopf_core::count;
 use schafkopf_core::facts::Does;
 use schafkopf_core::observe::{observe, CARDS, PLANES};
 use schafkopf_core::{self as engine, *};
@@ -144,8 +143,8 @@ pub struct Bill {
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 pub struct Why {
-    reason: &'static str,
-    suit: Option<u8>,
+    pub(super) reason: &'static str,
+    pub(super) suit: Option<u8>,
 }
 
 impl From<Refusal> for Why {
@@ -173,8 +172,8 @@ pub struct Sorted {
 
 #[derive(Clone, PartialEq, Debug, Serialize)]
 pub struct Record {
-    cards: Vec<usize>,
-    moves: Vec<usize>,
+    pub(super) cards: Vec<usize>,
+    pub(super) moves: Vec<usize>,
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
@@ -239,8 +238,8 @@ pub struct Strength {
 }
 
 pub struct Deal {
-    game: Game,
-    seat: usize,
+    pub(super) game: Game,
+    pub(super) seat: usize,
     moves: Vec<usize>,
     said: Vec<Said>,
     /// Who took each trick, by seat.
@@ -353,7 +352,7 @@ impl Deal {
     }
 
     /// The game the hand is sorted for: a Ruf until one is named. A Sie lies open before anybody could sort for it.
-    fn order(&self) -> Contract {
+    pub(super) fn order(&self) -> Contract {
         self.game.contract.filter(|contract| contract.kind != Kind::Sie).unwrap_or(Contract::named(0))
     }
 
@@ -362,11 +361,11 @@ impl Deal {
         Sorted { hand: in_order(own, contract), gap: (own & trumps).count_ones() as usize, trumps: in_order(trumps, contract) }
     }
 
-    fn place(&self, seat: usize) -> usize {
+    pub(super) fn place(&self, seat: usize) -> usize {
         (seat + 4 - self.seat) % 4
     }
 
-    fn by_place<T: Copy>(&self, by_seat: [T; 4]) -> [T; 4] {
+    pub(super) fn by_place<T: Copy>(&self, by_seat: [T; 4]) -> [T; 4] {
         std::array::from_fn(|place| by_seat[(self.seat + place) % 4])
     }
 
@@ -501,18 +500,12 @@ impl Deal {
     }
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
-    /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
-    /// deals that are counted out are the likely ones, and one trick more is counted.
-    pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
+    /// last tricks, if counting finds that it is paid more.
+    pub fn counted(&self, order: &[usize]) -> Result<usize, String> {
         let first = *order.first().ok_or("there is no move")?;
         let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
         let open: Vec<Card> = order.iter().filter(|action| is_card(action)).map(|card| *card as Card).collect();
-        if !is_card(&first) {
-            return Ok(first);
-        }
-        let Some(hands) = hands else { return Ok(endgame::counted(&self.game, &open).into()) };
-        let odds = count::odds(hands).ok_or("those are not three numbers for each card")?;
-        Ok(count::best(&self.game, &open, count::AT_THE_TABLE, Some(&odds)).into())
+        Ok(if is_card(&first) { endgame::counted(&self.game, &open).into() } else { first })
     }
 
     /// The same for a network that needs the rules of thumb beside it: as the last to play also a card that gives the other side less or his own more,
@@ -562,7 +555,7 @@ fn contract(name: usize) -> Result<Contract, String> {
 
 /// The trumps, then Eichel, Gras, Herz and Schellen, each from the highest down. They are put in one by one, as the library's way to sort them would
 /// take 15 kB of the module.
-fn in_order(set: u32, contract: Contract) -> Vec<Card> {
+pub(super) fn in_order(set: u32, contract: Contract) -> Vec<Card> {
     let group = |card: Card| if contract.trumps() & bit(card) != 0 { 0 } else { 1 + (card >> 3) };
     let rank = |card: Card| (group(card), Reverse(contract.power(card)));
     let mut sorted = vec![];
@@ -573,7 +566,7 @@ fn in_order(set: u32, contract: Contract) -> Vec<Card> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::HashSet;
 
     use super::*;
@@ -585,12 +578,12 @@ mod tests {
     const TOUT: usize = 10;
 
     /// Everything the engine can be asked to play.
-    fn everything() -> Rules {
+    pub(crate) fn everything() -> Rules {
         Rules { farbwenz: true, geier: true, klopfen: true, ..Rules::default() }
     }
 
     /// The engine's own player moves. It never says Klopfen, Kontra, Re or a late Tout, so those come by chance.
-    fn next(deal: &Deal, rng: &mut Rng) -> usize {
+    pub(crate) fn next(deal: &Deal, rng: &mut Rng) -> usize {
         if matches!(deal.game.phase, Phase::Say | Phase::Name | Phase::Play) {
             return deal.plain(rng.draw()).unwrap();
         }
@@ -616,12 +609,12 @@ mod tests {
     }
 
     /// Cards as RULES.md writes them: E G H S, then A 10 K O U 9 8 7.
-    fn set(text: &str) -> u32 {
+    pub(crate) fn set(text: &str) -> u32 {
         let rank = |name: &str| ["7", "8", "9", "U", "O", "K", "10", "A"].iter().position(|rank| *rank == name).expect("a rank");
         text.split_whitespace().map(|name| 1 << ("EGHS".find(&name[..1]).expect("a suit") * 8 + rank(&name[1..]))).sum()
     }
 
-    fn names(hand: &[Card]) -> String {
+    pub(crate) fn names(hand: &[Card]) -> String {
         let name = |card: &Card| format!("{}{}", &"EGHS"[*card as usize / 8..][..1], ["7", "8", "9", "U", "O", "K", "10", "A"][*card as usize & 7]);
         hand.iter().map(name).collect::<Vec<_>>().join(" ")
     }
@@ -673,12 +666,7 @@ mod tests {
                     assert_eq!(world.is_thin(), deal.is_thin());
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
-                    assert!((0..order.len()).all(|at| world.counted(&order[at..], None) == deal.counted(&order[at..], None)));
-                    // What a network thinks of the hidden hands changes the answer, and where they really lie does not.
-                    let hands: Vec<f32> = (0..96).map(|_| rng.below(1000) as f32 / 200.0).collect();
-                    if deal.moves.len() % 3 == 0 {
-                        assert_eq!(world.counted(&order, Some(&hands)), deal.counted(&order, Some(&hands)));
-                    }
+                    assert!((0..order.len()).all(|at| world.counted(&order[at..]) == deal.counted(&order[at..])));
                 }
                 worlds += 1;
                 other_partner += usize::from(world.game.partner != deal.game.partner);
@@ -774,9 +762,7 @@ mod tests {
             for action in 0..ACTIONS {
                 // After this one a network likes all the others, whether they are open or not.
                 let order: Vec<usize> = [action].into_iter().chain(0..ACTIONS).collect();
-                let thinks = [1.0; 96];
-                let hands = (action % 7 == deal.moves.len() % 7).then_some(&thinks[..]);
-                for better in [deal.corrected(action), deal.counted(&order, None).unwrap(), deal.counted(&order, hands).unwrap()] {
+                for better in [deal.corrected(action), deal.counted(&order).unwrap()] {
                     if better == action {
                         kept += 1;
                         continue;
@@ -1001,8 +987,7 @@ mod tests {
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
         assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5)), (None, false, None, None));
         assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
-        let counted = |order: &[usize]| deal.counted(order, None);
-        assert_eq!((counted(&[5, 6]), counted(&[usize::MAX]), counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
+        assert_eq!((deal.counted(&[5, 6]), deal.counted(&[usize::MAX]), deal.counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 
