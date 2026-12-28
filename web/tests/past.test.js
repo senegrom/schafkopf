@@ -61,7 +61,7 @@ test('of a card that you ask about everything is said as if it had been played, 
   assert.deepEqual(marked(SU).filter(([, marks]) => / /.test(marks)), [[HO, 'open played'], [SU, 'open asked']]);
   assert.deepEqual(marked(S9), marked(null), 'a card that could not go cannot be asked about');
   // About the KI's own card there is nothing to be set beside it but the best of all.
-  assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: SU })), ['Schellen-Unter: Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten waren 69 Augen drin, so sind es 66: gewonnen so oder so.']);
+  assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: SU })), ['Schellen-Unter: sticht, Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten waren 69 Augen drin, so sind es 66: gewonnen so oder so.']);
   // Whoever played like the KI hears what it would have played as soon as he asks about another.
   assert.deepEqual(says(look(TWELVE, inTrick(1), { asked: card('H8') })).slice(-2), ['Die KI hätte Eichel-Ober gespielt.', 'Mit offenen Karten 60 statt 67 Augen, gewonnen so oder so.']);
   assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI hätte nach dem Durchrechnen Eichel-Ober gespielt.', 'Mit offenen Karten 63 statt 71 Augen, gewonnen so oder so.']);

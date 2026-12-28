@@ -221,11 +221,11 @@ test('the review says of every state what it is, in the words of the table', () 
   const lost = (strip, ...more) => ['Du spielst ein Schellen-Solo', 'Spiel 16 · 4 von 8 wie die KI', strip, ...more], wenz = (strip, ...more) => ['Du spielst einen Wenz', 'Spiel 17 · 4 von 8 wie die KI', strip, ...more];
   assert.deepEqual(Object.fromEntries(backs.filter(([, { held: { review } }]) => review.on !== null).map(([name, picture]) => [name, saidBack(picture)])), {
     review: twelve('×2✓ 1.✓ *2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', ...second, 'Herz-Acht: 5 höhere draußen, zieht Trumpf.', 'Die KI war klar für Herz-Acht.', 'Mit offenen Karten 67 statt 61 Augen, gewonnen so oder so.'),
-    'review-other': twelve('×2✓ 1.✓ 2.≠ *3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Herz-Ober: Stich sicher.', 'Schellen-Unter: Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten 69 statt 66 Augen, gewonnen so oder so.'),
+    'review-other': twelve('×2✓ 1.✓ 2.≠ *3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Herz-Ober: Stich sicher.', 'Schellen-Unter: sticht, Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten 69 statt 66 Augen, gewonnen so oder so.'),
     'review-same': twelve('×2✓ *1.✓ 2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 0, sie 0 Augen, Dein Stich: 17', 'Eichel-Ober: Stich sicher.', 'Wie die KI.', BEST),
     'review-equal': twelve('×2✓ 1.✓ 2.≠ 3.· *4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.', 'Die KI war klar für Herz-Acht.', 'Mit offenen Karten beide gleich: 69 Augen, gewonnen.'),
     'review-kontra': twelve('*×2✓ 1.✓ 2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', six, 'Wie die KI.'),
-    'review-card': twelve('×2✓ 1.✓ 2.≠ *3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Beide: Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten beide gleich: 66 Augen, gewonnen.'),
+    'review-card': twelve('×2✓ 1.✓ 2.≠ *3.· 4.≠ 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Beide: sticht, Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten beide gleich: 66 Augen, gewonnen.'),
     // As long as the KI has not said something everything else stands there, and of all that a card comes to only what is best.
     'review-asked': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · 2 von 2 wie die KI', '×2✓ 1.✓ *2.… 3.… 4.… 5.… 6.… 7.…', ...second, '(KI …)', BEST],
     'review-counting': twelve('×2✓ 1.✓ *2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.✓', ...second, 'Herz-Acht: 5 höhere draußen, zieht Trumpf.', 'Die KI war klar für Herz-Acht.', '(Mit offenen Karten …)'),

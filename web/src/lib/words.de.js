@@ -371,7 +371,7 @@ export const inShort = ({ about, who, count, over, does }, holder = null) => {
   /** @type {Record<import('./types.ts').About, string>} */
   const stand = {
     comes: 'die Sau muss kommen', safe: 'kein Gegner kann drüber', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`, ruffed: `${names(who)} ${isOne ? 'kann' : 'können'} stechen`,
-    under: `${cardName(over ?? 0)} noch draußen`, top: 'noch nicht sicher', takes: 'Stich sicher', open, misses: 'sticht nicht', ours: 'gehört euch', oursOpen: open, robs: who.length ? `euer Stich, ${open}` : 'schon euer Stich',
+    under: `${cardName(over ?? 0)} noch draußen`, top: 'noch nicht sicher', takes: 'Stich sicher', open: `sticht, ${open}`, misses: 'sticht nicht', ours: 'gehört euch', oursOpen: `gehört euch, ${open}`, robs: who.length ? `euer Stich, ${open}` : 'schon euer Stich',
   };
   const short = other ? also(other, seeks, who, holder).slice(0, -1) : '';
   // Of these sentences one begins with a suit, which has its capital anywhere.
