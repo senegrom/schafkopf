@@ -4,6 +4,7 @@ import * as reviews from '../gallery/reviews.js';
 import { advise } from '../src/lib/advise.js';
 import { Deals } from '../src/lib/deals.js';
 import { worseIn } from '../src/lib/measured.js';
+import { NetworkClient } from '../src/lib/network-client.js';
 import { Reviewer } from '../src/lib/review.js';
 import { card, cards } from './fixtures/cards.js';
 import { clockFor, settled } from './fixtures/clock.js';
@@ -12,6 +13,7 @@ import { MadeUpDeal } from './fixtures/made-up-deal.js';
 import { MadeUpNetwork } from './fixtures/made-up-network.js';
 import { MadeUpReckoner } from './fixtures/made-up-reckoner.js';
 import { reviewOf } from './fixtures/made-up-review.js';
+import { MadeUpWorker } from './fixtures/made-up-worker.js';
 import { browser } from './fixtures/storage.js';
 
 const [WEITER, SPIELE, KONTRA] = [32, 33, 57], RUF_GRAS = 35, RUF_SCHELLEN = 36, WENZ = 37, HERZ_SOLO = 45;
@@ -311,6 +313,42 @@ test('what another network has said is asked anew, and what was counted stands; 
   reviewer.open(TWELVE.kept);
   is(none);
   reviewer.close();
+});
+
+test('with the client of the page: whoever plays and whoever wants a tip goes first, another network is waited for, and nothing of a deal that is closed reaches the worker', async t => {
+  globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
+  const made = [], network = new NetworkClient(() => page.reviewer.look(), () => { made.push(new MadeUpWorker({ ms: 100 })); return made.at(-1); }), page = lookBack(t, { network }), { reviewer, clock } = page;
+  const pass = async ms => { for (let left = ms; left > 0; left -= 50) { clock.pass(50); await settled(); } }, played = { planes: new Uint8Array(1), mask: Uint8Array.of(1, 1, 1) };
+  /** How many moves were open in each question that the last worker has had. */
+  const heard = () => made.at(-1).questions.map(({ mask }) => mask.reduce((sum, can) => sum + can));
+  const open = TWELVE.steps.map(step => step.open.length);
+  reviewer.open(TWELVE.kept);
+  assert.deepEqual([page.now.on, page.now.steps[0].asking, made.length], [0, false, 0], 'nobody has wanted the KI yet');
+  network.start('network');
+  await settled();
+  assert.deepEqual([page.now.steps[0].asking, heard()], [true, [open[0]]]);
+  for (const rank of [1, 0]) network.ratings(played, { rank, signal: new AbortController().signal });
+  await pass(100);
+  assert.deepEqual(heard(), [open[0], 3], 'the table');
+  await pass(200);
+  assert.deepEqual([heard().slice(0, 3), heard().length], [[open[0], 3, 3], 4], 'the tip, and then which game it would have been');
+  await pass(200);
+  assert.deepEqual([heard().slice(4), page.now.steps.filter(({ like }) => like).length], [[open[1], open[2]], 2]);
+  // In the middle of a question the opponents become others.
+  page.net = LARGE;
+  network.start('large');
+  await settled();
+  assert.deepEqual([made.length, page.now.steps.filter(({ like }) => like).length, heard()], [2, 0, [open[0]]], 'all is asked anew');
+  await pass(2000);
+  assert.deepEqual([heard().length, page.now.steps.every(({ like, asking }) => like && !asking)], [open.length + 1, true]);
+  reviewer.open(LOST.kept);
+  await pass(100);
+  reviewer.close();
+  const { length } = heard();
+  await pass(2000);
+  assert.equal(heard().length, length);
+  network.stop();
+  assert.equal(clock.timers, 0);
 });
 
 // ---- Closing it.

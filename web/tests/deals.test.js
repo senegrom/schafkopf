@@ -117,6 +117,18 @@ test('where the browser is full the oldest deals go, and what cannot be written 
   assert.equal(numbers(deals).at(-1), 21);
 });
 
+test('where there is no room for what was found the deals stay without it, for it can be found again', () => {
+  const site = browser(), deals = new Deals(site.window()), all = [1, 2, 3, 4, 5];
+  for (const n of all) deals.add(kept(n));
+  deals.found(kept(2), found('far'));
+  const { length } = site.records.get(DEALS_KEY);
+  site.room = DEALS_KEY.length + length;
+  deals.found(kept(5), found('far'));
+  assert.deepEqual(deals.all(), all.map(n => kept(n)));
+  deals.found(kept(5), found('far'));
+  assert.deepEqual(deals.all().map(({ found }) => found?.steps[0].like), [undefined, undefined, undefined, undefined, 'far'], 'and as soon as there is room again it is kept');
+});
+
 // ---- Beside the evening.
 
 const evening = (moves = [], more = {}) => ({ format: 1, rules: RULES, deal: 3, seat: 2, totals: [-80, 120, -220, 180], cards: CARDS, moves, ...more });

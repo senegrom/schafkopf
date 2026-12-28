@@ -13,8 +13,8 @@ test('in whatever order things happen, the game stays whole and goes on', async 
     const clock = clockFor(t);
     await walk(clock, evening, seen, MadeUpDeal).catch(error => { throw new Error(`evening ${evening}`, { cause: error }); });
     assert.deepEqual([MadeUpDeal.alive, clock.timers], [0, 0], `evening ${evening} leaves nothing behind`);
-    // The clock notes every call, which would fill the memory in the end.
-    t.mock.restoreAll();
+    // The clock notes every call, which would fill the memory in the end, and only this lets go of it.
+    t.mock.reset();
   }
   if (EVENINGS < 100) return;
   const rare = ['kontra', 're', 'tout', 'kept back', 'conflict', 'reload', 'thrown', 'full', 'bill', 'silence', 'late answer', 'failed answer', 'held answer', 'two windows', 'restart',

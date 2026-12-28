@@ -116,7 +116,10 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       else if (!isSame) assert.ok(last.isCut || page.running - last.at >= factor * PAUSES[last.state.stage], `${last.state.stage} had its time`);
     }
     if (state.at === last.state.at) assert.deepEqual(state.view, last.state.view, 'one position');
-    else assert.ok(state.at > last.state.at, 'another position');
+    else {
+      assert.ok(state.at > last.state.at, 'another position');
+      page.isUnwritten = false;
+    }
     check(state);
     ended(page, state);
     if (answers(state).length) page.open = { at: state.at, moves: answers(state) };
@@ -179,7 +182,8 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     if (tip.state !== 'there') { count(`tip ${tip.missing ?? tip.state}`); return; }
     count('tip there');
     if (page.isOwner) tipped.add(page.saved.cards.join());
-    page.isUnwritten = Boolean(page.held?.has('away'));
+    // What nobody has seen is written down with the next move, and what comes before that as well.
+    page.isUnwritten ||= Boolean(page.held?.has('away'));
     assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [open.includes(33), advice.move < 32, advice.move >= 32]);
     for (const { move, shares, by, alone } of game ? [advice, game] : [advice]) {
       assert.deepEqual([shares.some(share => share.move === move), shares[0].move, by === 'ki'], [true, alone, move === alone]);
