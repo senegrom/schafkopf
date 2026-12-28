@@ -24,7 +24,7 @@ jobs:
         include:
           - { part: "small network, in positions", options: --native --played 0 }
           - { part: "small network, in play", options: --native --deals 0 }
-          - { part: "large network, in positions", options: --network large --native --deals 256 --played 0 }
+          - { part: "large network, in positions", options: --network large --native --deals 128 --played 0 }
           - { part: "large network, in play", options: --network large --native --deals 0 --played 5000 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

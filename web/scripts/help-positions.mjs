@@ -108,9 +108,9 @@ const KINDS = [
   { kind: 'says Kontra', rule: 'With three sure tricks in trumps, or with two Unter and two Sauen against a Wenz, one says Kontra.', asks: 'kontra', right: 'kontra', positions: [
     { seat: 4, plays: 1, game: 'E', hand: 'EO GO HO EU GU H9 S8 S7' },
     { seat: 2, plays: 1, game: 'G', hand: 'GO HO SO GU H10 EA E9 S8' },
-    { seat: 3, plays: 2, game: 'S-Solo', hand: 'EO GO EU SU S7 GA G10 HK' },
+    { seat: 3, plays: 2, game: 'S-Solo', hand: 'EO HO EU S9 S7 GA G10 HK' },
     { seat: 2, plays: 4, game: 'H-Solo', hand: 'EO HO EU GU H9 GA SA S7' },
-    { seat: 4, plays: 3, game: 'Wenz', hand: 'EU GU EA E10 GA G10 HK S9' },
+    { seat: 4, plays: 3, game: 'Wenz', hand: 'GU HU EA E10 GA G9 HK S9' },
   ] },
   { kind: 'says no to Kontra', rule: 'Without a sure trick nobody says Kontra.', asks: 'kontra', right: 'nein', positions: [
     { seat: 1, plays: 2, game: 'G', hand: 'H8 H7 EK E9 G8 G7 SK S9' },
