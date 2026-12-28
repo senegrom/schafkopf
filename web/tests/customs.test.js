@@ -95,9 +95,26 @@ test('whoever adds four Augen or more takes nothing from his own side, and a tru
   assert.deepEqual([plain['leaves the trick'], plain['leaves a plain trick']], [sorted('H10 G8 E9 E8 E7 EK'), sorted('H10 G8 E9 E8 E7 EK')], 'not even with the Zehn of trumps');
 });
 
-test('one plays with four trumps if an Ober above the last is among them', () => {
-  const asks = hand => Object.keys(saidIn({ seat: 1, asks: 'say', hand }));
-  assert.deepEqual([asks('HO GU HA H7 EA GA S9 S8'), asks('SO GU HA H7 EA GA S9 S8')], [['plays', 'plays with four'], []]);
+test('to lead from the called suit: with the Zehn alone only if she is alone, and whoever can run away has no trumps to draw', () => {
+  const kinds = position => Object.keys(saidIn(position));
+  assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'G10 G7 SU H9 EK E8 SA S9' }), ['seeks', 'seeks low']);
+  assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'G10 HO SU H9 EK E8 SA S9' }), ['seeks', 'seeks with the Zehn alone']);
+  assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'GA G10 G8 G7 HK H8 E9 S7' }), ['runs away', 'runs away low']);
+  assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'GA G10 G8 HU HK H8 E9 S7' }), ['the partner draws'], 'three are too few');
+});
+
+test('what is said hangs on a high trump more or less', () => {
+  const asks = (hand, more) => saidIn({ seat: 1, asks: 'say', hand, ...more });
+  assert.deepEqual([asks('HO GU HA H7 EA GA S9 S8'), asks('SO GU HA H7 EA GA S9 S8')], [{ plays: [PLAY], 'plays with four': [PLAY] }, {}], 'with four trumps the last Ober is not enough');
+  // Somebody plays already: with six trumps for a Solo nobody says that one passes, nor that one goes higher.
+  const later = hand => asks(hand, { seat: 2, said: 'spiele' });
+  assert.deepEqual([later('EO GO H10 H9 H8 E9 GK S9'), later('EO GO HO H10 H9 H8 SA E9'), later('EO GO HO HU H10 H9 H8 SA')], [{ 'passes after a player': [PASS] }, {}, { plays: [PLAY] }]);
+  const doubles = hand => saidIn({ seat: 4, plays: 1, game: 'E', asks: 'kontra', hand });
+  assert.deepEqual([doubles('EO GO HO H7 GK G9 S9 S8'), doubles('EO GO H7 GK G9 S9 S8 S7'), doubles('SU H7 GK G9 G8 S9 S8 S7')], [{ 'says Kontra': [KONTRA] }, {}, { 'says no to Kontra': [PASS] }], 'two sure tricks are a matter of taste');
+});
+
+test('one calls no Sau of one\'s own', () => {
+  assert.deepEqual(saidIn({ seat: 1, asks: 'name', hand: 'EO HO GU H8 EA G9 G8 S9' }), { calls: [36] });
 });
 
 test('whoever plays draws trumps until none of the others can have one, and stops though his partner has some', () => {
