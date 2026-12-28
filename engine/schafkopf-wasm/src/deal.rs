@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use std::fmt::Debug;
 
 use schafkopf_core::count;
+use schafkopf_core::facts::Does;
 use schafkopf_core::observe::{observe, CARDS, PLANES};
 use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
@@ -122,6 +123,12 @@ pub struct Item {
     times: i32,
 }
 
+impl From<engine::Item> for Item {
+    fn from(engine::Item { what, count, value, times }: engine::Item) -> Item {
+        Item { what: code(what), count, value, times }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 pub struct Counted {
     #[serde(flatten)]
@@ -190,6 +197,51 @@ impl Serialize for Bytes {
 pub struct Question {
     planes: Bytes,
     mask: Bytes,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct Facts {
+    about: Option<String>,
+    who: Vec<usize>,
+    count: u32,
+    over: Option<Card>,
+    ours: Option<bool>,
+    there: u32,
+    does: Vec<Deed>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct Deed {
+    what: &'static str,
+    suit: Option<u8>,
+    points: u8,
+}
+
+impl From<Does> for Deed {
+    fn from(does: Does) -> Deed {
+        let (what, suit, points) = match does {
+            Does::Seeks(suit) => ("seeks", Some(suit), 0),
+            Does::Draws => ("draws", None, 0),
+            Does::Runs(suit) => ("runs", Some(suit), 0),
+            Does::Smears(points) => ("smears", None, points),
+            Does::Gives(points) => ("gives", None, points),
+            Does::Adds(points) => ("adds", None, points),
+            Does::Lowest => ("lowest", None, 0),
+            Does::Least => ("least", None, 0),
+            Does::Frees(suit) => ("frees", Some(suit), 0),
+            Does::Fresh(suit) => ("fresh", Some(suit), 0),
+        };
+        Deed { what, suit, points }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct Strength {
+    trumps: u32,
+    ober: u32,
+    unter: u32,
+    saus: u32,
+    free: Vec<u8>,
 }
 
 pub struct Deal {
@@ -391,10 +443,24 @@ impl Deal {
 
     /// The hand as it would lie in this game.
     pub fn sorted(&self, name: usize) -> Result<Sorted, String> {
-        if name >= NAMES {
-            return Err(format!("there is no game {name}"));
+        Ok(self.lying(contract(name)?))
+    }
+
+    /// What the hand is in this game.
+    pub fn strength(&self, name: usize) -> Result<Strength, String> {
+        let facts::Strength { trumps, ober, unter, saus, free } = facts::strength(self.game.own_cards(self.seat), contract(name)?);
+        Ok(Strength { trumps, ober, unter, saus, free })
+    }
+
+    /// What a card does that the person may play now, or may pick while Kontra is asked for; none for any other.
+    pub fn facts(&self, card: usize) -> Option<Facts> {
+        if !self.is_asked() || card >= PASS {
+            return None;
         }
-        Ok(self.lying(Contract::named(name)))
+        let facts::Facts { about, who, count, over, ours, there, does } =
+            facts::of_card(self.after_no().as_ref().unwrap_or(&self.game), card as Card)?;
+        let who = who.into_iter().map(|seat| self.place(seat)).collect();
+        Some(Facts { about: about.map(code), who, count, over, ours, there, does: does.into_iter().map(Deed::from).collect() })
     }
 
     /// Whom the engine waits for.
@@ -413,19 +479,31 @@ impl Deal {
         Ok(asked(&self.game))
     }
 
-    /// For a network that wants to play: whoever would be the first to play, with a hand on which nobody calls a Sau, is asked what the game would be
-    /// if all the others passed. None for every other hand, and at every other turn.
-    pub fn doubt(&self) -> Option<Question> {
-        let may_be_thin = self.game.phase == Phase::Say && self.game.auction.holder.is_none();
-        if !may_be_thin || !bot::is_too_thin(self.game.hands[self.game.turn]) {
+    /// What whoever has the turn would be asked next if he said that he plays and all the others passed: which game. None where he cannot say it.
+    pub fn if_yes(&self) -> Option<Question> {
+        facts::if_yes(&self.game).as_ref().map(asked)
+    }
+
+    /// Whether nobody at a table would say that he plays with the hand of whoever is asked: it is too thin for a Ruf, and nobody has the game yet.
+    pub fn is_thin(&self) -> bool {
+        self.game.phase == Phase::Say && self.game.auction.holder.is_none() && bot::is_too_thin(self.game.hands[self.game.turn])
+    }
+
+    /// The question to which whoever names his game now has last said that he plays, as it was asked. None where no game is being named.
+    pub fn before_yes(&self) -> Option<Question> {
+        if self.game.phase != Phase::Name {
             return None;
         }
-        let mut game = self.game.clone();
-        game.apply(PLAY);
-        while game.phase == Phase::Say {
-            game.apply(PASS);
+        let Record { cards, moves } = self.record();
+        let mut deal = Deal::restore(self.game.rules, self.seat, &cards, &[]).ok()?;
+        let mut before = None;
+        for action in moves {
+            if action == PLAY && deal.game.turn == self.game.turn {
+                before = Some(asked(&deal.game));
+            }
+            deal.play(action).ok()?;
         }
-        Some(asked(&game))
+        before
     }
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
@@ -456,7 +534,7 @@ impl Deal {
     pub fn bill(&self) -> Option<Bill> {
         let engine::Bill { won, points, tricks, parts, value, paid } = self.game.bill()?;
         let side = [self.game.declarer, self.game.partner].into_iter().flatten().map(|seat| self.place(seat)).collect();
-        let parts = parts.into_iter().map(|part| Item { what: code(part.what), count: part.count, value: part.value, times: part.times }).collect();
+        let parts = parts.into_iter().map(Item::from).collect();
         let worth = |trick: &engine::Trick| trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
         let all = self.game.tricks.iter().zip(&self.takers).map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) });
         Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: all.collect() })
@@ -471,16 +549,32 @@ fn asked(game: &Game) -> Question {
     Question { planes: Bytes(planes), mask: Bytes(mask) }
 }
 
-/// The page's codes are the engine's names in small letters.
-fn code(name: impl Debug) -> String {
-    format!("{name:?}").to_lowercase()
+/// The page's codes are the engine's names with a small first letter.
+pub fn code(name: impl Debug) -> String {
+    let mut code = format!("{name:?}");
+    if let Some(first) = code.get_mut(..1) {
+        first.make_ascii_lowercase();
+    }
+    code
 }
 
-/// The trumps, then Eichel, Gras, Herz and Schellen, each from the highest down.
+fn contract(name: usize) -> Result<Contract, String> {
+    if name < NAMES {
+        Ok(Contract::named(name))
+    } else {
+        Err(format!("there is no game {name}"))
+    }
+}
+
+/// The trumps, then Eichel, Gras, Herz and Schellen, each from the highest down. They are put in one by one, as the library's way to sort them would
+/// take 15 kB of the module.
 fn in_order(set: u32, contract: Contract) -> Vec<Card> {
     let group = |card: Card| if contract.trumps() & bit(card) != 0 { 0 } else { 1 + (card >> 3) };
-    let mut sorted: Vec<Card> = cards(set).collect();
-    sorted.sort_by_key(|card| (group(*card), Reverse(contract.power(*card))));
+    let rank = |card: Card| (group(card), Reverse(contract.power(card)));
+    let mut sorted = vec![];
+    for card in cards(set) {
+        sorted.insert(sorted.partition_point(|other| rank(*other) < rank(card)), card);
+    }
     sorted
 }
 
@@ -577,11 +671,12 @@ mod tests {
                 let Some(world) = another_world(deal, rng) else { continue };
                 assert_eq!(world.view(), deal.view(), "seat {} after {:?}", deal.seat, deal.moves);
                 assert_eq!((world.choices(), world.turn(), world.bill()), (deal.choices(), deal.turn(), deal.bill()));
-                assert!((0..ACTIONS).all(|action| world.why(action) == deal.why(action)));
-                assert!((0..NAMES).all(|name| world.sorted(name) == deal.sorted(name)));
+                assert!((0..ACTIONS).all(|action| (world.why(action), world.facts(action)) == (deal.why(action), deal.facts(action))));
+                assert!((0..NAMES).all(|name| (world.sorted(name), world.strength(name)) == (deal.sorted(name), deal.strength(name))));
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
-                    assert_eq!((world.question(), world.doubt()), (deal.question(), deal.doubt()));
+                    assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
+                    assert_eq!(world.is_thin(), deal.is_thin());
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
                     assert!((0..order.len()).all(|at| world.counted(&order[at..], None) == deal.counted(&order[at..], None)));
@@ -599,16 +694,18 @@ mod tests {
     }
 
     #[test]
-    fn whoever_would_be_the_first_to_play_with_a_thin_hand_is_asked_for_the_game_ahead() {
-        let mut doubts = 0;
+    fn whoever_can_say_that_he_plays_is_asked_ahead_for_his_game() {
+        let (mut thin, mut good, mut others) = (0, 0, 0);
         every_state(|deals, _| {
             let deal = &deals[0];
-            let is_first = deal.game.phase == Phase::Say && deal.game.auction.holder.is_none();
-            let Some(Question { planes, mask }) = deal.doubt() else {
-                assert!(!is_first || !bot::is_too_thin(deal.game.hands[deal.game.turn]));
+            let can_say_it = deal.game.phase == Phase::Say && deal.game.legal() >> PLAY & 1 == 1;
+            assert_eq!(deal.before_yes().is_some(), deal.game.phase == Phase::Name);
+            let Some(yes) = deal.if_yes() else {
+                // Nor is a hand too thin for what nobody asks.
+                assert!(!can_say_it && (deal.game.phase == Phase::Say || !deal.is_thin()));
                 return;
             };
-            assert!(is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
+            assert!(can_say_it);
             // It is the question that comes if the others do pass.
             let mut played = Deal::restore(deal.game.rules, 0, &deal.record().cards, &deal.moves).unwrap();
             played.play(PLAY).unwrap();
@@ -616,10 +713,63 @@ mod tests {
                 played.play(PASS).unwrap();
             }
             assert_eq!((played.game.phase, played.game.turn), (Phase::Name, deal.game.turn));
-            assert_eq!(played.question().unwrap(), Question { planes, mask });
-            doubts += 1;
+            assert_eq!(yes, played.question().unwrap());
+            // And as he names it, what he has said yes to is still known.
+            assert_eq!(played.before_yes(), deal.question().ok());
+            let is_first = deal.game.auction.holder.is_none();
+            let is_thin = deal.is_thin();
+            assert_eq!(is_thin, is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
+            thin += usize::from(is_thin);
+            good += usize::from(is_first && !is_thin);
+            others += usize::from(!is_first);
         });
-        assert!(doubts > 200, "{doubts}");
+        assert!(thin > 200 && good > 200 && others > 200, "{thin} thin, {good} good, {others} against somebody");
+    }
+
+    /// A card says what it does wherever the person may play or pick it, and nowhere else; and with 500 deals everything has been said.
+    #[test]
+    fn every_open_card_says_what_it_does() {
+        let (mut abouts, mut deeds) = (HashSet::new(), HashSet::new());
+        every_state(|deals, _| {
+            for deal in deals {
+                let choices = deal.choices();
+                for card in 0..ACTIONS {
+                    let facts = deal.facts(card);
+                    assert_eq!(facts.is_some(), card < PASS && choices.contains(&card), "{card} at seat {} after {:?}", deal.seat, deal.moves);
+                    let Some(Facts { about, who, does, .. }) = facts else { continue };
+                    // Nobody is told of himself, and the others come in the order in which they play.
+                    assert!(who.iter().all(|place| (1..4).contains(place)) && who.windows(2).all(|two| two[0] < two[1]));
+                    abouts.extend(about);
+                    deeds.extend(does.iter().map(|deed| deed.what));
+                }
+            }
+        });
+        let codes = ["comes", "safe", "higher", "ruffed", "under", "top", "takes", "open", "misses", "ours", "oursOpen", "robs"];
+        assert_eq!(abouts, codes.map(String::from).into());
+        assert_eq!(deeds, HashSet::from(["seeks", "draws", "runs", "smears", "gives", "adds", "lowest", "least", "frees", "fresh"]));
+    }
+
+    /// The third trick of a Ruf on the Gras-Sau, which seat 1 has: the one who plays sits at seat 0, and seat 3 comes before him.
+    #[test]
+    fn what_a_card_does_is_told_by_place() {
+        let hands = ["GO SO EU HU H9 E10 E7 G8", "HK H7 EA E8 GA G7 SK S7", "HA EK E9 GK G9 SA S10 S8", "EO HO GU SU H10 H8 G10 S9"];
+        let cards = |names: &str| names.split_whitespace().map(|name| set(name).trailing_zeros() as usize).collect::<Vec<_>>();
+        let before =
+            [vec![PLAY, PASS, PASS, PASS, RUF_GRAS, PASS, PASS, PASS, PASS], cards("GO"), vec![PASS, PASS, PASS, KONTRA], vec![PASS; 4]].concat();
+        let moves = [before, cards("H7 HA EO G10 G8 GA G9 HK S10")].concat();
+        let deal = Deal::restore(Rules::default(), 3, &table(hands), &moves).unwrap();
+        let facts = |name: &str| deal.facts(cards(name)[0]);
+        let expected = Facts { about: Some("open".into()), who: vec![1], count: 0, over: None, ours: Some(false), there: 16, does: vec![] };
+        assert_eq!(facts("GU"), Some(expected));
+        let least = Deed { what: "least", suit: None, points: 0 };
+        assert_eq!(
+            facts("H8"),
+            Some(Facts { about: Some("misses".into()), who: vec![], count: 0, over: None, ours: Some(false), there: 14, does: vec![least] })
+        );
+        assert_eq!((facts("S9"), facts("EO"), deal.facts(PASS), deal.facts(usize::MAX)), (None, None, None, None), "closed, played, and no cards");
+        let expected = Strength { trumps: 5, ober: 1, unter: 2, saus: 0, free: vec![EICHEL, GRAS] };
+        assert_eq!(deal.strength(RUF_GRAS - NAME), Ok(expected), "what is left of the hand");
+        assert!(deal.strength(NAMES).is_err());
     }
 
     #[test]
@@ -855,7 +1005,8 @@ mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.doubt(), deal.corrected(5), deal.corrected(usize::MAX)), (None, 5, usize::MAX));
+        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5)), (None, false, None, None));
+        assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
         let counted = |order: &[usize]| deal.counted(order, None);
         assert_eq!((counted(&[5, 6]), counted(&[usize::MAX]), counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));

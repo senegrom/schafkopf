@@ -1,7 +1,7 @@
 /** Large files that not every player needs: the networks and their runtime. They are fetched once, checked by their SHA-256, and kept in a cache of their
  * own, from which they come without a connection too. A file is kept piece by piece as it comes, so that a connection that breaks costs what has come no
  * second time. The service worker stores the rest of the game. These it brings only with a new version, where there are some already, and of the networks
- * only the one that was played with last; and it lets the old ones go once that version takes over (offline/service-worker.js). */
+ * only those that were used last; and it lets the old ones go once that version takes over (offline/service-worker.js). */
 import { deadline } from './awake.js';
 
 /** @typedef {{ url: string, bytes: number, sha256: string }} KeptFile */
@@ -27,36 +27,41 @@ const SILENCE = 60000;
  * @param {KeptFile[]} files @param {string} base the folder of the page @param {(part: number) => void} onProgress @param {KeptFile[] | null} current
  * @returns {Promise<Uint8Array[]>} */
 export async function keptFiles(files, base, onProgress, current = null) {
-  let hasBegun = false;
-  const load = () => { hasBegun = true; return loadAll(files, base, onProgress, current); };
-  try {
-    // Another window of the game may be loading the same files: it goes first, and this one finds them kept.
-    if (globalThis.navigator?.locks) return await navigator.locks.request(cacheOf(base), load);
-  } catch (error) {
-    // A browser that may store nothing for the page refuses the lock as well. The files come all the same.
-    if (hasBegun) throw error;
-  }
-  return load();
-}
-
-/** Notes beside the files which network has played here last, by its name in network/files.js. The service worker reads it.
- * @param {string} name @param {string} base */
-export async function notePlayed(name, base) {
-  const cache = await open(base);
-  await cache?.put(new URL('__network__/played', base).href, new Response(name)).catch(() => {});
-}
-
-/** @param {KeptFile[]} files @param {string} base @param {(part: number) => void} onProgress @param {KeptFile[] | null} current */
-async function loadAll(files, base, onProgress, current) {
-  const cache = await open(base), keys = files.map(file => keyOf(file, base)), all = files.reduce((sum, { bytes }) => sum + bytes, 0);
-  const contents = [];
+  const cache = await open(base), all = files.reduce((sum, { bytes }) => sum + bytes, 0), contents = files.map(({ bytes }) => new Uint8Array(bytes));
   let before = 0;
   for (const [index, file] of files.entries()) {
-    contents.push(await whole(file, base, cache, keys[index], at => onProgress((before + at) / all)));
+    const key = keyOf(file, base);
+    await alone(key, async () => complete(contents[index], await restored(cache, key, contents[index]), file, base, cache, key, at => onProgress((before + at) / all)));
     before += file.bytes;
   }
   if (current) await forget(cache, url => !current.some(file => url.startsWith(keyOf(file, base))));
   return contents;
+}
+
+/** Loads a file while nobody else here does: another window of the game, or the worker of another network, which needs the same runtime. Whoever comes second
+ * finds it kept. Each file has a lock of its own, so that a small network never waits until a large one has come.
+ * @template T @param {string} name @param {() => Promise<T>} load @returns {Promise<T>} */
+async function alone(name, load) {
+  let hasBegun = false;
+  const begin = () => { hasBegun = true; return load(); };
+  try {
+    if (globalThis.navigator?.locks) return await navigator.locks.request(name, begin);
+  } catch (error) {
+    // A browser that may store nothing for the page refuses the lock as well. The files come all the same.
+    if (hasBegun) throw error;
+  }
+  return begin();
+}
+
+/** Notes beside the files which networks are used here, by their names in network/files.js, for the service worker to read: of those that are `needed` the ones
+ * that are `there`, and the ones that were noted before and are still on their way. Where that leaves none it is the small one. Before two could be used at
+ * once the note was a single name.
+ * @param {string[]} needed @param {string[]} there @param {string} base */
+export async function noteUsed(needed, there, base) {
+  const cache = await open(base), address = new URL('__network__/played', base).href;
+  const before = await cache?.match(address).then(note => note?.text()).catch(() => undefined) ?? '', known = before.split(' ');
+  const now = needed.filter(name => there.includes(name) || known.includes(name)).join(' ') || 'network';
+  if (now !== before) await cache?.put(address, new Response(now)).catch(() => {});
 }
 
 /** @param {string} base @returns {Promise<Cache | null>} null where the browser keeps nothing, as in a private window or over http */
@@ -75,14 +80,14 @@ async function forget(cache, isMeant) {
   for (const request of requests) if (isMeant(request.url)) await cache?.delete(request).catch(() => {});
 }
 
-/** A file: what is kept of it, and the rest from the server. `arrived` hears how many of its bytes are there.
- * @param {KeptFile} file @param {string} base @param {Cache | null} cache @param {string} key @param {(bytes: number) => void} arrived */
-async function whole(file, base, cache, key, arrived) {
-  const bytes = new Uint8Array(file.bytes), url = new URL(file.url, base);
+/** A file of which so many bytes were kept: the rest comes from the server. `arrived` hears how many of its bytes are there.
+ * @param {Uint8Array<ArrayBuffer>} bytes @param {number} kept @param {KeptFile} file @param {string} base @param {Cache | null} cache @param {string} key @param {(bytes: number) => void} arrived */
+async function complete(bytes, kept, file, base, cache, key, arrived) {
+  const url = new URL(file.url, base);
   try {
-    for (let from = await restored(cache, key, bytes); ; from = 0) {
+    for (let from = kept; ; from = 0) {
       if (from) arrived(from);
-      if (await fetched(url, cache, key, bytes, from, arrived) && await isRight(bytes, file)) return bytes;
+      if (await fetched(url, cache, key, bytes, from, arrived) && await isRight(bytes, file)) return;
       await forget(cache, address => address.startsWith(key));
       // Spoilt on the device it is fetched once more, all of it. Otherwise the server has another file.
       if (!from) throw new Error('it is incomplete, or another file');
@@ -155,7 +160,7 @@ async function fetched(url, cache, key, bytes, from, arrived) {
 }
 
 /** Whether these are the bytes of the file. Over http, as while the page is worked on, the browser cannot compute the SHA-256.
- * @param {Uint8Array} bytes @param {KeptFile} file */
+ * @param {Uint8Array<ArrayBuffer>} bytes @param {KeptFile} file */
 async function isRight(bytes, file) {
   if (!globalThis.crypto?.subtle) return true;
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

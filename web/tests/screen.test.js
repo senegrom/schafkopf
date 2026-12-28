@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { gameOf, moveOf, pick, show } from '../src/lib/screen.js';
+import { gameOf, moreOf, moveOf, OFFERS, pick, show } from '../src/lib/screen.js';
 import { card, cards } from './fixtures/cards.js';
 
 // Every state of a deal, in the order in which they come, with the words the player reads. One deal runs through most of them: the twelfth, you give, Resi plays with
@@ -23,7 +23,7 @@ function stateOf(stage, { said = '', choices = [], window = null, bill = null, a
       stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
 }
 const named = more => ({ phase: 'play', said: NAMED, holder: 1, promised: 1, game: GRAS, declarer: 1, trumps: RUF, ...more });
-const heldOf = more => ({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, ...more });
+const heldOf = more => ({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, ...more });
 const look = (state, held) => show(state, heldOf(held));
 
 /** What each of the four shows of this kind: you, Resi, Sepp, Toni. */
@@ -178,6 +178,11 @@ test('7, you play: an outline at your place, and the line says what to do or why
   assert.deepEqual([eighth.line, eighth.outline, eighth.seats[0].next], ['', false, true]);
 });
 
+test('7, where there is no tip the line says for a moment why, whatever else it would say', () => {
+  const line = (missing, part = 0) => look(stateOf('play', named({ turn: 0, choices: cards('HO GU') })), { lifted: card('HO'), why: { missing, part } }).line;
+  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
+});
+
 test('7, where one card may go the game has lifted it, and the line says so, or that the called Sau is sought', () => {
   const line = (names, more, held) => look(stateOf('play', named({ turn: 0, choices: cards(names), ...more })), { lifted: card(names.split(' ').at(-1)), ...held }).line;
   assert.equal(line('S9', { trick: trick('- - - SA', 3, 3) }), 'Du bist dran: nur Schellen-Neun');
@@ -269,4 +274,138 @@ test('the buttons make the engine\'s moves, and the games have the engine\'s num
   assert.deepEqual(numbers.map(n => text(gameOf(n))), names);
   assert.deepEqual(numbers.slice(3).map(n => gameOf(n + 10)).map(game => [text(game), game.tout]), names.slice(3).map(name => [name, true]));
   assert.ok(numbers.every(n => !gameOf(n).tout));
+});
+
+// Help. Every tip is for the position with the number 7.
+const says = (...parts) => ({ move: parts[0][0], shares: parts.map(([move, part]) => ({ move, part })), by: 'ki', alone: parts[0][0] });
+const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, ...more });
+const at7 = (stage, more) => ({ ...stateOf(stage, more), at: 7 });
+const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', shares: false, offered: 0, offeredIn: null, ...settings });
+/** What the engine says of a card. */
+const factsOf = (about, more) => ({ about, who: [], count: 0, over: null, ours: null, there: 14, does: [], ...more });
+/** The paragraphs behind a tip, without the blanks that keep a number at its word. */
+const behind = (state, tip) => moreOf(state, tip).says.map(words => words.replaceAll('\u00a0', ' '));
+/** What is asked of you, one after another: whether you play, which game, Kontra before the lead and on the first card, where the next one is yours, Re, Tout, and a card. */
+const ASKED = {
+  say: at7('say', { said: 'resi spiele 1', holder: 1, promised: 1, turn: 0, choices: [PASS, PLAY], yes: { word: 'auch', class: 4, least: 4 } }),
+  name: at7('say', { phase: 'name', holder: 0, promised: 1, turn: 0, choices: [35, 36, 37, 45, 46, 47, 55, 56] }),
+  kontra: at7('named', named({ phase: 'kontra', turn: 1, choices: [PASS, KONTRA], window: 6000 })),
+  card: at7('play', named({ phase: 'kontra', repeats: true, turn: 0, trick: trick('- - - GO', 3, 3), choices: [PASS, KONTRA, ...cards('EO HO GU')] })),
+  re: at7('named', named({ phase: 're', turn: 1, stake: 2, partner: 0, choices: [PASS, KONTRA] })),
+  tout: at7('named', named({ phase: 'tout', turn: 1, game: HERZ, declarer: 0, choices: [PASS, 55] })),
+  play: at7('play', named({ turn: 0, trick: trick('- - HK S10', 2, 2), won: [1, 0, 1, 0], choices: cards('HO GU SU H10 H8') })),
+};
+const NOBODY_ASKS = [at7('dealt', { turn: 0 }), at7('say', { turn: 2 }), at7('thrown', { phase: 'over' }), at7('sie', { phase: 'over', declarer: 1, game: { kind: 'sie', suit: null, tout: false } }), at7('bill', named({ phase: 'over' }))];
+
+test('help that is off is nowhere to be seen, but is offered at your question in the first deals', () => {
+  const OFFER = { id: 'help', words: 'Hilfe?', small: '', faint: false, place: 'corner' };
+  assert.equal(OFFERS, 3);
+  const off = (offered, offeredIn = null) => ({ tips: 'aus', shares: false, offered, offeredIn });
+  for (const offered of [0, 1, 2]) assert.deepEqual(show(ASKED.say, heldOf(), off(offered)).ask, OFFER);
+  assert.deepEqual(show(ASKED.say, heldOf(), off(3, ASKED.say.deal)).ask, OFFER, 'the last deal in which it is offered is counted as soon as it is seen there');
+  for (const settings of [undefined, off(3), off(3, ASKED.say.deal - 1), off(4)]) assert.equal(show(ASKED.say, heldOf(), settings).ask, null);
+  const { ask, ...offering } = show(ASKED.say, heldOf(), off(0)), { ask: none, ...without } = look(ASKED.say);
+  assert.deepEqual([offering, ask.id, none], [without, 'help', null], 'nothing else is another');
+  // A tip that is left over from before is not shown, nor is help offered where nobody asks you whether you play.
+  const tip = tipOf(says([card('HO'), 1])), { say, ...others } = ASKED;
+  assert.ok(say);
+  for (const state of [...Object.values(others), ...NOBODY_ASKS]) {
+    const { help, ask, flags, tip: heard } = show(state, heldOf({ tip }), { tips: 'aus', shares: true, offered: 0, offeredIn: null });
+    assert.deepEqual([help, ask, flags, heard], [false, null, {}, ''], `${state.stage}, ${state.view.phase}`);
+  }
+});
+
+test('the button for a tip stands in the foot, or in the corner over a question there, and only once there is a game or a question', () => {
+  const place = state => { const { help, ask } = helped(state, null); assert.equal(help, true); return ask && ask.place; };
+  assert.deepEqual(Object.fromEntries(Object.entries(ASKED).map(([name, state]) => [name, place(state)])), { say: 'corner', name: 'left', kontra: 'corner', card: 'corner', re: 'corner', tout: 'corner', play: 'right' });
+  assert.deepEqual(NOBODY_ASKS.map(place), [null, null, null, null, null]);
+  assert.deepEqual([at7('named', named({ turn: 1 })), at7('play', named({ turn: 2 })), at7('full', named({ turn: 1, last: trick('HO H9 HK S10', 2, 0) }))].map(place), ['right', 'right', 'right']);
+});
+
+test('the button says how it stands with the tip, and is faint where a press would bring none', () => {
+  const button = (tip, state = ASKED.play, held = {}) => { const { id, words, faint, small } = helped(state, tip, {}, held).ask; assert.equal(small, ''); return [id, words, faint]; };
+  const none = missing => tipOf(null, { missing }), FAINT = ['tip', 'Tipp', true], OPEN = ['tip', 'Tipp', false], there = tipOf(says([card('HO'), 1]));
+  assert.deepEqual([null, 'late', 'dropped'].map(missing => button(none(missing))), [OPEN, OPEN, OPEN]);
+  for (const missing of ['loading', 'failed', 'off', 'single', 'turn', 'passed', 'broken']) assert.deepEqual(button(none(missing)), FAINT, missing);
+  assert.deepEqual([button(tipOf(null, { state: 'asked' })), button(there)], [['tip', 'Tipp …', false], ['more', 'Genauer', false]]);
+  // One that comes by itself is mostly there before anybody has read the button, so that does not change twice.
+  const always = tip => { const { id, words, faint } = helped(ASKED.play, tip, { tips: 'immer' }).ask; return [id, words, faint]; };
+  assert.deepEqual([none(null), tipOf(null, { state: 'asked' }), there, none('late'), none('passed'), none('loading')].map(always), [['more', 'Genauer', true], ['tip', 'Tipp …', false], ['more', 'Genauer', false], OPEN, FAINT, FAINT]);
+  // Before anybody has looked it goes by whose turn it is; a tip for another position is none; and the last trick has none either.
+  assert.deepEqual([button(null), button(null, at7('play', named({ turn: 2 }))), button({ ...there, at: 6 }), button(there, ASKED.play, { last: true })], [OPEN, FAINT, OPEN, FAINT]);
+  assert.deepEqual([helped(ASKED.play, there, {}, { last: true }), helped(ASKED.play, { ...there, at: 6 })].map(({ flags }) => flags), [{}, {}]);
+});
+
+test('a flag is on the card of the tip, and with shares the others have theirs, but for those under one in a hundred', () => {
+  const [HO, GU, SU, H10, H8] = cards('HO GU SU H10 H8'), tip = tipOf(says([GU, .569], [H10, .351], [SU, .0651], [H8, .01], [HO, .0099]));
+  assert.deepEqual(helped(ASKED.play, tip).flags, { [GU]: { kind: 'tip', words: 'Tipp', spoken: 'Tipp' } });
+  const share = (words, spoken) => ({ kind: 'share', words, spoken });
+  assert.deepEqual(helped(ASKED.play, tip, { shares: true }).flags, { [GU]: { kind: 'tip', words: '57 %', spoken: 'Tipp, 57 Prozent' }, [H10]: share('35 %', '35 Prozent'), [SU]: share('7 %', '7 Prozent'), [H8]: share('1 %', '1 Prozent') });
+  assert.deepEqual([helped(ASKED.play, tip).tip, helped(ASKED.play, tip, { shares: true }).tip, helped(ASKED.play, null).tip], ['Tipp: Gras-Unter.', 'Tipp: Gras-Unter, 57 Prozent.', '']);
+  // Back from the last trick the tip is not told again.
+  assert.equal(helped(ASKED.play, tip, {}, { last: true }).tip, 'Tipp: Gras-Unter.');
+});
+
+test('where something is said the flags are for the two buttons alone, and have the word beside the number', () => {
+  const seen = (state, ...parts) => { const { flags, tip } = helped(state, tipOf(says(...parts)), { shares: true }); return [Object.fromEntries(Object.entries(flags).map(([move, { kind, words }]) => [move, `${kind} ${words}`])), tip]; };
+  assert.deepEqual(seen(ASKED.say, [PLAY, .9997], [PASS, .0003]), [{ [PLAY]: 'tip Tipp 99 %' }, 'Tipp: Ich spiele auch, 99 Prozent.']);
+  assert.deepEqual(seen(ASKED.say, [PASS, .6], [PLAY, .4]), [{ [PASS]: 'tip Tipp 60 %', [PLAY]: 'share 40 %' }, 'Tipp: Weiter, 60 Prozent.']);
+  assert.deepEqual(seen(ASKED.kontra, [PASS, .6], [KONTRA, .4])[1], 'Tipp: Nein, 60 Prozent.');
+  assert.deepEqual(seen(ASKED.card, [KONTRA, .88], [PASS, .12]), [{ [KONTRA]: 'tip Tipp 88 %', [PASS]: 'share 12 %' }, 'Tipp: Kontra, 88 Prozent.'], 'also where a card could be played');
+  assert.deepEqual(seen(ASKED.re, [KONTRA, .7], [PASS, .3])[1], 'Tipp: Re, 70 Prozent.');
+  assert.deepEqual(seen(ASKED.tout, [55, .7], [PASS, .3]), [{ 55: 'tip Tipp 70 %', [PASS]: 'share 30 %' }, 'Tipp: Tout, 70 Prozent.']);
+});
+
+test('a game and its Tout have one button together, and the Tout a flag of its own if the KI is for that', () => {
+  const seen = (parts, settings, held) => { const { flags, tip } = helped(ASKED.name, tipOf(says(...parts)), { shares: true, ...settings }, held); return [Object.fromEntries(Object.entries(flags).map(([move, { kind, words }]) => [move, `${kind} ${words}`])), tip]; };
+  const tout = [[55, .58], [45, .31], [37, .06], [47, .02], [46, .02], [35, .01]], plain = [[45, .5], [55, .3], [36, .2]];
+  assert.deepEqual(seen(tout), [{ 45: 'tip Tipp 89 %', 55: 'tip Tipp', 37: 'share 8 %', 46: 'share 2 %', 35: 'share 1 %' }, 'Tipp: Herz-Solo-Tout.'], 'the number of both is none of the Tout');
+  assert.deepEqual(seen(plain), [{ 45: 'tip Tipp 80 %', 36: 'share 20 %' }, 'Tipp: Herz-Solo, 80 Prozent.']);
+  assert.deepEqual(seen(tout, { shares: false }), [{ 45: 'tip Tipp', 55: 'tip Tipp' }, 'Tipp: Herz-Solo-Tout.']);
+  // On the switch it would be taken for the game that is picked.
+  assert.deepEqual([null, 11, 3].map(picked => 55 in seen(tout, {}, { picked })[0]), [true, true, false]);
+});
+
+test('where a card was counted out there are no numbers at all, or the tip would have less than the card that it brings more than, and the sheet says so', () => {
+  const [GU, SU, H10] = cards('GU SU H10'), tip = tipOf({ ...says([GU, .99], [H10, .006], [SU, .004]), move: SU, by: 'counted' }, { facts: factsOf('misses') }), { flags, tip: heard } = helped(ASKED.play, tip, { shares: true });
+  assert.deepEqual([flags, heard, moreOf(ASKED.play, tip).rows], [{ [SU]: { kind: 'tip', words: 'Tipp', spoken: 'Tipp' } }, 'Tipp: Schellen-Unter.', []]);
+  assert.deepEqual(behind(ASKED.play, tip), ['Sticht nicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Schellen-Unter mehr.']);
+});
+
+test('behind a tip there is nothing until it is there', () => {
+  for (const tip of [null, tipOf(null), tipOf(null, { state: 'asked' })]) assert.equal(moreOf(ASKED.play, tip), null);
+});
+
+test('a second choice is told as nearly as dear to the KI if there is one, and it is at most ten hundredths behind, as they are written', () => {
+  const [GU, SU] = cards('GU SU'), told = (first, other, second = SU) => behind(ASKED.play, tipOf(says([GU, first], [SU, other]), { second })).join(' ');
+  assert.deepEqual([told(.45, .35), told(.454, .346), told(.46, .35), told(.45, .35, null)], ['Fast genauso gern: Schellen-Unter.', 'Fast genauso gern: Schellen-Unter.', '', '']);
+  assert.deepEqual(behind(ASKED.play, tipOf(says([GU, 1]))), [], 'there may be no second at all');
+});
+
+test('nothing is said of what one usually does, whatever the tip is: not of the last to play, nor of trumps thrown away, a trick taken from one\'s own side, or a thin hand', () => {
+  const said = (tip, lying, best, facts, more) => behind(at7('play', named({ turn: 0, trick: trick(lying, 1, best), choices: cards(tip), ...more })), tipOf(says([card(tip), 1]), { facts: factsOf(...facts) }));
+  assert.deepEqual(said('H10', '- EU EA E9', 1, ['misses', { ours: false, does: [{ what: 'gives', suit: null, points: 10 }] }]), ['Sticht nicht. Gibt Resi 10 Augen.']);
+  assert.deepEqual(said('GU', '- SO G7 EK', 1, ['misses', { ours: false }]), ['Sticht nicht.']);
+  assert.deepEqual([said('GU', '- - HK S10', 2, ['robs', { ours: true }], { declarer: 2, partner: 0 }), said('GU', '- - HK S10', 2, ['robs', { ours: true, who: [1] }], { declarer: 2, partner: 0 })], [['Ist schon euer Stich.'], ['Euer Stich, aber Resi kann noch drüber.']]);
+  const THREE = { trumps: 3, ober: 0, unter: 0, saus: 0, free: [] }, first = least => at7('say', { turn: 0, choices: [PASS, PLAY], yes: { word: 'spiele', class: 1, least } });
+  assert.deepEqual(behind(first(1), tipOf(says([PLAY, .6], [PASS, .4]), { game: says([34, 1]), hand: THREE })), ['Am liebsten mit der Eichel-Sau.', 'Dein Blatt: 3 Trümpfe.']);
+});
+
+test('with "Ich spiele" comes which game it would be, and your hand in that', () => {
+  const HAND = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [] }, said = more => behind(ASKED.say, tipOf(says([PLAY, 1]), { game: says([34, 1]), hand: HAND, ...more }));
+  assert.deepEqual(said(), ['Am liebsten mit der Eichel-Sau.', 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter.']);
+  assert.deepEqual(said({ game: says([37, 1]), hand: { trumps: 3, ober: 0, unter: 3, saus: 2, free: [] } }), ['Am liebsten einen Wenz.', 'Dein Blatt: 3 Unter, dazu 2 Sauen.']);
+});
+
+test('with "Weiter" your hand is told as it lies there, and where you could name none but a higher game the sheet says which', () => {
+  const HAND = { trumps: 3, ober: 2, unter: 0, saus: 1, free: [3] }, YOURS = 'Dein Blatt: 3 Trümpfe, davon 2 Ober, dazu 1 Sau, in Schellen frei.';
+  const said = least => behind(at7('say', { turn: 0, choices: [PASS, PLAY], yes: { word: 'auch', class: least, least } }), tipOf(says([PASS, .9], [PLAY, .1]), { hand: HAND }));
+  assert.deepEqual(said(1), [YOURS]);
+  assert.deepEqual([4, 5, 8].map(said), ['ein Wenz oder ein Solo', 'ein Solo', 'ein Tout'].map(games => [`Möglich wäre nur ${games}.`, YOURS]));
+});
+
+test('a Re tells everybody that you have the called Sau only while you hold her', () => {
+  const said = more => moreOf(at7('named', named({ phase: 're', stake: 2, turn: 1, partner: 0, choices: [PASS, KONTRA], ...more })), tipOf(says([KONTRA, 1]))).says[0];
+  const SHOWS = 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.', PLAIN = 'Verdoppelt noch einmal.';
+  assert.deepEqual([said({ hand: cards('EO GA') }), said({ hand: cards('EO G10') }), said({ hand: cards('EO GA'), game: HERZ })], [SHOWS, PLAIN, PLAIN]);
 });

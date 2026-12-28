@@ -162,7 +162,7 @@ test('while the last trick is looked at nobody plays, not even you', async t => 
   assert.deepEqual([page.state.stage, choices.length], ['play', 7]);
   page.session.hold('last', true);
   page.session.choose(choices[0]);
-  assert.deepEqual([page.state.choices, page.saved.moves.length], [[], moves.length]);
+  assert.deepEqual([page.state.choices, page.saved.moves.length, page.state.stands], [[], moves.length, false], 'and there is no time that could stand');
   page.session.hold('last', false);
   assert.deepEqual(page.state.choices, choices);
   page.session.choose(choices[0]);
@@ -685,4 +685,181 @@ test('a price of two halves is one line of the bill: Schneider and Schwarz, Kont
     assert.deepEqual(session.state.bill.parts, shown);
     session.dispose();
   }
+});
+
+// ---- What help needs of the session.
+
+test('every position has a number of its own, and all pictures of one the same', async t => {
+  const clock = clockFor(t), seen = new Map(), page = await sitDown(clock, { players: [null, plain, doubles, plain] });
+  let last = page.state.at;
+  for (let deal = 1; deal <= 2; deal += 1) {
+    playOut(clock, page, 300);
+    page.session.next();
+  }
+  page.session.restart();
+  for (const [index, { state }] of page.shown.entries()) {
+    const { deal, cards, moves } = page.records[index], position = JSON.stringify([deal, cards, moves]);
+    assert.ok(state.at >= last, 'later is more');
+    last = state.at;
+    assert.equal(seen.get(state.at) ?? position, position);
+    seen.set(state.at, position);
+  }
+  assert.equal(new Set(seen.values()).size, seen.size, 'no two positions have the same');
+  assert.ok(page.shown.length > seen.size + 10, 'some have more than one picture');
+  page.close();
+});
+
+test('one may read what is yours to know of the deal while something is asked of you, and at no other time', async t => {
+  const clock = clockFor(t), page = await sitDown(clock, { saved: record() }), read = () => page.session.peek(({ question }) => question.name && [...page.state.choices]);
+  assert.equal(read(), null, 'the cards are being dealt');
+  clock.pass(600);
+  assert.deepEqual(page.session.peek(seen => [seen.question().mask[SPIELE], seen.ifYes().mask[SPIELE]]), [1, 0]);
+  assert.equal(page.session.peek(() => undefined), undefined, 'whatever is read comes back');
+  page.session.choose(SPIELE);
+  for (let word = 0; word < 3; word += 1) {
+    assert.equal(read(), null, 'another speaks');
+    clock.pass(900);
+  }
+  assert.equal(read().length, 13, 'you name your game');
+  page.session.choose(WENZ);
+  page.session.choose(page.state.choices[0]);
+  assert.equal(read(), null, 'another plays');
+  clock.pass(700 * 3 + 1400);
+  const { choices } = page.state, { moves } = page.saved;
+  assert.deepEqual([read(), choices.length], [choices, 7]);
+  page.session.hold('sheet', true);
+  assert.deepEqual(read(), choices, 'a sheet lies over it');
+  page.session.hold('sheet', false);
+  page.session.hold('last', true);
+  assert.equal(read(), null, 'the last trick lies in place of it');
+  page.session.hold('last', false);
+  assert.deepEqual([read(), page.saved.moves], [choices, moves], 'reading changes nothing');
+  page.session.dispose();
+  assert.equal(read(), null, 'nobody plays here any more');
+});
+
+test('of a position that is not on the screen yet nothing is read', async t => {
+  const clock = clockFor(t), site = browser(), { window } = site, read = [];
+  let page = null;
+  // A move is written down before it is shown.
+  site.window = () => {
+    const storage = window(), { setItem } = storage;
+    storage.setItem = (key, text) => { setItem(key, text); read.push(page.session.peek(() => 'too soon')); };
+    return storage;
+  };
+  page = await sitDown(clock, { site, saved: record({ ...YOU_GIVE, moves: [...YOU_GIVE.moves, NEIN, NEIN, NEIN, NEIN, 0, NEIN, NEIN, NEIN, NEIN] }) });
+  clock.pass(1400);
+  assert.deepEqual([lying(page.state).filter(card => card !== null).length, page.session.peek(() => 'now')], [3, 'now'], 'it is your turn');
+  assert.deepEqual(read, [null, null]);
+  page.close();
+});
+
+/** The session by itself: help is off, and its adviser would let go of the time at once. */
+async function alone(clock, options) {
+  const page = await sitDown(clock, options);
+  page.adviser.drop();
+  return page;
+}
+
+test('a tip stops the time for Kontra until you have answered, however often it is said', async t => {
+  const clock = clockFor(t);
+  for (const answer of [NEIN, KONTRA]) {
+    const page = await alone(clock, { saved: record(YOU_GIVE) }), stands = () => [page.state.window, page.state.stands, clock.timers];
+    assert.deepEqual(stands(), [6000, false, 1]);
+    clock.pass(1000);
+    page.session.hold('tip', true);
+    assert.deepEqual(stands(), [5000, true, 0]);
+    const pictures = page.shown.length;
+    page.session.hold('tip', true);
+    clock.pass(600_000);
+    page.session.hurry();
+    assert.deepEqual([page.shown.length, page.state.stage, page.state.choices], [pictures, 'named', [NEIN, KONTRA]]);
+    // A sheet comes and goes over it, and whoever was away has the whole time again; it stands all the same.
+    page.session.hold('sheet', true);
+    page.session.hold('sheet', false);
+    assert.deepEqual(stands(), [5000, true, 0]);
+    page.session.hold('away', true);
+    page.session.hold('away', false);
+    assert.deepEqual(stands(), [6000, true, 0]);
+    page.session.hold('tip', false);
+    page.session.hold('tip', false);
+    assert.deepEqual(stands(), [6000, false, 1]);
+    clock.pass(100);
+    page.session.hold('tip', true);
+    page.session.choose(answer);
+    if (answer === NEIN) assert.deepEqual([page.state.stage, lying(page.state), ...stands()], ['play', [null, 0, null, null], 6000, false, 1], 'the next question has its own time');
+    else assert.deepEqual([page.state.stage, page.state.view.stake, ...stands()], ['named', 2, null, false, 1], 'and the Kontra stands no longer than any');
+    clock.pass(answer === NEIN ? 6000 : 1600);
+    assert.equal(lying(page.state).filter(card => card !== null).length, answer === NEIN ? 2 : 1);
+    page.close();
+  }
+});
+
+test('a tip stops no pause, and what it was told before the question or in the last evening does not count', async t => {
+  const clock = clockFor(t), before = { ...YOU_GIVE, moves: YOU_GIVE.moves.slice(0, -1) };
+  const names = deal => (deal.question().mask[RUF_GRAS] ? RUF_GRAS : deal.plain()), page = await alone(clock, { saved: record(before), players: [null, names, plain, plain] }), from = clock.now;
+  page.session.hold('tip', true);
+  assert.deepEqual([page.state.stage, clock.timers], ['say', 1]);
+  clock.pass(900);
+  assert.deepEqual([page.state.stage, page.state.window, page.state.stands, clock.timers], ['named', 6000, false, 1], 'Resi has named her game at her time, and yours runs');
+  page.session.hold('tip', true);
+  page.session.restart();
+  page.session.hold('tip', true);
+  assert.deepEqual([page.state.stage, page.state.stands, clock.timers], ['dealt', false, 1]);
+  clock.pass(600);
+  assert.deepEqual(page.stages(from), ['0 say', '900 named', '900 named', '900 dealt', '1500 say']);
+  page.close();
+  // You play the next card, so there is no time for Kontra, and the game that was named stands as long as ever.
+  const yours = await alone(clock, { saved: record(YOU_LEAD) }), then = clock.now;
+  yours.session.hold('tip', true);
+  clock.pass(1600);
+  assert.deepEqual(yours.stages(then), ['0 named', '1600 play']);
+  yours.close();
+});
+
+test('that you were shown a tip is kept with its deal, and with no other', async t => {
+  const clock = clockFor(t), site = browser();
+  let page = await sitDown(clock, { site });
+  const isTipped = () => page.saved.tipped ?? 'not a word of it';
+  clock.pass(600);
+  const { saved, shown: { length } } = page;
+  assert.equal(isTipped(), 'not a word of it');
+  page.session.tipped();
+  assert.deepEqual([page.saved, page.shown.length], [{ ...saved, tipped: true }, length], 'at once, and nothing else has changed');
+  page.session.choose(WEITER);
+  assert.equal(isTipped(), true);
+  page.close();
+  page = await sitDown(clock, { site });
+  playOut(clock, page);
+  assert.equal(isTipped(), true, 'also after the page was loaded again');
+  page.session.next();
+  assert.equal(isTipped(), 'not a word of it', 'the next deal');
+  page.session.tipped();
+  page.session.restart();
+  assert.equal(isTipped(), 'not a word of it', 'the next evening');
+  page.close();
+  page.session.tipped();
+  assert.equal(isTipped(), 'not a word of it', 'nobody plays here any more');
+  // What was dealt anew has nothing of the deal that could not be read, and a word that nobody wrote here is none.
+  for (const wrong of [{ moves: [99], tipped: true }, { tipped: 'yes' }]) {
+    page = await sitDown(clock, { saved: record(wrong) });
+    clock.pass(600);
+    page.session.choose(WEITER);
+    assert.equal(isTipped(), 'not a word of it');
+    page.close();
+  }
+});
+
+test('a page that nobody sees takes the game from no other window with a tip, and writes it down with its first move', async t => {
+  const clock = clockFor(t), site = browser(), first = await sitDown(clock, { site });
+  clock.pass(600);
+  const second = await sitDown(clock, { site, isHidden: true });
+  second.session.hold('away', true);
+  second.session.tipped();
+  assert.deepEqual([first.told, first.saved.tipped], [[], undefined]);
+  second.session.hold('away', false);
+  clock.pass(600);
+  second.session.choose(WEITER);
+  assert.deepEqual([first.told, second.told, second.saved.tipped, second.saved.moves], [['conflict'], [], true, [WEITER]]);
+  second.close();
 });

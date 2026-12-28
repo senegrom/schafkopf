@@ -1,7 +1,8 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
 import {
-  again, atLeast, BACK, called, dealing, LAST_TRICK, LINE, NAMES, NO, NO_CALL, only, plays, said, SIE, signed, tag, takes, THROWN, times, wants, why, YOUR_GAME,
+  again, atLeast, BACK, called, cardDoes, cardName, countedOut, dealing, doubles, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, noTip, only, onlyHigher,
+  percent, percentSpoken, plays, said, SIE, signed, tag, takes, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, wants, why, YOUR_GAME, yourHand,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -9,18 +10,32 @@ import {
  * @typedef {import('./types.ts').Held} Held
  * @typedef {import('./types.ts').Game} Game
  * @typedef {import('./types.ts').Button} Button
- * @typedef {import('./types.ts').Picture} Picture */
+ * @typedef {import('./types.ts').Ask} Ask
+ * @typedef {import('./types.ts').Flag} Flag
+ * @typedef {import('./types.ts').Tip} Tip
+ * @typedef {import('./types.ts').Advice} Advice
+ * @typedef {import('./types.ts').Picture} Picture
+ * What of the settings is about help.
+ * @typedef {Pick<import('./types.ts').Settings, 'tips' | 'shares' | 'offered' | 'offeredIn'>} Help */
 
 // The engine's moves: 0 to 31 a card, and then these.
 const PASS = 32, PLAY = 33, NAME = 34, KONTRA = 57;
 const SAU = 7;
-/** From this game on there is a Tout, ten numbers higher. */
-const WENZ = 3, ALSO_TOUT = 10;
+/** From this game on there is a Tout, ten numbers higher. The first of all is a Rufspiel. */
+const WENZ = 3, ALSO_TOUT = 10, RUFSPIEL = 0;
 const isCard = (/** @type {number} */ move) => move < PASS;
 
-/** @param {State} state @param {Held} held @returns {Picture} */
-export function show(state, held) {
-  const { stage, view, choices } = state;
+/** In so many deals the page offers its help. */
+export const OFFERS = 3;
+/** @type {Help} */
+const NO_HELP = { tips: 'aus', shares: false, offered: OFFERS, offeredIn: null };
+/** The least share that is told, one in a hundred, and how many hundredths behind the first the second is still nearly as good. */
+const LEAST = .01, NEAR = 10;
+
+/** Without its settings there is no help, and none is offered.
+ * @param {State} state @param {Held} held @param {Help} settings @returns {Picture} */
+export function show(state, held, settings = NO_HELP) {
+  const { stage, view, choices } = state, buttons = foot(state, held);
   return {
     bar: bar(state),
     stake: view.stake > 1 ? times(view.stake) : '',
@@ -28,8 +43,9 @@ export function show(state, held) {
     ...large(state),
     seats: NAMES.map((name, place) => ({ name, total: signed(state.totals[place]), tag: tagOf(place, view), ...onTable(place, state, held) })),
     outline: stage === 'play' && !held.last && choices.some(isCard),
-    ...foot(state, held),
+    ...buttons,
     dot: held.waits,
+    ...helpOf(state, held, settings, buttons),
   };
 }
 
@@ -74,7 +90,7 @@ function bar({ stage, view, deal }) {
 /** @param {State} state @param {Held} held */
 function line({ stage, view, choices, anew }, held) {
   const { phase, repeats, trick, last, promised, said } = view, cards = choices.filter(isCard);
-  if (held.why) return why(held.why, promised);
+  if (held.why) return 'missing' in held.why ? noTip(held.why) : why(held.why, promised);
   if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
   if (held.lifted !== null && hasLifted(cards, held)) return again(held.lifted);
   if (anew && (stage === 'dealt' || stage === 'say')) return LINE.anew;
@@ -192,3 +208,107 @@ function picked(choices, { picked: game, tout }) {
 
 /** @param {string} id @param {string} words @returns {Button} */
 const button = (id, words, small = '', faint = false) => ({ id, words, small, faint });
+
+// ---- Help.
+
+/** What help adds: the button for a tip, or the offer of help where that would stand; and once the tip is there, its flag, and what is heard of it.
+ * @param {State} state @param {Held} held @param {Help} settings @param {Pick<Picture, 'left' | 'wide'>} buttons
+ * @returns {Pick<Picture, 'help' | 'ask' | 'flags' | 'tip'>} */
+function helpOf(state, held, { tips, shares, offered, offeredIn }, { left, wide }) {
+  // The deal in which it is offered for the last time has been counted already.
+  const isOffered = left?.id === 'pass' && (offered < OFFERS || offeredIn === state.deal);
+  if (tips === 'aus') return { help: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
+  // A tip for another position is none.
+  const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide, tips === 'immer');
+  if (tip?.state !== 'there' || !tip.advice) return { help: true, ask, flags: {}, tip: '' };
+  const { move, by } = tip.advice, isNaming = state.view.phase === 'name', on = isNaming ? withoutTout(move) : move;
+  /** How much the KI is for what stands on each card or button: a game and its Tout have one together. Where counting has put another card in place of the
+   * KI's own there are no numbers, or the tip would have less than the card that it brings more than. @type {Map<number, number>} */
+  const parts = new Map();
+  for (const share of shares && by === 'ki' ? tip.advice.shares : []) {
+    const at = isNaming ? withoutTout(share.move) : share.move;
+    parts.set(at, (parts.get(at) ?? 0) + share.part);
+  }
+  /** @type {Record<number, Flag>} */
+  const flags = { [on]: flagOf(on, parts.get(on) ?? null) };
+  for (const [at, part] of parts) if (at !== on && part >= LEAST) flags[at] = { kind: 'share', words: percent(part), spoken: percentSpoken(part) };
+  // The Tout is meant for its own game alone.
+  if (on !== move && (held.picked === null || NAME + held.picked === on)) flags[move] = flagOf(move, null);
+  return { help: true, ask, flags: held.last ? {} : flags, tip: tipHeard(wordsOf(move, state), parts.get(move) ?? null) };
+}
+
+/** "Tipp" as long as there is none, faint where it would bring nothing, and then "Genauer": above the foot where that has a question, and else in it. Until a
+ * game is named it is there only when you are asked. With every question the tip `comes` by itself, mostly before anybody could read the button: so that says
+ * "Genauer" at once, faint until there is something behind it.
+ * @param {State} state @param {Held} held @param {Tip | null} tip @param {boolean} wide @param {boolean} comes @returns {Ask | null} */
+function tipButton({ stage, view, choices }, held, tip, wide, comes) {
+  if (!wide && !(view.game && ['named', 'play', 'full'].includes(stage))) return null;
+  const place = !wide ? 'right' : view.phase === 'name' ? 'left' : 'corner';
+  if (held.last) return askFor('tip', TIP, place, true);
+  if (tip?.state === 'there') return askFor('more', MORE, place);
+  if (tip?.state === 'asked') return askFor('tip', TIP_ASKED, place);
+  if (tip && tip.missing === null && comes) return askFor('more', MORE, place, true);
+  // One that came too late may be asked for again.
+  const isOpen = tip ? tip.missing === null || tip.missing === 'late' || tip.missing === 'dropped' : choices.length > 0;
+  return askFor('tip', TIP, place, !isOpen);
+}
+
+/** @param {Ask['id']} id @param {string} words @param {Ask['place']} place @returns {Ask} */
+const askFor = (id, words, place, faint = false) => ({ id, words, small: '', faint, place });
+
+/** The flag of the tip. A card has no room for the word beside the number. @param {number} move @param {number | null} part @returns {Flag} */
+const flagOf = (move, part) => ({ kind: 'tip', words: part === null ? TIP : isCard(move) ? percent(part) : tipPercent(part), spoken: tipSpoken(part) });
+
+/** The move that names the same game without the Tout. @param {number} move that names one */
+const withoutTout = move => (move >= NAME + WENZ + ALSO_TOUT ? move - ALSO_TOUT : move);
+
+/** A move in the words of its card or button.
+ * @param {number} move @param {State} state */
+function wordsOf(move, { view: { phase, yes } }) {
+  if (isCard(move)) return cardName(move);
+  switch (move) {
+    case PASS: return phase === 'say' ? said({ word: 'weiter' }) : NO;
+    case PLAY: return said(yes ?? { word: 'spiele' });
+    case KONTRA: return said({ word: phase === 're' ? 're' : 'kontra' });
+    default: return phase === 'tout' ? said({ word: 'tout' }) : called(gameOf(move - NAME));
+  }
+}
+
+/** What stands behind the tip that is there, and all of it is so by the rules and by the cards that you know: what the card does, or what the word brings; that
+ * the card was counted out, or what the KI would do nearly as gladly; and your hand, where something is said, with a "Weiter" as in a Rufspiel. The shares of
+ * the auction stand on its buttons alone, and where the engine has counted there are none.
+ * @param {State} state @param {Tip | null} tip @returns {import('./types.ts').More | null} */
+export function moreOf(state, tip) {
+  if (!tip?.advice) return null;
+  const { advice, game, facts, hand, second } = tip, { move, shares, by, alone } = advice, { view } = state, isPass = !view.game && move === PASS;
+  const named = view.game ?? (isPass ? gameOf(RUFSPIEL) : gameIn(game ?? advice)), words = (/** @type {number} */ other) => wordsOf(other, state);
+  return {
+    title: tipFor(words(move)),
+    says: [
+      facts ? cardDoes(facts, move, view.trick?.best ?? null).join(' ') : isPass && view.yes && view.yes.least > 1 ? onlyHigher(view.yes.least) : brings(move, view, game),
+      by === 'counted' ? countedOut(words(move), words(alone)) : second !== null && isNear(shares) ? nearly(words(second)) : '',
+      hand && named ? yourHand(hand, named) : '',
+    ].filter(Boolean),
+    rows: view.game && by === 'ki' ? shares.filter(({ part }) => part >= LEAST).map(share => ({ ...share, card: isCard(share.move) ? share.move : null, words: words(share.move), isTip: share.move === move })) : [],
+  };
+}
+
+/** Whether the KI is nearly as much for its second choice as for the first, as they are written. @param {Advice['shares']} shares */
+function isNear([first, second]) {
+  const hundredths = (/** @type {number} */ part) => Math.round(part * 100);
+  return hundredths(first.part) - hundredths(second.part) <= NEAR;
+}
+
+/** The game that this advice names, or null if it names none. @param {Advice} advice */
+const gameIn = ({ move }) => (move >= NAME && move < KONTRA ? gameOf(move - NAME) : null);
+
+/** What comes of a word: which game it would be, or what is doubled. A no brings nothing.
+ * @param {number} move @param {View} view @param {Advice | null} after which game, as you are asked whether you play */
+function brings(move, { phase, game, hand }, after) {
+  const liked = move === PLAY && after ? gameIn(after) : null;
+  if (liked) return likes(liked);
+  if (move === KONTRA && phase === 'kontra') return doubles('kontra', { tout: Boolean(game?.tout) });
+  // The called Sau is a secret only while you hold it.
+  if (move === KONTRA) return doubles('re', { suit: game?.kind === 'ruf' && game.suit !== null && hand.includes(game.suit * 8 + SAU) ? game.suit : null });
+  return phase === 'tout' && move >= NAME ? doubles('tout') : '';
+}

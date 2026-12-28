@@ -2,6 +2,7 @@
  * types.ts, and what hangs on the order of words is a function here. Games, words and prices that this table does not play have no words.
  *
  * @typedef {import('./types.ts').Game} Game
+ * @typedef {import('./types.ts').Facts} Facts
  * @typedef {{ word: import('./types.ts').Word, class?: number, game?: Game | null }} Spoken */
 
 /** What index.html and the manifest say (scripts/page-words.mjs puts it there), before the game runs and when it does not. */
@@ -22,6 +23,8 @@ export const number = n => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/
 export const signed = n => `${n > 0 ? '+' : ''}${number(n)}`;
 /** What the deal is multiplied by: "×2". @param {number} n */
 export const times = n => `×${number(n)}`;
+/** How much of a file has come: "41 %". @param {number} part */
+const loaded = part => `${Math.floor(part * 100)} %`;
 
 // The cards. A card is suit x 8 + rank.
 export const SUITS = ['Eichel', 'Gras', 'Herz', 'Schellen'];
@@ -33,10 +36,13 @@ const suitName = suit => SUITS[suit ?? -1];
 /** @param {number | null} suit */
 const sau = suit => `${suitName(suit)}-Sau`;
 
+/** "Eichel, Gras und Herz" @param {string[]} words */
+const all = words => words.join(', ').replace(/, ([^,]*)$/, ' und $1');
+
 // The four at the table, by place: you, left, opposite, right.
 export const NAMES = ['Du', 'Resi', 'Sepp', 'Toni'];
 /** "Du und Toni", "Resi, Sepp und Toni" @param {number[]} places */
-export const names = places => places.map(place => NAMES[place]).join(', ').replace(/, ([^,]*)$/, ' und $1');
+export const names = places => all(places.map(place => NAMES[place]));
 const VERBS = { deals: ['gibst', 'gibt'], plays: ['spielst', 'spielt'], has: ['hast', 'hat'] };
 /** @param {number} place @param {keyof typeof VERBS} what */
 const verb = (place, what) => VERBS[what][place === 0 ? 0 : 1];
@@ -66,6 +72,8 @@ export const gameName = ({ kind, suit, tout }) => {
 };
 /** As whoever plays it names it: "Mit der Gras-Sau", "Herz-Solo". @param {Game} game */
 export const called = game => (game.kind === 'ruf' ? `Mit der ${sau(game.suit)}` : gameName(game));
+/** After "spielt": "mit der Gras-Sau", "einen Wenz", "ein Herz-Solo". @param {Game} game */
+const played = game => (game.kind === 'ruf' ? `mit der ${sau(game.suit)}` : `${game.kind === 'wenz' ? 'einen' : 'ein'} ${gameName(game)}`);
 
 // The bar.
 /** @param {number} deal @param {number} dealer */
@@ -75,15 +83,11 @@ export const wants = (place, promised) => `${NAMES[place]} ${verb(place, 'plays'
 /** @param {number} place */
 const hasSie = place => `${NAMES[place]} ${verb(place, 'has')} einen Sie`;
 /** @param {number} place @param {Game} game */
-export const plays = (place, game) => {
-  if (game.kind === 'sie') return hasSie(place);
-  const what = game.kind === 'ruf' ? `mit der ${sau(game.suit)}` : `${game.kind === 'wenz' ? 'einen' : 'ein'} ${gameName(game)}`;
-  return `${NAMES[place]} ${verb(place, 'plays')} ${what}`;
-};
+export const plays = (place, game) => (game.kind === 'sie' ? hasSie(place) : `${NAMES[place]} ${verb(place, 'plays')} ${played(game)}`);
 /** @param {string} stake as it is written, "×2" */
 export const STAKE = stake => `Einsatz ${stake}`;
-/** The menu, spoken; its dot says that a new version waits. @param {boolean} waits */
-export const MENU = waits => (waits ? 'Einstellungen, neue Version' : 'Einstellungen');
+/** The menu, spoken; its dot says that a new version waits, and the word under it that some help is on. @param {boolean} waits */
+export const MENU = (waits, help = false) => `Einstellungen${help ? ', Hilfe an' : ''}${waits ? ', neue Version' : ''}`;
 
 // What is said aloud: in the bubbles, on the buttons and in the list of all that was said.
 /** @type {Record<number, string>} */
@@ -127,6 +131,11 @@ export const why = ({ reason, suit }, promised) => ({
   less: `Mindestens ${CLASSES[promised]}`,
   tout: 'Tout nur bei Wenz und Solo',
 })[reason];
+/** Why there is no tip. @param {import('./types.ts').NoTip} none */
+export const noTip = ({ missing, part }) => ({
+  loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', passed: 'Kein Tipp: Die KI hätte gepasst',
+  broken: 'Kein Tipp: da ging etwas schief',
+})[missing];
 
 // Large over the table.
 export const THROWN = 'Zusammengeworfen';
@@ -146,7 +155,7 @@ export const LOST = 'Verloren';
 export const POINTS = 'Augen';
 export const TRICKS_WORD = 'Stiche';
 export const SUM = 'Macht';
-/** What everybody has now, with this deal. */
+/** What everybody has now, with all that stands above it. */
 export const STANDING = 'Stand';
 export const ALL_TRICKS = 'Alle Stiche';
 export const NEXT_DEAL = 'Nächstes Spiel';
@@ -176,7 +185,7 @@ export const OPPONENTS = { gross: 'stark', klein: 'mittel', einfach: 'einfach' }
 /** Under that choice, where the chosen ones do not play yet, or not now; `part` of what they need has come. Nobody has to know that it is a network. Else
  * what the strong ones would cost, so long as they are not chosen. */
 export const STRONG = {
-  loading: (/** @type {number} */ part) => `Lädt: ${Math.floor(part * 100)} %, bis dahin einfach`,
+  loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}, bis dahin einfach`,
   failed: () => 'Nicht geladen, es spielen die einfachen',
   costs: (/** @type {number} */ bytes) => `${OPPONENTS.gross} braucht ${Math.round(bytes / 1e6)} MB`,
 };
@@ -187,6 +196,195 @@ export const RESTART_QUESTION = 'Alle Punkte auf null?';
 export const CANCEL = 'Abbrechen';
 export const LICENCE = 'Lizenz';
 export const LOAD_UPDATE = PAGE.update;
+
+// Under all that was said: the trumps of the game, what the cards count, and what is needed to win.
+export const TRUMPS = 'Trumpf, von oben';
+export const COUNTS = 'Sau\u00a011, Zehn\u00a010, König\u00a04, Ober\u00a03, Unter\u00a02.';
+/** @param {Game} game */
+export const needs = game => (game.tout ? 'Wer spielt, braucht alle Stiche, den anderen reicht einer.' : 'Wer spielt, braucht 61, die anderen 60. Schneider ab 91 und 90.');
+
+// Help. Whoever gives the tips is called KI: a word with "Netz" would tell everybody that he has no reception.
+export const HELP = 'Hilfe';
+/** On what opens it in the settings. @param {boolean} isOn */
+export const HELP_IS = isOn => `${HELP}: ${isOn ? 'an' : 'aus'}`;
+/** The offer, where "Tipp" would stand. */
+export const HELP_OFFER = `${HELP}?`;
+export const TIPS = 'Tipps';
+export const TIPS_WHEN = { aus: 'aus', wunsch: 'auf Wunsch', immer: 'immer' };
+export const SHARES = 'Prozente dazu';
+/** Under that choice: what tips cost, as long as there are none; and then how it is with the KI until it is there. `givenUp` is where only the same choice,
+ * made once more, brings it back. That it is there is only heard. */
+export const KI = {
+  costs: (/** @type {number} */ bytes) => `Tipps brauchen einmal ${Math.round(bytes / 1e6)} MB`,
+  loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}`,
+  failed: () => 'Nicht geladen, darum keine Tipps',
+  givenUp: () => 'Nicht geladen. Tipps neu wählen.',
+  ready: () => 'KI geladen',
+};
+
+// The tip at the table: on its button before and after, and on the flag over a card or a button.
+export const TIP = 'Tipp';
+export const TIP_ASKED = `${TIP} …`;
+export const MORE = 'Genauer';
+/** Of a hundred, but never all, for nothing is quite certain. @param {number} part */
+const hundredths = part => Math.min(99, Math.round(part * 100));
+/** How much the KI is for a move: "57 %". @param {number} part */
+export const percent = part => `${hundredths(part)} %`;
+/** "57 Prozent" @param {number} part */
+export const percentSpoken = part => `${hundredths(part)} Prozent`;
+/** On a button, which has room for both: "Tipp 99 %". @param {number} part */
+export const tipPercent = part => `${TIP} ${percent(part)}`;
+/** After the name of a card: "Tipp, 57 Prozent", or "Tipp" alone. @param {number | null} part */
+export const tipSpoken = (part = null) => `${TIP}${part === null ? '' : `, ${percentSpoken(part)}`}`;
+/** "Tipp: Gras-Unter" @param {string} move in the words of its card or button */
+export const tipFor = move => `${TIP}: ${move}`;
+/** As the tip comes: "Tipp: Gras-Unter, 57 Prozent." @param {string} move @param {number | null} part */
+export const tipHeard = (move, part = null) => `${tipFor(move)}${part === null ? '' : `, ${percentSpoken(part)}`}.`;
+
+// What stands behind a tip.
+/** A number that stays with its word on one line. @param {number} count @param {string} word */
+const some = (count, word) => `${count}\u00a0${word}`;
+/** @param {Facts['who']} who */
+const canBeAbove = who => `${names(who)} ${who.length < 2 ? 'kann' : 'können'} noch drüber`;
+/** How the trick would stand with this card. Your own partner may always go over it, and takes nothing from you.
+ * @param {Facts} facts @param {number} suit of the card */
+const stands = ({ about, who, count, over, there }, suit) => {
+  const isOne = who.length < 2, above = canBeAbove(who);
+  return about && {
+    comes: `Die ${sau(suit)} muss kommen.`,
+    safe: 'Kein Gegner kann drüber.',
+    higher: count === 1 ? '1 höherer ist noch draußen.' : `${count} höhere sind noch draußen.`,
+    ruffed: `${names(who)} ${isOne ? 'hat' : 'haben'} ${['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][suit]} mehr.`,
+    under: `Die ${cardName(over ?? 0)} ist noch draußen.`,
+    top: `${['Höchste Eichel', 'Höchstes Gras', 'Höchstes Herz', 'Höchste Schellen'][suit]}, kann gestochen werden.`,
+    takes: `Sticht sicher, ${some(there, POINTS)}.`,
+    open: `Sticht, ${above}, ${some(there, POINTS)}.`,
+    misses: 'Sticht nicht.',
+    ours: 'Gehört euch, sicher.',
+    oursOpen: `Gehört euch, ${above}.`,
+    robs: who.length ? `Euer Stich, aber ${above}.` : 'Ist schon euer Stich.',
+  }[about];
+};
+/** What else it does. `holder` is the place that has the trick, if there is one yet.
+ * @param {Facts['does'][number]} one @param {boolean} seeks @param {Facts['who']} who @param {number | null} holder */
+const also = ({ what, suit, points }, seeks, who, holder) => ({
+  seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${some(points, POINTS)}.`, gives: seeks ? `Gibt ${some(points, POINTS)} mit.` : `Gibt ${NAMES[holder ?? 0]} ${some(points, POINTS)}.`,
+  adds: who.length ? `${some(points, POINTS)} dazu, ${canBeAbove(who)}.` : `${some(points, POINTS)} für ${NAMES[holder ?? 0]}.`,
+  lowest: 'Die kleinste, die sicher reicht.', least: `Kostet am wenigsten ${POINTS}.`, frees: `Macht dich in ${suitName(suit)} frei.`,
+  fresh: `${suitName(suit)} ${suit === 3 ? 'wurden' : 'wurde'} noch nicht angespielt.`,
+})[what];
+/** What a card does: one sentence for the trick, and at most one for the card. That the called Sau has to come says already that her suit was not led yet.
+ * @param {Facts} facts @param {number} card @param {number | null} holder the place that has the trick before it, if there is one @returns {string[]} */
+export const cardDoes = (facts, card, holder) => {
+  const seeks = facts.does.some(({ what }) => what === 'seeks'), other = facts.does.find(({ what }) => what !== 'seeks' && !(what === 'fresh' && facts.about === 'comes'));
+  return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3) ?? '', other ? also(other, seeks, facts.who, holder) : ''].filter(Boolean);
+};
+/** The second choice of the KI, if it is nearly as much for it. @param {string} move */
+export const nearly = move => `Fast genauso gern: ${move}.`;
+/** Another card than the KI's own first choice: that is what counting has found. @param {string} card @param {string} own */
+export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet bringt ${card} mehr.`;
+/** Under the shares. */
+export const SURE = 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.';
+/** Which game it would be, after "Tipp: Ich spiele". @param {Game} game */
+export const likes = game => `Am liebsten ${played(game)}.`;
+/** After "Tipp: Weiter", where you could name none but a higher game: `least` is the lowest class of these. @param {number} least */
+export const onlyHigher = least => `Möglich wäre nur ${least > 5 ? 'ein Tout' : least > 4 ? 'ein Solo' : 'ein Wenz oder ein Solo'}.`;
+/** "Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, dazu 1 Sau, in Eichel frei.", and for a Wenz "Dein Blatt: 3 Unter, dazu 2 Sauen, in Gras frei."
+ * @param {import('./types.ts').Strength} hand @param {Game} game */
+export const yourHand = ({ trumps, ober, unter, saus, free }, game) => {
+  const isWenz = game.kind === 'wenz', high = [ober ? some(ober, 'Ober') : '', unter ? some(unter, 'Unter') : ''].filter(Boolean), isAll = ober + unter === trumps;
+  const among = isWenz || !high.length ? '' : trumps === 1 ? `ein ${ober ? 'Ober' : 'Unter'}` : isAll && high.length === 1 ? `alles ${ober ? 'Ober' : 'Unter'}` : `${isAll ? '' : 'davon '}${all(high)}`;
+  return `Dein Blatt: ${[
+    trumps ? some(trumps, isWenz ? 'Unter' : trumps > 1 ? 'Trümpfe' : 'Trumpf') : `kein ${isWenz ? 'Unter' : 'Trumpf'}`, among,
+    saus ? `dazu ${some(saus, saus === 1 ? 'Sau' : 'Sauen')}` : '', free.length ? `in ${all(free.map(suitName))} frei` : '',
+  ].filter(Boolean).join(', ')}.`;
+};
+/** What these three words do. Against a Tout one trick is enough; and whoever has the called Sau, of `suit`, shows it with a Re, unless all know it.
+ * @param {'kontra' | 're' | 'tout'} word @param {{ tout?: boolean, suit?: number | null }} more */
+export const doubles = (word, { tout = false, suit = null } = {}) => ({
+  kontra: `Verdoppelt alles. ${tout ? 'Euch reicht weiter ein Stich.' : 'Euch reichen weiter 60 Augen.'}`,
+  re: `Verdoppelt noch einmal.${suit === null ? '' : ` Damit wissen alle, dass du die ${sau(suit)} hast.`}`,
+  tout: 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.',
+})[word];
+
+// The marks of the table, explained: by `mark` the page draws a sample of each, whose `name` is read out. The keys are for a screen with a mouse alone.
+export const GUIDE = 'Zeichen erklärt';
+export const MARKS = [
+  { mark: 'trump', name: 'Goldener Rand', means: 'Trumpf.' },
+  { mark: 'takes', name: 'Weißer Ring', means: 'Macht gerade den Stich.' },
+  { mark: 'lifted', name: 'Blauer Ring', means: 'Gehoben. Nochmal antippen spielt sie.' },
+  { mark: 'veiled', name: 'Dunkle Karte', means: 'Darf jetzt nicht. Antippen sagt, warum.' },
+  { mark: 'led', name: '1.', means: 'Damit fing der Stich an.' },
+  { mark: 'next', name: 'Goldener Rahmen um einen Namen', means: 'Der ist dran.' },
+  { mark: 'won', name: 'Kartenrücken mit einer Zahl', means: 'So viele Stiche hat er schon.' },
+  { mark: 'time', name: 'Goldene Linie', means: 'Deine Zeit für Kontra oder Re. Danach gilt es als Nein.' },
+  { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Tipps sind an.' },
+  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ gegen dich spielt.' },
+  { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
+  { mark: 'clear', name: `Helles Fähnchen, ${percent(.57)}`, means: 'Auch das ist der Tipp, und so klar ist die KI dafür. Ob du gewinnst, sagt das nicht.' },
+  { mark: 'share', name: `Dunkles Fähnchen, ${percent(.35)}`, means: 'Eine andere Karte, und so klar ist die KI für die. Schlechter muss sie nicht sein.' },
+  { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },
+  { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
+  { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer.' },
+];
+
+// With real cards: what a game at another table costs, and how the evening stands there. The four sit as whoever holds the phone sees them.
+export const PRICE = 'Abrechnung';
+/** Under that word, on the button that opens it. */
+export const REAL_TABLE = 'am echten Tisch';
+export const SEATS = ['Ich', 'Links', 'Drüben', 'Rechts'];
+export const KINDS = { ruf: RUFSPIEL, wenz: WENZ, solo: SOLO, sie: 'Sie' };
+/** What is asked for, by the part of the game that the answer tells. Over the two numbers something else stands, and they are asked for only once they are missing. */
+export const ASKED = { declarer: 'Wer spielt?', kind: 'Welches Spiel?', partner: 'Mit wem?', points: 'Wie viele Augen?', all: 'Alle Stiche?' };
+export const YES = 'Ja';
+/** What else counts, and is either so or not. */
+export const SWITCHES = { tout: TOUT, schwarz: 'Schwarz', kontra: said({ word: 'kontra' }), re: said({ word: 're' }) };
+/** @param {boolean} isAlone */
+export const pointsOf = isAlone => `${POINTS} ${isAlone ? 'des Spielers' : 'der Spieler'}`;
+const RUNS = 'Laufende', COUNTED = { points: POINTS, runs: RUNS };
+/** From how many on they count is said as soon as that is known. @param {number | undefined} from */
+export const runsFrom = from => (from ? `${RUNS} ab ${from}` : RUNS);
+/** One of the two numbers, as it is heard: "71 Augen". @param {keyof typeof COUNTED} part @param {number} count */
+export const numberOf = (part, count) => some(count, COUNTED[part]);
+/** The buttons on either side of it, which are only heard. @param {keyof typeof COUNTED} part @param {boolean} up */
+export const stepOf = (part, up) => `${up ? 'Mehr' : 'Weniger'} ${COUNTED[part]}`;
+/** What everybody has without the game that stands above it: it is not written down yet. */
+export const BEFORE = 'Bisher';
+export const WRITE = 'Aufschreiben';
+export const CLOSE = 'Schließen';
+/** What "Zurück" does first, as long as anything is told that is not written down. */
+export const CLEAR = 'Eingabe leeren';
+/** What it takes back after that: who played, and what he got for it. @param {import('./types.ts').Real['last']} last */
+export const lastWritten = last => (last?.told ? `${SEATS[last.told.declarer ?? 0]} ${signed(last.paid[last.told.declarer ?? 0])}` : '');
+/** How the game ended for whoever played it, and what one pays another: "Gewonnen, macht 100", "Schneider verloren, macht 30". @param {import('./types.ts').Price} price */
+export const outcome = ({ won, parts, value }) => {
+  const has = (/** @type {string} */ what) => parts.some(part => part.what === what), how = has('schwarz') ? 'Schwarz' : has('schneider') ? 'Schneider' : '', ended = won ? WON : LOST;
+  return `${how ? `${how} ${ended.toLowerCase()}` : ended}, ${SUM.toLowerCase()} ${number(value)}`;
+};
+/** How that adds up: "(20 + 30) × 2", and nothing where there is only the price of the game. @param {import('./types.ts').Price} price */
+export const sumOf = ({ parts }) => {
+  const adds = parts.filter(part => part.times === 1).map(({ value }) => number(value)), sum = adds.join(' + '), factor = parts.reduce((all, part) => all * part.times, 1);
+  if (factor === 1) return adds.length > 1 ? sum : '';
+  return `${adds.length > 1 ? `(${sum})` : sum} × ${factor}`;
+};
+/** Why something cannot be. @type {Partial<Record<keyof import('./types.ts').Told, string>>} */
+const CANNOT = {
+  tout: why({ reason: 'tout', suit: null }, 0), points: 'Es gibt nur 120 Augen', runs: 'Mehr Laufende gibt es nicht', schwarz: 'Schwarz nur bei 0 oder 120 Augen', re: 'Re gibt es nur nach Kontra',
+};
+/** @param {NonNullable<import('./types.ts').Real['news']>} news @param {import('./types.ts').Told} told @param {number[]} totals */
+const newsOf = (news, { tout }, totals) => {
+  // Of an evening with more games than are kept something stays in the totals.
+  if (!('part' in news)) return { written: 'Aufgeschrieben', back: 'Zurückgenommen', cleared: 'Eingabe geleert', nothing: totals.some(total => total !== 0) ? 'Weiter zurück geht es nicht' : 'Noch nichts aufgeschrieben' }[news.what];
+  if (news.what === 'lacks') return Object.entries(ASKED).find(([part]) => part === news.part)?.[1] ?? '';
+  return news.part === 'schwarz' && tout ? 'Im Tout zählt Schwarz nicht' : CANNOT[news.part] ?? '';
+};
+/** The line over the totals: whether they shall all go; why something cannot be, or what is missing; what the game comes to; and else that nothing is kept.
+ * @param {Pick<import('./types.ts').Real, 'told' | 'priced' | 'news' | 'totals' | 'asks' | 'saved'>} real */
+export const realLine = ({ told, priced: { price }, news, totals, asks, saved }) => {
+  if (asks) return RESTART_QUESTION;
+  if (news) return newsOf(news, told, totals);
+  return price ? outcome(price) : saved ? '' : NOT_SAVED;
+};
 
 // When something is in the way.
 export const NOT_SAVED = 'Hier wird nichts gespeichert.';

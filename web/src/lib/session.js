@@ -6,10 +6,11 @@ import { FORMAT } from './store.js';
 /** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').View} View
  * @typedef {import('./types.ts').Player} Player
+ * @typedef {import('./types.ts').Seen} Seen
  * @typedef {import('./types.ts').Bill} Bill
  * @typedef {typeof import('./types.ts').Deal} DealClass
  * The evening without the cards on the table.
- * @typedef {Pick<import('./types.ts').Saved, 'rules' | 'deal' | 'seat' | 'totals'>} Evening
+ * @typedef {Pick<import('./types.ts').Saved, 'rules' | 'deal' | 'seat' | 'totals' | 'tipped'>} Evening
  * `players` by place, null for you; `random` gives numbers from 0 to 1, as Math.random does.
  * @typedef {{ players: (Player | null)[], store: import('./store.js').Store, settings: () => import('./types.ts').Settings,
  *   onChange: (state: State) => void, random: () => number }} Parts */
@@ -42,6 +43,8 @@ export class TableSession {
   #view = /** @type {any} */ (null);
   /** @type {State['stage']} */
   #stage = 'dealt';
+  /** The number of this position (`State.at`). */
+  #at = 0;
   /** Something has changed since the last picture. */
   #isStale = true;
   #isAnew = false;
@@ -59,7 +62,7 @@ export class TableSession {
   #since = 0;
   /** The timer is that for Kontra, not that of a picture. */
   #isWindow = false;
-  /** @type {Set<'sheet' | 'last' | 'away'>} */
+  /** What holds the game. A tip is among them only while the time for Kontra runs. @type {Set<'sheet' | 'last' | 'away' | 'tip'>} */
   #held = new Set();
   #isGoing = false;
   #isClosed = false;
@@ -97,9 +100,11 @@ export class TableSession {
     this.#go();
   }
 
-  /** Nothing goes on while one of these holds the game: a sheet, the last trick when it is looked at again, or a page that nobody sees.
-   * @param {'sheet' | 'last' | 'away'} reason @param {boolean} on */
+  /** Nothing goes on while one of these holds the game: a sheet, the last trick when it is looked at again, or a page that nobody sees. A tip stops the time
+   * for Kontra and no pause, and your answer ends that.
+   * @param {'sheet' | 'last' | 'away' | 'tip'} reason @param {boolean} on */
   hold(reason, on) {
+    if (reason === 'tip' && (!this.#isWindow || this.#held.has(reason) === on)) return;
     const isBack = !on && reason === 'away' && this.#held.has(reason);
     this.#stopTimer();
     if (on) this.#held.add(reason);
@@ -134,6 +139,21 @@ export class TableSession {
   /** @param {number} game */
   sorted(game) {
     return this.#isClosed ? this.#view : this.#deal.sorted(game);
+  }
+
+  /** Reads what help may know of the position that is on the screen, and changes nothing. There is nothing to read, and so null, while nothing is asked of you.
+   * @template T @param {(seen: Seen) => T} read @returns {T | null} */
+  peek(read) {
+    if (this.#isClosed || this.state.at !== this.#at || !this.#open().length) return null;
+    return read(this.#deal);
+  }
+
+  /** You have been shown a tip in this deal, which its record keeps. A page that nobody sees writes that down only with your next move, or it would take the
+   * game from the window in which you play. */
+  tipped() {
+    if (this.#isClosed || this.#evening.tipped) return;
+    this.#evening = { ...this.#evening, tipped: true };
+    if (!this.#held.has('away')) this.#save();
   }
 
   /** Stops for good. An answer that comes later is dropped. */
@@ -254,14 +274,22 @@ export class TableSession {
   #play(move) {
     const isHeard = this.#isHeard(move);
     this.#deal.play(move);
-    this.#view = this.#deal.view();
-    this.#asked = null;
-    this.#isWindow = false;
+    this.#turnTo(this.#deal.view());
     // A Kontra, a Re or a Tout may change what you want to play.
     if (move !== NO) this.#kept = null;
     this.#isStale = true;
     this.#save();
     if (isHeard) this.#enter(brought(this.#view, move));
+  }
+
+  /** Another position. What was asked in the last one is over, with its time and what stopped that.
+   * @param {View} view */
+  #turnTo(view) {
+    this.#at++;
+    this.#view = view;
+    this.#asked = null;
+    this.#isWindow = false;
+    this.#held.delete('tip');
   }
 
   /** @param {number} move */
@@ -287,7 +315,7 @@ export class TableSession {
 
   /** Lays the saved deal on the table as its last move that was heard left it, if the engine can follow it.
    * @param {import('./types.ts').Saved} saved */
-  #resume({ rules, deal, seat, totals, cards, moves }) {
+  #resume({ rules, deal, seat, totals, cards, moves, tipped }) {
     let restored;
     try {
       restored = this.#Deal.restore(rules, seat, cards, moves);
@@ -295,7 +323,7 @@ export class TableSession {
       return false;
     }
     const last = moves.findLast(move => move !== NO) ?? NO;
-    this.#lay({ rules, deal, seat, totals }, restored, moves.length ? brought(restored.view(), last) : 'dealt');
+    this.#lay({ rules, deal, seat, totals, ...(tipped === true && { tipped }) }, restored, moves.length ? brought(restored.view(), last) : 'dealt');
     return true;
   }
 
@@ -306,10 +334,8 @@ export class TableSession {
     this.#deal?.free();
     this.#evening = evening;
     this.#deal = deal;
-    this.#view = deal.view();
-    this.#asked = null;
+    this.#turnTo(deal.view());
     this.#kept = null;
-    this.#isWindow = false;
     this.#enter(stage);
   }
 
@@ -347,9 +373,9 @@ export class TableSession {
 
   /** @returns {State} */
   #picture() {
-    const { deal, totals } = this.#evening, stage = this.#stage, choices = this.#open();
+    const { deal, totals } = this.#evening, stage = this.#stage, choices = this.#open(), isTimed = this.#isWindow && choices.length > 0;
     return { stage, view: this.#view, choices, bill: stage === 'bill' ? inLines(this.#deal.bill()) : null, deal, totals,
-      window: this.#isWindow && choices.length ? Math.ceil(this.#timeLeft()) : null, anew: this.#isAnew };
+      window: isTimed ? Math.ceil(this.#timeLeft()) : null, stands: isTimed && this.#held.size > 0, anew: this.#isAnew, at: this.#at };
   }
 
   /** What you may do now: nothing while the cards are being dealt, nor while the last trick lies in place of this one. */

@@ -12,10 +12,11 @@
 
   // The middle of the screen: the other three with the cards they play under them, your card in the middle below, and over them the words that
   // are for all. On a phone on its side the four lie in one row, and then your name stands here too. `still` is for cards that change without
-  // being played, as when the last trick is looked at again. `panel` is what lies over the table while you choose a game.
-  let { seats, trumps = [], outline = false, large = '', largeCard = null, largeSign = null, sie = null, still = false, panel, onhurry }:
+  // being played, as when the last trick is looked at again. `panel` is what lies over the table while you choose a game, and `asks` says that the button
+  // for a tip stands in the lower right corner (Screen).
+  let { seats, trumps = [], outline = false, large = '', largeCard = null, largeSign = null, sie = null, still = false, panel, asks = false, onhurry }:
     { seats: SeatView[]; trumps?: number[]; outline?: boolean; large?: string; largeCard?: number | null; largeSign?: number | null; sie?: number[] | null;
-      still?: boolean; panel?: Snippet; onhurry: () => void } = $props();
+      still?: boolean; panel?: Snippet; asks?: boolean; onhurry: () => void } = $props();
 
   let table: HTMLElement;
   let quiet = $derived(still || prefersReducedMotion.current);
@@ -62,7 +63,7 @@
     {/each}
   </div>
   {#if large}
-    <div class="large" class:alone={largeCard === null && largeSign === null && !sie} class:sie>
+    <div class="large" class:alone={largeCard === null && largeSign === null && !sie} class:sie class:over={asks && largeSign !== null}>
       <p><Words words={large} /></p>
       {#if largeCard !== null}<div class="shown" role="img" aria-label={cardName(largeCard)}><Card number={largeCard} trump={trumps.includes(largeCard)} /></div>{/if}
       {#if largeSign !== null}<div class="shown sign"><Sign suit={largeSign} /></div>{/if}
@@ -114,6 +115,8 @@
   .place[data-place='0'] .bubble::before { bottom: auto; top: 100%; transform: scaleY(-1); }
 
   .large { position: absolute; z-index: 1; inset: auto 8px 6px; display: grid; justify-items: center; gap: 10px; text-align: center; animation: appear .2s ease-out; }
+  /* On a narrow phone the longest names reach over the button in the corner: there they stand as high as its upper edge. */
+  .large.over { bottom: max(6px, var(--ask) + var(--button-high) - 8px - var(--trick) / 1.8); }
   .large p { font-size: min(1.375rem, 6.8vw); font-weight: 700; line-height: 1.2; }
   .large.alone { inset: 62% 8px auto; }
   .large.alone p { font-size: min(1.5rem, 7.2vw); transform: translateY(-50%); }
@@ -122,10 +125,10 @@
   .sie p { color: var(--gold-words); }
   ul { display: grid; grid-template-columns: repeat(8, var(--card)); gap: var(--gap); }
 
-  /* In a low window, as on a phone whose page is enlarged, the panel takes the place of the seats, and the large words that of the bubble which
-     says the same. */
-  @media (max-height: 500.98px) {
-    .covered .places, .shows .bubble { display: none; }
+  /* On a low table the panel takes the place of the seats, which it would cover in part, and the large words that of the bubble which says the same. */
+  @container table (max-height: 332px) { .covered .places, .shows .bubble { display: none; } }
+  @media (min-width: 360px) {
+    @container table (max-height: 366px) { .covered .places { display: none; } }
   }
 
   /* On its side: the four in one row, name and total over the card, and beside it the tag, which may take two lines, and the tricks. What is shown
@@ -146,7 +149,7 @@
     /* The large words leave no room under the names, so what somebody is stands in place of his points: who plays, and who has said Kontra. */
     .shows .place :global(.tag) { display: block; grid-area: 1 / 2; align-self: center; margin-top: 0; white-space: nowrap; }
     .shows .place :global(.total:has(+ .tag:not(:empty))) { display: none; }
-    .large { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
+    .large, .large.over { inset: calc(var(--seat) + 2px) 6px 4px; grid-auto-flow: column; place-content: center; align-items: center; gap: 18px; }
     .sign { width: calc(var(--trick) * .7); }
     .large.alone { inset: auto 6px 6px; }
     .large.alone p { font-size: min(1.375rem, 16cqh); transform: none; }

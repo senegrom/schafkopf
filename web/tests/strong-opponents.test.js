@@ -1,49 +1,30 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { NetworkPlayer } from '../src/lib/network-player.js';
-import { advised, opponents, strong } from '../src/lib/players.js';
+import { NetworkClient } from '../src/lib/network-client.js';
+import { helped, opponents, strong } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
+import { closed, last, MadeUpWorker } from './fixtures/made-up-worker.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
 
-/** A worker that is made up: it says `loads` once it is told what to load, and answers a question after `ms` with `rate` of its open moves: a move, an Error,
- * or null for silence. */
-class MadeUpWorker {
-  asked = 0; hasEnded = false; question = null;
-  constructor({ ms = 40, rate = last, loads = [{ ready: true }] } = {}) { Object.assign(this, { ms, rate, loads }); }
-  postMessage({ id, files, name, planes, mask }) {
-    if (files) { this.name = name; queueMicrotask(() => { for (const said of this.loads) this.say(said); }); return; }
-    this.asked++;
-    this.question = { id, open: [...mask] };
-    const answer = this.rate([...mask], planes), rest = [...mask.keys()].filter(move => mask[move] && move !== answer);
-    if (answer !== null) setTimeout(() => this.say(answer instanceof Error ? { id, error: answer.message } : { id, move: answer, order: [answer, ...rest], hands: HANDS }), this.ms);
-  }
-  say(data) { if (!this.hasEnded) this.onmessage({ data }); }
-  terminate() { this.hasEnded = true; }
-}
-/** Who it thinks holds each card: mostly the next to play. */
-const HANDS = Float32Array.from({ length: 96 }, (_, at) => (at < 32 ? 2 : 0));
-/** The highest open move, and one that is closed. */
-const last = open => open.lastIndexOf(1), closed = open => open.indexOf(0);
-
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
-async function evening(t, workers, { chosen = () => 'klein', seed = 3 } = {}) {
+async function evening(t, workers, { chosen = () => 'klein', name = 'network', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
-  const network = new NetworkPlayer(({ state }) => states.push(state), () => {
+  const network = new NetworkClient(({ state }) => states.push(state), () => {
     const next = workers[made.length];
     made.push(next instanceof Error ? null : new MadeUpWorker(next));
     if (next instanceof Error) throw next;
     return made.at(-1);
   });
-  network.start('network');
+  network.start(name);
   await settled();
-  const opponent = opponents(chosen, { gross: strong(network.says), klein: advised(network.play) });
+  const opponent = opponents(chosen, { gross: strong(network), klein: helped(network) });
   const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
   let known = '';
   const pass = async ms => {
@@ -79,16 +60,17 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
   const lowest = (open, planes) => (open[33] ? (wants(planes) ? 33 : 32) : open.indexOf(1) < 32 ? last(open.slice(0, 32)) : open.indexOf(1)), rate = kind === 'klein' ? last : lowest;
   let counted = 0, deals = 0;
   for (let seed = 3; seed < 23; seed++) {
-    const { page, made, states, pass } = await evening(t, [{ rate }], { seed, chosen: () => kind });
+    const { page, made, states, pass } = await evening(t, [{ rate }], { seed, chosen: () => kind, name: kind === 'gross' ? 'large' : 'network' });
     while (page.state.stage !== 'bill' && page.state.deal === 1) await pass(20);
     // Nobody has played the first one.
     if (page.state.deal > 1) { page.session.dispose(); t.mock.restoreAll(); continue; }
     let doubts = 0;
     const all = theirs(page, deal => {
-      const asked = deal.question(), mask = [...asked.mask], move = rate(mask, asked.planes), rest = [...mask.keys()].filter(other => mask[other] && other !== move);
-      const better = kind === 'gross' ? deal.counted([move, ...rest], HANDS) : deal.corrected(move);
-      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the small network.
-      if (kind === 'klein' && move === 33 && deal.doubt()) doubts++;
+      const { mask, planes } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), move = rate([...mask], planes);
+      // Of the rest it says the same, so that the lowest number comes next, and of each card that it is as likely in any hand.
+      const better = kind === 'gross' ? deal.counted([move, ...open.filter(other => other !== move)], new Float32Array(96)) : deal.corrected(move);
+      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the small network. And whoever names it is asked again whether he plays.
+      if (kind === 'klein' && move === 33 && deal.isThin() || deal.beforeYes()) doubts++;
       if (better !== move) counted++;
       return better;
     });
@@ -177,7 +159,7 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   const clock = clockFor(t), born = [], kinds = [new Error('module workers are not supported'), { loads: [{ failed: 'no memory' }] }, { loads: [] }];
   t.mock.method(console, 'warn', () => {});
   let isWell = false, worker = null;
-  const network = new NetworkPlayer(() => {}, () => {
+  const network = new NetworkClient(() => {}, () => {
     const kind = isWell ? {} : kinds[born.length % 3];
     born.push(clock.now);
     if (kind instanceof Error) throw kind;
@@ -190,7 +172,7 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   const pass = async minutes => {
     for (let turn = 0; turn < 6 * minutes; turn++) {
       clock.pass(10000);
-      Promise.resolve(network.play({ question: () => ({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }) }, new AbortController().signal)).catch(() => {});
+      network.answer({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }, { rank: 0, signal: new AbortController().signal }).catch(() => {});
       await settled();
     }
   };
@@ -299,7 +281,7 @@ test('the choice of the opponents holds from the next move on, lets the network 
 test('there is one network at a time: another one lets the first go, also on its way, and what that one still says is taken for nothing', async t => {
   const { network, made, moves, pass } = await evening(t, [{ ms: 300 }, { loads: [{ loading: .5 }] }, { loads: [{ loading: .25 }], ms: 300 }]);
   const loaded = () => [made.map(({ name }) => name), made.map(({ hasEnded }) => hasEnded), network.status];
-  while (!made[0].question) await pass(20);
+  while (!made[0].asked) await pass(20);
   const { length } = moves;
   network.start('network');
   assert.equal(made.length, 1, 'it is there already');
@@ -314,9 +296,9 @@ test('there is one network at a time: another one lets the first go, also on its
   for (const gone of made.slice(0, 2)) gone.onmessage({ data: { ready: true } });
   assert.deepEqual(loaded(), [['network', 'large', 'network'], [true, true, false], { state: 'loading', part: .25 }]);
   made[2].say({ ready: true });
-  while (!made[2].question) await pass(20);
-  const { id, open } = made[2].question, before = moves.length;
-  for (const gone of made.slice(0, 2)) gone.onmessage({ data: { id, move: open.indexOf(1) } });
+  while (!made[2].asked) await pass(20);
+  const [{ id, mask }] = made[2].questions, open = [...mask], before = moves.length;
+  for (const gone of made.slice(0, 2)) gone.onmessage({ data: { id, ratings: Float32Array.from(open, (can, move) => (can ? -move : -Infinity)) } });
   await pass(200);
   assert.equal(moves.length, before, 'nobody moves before the right one has answered');
   await pass(200);

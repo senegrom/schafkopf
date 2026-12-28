@@ -1,27 +1,31 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Button as Choice, SeatView } from './types';
+  import type { Ask, Button as Choice, Flag, SeatView } from './types';
   import Button from './Button.svelte';
   import Tricks from './Tricks.svelte';
   import { cameTooSoon } from './press.js';
 
   // Under the hand: the buttons when something is to be said, the harmless one left and the costly one right and red, and else you, between
   // the buttons of the play. A gold line over them runs down while a question waits only `window` milliseconds; it stands while the game does.
-  // `question` is another one with every question, also where the buttons are the same, and `deal` counts the deals.
-  let { left = null, right = null, wide = false, window: time = null, paused = false, question = '', deal = 0, you, onpress }:
-    { left?: Choice | null; right?: Choice | null; wide?: boolean; window?: number | null; paused?: boolean; question?: string; deal?: number; you: SeatView; onpress: (id: string) => void } = $props();
+  // `question` is another one with every question, also where the buttons are the same, and `deal` counts the deals. `ask` is the button for a tip where it
+  // stands here, and `flags` are what the KI thinks of the other two.
+  let { left = null, right = null, ask = null, flags = [null, null], wide = false, window: time = null, paused = false, question = '', deal = 0, you, onpress }:
+    { left?: Choice | null; right?: Choice | null; ask?: Ask | null; flags?: [Flag | null, Flag | null]; wide?: boolean; window?: number | null; paused?: boolean; question?: string; deal?: number; you: SeatView; onpress: (id: string) => void } = $props();
 
   // The second half of a double tap would answer a question nobody has read. A button whose words change with the game you pick is not new.
   let shown = $derived(`${question} ${left?.id} ${right?.id}`);
   let since = 0;
-  $effect.pre(() => { void shown; since = performance.now(); });
+  // Nor may a tap for a tip say Kontra, whose red button comes at any time where "Tipp" was: that one takes none at all at first.
+  let stood = false, isWhereTipWas = false;
+  $effect.pre(() => { void shown; since = performance.now(); isWhereTipWas = stood; });
+  $effect(() => { stood = ask !== null; });
   // "Ich spiele" comes where "Nächstes Spiel" was: whoever taps there once too often would have to play. The deal is derived, for an effect that reads
   // a prop itself runs with every picture.
   const DEALING = 1600;
   let latest = $derived(deal), dealt = 0;
   $effect.pre(() => { void latest; dealt = performance.now(); });
   const chosen = (choice: Choice) => (event: MouseEvent) => {
-    if (cameTooSoon(event, since) || choice.id === 'yes' && event.timeStamp - dealt < DEALING) return;
+    if (cameTooSoon(event, since, isWhereTipWas && choice === right) || choice.id === 'yes' && event.timeStamp - dealt < DEALING) return;
     onpress(choice.id);
   };
 
@@ -34,16 +38,20 @@
   });
 </script>
 
-<footer class:wide>
+{#snippet tip(ask: Ask)}<Button words={ask.words} faint={ask.faint} opens={ask.id !== 'tip'} onpress={chosen(ask)} />{/snippet}
+
+<footer class:wide class:beside={ask?.place === 'left'}>
   {#if time !== null}{#key `${shown}${time}`}<i class="time" class:paused style:--left={`${time}ms`} style:--share={whole ? time / whole : 1}></i>{/key}{/if}
-  {#if left}<div class="left"><Button words={left.words} small={left.small} faint={left.faint} onpress={chosen(left)} /></div>{/if}
+  {#if left}<div class="left"><Button words={left.words} small={left.small} faint={left.faint} flag={flags[0]} onpress={chosen(left)} /></div>{/if}
+  {#if ask?.place === 'left'}<div class="left ask">{@render tip(ask)}</div>{/if}
   {#if !wide}
     <section class="you" aria-label={you.name}>
       <p>{you.name} <span>{you.total}</span></p>
       {#if you.tag || you.won}<p class="more">{#if you.tag}<b>{you.tag}</b>{/if}<Tricks won={you.won} /></p>{/if}
     </section>
   {/if}
-  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} costs={wide} onpress={chosen(right)} /></div>{/if}
+  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} onpress={chosen(right)} /></div>{/if}
+  {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{/if}
 </footer>
 
 <style>
@@ -51,7 +59,10 @@
     min-height: calc(max(var(--foot-high), var(--size-button) * 3.75) + env(safe-area-inset-bottom, 0px)); padding: 6px max(8px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
   /* At the side a button's two words stand one over the other. */
   footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; }
-  .wide { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+  footer:not(.wide) .ask { --button-inner: 6px; }
+  /* Half of a flag lies on its button, and the words keep clear of it. */
+  .wide { --under-flag: calc(var(--flags) / 2 + 1px); grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+  .beside { grid-template-columns: 2fr 3fr; }
   .left { grid-column: 1; }
   .right { grid-column: 3; }
   .wide > div { grid-column: auto; }
@@ -71,8 +82,9 @@
 
   /* On its side: one button under the other in a column of its own, and you stand among the four at the table. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    footer, .wide { display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
+    footer, .wide { --under-flag: calc(var(--flags) + 2px); display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
     footer:not(.wide) { --button-inner: 6px; }
+    .ask { order: -1; margin-bottom: auto; }
     .you { display: none; }
     .time { position: static; flex: none; }
   }

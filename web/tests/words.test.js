@@ -4,22 +4,50 @@ import test from 'node:test';
 import { parse } from 'svelte/compiler';
 import ts from 'typescript';
 import { SETS } from '../src/cards/sets.js';
+import { UNTOLD } from '../src/lib/real.js';
+import { RULES } from '../src/lib/settings.js';
 import * as words from '../src/lib/words.de.js';
+import { card } from './fixtures/cards.js';
 
 const src = new URL('../src/', import.meta.url);
 const types = readFileSync(new URL('lib/types.ts', src), 'utf8');
 /** The codes that a type or a field of types.ts may be, without those of what this table does not play. */
 const NOT_PLAYED = ['klopfe', 'klopfen', 'farbwenz', 'geier'];
 function codes(name) {
-  const [, union] = new RegExp(`(?:type ${name} =|\\b${name}:) ((?:'\\w+'(?: \\| )?)+)`).exec(types) ?? assert.fail(`types.ts has no ${name}`);
+  const [, union] = new RegExp(`(?:type ${name} =|\\b${name}\\??:) ((?:'\\w+'(?: \\| )?)+)`).exec(types) ?? assert.fail(`types.ts has no ${name}`);
   return union.match(/\w+/g).filter(code => !NOT_PLAYED.includes(code));
 }
 
 const PLACES = [0, 1, 2, 3], SUITS = [0, 1, 2, 3], CLASSES = [1, 4, 5, 8, 9];
 const GAMES = [...[0, 1, 3].map(suit => ({ kind: 'ruf', suit, tout: false })), ...[false, true].flatMap(tout => [{ kind: 'wenz', suit: null, tout }, ...SUITS.map(suit => ({ kind: 'solo', suit, tout }))]),
   { kind: 'sie', suit: null, tout: false }];
+/** What the engine may say of a card, and of a hand. */
+const facts = (about, more) => ({ about, who: [], count: 0, over: null, ours: null, there: 0, does: [], ...more }), does = (what, more) => ({ what, suit: null, points: 0, ...more });
+const strength = more => ({ trumps: 0, ober: 0, unter: 0, saus: 0, free: [], ...more });
+/** Why there may be no tip: that nobody waits for it any more is no reason to be told, but that the KI would have passed is, and that the page has a fault. */
+const MISSING = [...codes('Missing').filter(code => code !== 'dropped'), 'passed', 'broken'];
+/** Without the blanks that keep a number at its word. */
+const loose = said => said.replaceAll('\u00a0', ' ');
+/** The line on the sheet for real cards, and all else that is said there. */
+const lineOf = (more, told = {}) => words.realLine({ told: { ...UNTOLD, ...told }, priced: { price: null }, news: null, totals: [0, 0, 0, 0], asks: false, saved: true, ...more });
+const REFUSED = ['tout', 'points', 'runs', 'schwarz', 're'], priceOf = (won, parts, value) => ({ won, parts: parts.map(([what, value, times = 1]) => ({ what, count: 1, value, times })), value, paid: [-20, 20, 20, -20] });
+const PRICES = [[true, []], [false, [['schneider', 10]]], [true, [['schneider', 10], ['schwarz', 10]]]].flatMap(([won, more]) => [[], [['kontra', 0, 2]]].map(doubled => priceOf(won, [['game', 20], ...more, ...doubled], 20)));
+const REAL = [
+  ...REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), ...Object.keys(words.ASKED).map(part => lineOf({ news: { what: 'lacks', part } })),
+  ...['written', 'back', 'cleared', 'nothing'].map(what => lineOf({ news: { what } })), lineOf({ news: { what: 'nothing' }, totals: [20, 20, -20, -20] }), lineOf({ saved: false }), ...PRICES.flatMap(price => [lineOf({ priced: { price } }), words.outcome(price)]), ...PRICES.slice(1).map(words.sumOf),
+  ...[true, false].flatMap(is => [words.pointsOf(is), words.stepOf('points', is), words.stepOf('runs', is)]), words.runsFrom(3), words.runsFrom(), words.numberOf('points', 71), words.numberOf('runs', 3),
+  ...PLACES.map(declarer => words.lastWritten({ told: { ...UNTOLD, declarer }, paid: [-20, 20, 20, -20] })),
+];
 /** Everything the functions can say. */
 const SAID = [
+  ...REAL,
+  ...SUITS.flatMap(suit => [...codes('About'), null].flatMap(about => [[], [1], [1, 3]].flatMap(who => codes('Does').flatMap(what =>
+    words.cardDoes(facts(about, { who, count: who.length, over: suit * 8 + 7, there: 10, does: [does(what, { suit, points: 10 })] }), suit * 8 + 6, 2))))),
+  ...GAMES.slice(0, -1).flatMap(game => [words.likes(game), words.needs(game), words.yourHand(strength(), game), words.yourHand(strength({ trumps: 6, ober: 2, unter: 2, saus: 2, free: SUITS }), game)]),
+  ...CLASSES.slice(1).map(words.onlyHigher),
+  ...['kontra', 're', 'tout'].flatMap(word => [words.doubles(word), words.doubles(word, { tout: true, suit: 1 })]),
+  ...MISSING.map(missing => words.noTip({ missing, part: .41 })), words.KI.costs(53e6), words.KI.loading(.41), words.KI.failed(), words.KI.givenUp(), words.KI.ready(), words.HELP_IS(true), words.HELP_IS(false), words.MENU(false, true), words.MENU(true, true),
+  words.percent(.57), words.percentSpoken(.57), words.tipPercent(.57), words.tipSpoken(), words.tipSpoken(.57), words.tipFor('Gras-Unter'), words.tipHeard('Gras-Unter'), words.tipHeard('Gras-Unter', .57), words.nearly('Herz-Zehn'), words.countedOut('Gras-Acht', 'Gras-Zehn'),
   ...Array.from({ length: 32 }, (_, card) => [words.cardName(card), words.cardName(card, true), words.again(card)]).flat(),
   ...PLACES.flatMap(place => [words.dealing(12, place), words.takes(place), words.SIE(place), ...CLASSES.map(level => words.wants(place, level)), ...GAMES.map(game => words.plays(place, game)),
     ...['deals', 'plays', 'partner', 'kontra', 're'].map(role => words.tag(place, role))]),
@@ -29,7 +57,9 @@ const SAID = [
   ...[...codes('reason'), 'tout'].flatMap(reason => SUITS.map(suit => words.why({ reason, suit: ['trump', 'less', 'tout'].includes(reason) ? null : suit }, 4))),
   words.STRONG.loading(.41), words.STRONG.failed(), words.STRONG.costs(53e6), ...codes('opponent').map(opponent => words.OPPONENTS[opponent]), ...CLASSES.map(words.atLeast), ...codes('pace').map(pace => words.PACES[pace]), ...[0, 1, 2, 8].map(words.TRICKS), words.STAKE('×2'), words.MENU(false), words.MENU(true), words.names([0, 3]), words.names([1, 2, 3]), words.names([0]),
 ];
-const constants = Object.values(words).flatMap(value => (typeof value === 'function' ? [] : typeof value === 'string' ? value : Object.values(value))).filter(value => typeof value === 'string');
+/** All else that stands there, but for the codes of the marks. */
+const texts = value => (typeof value === 'string' ? [value] : typeof value === 'object' ? Object.entries(value).flatMap(([key, one]) => (key === 'mark' ? [] : texts(one))) : []);
+const constants = Object.values(words).flatMap(texts);
 /** A set of cards brings its own name and its maker's, so they stand with it. */
 const NAMED = 'cards/sets.js', names = SETS.flatMap(({ name, by }) => [name, by]);
 
@@ -41,6 +71,14 @@ test('every code has words, and none of them holds a hole', () => {
   assert.deepEqual(codes('Word'), ['weiter', 'spiele', 'auch', 'selbst', 'haette', 'game', 'tout', 'kontra', 're']);
   assert.deepEqual(codes('Part'), ['game', 'schneider', 'schwarz', 'laufende', 'tout', 'sie', 'kontra', 're']);
   assert.deepEqual(codes('reason'), ['trump', 'suit', 'sought', 'stays', 'only', 'own', 'missing', 'less']);
+  assert.deepEqual(codes('About'), ['comes', 'safe', 'higher', 'ruffed', 'under', 'top', 'takes', 'open', 'misses', 'ours', 'oursOpen', 'robs']);
+  assert.deepEqual(codes('Does'), ['seeks', 'draws', 'runs', 'smears', 'gives', 'adds', 'lowest', 'least', 'frees', 'fresh']);
+  assert.deepEqual([MISSING, codes('by')], [['off', 'loading', 'failed', 'late', 'passed', 'broken'], ['ki', 'counted']]);
+  assert.deepEqual(Object.keys(words.TIPS_WHEN), codes('tips'));
+});
+
+test('nobody is told that he has no reception', () => {
+  for (const said of [...SAID, ...constants, ...names]) assert.doesNotMatch(said, /netz/i);
 });
 
 test('the sentences are those of the table', () => {
@@ -60,9 +98,110 @@ test('the sentences are those of the table', () => {
   assert.deepEqual([words.amount({ value: 20, times: 1 }), words.amount({ value: 0, times: 4 })], ['20', '×4']);
 });
 
+test('help is on or off, comes from the KI, and says why there is none', () => {
+  assert.deepEqual([words.HELP_IS(false), words.HELP_IS(true), words.HELP_OFFER], ['Hilfe: aus', 'Hilfe: an', 'Hilfe?']);
+  assert.deepEqual([[false, true], [true, true], [true], [false]].map(state => words.MENU(...state)), ['Einstellungen, Hilfe an', 'Einstellungen, Hilfe an, neue Version', 'Einstellungen, neue Version', 'Einstellungen']);
+  assert.deepEqual([words.KI.costs(55157472), words.KI.loading(.419), words.KI.failed(), words.KI.givenUp(), words.KI.ready()], ['Tipps brauchen einmal 55 MB', 'Lädt: 41 %', 'Nicht geladen, darum keine Tipps', 'Nicht geladen. Tipps neu wählen.', 'KI geladen']);
+  assert.deepEqual(['loading', 'failed', 'off', 'late', 'passed', 'broken'].map(missing => words.noTip({ missing, part: .419 })),
+    ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange', 'Kein Tipp: Die KI hätte gepasst', 'Kein Tipp: da ging etwas schief']);
+});
+
+test('a share is in hundredths and never all of them, and is spoken in full', () => {
+  assert.deepEqual([.569, .074, .9997, 1, .0051].map(words.percent), ['57 %', '7 %', '99 %', '99 %', '1 %']);
+  assert.deepEqual([words.tipPercent(1), words.tipSpoken(.569), words.tipSpoken()], ['Tipp 99 %', 'Tipp, 57 Prozent', 'Tipp']);
+  assert.deepEqual([words.tipFor('Ich spiele'), words.tipHeard('Gras-Unter', .569), words.tipHeard('Gras-Unter')], ['Tipp: Ich spiele', 'Tipp: Gras-Unter, 57 Prozent.', 'Tipp: Gras-Unter.']);
+});
+
+test('how much the KI is for a move cannot be read as a chance to win, nor the other way round', () => {
+  for (const said of [words.SURE, ...words.MARKS.filter(({ mark }) => ['clear', 'share'].includes(mark)).map(({ means }) => means)]) assert.doesNotMatch(said, /sicher|keine|chance/i, said);
+  assert.equal(words.SURE, 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.');
+});
+
+test('what a card does is one sentence for the trick and one for the card', () => {
+  /** Sepp has the trick, if there is one. */
+  const said = (name, about, more) => loose(words.cardDoes(facts(about, more), card(name), 2).join(' '));
+  assert.equal(said('G7', 'comes'), 'Die Gras-Sau muss kommen.');
+  assert.equal(said('G10', 'comes', { does: [does('seeks'), does('gives', { points: 10 })] }), 'Sucht die Gras-Sau, sie muss kommen. Gibt 10 Augen mit.');
+  assert.deepEqual([said('G7', 'comes', { does: [does('seeks'), does('fresh', { suit: 1 })] }), said('G7', 'comes', { does: [does('frees', { suit: 1 }), does('fresh', { suit: 1 })] })],
+    ['Sucht die Gras-Sau, sie muss kommen.', 'Die Gras-Sau muss kommen. Macht dich in Gras frei.'], 'she comes only as her suit is led for the first time');
+  assert.equal(said('EO', 'safe', { does: [does('draws')] }), 'Kein Gegner kann drüber. Zieht Trumpf.');
+  assert.deepEqual([2, 1].map(count => said('HA', 'higher', { count })), ['2 höhere sind noch draußen.', '1 höherer ist noch draußen.']);
+  assert.deepEqual(['EA', 'GA', 'HA', 'SA'].map(name => said(name, 'ruffed', { who: [1] })), ['Resi hat keine Eichel mehr.', 'Resi hat kein Gras mehr.', 'Resi hat kein Herz mehr.', 'Resi hat keine Schellen mehr.']);
+  assert.equal(said('SA', 'ruffed', { who: [2, 3] }), 'Sepp und Toni haben keine Schellen mehr.');
+  assert.deepEqual([said('H10', 'under', { over: card('HA'), does: [does('frees', { suit: 2 })] }), said('HK', 'under', { over: card('H10') })], ['Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', 'Die Herz-Zehn ist noch draußen.']);
+  assert.deepEqual(['EA', 'GA', 'HA', 'SA'].map(name => said(name, 'top')), ['Höchste Eichel', 'Höchstes Gras', 'Höchstes Herz', 'Höchste Schellen'].map(best => `${best}, kann gestochen werden.`));
+  assert.equal(said('GU', 'takes', { there: 17, does: [does('lowest')] }), 'Sticht sicher, 17 Augen. Die kleinste, die sicher reicht.');
+  assert.equal(said('GU', 'open', { who: [1], there: 16 }), 'Sticht, Resi kann noch drüber, 16 Augen.');
+  assert.equal(said('GU', 'open', { who: [1, 2], there: 4 }), 'Sticht, Resi und Sepp können noch drüber, 4 Augen.');
+  assert.equal(said('S10', 'ours', { does: [does('smears', { points: 10 }), does('frees', { suit: 3 })] }), 'Gehört euch, sicher. Schmiert 10 Augen.', 'the first of two alone');
+  assert.equal(said('S7', 'oursOpen', { who: [3], does: [does('frees', { suit: 3 })] }), 'Gehört euch, Toni kann noch drüber. Macht dich in Schellen frei.');
+  assert.deepEqual([said('GO', 'robs'), said('GO', 'robs', { who: [1] }), said('GO', 'robs', { who: [1, 3] })], ['Ist schon euer Stich.', 'Euer Stich, aber Resi kann noch drüber.', 'Euer Stich, aber Resi und Toni können noch drüber.']);
+  assert.deepEqual([said('G10', 'misses', { does: [does('gives', { points: 10 })] }), said('G7', 'misses', { does: [does('least')] })], ['Sticht nicht. Gibt Sepp 10 Augen.', 'Sticht nicht. Kostet am wenigsten Augen.']);
+  // Whose trick it is may be open: then somebody can still take it, or it is for whoever has it.
+  assert.deepEqual([[3], [1, 3], []].map(who => said('G10', 'misses', { who, does: [does('adds', { points: 10 })] })),
+    ['Sticht nicht. 10 Augen dazu, Toni kann noch drüber.', 'Sticht nicht. 10 Augen dazu, Resi und Toni können noch drüber.', 'Sticht nicht. 10 Augen für Sepp.']);
+  assert.deepEqual([said('G7', null, { does: [does('runs')] }), ...SUITS.map(suit => said('G7', null, { does: [does('fresh', { suit })] }))],
+    ['Läuft davon.', 'Eichel wurde noch nicht angespielt.', 'Gras wurde noch nicht angespielt.', 'Herz wurde noch nicht angespielt.', 'Schellen wurden noch nicht angespielt.']);
+});
+
+test('nothing that is said of a tip tells how one usually plays, or judges a move', () => {
+  const all = [...SAID, ...constants];
+  assert.ok(all.length > 1000);
+  for (const said of all) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
+});
+
+test('the hand, the game and the three words that double are told in the words of the table', () => {
+  const [gras, wenz, solo] = [{ kind: 'ruf', suit: 1, tout: false }, { kind: 'wenz', suit: null, tout: false }, { kind: 'solo', suit: 2, tout: true }];
+  assert.deepEqual([gras, wenz, solo].map(game => words.likes(game)), ['Am liebsten mit der Gras-Sau.', 'Am liebsten einen Wenz.', 'Am liebsten ein Herz-Solo-Tout.']);
+  const hand = (more, game = gras) => loose(words.yourHand(strength(more), game));
+  assert.equal(hand({ trumps: 6, ober: 2, unter: 2, free: [0] }), 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.');
+  assert.equal(hand({ trumps: 6, ober: 2, unter: 2, saus: 1, free: [0] }), 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, dazu 1 Sau, in Eichel frei.');
+  assert.equal(hand({ trumps: 3, unter: 3, saus: 2, free: [1] }, wenz), 'Dein Blatt: 3 Unter, dazu 2 Sauen, in Gras frei.');
+  assert.deepEqual([hand({}), hand({ trumps: 1 }), hand({ trumps: 4, ober: 1 }), hand({}, wenz), hand({ trumps: 5, unter: 1, free: [0, 1, 3] }, solo)],
+    ['kein Trumpf', '1 Trumpf', '4 Trümpfe, davon 1 Ober', 'kein Unter', '5 Trümpfe, davon 1 Unter, in Eichel, Gras und Schellen frei'].map(what => `Dein Blatt: ${what}.`));
+  // Where there is nothing else among them nobody says "davon".
+  assert.deepEqual([hand({ trumps: 1, ober: 1 }), hand({ trumps: 1, unter: 1, saus: 1 }), hand({ trumps: 3, ober: 3 }), hand({ trumps: 2, unter: 2 }), hand({ trumps: 3, ober: 1, unter: 2 })],
+    ['1 Trumpf, ein Ober', '1 Trumpf, ein Unter, dazu 1 Sau', '3 Trümpfe, alles Ober', '2 Trümpfe, alles Unter', '3 Trümpfe, 1 Ober und 2 Unter'].map(what => `Dein Blatt: ${what}.`));
+  assert.match(words.yourHand(strength({ trumps: 6, ober: 2, unter: 2, saus: 1 }), gras), /^\D*6\u00a0Trümpfe, davon 2\u00a0Ober und 2\u00a0Unter, dazu 1\u00a0Sau\.$/, 'a number stays with its word');
+  assert.deepEqual([words.doubles('kontra'), words.doubles('kontra', { tout: true })], ['Verdoppelt alles. Euch reichen weiter 60 Augen.', 'Verdoppelt alles. Euch reicht weiter ein Stich.']);
+  assert.deepEqual([words.doubles('re'), words.doubles('re', { suit: 1 })], ['Verdoppelt noch einmal.', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.']);
+  assert.deepEqual([words.nearly('Herz-Zehn'), words.countedOut('Eichel-Zehn', 'Eichel-Sieben')], ['Fast genauso gern: Herz-Zehn.', 'Die KI allein hätte Eichel-Sieben gespielt. Durchgerechnet bringt Eichel-Zehn mehr.']);
+  assert.deepEqual([4, 5, 8, 9].map(words.onlyHigher), ['Möglich wäre nur ein Wenz oder ein Solo.', 'Möglich wäre nur ein Solo.', 'Möglich wäre nur ein Tout.', 'Möglich wäre nur ein Tout.']);
+});
+
+test('a game with real cards is told in few and plain words, and nobody there is called "Sie"', () => {
+  assert.deepEqual([words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.KINDS), ...Object.values(words.ASKED), ...Object.values(words.SWITCHES), words.YES, words.WRITE, words.CLEAR, words.BEFORE, words.CLOSE], ['Abrechnung', 'am echten Tisch', 'Ich', 'Links', 'Drüben', 'Rechts',
+    'Rufspiel', 'Wenz', 'Solo', 'Sie', 'Wer spielt?', 'Welches Spiel?', 'Mit wem?', 'Wie viele Augen?', 'Alle Stiche?', 'Tout', 'Schwarz', 'Kontra', 'Re', 'Ja', 'Aufschreiben', 'Eingabe leeren', 'Bisher', 'Schließen']);
+  assert.deepEqual(REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), ['Tout nur bei Wenz und Solo', 'Es gibt nur 120 Augen', 'Mehr Laufende gibt es nicht', 'Schwarz nur bei 0 oder 120 Augen', 'Re gibt es nur nach Kontra']);
+  assert.equal(lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), 'Im Tout zählt Schwarz nicht');
+  assert.deepEqual(['written', 'back', 'cleared', 'nothing'].map(what => lineOf({ news: { what } })), ['Aufgeschrieben', 'Zurückgenommen', 'Eingabe geleert', 'Noch nichts aufgeschrieben']);
+  // Of more games than can be taken back something is written all the same.
+  assert.equal(lineOf({ news: { what: 'nothing' }, totals: [-150, 450, -150, -150] }), 'Weiter zurück geht es nicht');
+  assert.deepEqual([lineOf({ asks: true, priced: { price: PRICES[0] } }), lineOf({ saved: false }), lineOf({})], ['Alle Punkte auf null?', 'Hier wird nichts gespeichert.', '']);
+  assert.deepEqual([priceOf(true, [['game', 20]], 20), priceOf(false, [['game', 50], ['schneider', 10]], 60), priceOf(true, [['game', 50], ['schneider', 10], ['schwarz', 10], ['laufende', 990], ['kontra', 0, 2], ['re', 0, 2]], 4240)].map(price => [words.outcome(price), words.sumOf(price)]),
+    [['Gewonnen, macht 20', ''], ['Schneider verloren, macht 60', '50 + 10'], ['Schwarz gewonnen, macht 4.240', '(50 + 10 + 10 + 990) × 4']]);
+  assert.equal(words.sumOf(priceOf(true, [['game', 20], ['kontra', 0, 2]], 40)), '20 × 2');
+  assert.deepEqual([words.pointsOf(true), words.pointsOf(false), words.runsFrom(2), words.runsFrom(), words.stepOf('points', false), words.stepOf('runs', true), loose(words.numberOf('runs', 3))], ['Augen des Spielers', 'Augen der Spieler', 'Laufende ab 2', 'Laufende', 'Weniger Augen', 'Mehr Laufende', '3 Laufende']);
+  assert.deepEqual([{ told: { ...UNTOLD, declarer: 0 }, paid: [-1080, 360, 360, 360] }, { told: null, paid: [1, 1, 1, -3] }, null].map(words.lastWritten), ['Ich −1.080', '', '']);
+  // "Sie" is a game here, and stands alone.
+  for (const said of [...REAL, words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.ASKED), words.WRITE, words.CLEAR, words.BEFORE, words.CLOSE]) assert.doesNotMatch(said, /\b(Sie|Ihnen|Ihre?n?)\b/, said);
+  // On the smallest phone the line has room for one row of so many letters.
+  for (const said of REAL) assert.ok(said.length <= 32, said);
+});
+
+test('what is needed to win is that of the game, and the prices are those of the rules', () => {
+  const needs = GAMES.map(game => [game.tout, words.needs(game)]);
+  for (const [tout, said] of needs) assert.equal(said, tout ? 'Wer spielt, braucht alle Stiche, den anderen reicht einer.' : 'Wer spielt, braucht 61, die anderen 60. Schneider ab 91 und 90.');
+  assert.equal(words.COUNTS.replaceAll('\u00a0', ' '), 'Sau 11, Zehn 10, König 4, Ober 3, Unter 2.');
+  const { means } = words.MARKS.find(({ mark }) => mark === 'prices');
+  assert.ok(means.startsWith(`Rufspiel ${RULES.ruf}, Wenz und Solo ${RULES.solo}. Schneider ${RULES.extra}, Schwarz noch einmal ${RULES.extra}, Laufende je ${RULES.extra}, `), means);
+  // What the page does not have yet is explained nowhere.
+  assert.deepEqual(words.MARKS.map(({ mark }) => mark), ['trump', 'takes', 'lifted', 'veiled', 'led', 'next', 'won', 'time', 'help', 'ki', 'tip', 'clear', 'share', 'sure', 'prices', 'keys']);
+});
+
 // ---- No German anywhere else. A string or a text of the page is German if it has an umlaut or one of the page's own words that begins with a capital, or
 // if it is as a whole something the page says and no code. A component writes no letters of its own at all.
-const ENGLISH_TOO = ['Browser', 'Version', 'Die', 'Was', 'Schafkopf'];
+const ENGLISH_TOO = ['Browser', 'Version', 'Die', 'Was', 'Schafkopf', 'Enter'];
 const page = new Set([...SAID, ...constants]);
 const CAPITALS = new Set([...page].flatMap(said => said.match(/\p{Lu}\p{L}+/gu) ?? []).filter(word => !ENGLISH_TOO.includes(word)));
 const CODES = new Set([...types.matchAll(/'(\w+)'/g)].map(([, code]) => code));

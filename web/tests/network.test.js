@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { FILES } from '../network/files.js';
+import { best } from '../src/lib/network-client.js';
 import { unpack } from '../src/lib/network-pack.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
@@ -52,13 +53,11 @@ test('the runtime is of the same release as the JavaScript that calls it, and th
 });
 
 for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker plays every decision of the recorded deals as the training did, from the same planes: ${name}`, async t => {
-  // The page notes which one has played last, once it is there and not before.
-  const kept = cacheStorage(), CACHE = `schafkopf-network-v1:${new URL('../', import.meta.url).pathname}`, note = new URL('../__network__/played', import.meta.url).href;
+  const kept = cacheStorage(), CACHE = `schafkopf-network-v1:${new URL('../', import.meta.url).pathname}`;
   globalThis.caches = kept;
   t.after(() => { delete globalThis.caches; });
   await assert.rejects(networkInNode(name, { ...FILES, [name]: { ...FILES[name], url: 'network/none.bin' } }), /none\.bin was not loaded/);
-  assert.equal(kept.held(CACHE).includes(note), false);
-  // Nor is one noted that has come but does not run, as on a phone with too little memory.
+  // One that has come but does not run, as on a phone with too little memory, says so too.
   const broken = Buffer.from([4, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4]), url = `data:application/octet-stream;base64,${broken.toString('base64')}`;
   await assert.rejects(networkInNode(name, { ...FILES, [name]: { ...FILES[name], url, bytes: broken.length, sha256: sha256(broken) } }));
   const itsKey = sha => new URL(`../__network__/${sha}`, import.meta.url).href;
@@ -68,10 +67,9 @@ for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker 
   await cache.put(other, new Response('the other one'));
   const network = await networkInNode(name, FILES, name === 'network');
   assert.deepEqual([kept.held(CACHE).includes(other), kept.held(CACHE).includes(itsKey(sha256(broken)))], [true, name === 'large']);
-  assert.equal(await (await (await kept.open(CACHE)).match(note)).text(), name);
   assert.equal(network.said.findLast(message => message.loading !== undefined).loading, 1, 'all of it has come');
   const deals = JSON.parse(await read(`./fixtures/${name}-deals.json`)), learned = FILES[name].planes * 32;
-  let asked = 0, kontra = 0, took = 0;
+  let asked = 0, kontra = 0, took = 0, silent = 0;
   for (const { seed, decisions } of deals) {
     const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = [...decisions];
     while (deal.turn() >= 0) {
@@ -84,13 +82,12 @@ for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker 
         // An engine that makes more planes than the network has learned from has them at the end.
         const more = new Uint8Array(learned + 3 * 32).fill(255);
         more.set(planes.subarray(0, learned));
-        const said = await network.says({ question: () => ({ planes: more, mask }) });
-        move = said.move;
+        const { ratings, hands } = await network.answer({ planes: more, mask });
+        move = best(ratings, mask);
+        // Who has which card the large one alone says: for each card three numbers.
+        if (hands === null) silent++; else assert.ok(hands.length === 96 && hands.every(Number.isFinite), which);
         took += performance.now() - begun;
         asked++;
-        assert.deepEqual([said.order[0], said.order.toSorted((a, b) => a - b)], [move, open], `${which}: all open moves, its own first`);
-        // The large one has learned to say who it thinks holds each card, and the small one has not.
-        assert.ok(name === 'large' ? said.hands.length === 96 && said.hands.every(Number.isFinite) : said.hands === undefined, which);
         assert.equal(move, played, `${which}, open are ${open}`);
         kontra += move === 57 ? 1 : 0;
       }
@@ -100,5 +97,6 @@ for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker 
     deal.free();
   }
   assert.ok(asked > least && (kontra > 0 || name === 'large'), 'there are enough of them, and in the longer sample somebody says Kontra');
+  assert.equal(silent, name === 'large' ? 0 : asked);
   t.diagnostic(`${asked} decisions, ${(took / asked).toFixed(1)} ms each`);
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { digitOf, followsPress, heldPress, onePress, press, pressedByKeyboard, repeatedClick, stillLifted } from '../src/lib/press.js';
+import { digitOf, followsPress, heldPress, isForTheTable, onePress, press, pressedByKeyboard, repeatedClick, stillLifted } from '../src/lib/press.js';
 
 // Six cards side by side, each 50 wide: what a finger, a mouse and the keys do to them. The first of them ends at 50, the second at 100. The third is
 // the Eichel-Sieben, whose number is 0.
@@ -334,9 +334,18 @@ test('two quick taps that a phone counts as one each are told by their time and 
     for (const press of presses) listen(press);
     assert.deepEqual([[0, 4900], [1, 5000], [2, 6700], [3, 7000], [4, 7599], [5, 8990], [6, 9000]].map(([at, since]) => page.cameTooSoon(presses[at], since)), [false, true, false, true, false, false, true]);
     assert.equal(page.cameTooSoon({ timeStamp: 5 }, 0), false, 'a press that nobody heard of');
+    // Where something was pressed by itself until just now, a single press comes too soon as well, but only for so long.
+    assert.deepEqual([[0, 4900], [0, 4601], [0, 4600], [5, 8990]].map(([at, since]) => page.cameTooSoon(presses[at], since, true)), [true, true, false, true]);
   } finally {
     delete globalThis.window;
   }
+});
+
+test('a tap that comes soon after one on the table may still be meant for it, but not one that comes later, or without another before it', () => {
+  // Something comes at 5000, where somebody has tapped at that moment to get on, and taps on.
+  const at = (timeStamp, tapped = 5000) => isForTheTable({ timeStamp }, 5000, tapped);
+  assert.deepEqual([5360, 5500, 5700, 5799, 5800, 6400].map(timeStamp => at(timeStamp)), [true, true, true, true, false, false]);
+  assert.deepEqual([at(5300, -Infinity), at(5300, 4400), at(6000, 5700)], [false, false, false], 'nobody has tapped, or long before; and what has stood there for so long is seen');
 });
 
 test('Enter held down presses nothing twice, and a held arrow still moves', () => {

@@ -3,7 +3,7 @@
  * and Tout, when, in which order, and what of all this is told are as in the real one. What a real one does not allow is thrown here too. */
 
 const PASS = 32, PLAY = 33, NAME = 34, KONTRA = 57;
-const SAU = 7, SIE = [3, 4, 11, 12, 19, 20, 27, 28];
+const SAU = 7, OBER = 4, UNTER = 3, SIE = [3, 4, 11, 12, 19, 20, 27, 28], AUGEN = [0, 0, 0, 2, 3, 4, 10, 11];
 const NAMES = [0, 1, 2, 3, 9, 10, 11, 12, 13, 19, 20, 21, 22];
 const isOnce = cards => cards.length === 32 && new Set(cards).size === 32 && cards.every(card => Number.isInteger(card) && card >= 0 && card < 32);
 
@@ -98,9 +98,35 @@ export class MadeUpDeal {
   }
 
   /** The engine alone knows better than a network. */
-  doubt() { this.#use(); return null; }
   counted([first]) { this.#use(); return first; }
   corrected(move) { this.#use(); return move; }
+  /** Every game is open after a yes. */
+  ifYes() {
+    this.#use();
+    return this.#phase === 'say' ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(NAMES.includes(move - NAME))) } : null;
+  }
+  /** Too thin is a hand without an Ober. */
+  isThin() {
+    this.#use();
+    return this.#phase === 'say' && this.#holder === null && !this.#hands[this.#turn].some(card => (card & 7) === OBER);
+  }
+  /** Whoever names a game was asked before whether he plays. */
+  beforeYes() {
+    this.#use();
+    return this.#phase === 'name' ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number([PASS, PLAY].includes(move))) } : null;
+  }
+  /** What there is to say is the engine's to know. This is for a card of yours that may go, and says no more than what lies there with it. */
+  facts(card) {
+    this.#use();
+    const isOpen = this.#phase === 'play' && this.choices().includes(card), there = [...this.#table, card].reduce((sum, one) => sum + (one === null ? 0 : AUGEN[one & 7]), 0);
+    return isOpen ? { about: this.#lying() ? 'misses' : 'safe', who: [], count: 0, over: null, ours: null, there, does: [] } : null;
+  }
+  strength(game) {
+    this.#use();
+    const { kind, suit } = gameOf(game), own = kind === 'ruf' ? 2 : suit, isTrump = card => (card & 7) === UNTER || (kind !== 'wenz' && ((card & 7) === OBER || card >> 3 === own));
+    const hand = this.#hands[this.#seat], trumps = hand.filter(isTrump), plain = hand.filter(card => !isTrump(card)), of = (cards, rank) => cards.filter(card => (card & 7) === rank).length;
+    return { trumps: trumps.length, ober: of(trumps, OBER), unter: of(trumps, UNTER), saus: of(plain, SAU), free: [0, 1, 2, 3].filter(one => one !== own && !plain.some(card => card >> 3 === one)) };
+  }
 
   /** Without the planes, which only the engine can draw. */
   question() {

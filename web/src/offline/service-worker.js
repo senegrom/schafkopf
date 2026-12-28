@@ -5,8 +5,8 @@ const FILES = /* OFFLINE_SITE */ null;
 // Those that only some players need, the pictures of each set of cards. They
 // are stored once a page asks for them, and stay.
 const LATER = /* OFFLINE_LATER */ null;
-/** The networks that play against you, and their runtime. Only a page that
- * needs them asks for them, and keeps them by itself (lib/kept-files.js). */
+/** The networks that play against you or give you tips, and their runtime. Only
+ * a page that needs them asks for them, and keeps them (lib/kept-files.js). */
 const NETWORK = /* OFFLINE_NETWORK */ null;
 const scope = new URL(self.registration.scope);
 // GitHub Pages projects share an origin. Never touch another app's caches.
@@ -17,8 +17,9 @@ const keyFor = entry => new URL(`__offline_content__/${entry.hash}`, scope).href
 const networkKey = entry => new URL(`__network__/${entry.hash}`, scope).href;
 // A file of the network may be kept in pieces, whose addresses begin alike.
 const isOfNetwork = url => NETWORK.some(entry => url.startsWith(networkKey(entry)));
-// Beside them the page notes which network this device has played with last.
-const PLAYED = new URL('__network__/played', scope).href;
+// Beside them the page notes which networks this device uses, by their names
+// with a blank between them. Before there could be two at once it was one name.
+const USED = new URL('__network__/played', scope).href;
 const entries = new Map([...FILES, ...LATER].map(entry => [new URL(entry.url, scope).pathname, entry]));
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp',
   ico: 'image/x-icon', txt: 'text/plain; charset=utf-8', wasm: 'application/wasm', webmanifest: 'application/manifest+json' };
@@ -98,15 +99,16 @@ function prepare() {
 const PIECE = 2 ** 20;
 /** Brings this version's network along where another one is kept: else the
  * first start after the update would be without any if it has no connection.
- * Of two only the one that was played with last; earlier versions had the
- * small one alone, and noted nothing. It is kept in pieces, at the addresses
- * where the page looks for them (lib/kept-files.js). The page checks the whole,
- * and fetches the rest of one that `isOver` or a lost connection has cut off. */
+ * Of several only those that are used, against you or for your tips; the first
+ * versions had the small one alone, and noted nothing. It is kept in pieces, at
+ * the addresses where the page looks for them (lib/kept-files.js). The page
+ * checks the whole, and fetches the rest of one that `isOver` or a lost
+ * connection has cut off. */
 async function bring(isOver) {
   const cache = await caches.open(NETWORK_CACHE);
-  if ((await cache.keys()).every(({ url }) => url === PLAYED || isOfNetwork(url))) return;
-  const played = await (await cache.match(PLAYED))?.text() ?? 'network';
-  for (const entry of NETWORK.filter(({ name }) => name === 'runtime' || name === played)) {
+  if ((await cache.keys()).every(({ url }) => url === USED || isOfNetwork(url))) return;
+  const used = (await (await cache.match(USED))?.text() ?? 'network').split(' ');
+  for (const entry of NETWORK.filter(({ name }) => name === 'runtime' || used.includes(name))) {
     const key = networkKey(entry);
     if (isOver()) return;
     if (await cache.match(key)) continue;
@@ -142,7 +144,7 @@ async function takeOver(asking) {
 /** Lets go of the files of earlier versions, but while a newer one arrives or
  * waits: it has counted its files as stored, and never looks again. */
 async function prune() {
-  const files = new Set([PLAYED, ...[...FILES, ...LATER].map(keyFor)]);
+  const files = new Set([USED, ...[...FILES, ...LATER].map(keyFor)]);
   for (const name of [CACHE, NETWORK_CACHE]) {
     const cache = await caches.open(name);
     for (const request of await cache.keys()) {

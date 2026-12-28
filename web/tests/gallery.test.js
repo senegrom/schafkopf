@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import test from 'node:test';
+import { HELPED, pictures, REAL } from '../gallery/pictures.js';
+import { gameOf, moreOf } from '../src/lib/screen.js';
+import { percent } from '../src/lib/words.de.js';
+
+// What the gallery shows is made up, and all that draws or checks a picture rests on it.
+const [NO, YES, NAME, KONTRA] = [32, 33, 34, 57], AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], points = card => (card === null ? 0 : AUGEN[card & 7]);
+const helped = Object.values(HELPED).flatMap(group => Object.entries(group)), tips = helped.filter(([, { held }]) => held.tip?.state === 'there');
+
+test('a picture of help stands in the gallery as soon as what draws it is there, and not before', () => {
+  const names = helped.map(([name]) => name);
+  assert.equal(new Set([...names, ...Object.keys(BEFORE)]).size, names.length + Object.keys(BEFORE).length, 'no name stands for two');
+  for (const [component, group] of Object.entries(HELPED)) {
+    const isThere = existsSync(new URL(`../src/lib/${component}.svelte`, import.meta.url));
+    for (const name of Object.keys(group)) assert.equal(Object.hasOwn(pictures, name), isThere, `${name}, which ${component} draws`);
+  }
+});
+
+test('every state of help has a picture', () => {
+  const kinds = helped.flatMap(([, { held: { sheet, tip }, settings, ki, state }]) => [
+    `sheet ${sheet}`, `tips ${settings.tips}`, `shares ${settings.shares}`, settings.offered < 3 ? 'offer' : settings.offeredIn === state.deal ? 'last offer' : '',
+    ...(sheet === 'help' ? [`ki ${ki.isGivenUp ? 'given up' : ki.state}, against ${settings.opponent}`] : []),
+    ...(tip ? [`${tip.state} ${tip.missing}`, ...(tip.advice ? [`${state.view.phase} ${tip.advice.by}`] : [])] : []),
+  ]);
+  const wanted = ['sheet help', 'sheet more', 'sheet guide', 'sheet settings', 'tips aus', 'tips wunsch', 'tips immer', 'shares true', 'shares false', 'offer', 'last offer',
+    'ki off, against klein', 'ki off, against gross', 'ki loading, against klein', 'ki ready, against klein', 'ki failed, against klein', 'ki given up, against klein',
+    ...['null', 'loading', 'failed', 'late', 'passed', 'broken', 'single', 'turn'].map(missing => `none ${missing}`), 'asked null', 'there null',
+    'say ki', 'name ki', 'kontra ki', 're ki', 'tout ki', 'play ki', 'play counted'];
+  assert.deepEqual(wanted.filter(kind => !kinds.includes(kind)), []);
+  assert.ok(tips.some(([, { state: { choices } }]) => choices.includes(KONTRA) && choices.some(move => move < NO)), 'a Kontra where a card could be played instead');
+});
+
+/** What the engine says of a hand in this game. */
+function strengthOf(hand, { kind, suit }) {
+  const own = kind === 'ruf' ? 2 : suit, isTrump = card => (card & 7) === 3 || (kind !== 'wenz' && ((card & 7) === 4 || card >> 3 === own));
+  const trumps = hand.filter(isTrump), plain = hand.filter(card => !isTrump(card)), of = rank => trumps.filter(card => (card & 7) === rank).length;
+  return { trumps: trumps.length, ober: of(4), unter: of(3), saus: plain.filter(card => (card & 7) === 7).length, free: [0, 1, 2, 3].filter(one => one !== own && !plain.some(card => card >> 3 === one)) };
+}
+
+test('the tips there are such as could be given: open moves, shares that make a whole, and the facts of card and hand', () => {
+  for (const [name, { state, held }] of tips) {
+    const { view, choices, at } = state, { advice, game, facts, hand } = held.tip, trick = view.trick?.cards ?? [null, null, null, null];
+    // Where Kontra, Re or a Tout is asked for, a card is no answer.
+    const open = choices.includes(NO) ? choices.filter(move => move >= NO) : choices, answers = [[advice, open], ...(game ? [[game, null]] : [])];
+    assert.equal(held.tip.at, at, name);
+    for (const [{ move, shares, by, alone }, moves] of answers) {
+      const parts = shares.map(({ part }) => part), all = shares.map(share => share.move);
+      assert.ok(Math.abs(parts.reduce((sum, part) => sum + part) - 1) < 1e-9, `${name}: ${parts}`);
+      assert.deepEqual(parts, parts.toSorted((a, b) => b - a), name);
+      if (moves) assert.deepEqual(all.toSorted((a, b) => a - b), moves.toSorted((a, b) => a - b), name);
+      else assert.ok(all.every(one => one >= NAME && one < KONTRA), name);
+      assert.deepEqual([new Set(all).size, alone, all.includes(move)], [all.length, all[0], true], name);
+      assert.equal(by === 'ki', move === alone, name);
+      // Counted out is only a card, and that in the last tricks.
+      if (by !== 'ki') assert.ok(move < NO && view.won.reduce((sum, won) => sum + won, 0) > 3, name);
+    }
+    assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [advice.move === YES, advice.move < NO, advice.move >= NO], name);
+    // With a "Weiter" the hand is told as in a Rufspiel.
+    if (hand) assert.deepEqual(hand, strengthOf(view.hand, view.game ?? gameOf(advice.move === NO ? 0 : (game ?? advice).move - NAME)), name);
+    assert.ok(held.tip.second === null || advice.by === 'ki' && held.tip.second === advice.shares[1].move, name);
+    if (!facts) continue;
+    assert.equal(facts.there, points(advice.move) + trick.reduce((sum, card) => sum + points(card), 0), name);
+    assert.ok(facts.who.every(place => place > 0 && trick[place] === null) && facts.does.length < 3, name);
+    const known = [...view.hand, ...trick, ...view.last?.cards ?? []], isTheirs = view.trick && [view.declarer, view.partner].includes(view.trick.best);
+    assert.equal(facts.count, facts.about === 'higher' ? view.trumps.slice(0, view.trumps.indexOf(advice.move)).filter(card => !known.includes(card)).length : 0, name);
+    // In the gallery you play with nobody whose card is yet to lie there: whose trick it is follows from who plays.
+    assert.deepEqual([facts.ours, facts.over === null], [view.trick ? !isTheirs : null, facts.about !== 'under'], name);
+  }
+  assert.ok(tips.length > 20, `${tips.length} tips`);
+});
+
+/** What the sheet behind a tip says, a paragraph in each line, and then its shares, with a star at the tip's. */
+function told({ state, held }) {
+  const { title, says, rows } = moreOf(state, held.tip), isAsShown = rows.every(({ move, card }) => card === (move < NO ? move : null));
+  assert.ok(isAsShown, title);
+  return [title, ...says, ...(rows.length ? [rows.map(({ words, part, isTip }) => `${isTip ? '*' : ''}${words} ${percent(part)}`).join(', ')] : [])].map(words => words.replaceAll('\u00a0', ' '));
+}
+test('the sheet behind a tip says what the card does or the word brings, how strong the hand is, and what was counted out', () => {
+  const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
+  assert.deepEqual(Object.fromEntries(Object.entries(HELPED.MoreSheet).map(([name, picture]) => [name, told(picture)])), {
+    more: ['Tipp: Gras-Unter', 'Sticht, Resi kann noch drüber, 16 Augen.', '*Gras-Unter 57 %, Herz-Zehn 35 %, Schellen-Unter 7 %'],
+    'more-leads': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf.', '*Herz-Acht 99 %'],
+    'more-nearly': ['Tipp: Herz-Acht', 'Sticht nicht. Kostet am wenigsten Augen.', 'Fast genauso gern: Schellen-Unter.', '*Herz-Acht 45 %, Schellen-Unter 40 %, Gras-Unter 14 %'],
+    // Where a card was counted out there are no shares, or the tip would have the least of all.
+    'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.'],
+    'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', '*Herz-Zehn 99 %'],
+    'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann noch drüber.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
+    'more-ours': ['Tipp: Gras-Sau', 'Euer Stich, aber Resi kann noch drüber. Schmiert 11 Augen.', '*Gras-Sau 97 %, Gras-König 3 %'],
+    'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', HAND],
+    'more-pass': ['Tipp: Weiter', 'Dein Blatt: 3 Trümpfe.'],
+    'more-higher': ['Tipp: Weiter', 'Möglich wäre nur ein Wenz oder ein Solo.', 'Dein Blatt: 3 Trümpfe, davon 1 Ober und 1 Unter, dazu 1 Sau, in Schellen frei.'],
+    'more-name': ['Tipp: Mit der Gras-Sau', HAND],
+    'more-kontra': ['Tipp: Kontra', 'Verdoppelt alles. Euch reichen weiter 60 Augen.', HAND, '*Kontra 99 %'],
+    'more-re': ['Tipp: Re', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.', HAND.replace(', in', ', dazu 1 Sau, in'), '*Re 71 %, Nein 29 %'],
+    'more-tout': ['Tipp: Tout', 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.', 'Dein Blatt: 7 Trümpfe, davon 4 Ober und 1 Unter, dazu 1 Sau, in Eichel und Gras frei.', '*Tout 71 %, Nein 29 %'],
+    'more-seeks': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit.', 'Fast genauso gern: Schellen-König.',
+      '*Schellen-Zehn 24 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Sau 13 %, Eichel-Zehn 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Herz-Zehn 3 %'],
+    'longest-more': ['Tipp: Eichel-Sau', 'Höchste Eichel, kann gestochen werden. Eichel wurde noch nicht angespielt.', 'Fast genauso gern: Schellen-König.',
+      '*Eichel-Sau 23 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Zehn 13 %, Schellen-Sau 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Schellen-Zehn 4 %'],
+  });
+});
+
+test('of the same tips another place at the table, another game and another choice make another sheet', () => {
+  /** This picture, with something else in its view or its tip. */
+  const other = (name, { view = {}, ...tip }) => { const { state, held } = HELPED.MoreSheet[name]; return told({ state: { ...state, view: { ...state.view, ...view } }, held: { ...held, tip: { ...held.tip, ...tip } } }); };
+  assert.equal(other('more-kontra', { view: { game: { kind: 'wenz', suit: null, tout: true } } })[1], 'Verdoppelt alles. Euch reicht weiter ein Stich.');
+  // To say no brings nothing.
+  const { advice } = HELPED.MoreSheet['more-re'].held.tip;
+  assert.equal(other('more-re', { advice: { ...advice, move: NO, alone: NO } })[1], 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, dazu 1 Sau, in Eichel frei.');
+});
+
+/** Each picture as it was drawn before there was any help, in short. Whoever changes a word or a picture on purpose changes its number here. */
+const BEFORE = {
+  dealt: 'e7c71dcf', others: '59485db1', speak: '0e69754b', 'speak-no-call': '7c325056', name: '97a4dba1', 'name-first': '26ac2061', 'name-tout': 'f7cc3831', named: 'dc085f41',
+  'named-solo': '8d36a0e6', 'named-wenz': '2e311ed9', first: 'c8af5360', kontra: '7687fe3e', turn: '3d3d12cb', lifted: 'f475fe0c',
+  closed: '32b661ab', only: '0970a360', full: '282e32a3', last: 'f85d5ada', bill: '4df32346', 'bill-lost': '9749d2e8', 'bill-tout': '37c5b056',
+  'bill-sie': '8c040144', tricks: '4df32346', thrown: '18b04c04', sie: 'dd79bd2f', said: '3d3d12cb', 'said-early': '0e69754b',
+  'said-wenz': '89df83c7', settings: '3d3d12cb', 'settings-update': 'b02efc85', 'settings-unsaved': '3d3d12cb', 'settings-large': '3d3d12cb', 'settings-loading': '3d3d12cb',
+  'settings-failed': '3d3d12cb', 'settings-simple': '3d3d12cb', elsewhere: '3d3d12cb', failed: '7e81b758', 'longest-say': '39230194',
+  'longest-have': 'a29688a6', 'longest-play': 'a0de8348', 'longest-bill': 'f50f0f4c', 'longest-said': '7afacc2e',
+};
+test('while no help is on, every picture is what it was before there was any', () => {
+  const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
+  const names = [...helped.map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
+    assert.deepEqual([help, ask, flags, tip], [false, null, {}, ''], name);
+    return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
+  });
+  assert.deepEqual(Object.fromEntries(now), BEFORE);
+});

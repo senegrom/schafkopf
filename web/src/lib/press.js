@@ -9,6 +9,8 @@ const STROKE = 40;
 const NONE = -1;
 /** New buttons take no press for so long that comes as close upon another. A double tap may be a little slower than followsPress counts. */
 const SETTLING = 400;
+/** Whoever taps on the table to get on does so every half a second or so. */
+const TAPPING = 800;
 
 /** `again`: letting go of the card plays it, since it was lifted before the finger came or needs no second touch.
  * @typedef {import('./types.ts').Press & { again?: boolean }} Touch
@@ -127,9 +129,14 @@ globalThis.window?.addEventListener?.('click', event => {
 }, true);
 
 /** Whether a press on something that came at `since` may have been meant for what stood there before: it comes close upon both the change and the press
- * before it. Whoever has made up his mind may press at once.
+ * before it. Whoever has made up his mind may press at once, unless what was there is pressed by itself too (`always`).
  * @param {MouseEvent} event @param {number} since */
-export const cameTooSoon = (event, since) => event.timeStamp - since < SETTLING && (gaps.get(event) ?? Infinity) < SETTLING;
+export const cameTooSoon = (event, since, always = false) => event.timeStamp - since < SETTLING && (always || (gaps.get(event) ?? Infinity) < SETTLING);
+
+/** Whether a press on something that came at `since` where the bare table was may still have been meant for that: `tapped` is when somebody last pressed the
+ * table to get on.
+ * @param {MouseEvent} event @param {number} since @param {number} tapped */
+export const isForTheTable = (event, since, tapped) => Math.max(event.timeStamp - since, event.timeStamp - tapped) < TAPPING;
 
 /** `act` for each press but the second of a double one.
  * @template {MouseEvent} E

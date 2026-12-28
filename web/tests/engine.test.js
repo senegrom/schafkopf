@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import init, { Deal } from '../src/wasm/schafkopf.js';
+import init, { Deal, price } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
@@ -77,7 +77,7 @@ function next(deal, phase) {
 /** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
 function complaints(lines) {
   const file = fileURLToPath(new URL('../src/lib/engine-values.ts', import.meta.url)).replaceAll('\\', '/');
-  const source = ['import type { Bill, Deal, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
+  const source = ['import type { Bill, Deal, Facts, Priced, Strength, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
   const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler };
   const host = ts.createCompilerHost(options), read = host.getSourceFile;
@@ -93,11 +93,16 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
     keep('number[]', deal.choices());
     keep('Bill | null', deal.bill());
     for (let move = 0; move <= 58; move++) if (deal.why(move)) keep('Why', deal.why(move));
+    for (let card = 0; card < 32; card++) if (deal.facts(card)) keep('Facts', deal.facts(card));
+    const yes = deal.ifYes();
+    if (yes) assert.deepEqual(Object.entries(yes).map(([key, value]) => [key, value.constructor.name]), [['planes', 'Uint8Array'], ['mask', 'Uint8Array']]);
+    assert.equal(typeof deal.isThin(), 'boolean');
   };
   for (let seat = 0; seat < 8; seat++) {
     const rules = seat < 4 ? RULES : { ...RULES, klopfen: true, farbwenz: true, geier: true };
     const deal = Deal.fresh(rules, seat % 4, random(), random());
     for (let game = 0; game < 23; game++) keep('ReturnType<Deal[\'sorted\']>', deal.sorted(game));
+    for (let game = 0; game < 23; game++) keep('Strength', deal.strength(game));
     for (look(deal); deal.turn() >= 0; look(deal)) deal.play(next(deal, deal.view().phase));
     const record = deal.record(), again = Deal.restore(rules, seat % 4, record.cards, record.moves);
     keep('ReturnType<Deal[\'record\']>', record);
@@ -118,6 +123,39 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
   sie.free();
 });
 
+/** A game with real cards of which nothing is told but this. */
+const told = more => ({ declarer: null, kind: null, partner: null, points: null, runs: 0, tout: false, schwarz: false, all: null, kontra: false, re: false, ...more });
+
+test('a deal told as a game with real cards costs what the engine pays for it, by place', () => {
+  const values = [], kinds = new Set();
+  for (let count = 0; count < 200; count++) {
+    const rules = count % 2 ? { ...RULES, klopfen: true, farbwenz: true, geier: true } : RULES, deal = Deal.fresh(rules, count % 4, random(), random());
+    while (deal.turn() >= 0) deal.play(next(deal, deal.view().phase));
+    const bill = deal.bill(), { game } = deal.view();
+    deal.free();
+    if (!bill) continue;
+    const { won, parts, value, paid, side: [declarer, partner = null], points, tricks } = bill, count_ = what => parts.find(part => part.what === what)?.count ?? 0, isCounted = !game.tout && game.kind !== 'sie';
+    const found = price(rules, told({ declarer, kind: game.kind, partner, points: isCounted ? points[0] : null, runs: count_('laufende'), tout: game.tout, schwarz: isCounted && tricks.includes(0), all: game.tout ? tricks[0] === 8 : null,
+      knocks: count_('klopfen'), kontra: count_('kontra') > 0, re: count_('re') > 0 }));
+    assert.deepEqual([found.cannot, found.lacks, found.price], [null, null, { won, parts, value, paid }]);
+    values.push(found);
+    kinds.add(`${game.kind} ${game.tout}`);
+  }
+  assert.ok(values.length > 100 && kinds.size > 4, `${values.length} bills of ${[...kinds]}`);
+  values.push(price(RULES, told()), price(RULES, told({ declarer: 0, kind: 'sie' })), price(RULES, told({ kind: 'ruf', tout: true })));
+  assert.deepEqual(values.slice(-3).map(({ cannot, lacks, laufende, price }) => [cannot, lacks, laufende, price?.paid]), [[null, 'declarer', null, undefined], [null, null, null, [1560, -520, -520, -520]], ['tout', null, [3, 14], undefined]]);
+  assert.deepEqual(complaints(values.map((value, at) => `export const value${at}: Priced = ${JSON.stringify(value)};`)), []);
+});
+
+test('what cannot be told of any game is an Error, and what this table does not play is refused by its name', () => {
+  for (const wrong of [undefined, null, {}, told({ declarer: 4 }), told({ declarer: -1 }), told({ partner: 4 }), told({ kind: 'ramsch' }), told({ points: 71.5 }), told({ points: -1 }), told({ points: '71' }), told({ runs: null }), told({ kontra: undefined }), told({ all: 1 })]) {
+    assert.throws(() => price(RULES, wrong), error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), JSON.stringify(wrong));
+  }
+  assert.throws(() => price({ ...RULES, ruf: null }, told()));
+  assert.deepEqual([told({ kind: 'geier' }), told({ kind: 'farbwenz' }), told({ knocks: 1 })].map(game => price(RULES, game).cannot), ['kind', 'kind', 'knocks']);
+  assert.equal(price(RULES, told({ declarer: 2, kind: 'ruf', partner: 3, points: 71 })).price.value, 20, 'and the engine goes on');
+});
+
 test('what cannot be is an Error, and the engine plays on', () => {
   const deal = Deal.fresh(RULES, 0, 1, 2), before = deal.view(), { cards } = deal.record();
   for (const attempt of [
@@ -125,8 +163,8 @@ test('what cannot be is an Error, and the engine plays on', () => {
     () => Deal.fresh(RULES, 4, 1, 2), () => Deal.fresh(RULES, undefined, 1, 2), () => Deal.fresh(RULES, 0, Math.PI / 4, 2), () => Deal.fresh(RULES, 0, 1, 2 ** 32),
     () => Deal.restore(RULES, 0, cards.slice(1), []), () => Deal.restore(RULES, 0, [...cards.slice(1), 32], []), () => Deal.restore(RULES, 0, null, []),
     () => Deal.restore(RULES, 0, cards, [99]), () => Deal.restore(RULES, 0, cards, [null]), () => Deal.restore(RULES, 0, cards, [YES, 1.5]),
-    () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23),
-    () => deal.counted([]), () => deal.counted(undefined), () => deal.counted([-1]), () => deal.corrected(undefined),
+    () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23), () => deal.strength(23), () => deal.strength(undefined),
+    () => deal.facts(undefined), () => deal.facts(-1), () => deal.counted([]), () => deal.counted(undefined), () => deal.counted([-1]), () => deal.corrected(undefined),
   ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
   assert.deepEqual(deal.view(), before);
   deal.play(YES);
@@ -139,22 +177,23 @@ test('the network is asked with the cards and the open moves of whoever is next'
   assert.ok(planes instanceof Uint8Array && mask instanceof Uint8Array && planes.length % 32 === 0);
   const set = bytes => [...bytes.keys()].filter(at => bytes[at]);
   assert.deepEqual([set(planes.subarray(0, 32)), set(mask), mask.length], [[11, 17, 20, 22, 26, 27], [11, 17, 20, 22, 27], 59]);
-  assert.equal(deal.doubt(), null, 'nothing is to be said any more');
+  assert.equal(deal.ifYes(), null, 'nothing is to be said any more');
   deal.free();
 });
 
-test('a network that would be the first to play with a thin hand is asked for its game, and in the last tricks the engine counts', () => {
+test('whoever could say that he plays is asked ahead for his game, and told where his hand is too thin; and in the last tricks the engine counts', () => {
   // The first to speak has H9 H8 H7 and nothing beside them, the second EO GO HO GU HA H10 HK and could play anything.
   const hands = cards('H9 H8 H7 E8 GK G8 S10 S7 EO GO HO GU HA H10 HK E7 EU HU SU SO EA GA SA E9 E10 EK G10 G9 G7 SK S9 S8');
-  const deal = Deal.restore(RULES, 2, hands, []), { planes, mask } = deal.doubt();
+  const deal = Deal.restore(RULES, 2, hands, []), { planes, mask } = deal.ifYes();
   assert.deepEqual([[...planes.keys()].filter(at => at < 32 && planes[at]), [...mask.keys()].filter(move => mask[move])],
     [hands.slice(0, 8).toSorted((a, b) => a - b), [34, 35, 36, 37, 43, 44, 45, 46, 47, 53, 54, 55, 56]]);
+  assert.equal(deal.isThin(), true);
   deal.play(NO);
-  assert.equal(deal.doubt(), null, 'a good hand');
+  assert.equal(deal.isThin(), false, 'a good hand');
   deal.play(NO); deal.play(NO);
-  assert.notEqual(deal.doubt(), null, 'the last one has no trump at all');
+  assert.equal(deal.isThin(), true, 'the last one has no trump at all');
   deal.play(YES);
-  assert.equal(deal.doubt(), null, 'he has said it');
+  assert.deepEqual([deal.ifYes(), deal.isThin()], [null, false], 'he has said it');
   deal.free();
   // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out: a network leads the G10 and loses it.
   const wenz = 'GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7', first = [NO, YES, NO, NO, 37, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO];
@@ -168,4 +207,10 @@ test('a network that would be the first to play with a thin hand is asked for it
     assert.throws(() => lost.counted(order, hands), error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError));
   }
   lost.free();
+  // The first trick goes to whoever plays, and the last one could give him the Zehn: where nothing is counted yet the first of the order stands, and only the
+  // rules of thumb would have it otherwise.
+  const seed = 9_000_000_000_170, early = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), [zehn, koenig] = cards('S10 SK');
+  for (const move of [YES, NO, NO, NO, 34, NO, KONTRA, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO, ...cards('S7 E7')]) early.play(move);
+  assert.deepEqual([early.counted([zehn, koenig]), early.corrected(zehn)], [zehn, koenig]);
+  early.free();
 });
