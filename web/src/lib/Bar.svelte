@@ -1,23 +1,26 @@
 <script lang="ts">
-  import { HELP, MENU, SAID, STAKE } from './words.de.js';
+  import { HELP, LEAVE, MENU, SAID, STAKE } from './words.de.js';
 
   // What is played, in one sentence. A press on it tells all that was said, once something was (`opens`), and the menu has a dot while a new version of
-  // the page waits, and a word under it while some help is on. On a phone on its side the bar holds the line too, which else stands over the hand.
-  let { text, stake = '', line = '', dot = false, help = false, opens = false, onsaid, onmenu }:
-    { text: string; stake?: string; line?: string; dot?: boolean; help?: boolean; opens?: boolean; onsaid: () => void; onmenu: () => void } = $props();
+  // the page waits, and a word under it while some help is on. On a phone on its side the bar holds the line too, which else stands over the hand. At the real
+  // table the menu is another one and has a name of its own, and a cross beside it leads back to this one.
+  let { text, stake = '', line = '', dot = false, help = false, opens = false, menu = MENU(dot, help), onsaid, onmenu, onleave }:
+    { text: string; stake?: string; line?: string; dot?: boolean; help?: boolean; opens?: boolean; menu?: string; onsaid: () => void; onmenu: () => void; onleave?: () => void } = $props();
 </script>
 
-<header>
+<header class:leaves={onleave}>
   <button class="said" aria-haspopup={opens ? 'dialog' : undefined} onclick={onsaid}><span class="text">{text}</span>{#if stake}{' '}<strong aria-label={STAKE(stake)}>{stake}</strong>{/if}
     {#if opens}<span class="visually-hidden">, {SAID}</span><svg class="opens" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg>{/if}</button>
   <p>{line}</p>
-  <button class="menu" class:help aria-label={MENU(dot, help)} onclick={onmenu}><svg viewBox={help ? '0 3 24 18' : '0 0 24 24'} aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21" /></svg>{#if help}<span>{HELP}</span>{/if}{#if dot}<i></i>{/if}</button>
+  <button class="menu" class:help aria-label={menu} onclick={onmenu}><svg viewBox={help ? '0 3 24 18' : '0 0 24 24'} aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21" /></svg>{#if help}<span>{HELP}</span>{/if}{#if dot}<i></i>{/if}</button>
+  {#if onleave}<button class="menu" aria-label={LEAVE} onclick={onleave}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg></button>{/if}
 </header>
 
 <style>
   header { display: grid; grid-template-columns: minmax(0, 1fr) 44px; height: calc(max(44px, var(--size-bar) * 2.4) + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) max(env(safe-area-inset-right, 0px), (100vw - var(--wide)) / 2) 0 max(env(safe-area-inset-left, 0px), (100vw - var(--wide)) / 2);
     background: var(--felt-deep); box-shadow: 0 1px 4px #0003; }
+  .leaves { grid-template-columns: minmax(0, 1fr) 44px 44px; }
   .said { display: flex; align-items: center; gap: .3em; min-width: 0; padding-left: 8px; font-size: var(--size-bar); font-weight: 700; text-align: left; white-space: nowrap; }
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   strong { color: var(--gold-words); font-weight: 700; }
@@ -38,6 +41,7 @@
   }
   @media (max-height: 500.98px) and (orientation: landscape) {
     header { grid-template-columns: minmax(0, 1fr) auto 44px; column-gap: 8px; }
+    .leaves { grid-template-columns: minmax(0, 1fr) auto 44px 44px; }
     p { display: block; align-self: center; font-size: var(--size-bar); font-weight: 700; white-space: nowrap; }
   }
 </style>

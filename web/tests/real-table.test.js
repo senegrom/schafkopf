@@ -9,10 +9,10 @@ import { card, cards } from './fixtures/cards.js';
 import { clockFor } from './fixtures/clock.js';
 import { Deal } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
-import { deals, isSame, offered, sitDownAt, tellAll, tellHand, tellRest } from './fixtures/real-game.js';
+import { deals, sitDownAt, tellAll, tellRest } from './fixtures/real-game.js';
 import { browser } from './fixtures/storage.js';
 
-const NO = 32, YES = 33, RUF_GRAS = 35, WENZ = 37, KONTRA = 57, SIE = 59;
+const NO = 32, YES = 33, RUF_GRAS = 35, WENZ = 37, KONTRA = 57;
 /** A state without the number that is another one every time. */
 const plain = ({ at: _, mine, ...state }) => ({ ...state, mine: mine.map(({ about, state: { at: _, ...rest } }) => ({ about, ...rest })) });
 const sorted = list => list.toSorted((a, b) => a - b), isPlayed = ({ entries }) => entries.length > 6;

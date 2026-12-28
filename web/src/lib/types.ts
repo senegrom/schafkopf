@@ -226,10 +226,10 @@ export interface Real extends Pick<Deal, 'view' | 'choices' | 'why' | 'sorted' |
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
  * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
- * of these by its number, null before the first. */
+ * of these by its number, null before the first. `realTips`: whether there are tips at the real table, null until somebody has come there, who is told what they cost first. */
 export interface Settings {
   pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
-  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; offered: number; offeredIn: number | null; rules: Rules;
+  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; offered: number; offeredIn: number | null; realTips: boolean | null; rules: Rules;
 }
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
@@ -409,6 +409,14 @@ export interface RealState {
   view: View | null; asks: RealAsks | null; mine: RealMine[]; tricks: { cards: (RealCard | null)[]; led: Place; best: Place }[]; game: number | null;
   change: RealChange | null; bill: Bill | null; isWritten: boolean; canGoBack: boolean; news: RealNews | null; isKept: boolean; newer: boolean;
 }
+/** Asks for your tips at a real table (real-tips.js): in place of the settings `isOn` says whether there are any. */
+export declare class RealTips {
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; isOn: () => boolean; onChange(tips: (Tip | null)[]): void });
+  readonly tips: (Tip | null)[];
+  look(table: RealTable): void;
+  want(index: number): void;
+  drop(): void;
+}
 export declare class RealTable {
   /** `evening` has the totals; `Real` and `rules` are the engine's and the page's; `now` tells the time. */
   constructor(parts: { Real: typeof Real; rules: Rules; storage: Storage | null; evening: Pick<RealEvening, 'add' | 'drop'>; now: () => number; onChange(state: RealState): void });
@@ -462,6 +470,25 @@ export interface Picture {
 /** What stands behind a tip: what is said of it, one paragraph after another, and how much the KI is for each move, but for those that it hardly thinks of;
  * no `rows` during the bidding, nor where the engine has decided. `card` is null for a word. */
 export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
+
+/** What only the screen of the real table knows: the card that is lifted; the word of which it is asked who has said it; which sheet is open, and behind which of the tips `more` is; the
+ * tips themselves, by your decisions; and how it stands with whoever gives them. */
+export interface RealHeld {
+  lifted: number | null; aside: Aside | null; sheet: null | 'menu' | 'change' | 'said' | 'more' | 'price' | 'guide'; more: number; tips: (Tip | null)[]; ki: NetworkStatus;
+}
+/** A button there: with an `entry` it tells just that. */
+export interface RealButton { id: string; words: string; entry: Entry | null; flag: Flag | null; faint?: boolean }
+/** Somebody there. `isOld`: his card lies in the last trick, as nobody has led to the next one yet; `deals` is null once that cannot be told any more; `isChanged`: his card is the
+ * one that is being put right. */
+export interface RealSeat {
+  place: Place; name: string; tag: string; won: number; next: boolean; card: RealCard | null; isTrump: boolean; led: boolean; takes: boolean; isOld: boolean; deals: boolean | null; isChanged: boolean;
+}
+/** What is drawn of a game with real cards. The `zone` lies between what is asked and your hand: the `keys` of all 32 cards, of which those that are `open` can be told, and in your
+ * hand are `chosen`; the `games`; `who` it was; or on your own turn the `tip`. `says` is what the KI would do, in full. `foot` are four places, each for one thing alone. */
+export interface RealPicture {
+  bar: string; stake: string; line: string; seats: RealSeat[]; zone: 'keys' | 'games' | 'who' | 'tip' | null; open: number[]; chosen: number[] | null; who: RealButton[];
+  says: { title: string; lines: string[]; card: number | null } | null; flags: Record<number, Flag>; tip: string; foot: (RealButton | null)[];
+}
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }

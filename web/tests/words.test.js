@@ -184,7 +184,7 @@ test('the hand, the game and the three words that double are told in the words o
 });
 
 test('a game with real cards is told in few and plain words, and nobody there is called "Sie"', () => {
-  assert.deepEqual([words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.KINDS), ...Object.values(words.ASKED), ...Object.values(words.SWITCHES), words.YES, words.WRITE, words.CLEAR, words.BEFORE, words.CLOSE], ['Abrechnung', 'am echten Tisch', 'Ich', 'Links', 'Drüben', 'Rechts',
+  assert.deepEqual([words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.KINDS), ...Object.values(words.ASKED), ...Object.values(words.SWITCHES), words.YES, words.WRITE, words.CLEAR, words.BEFORE, words.CLOSE], ['Abrechnung', 'Am echten Tisch', 'Ich', 'Links', 'Drüben', 'Rechts',
     'Rufspiel', 'Wenz', 'Solo', 'Sie', 'Wer spielt?', 'Welches Spiel?', 'Mit wem?', 'Wie viele Augen?', 'Alle Stiche?', 'Tout', 'Schwarz', 'Kontra', 'Re', 'Ja', 'Aufschreiben', 'Eingabe leeren', 'Bisher', 'Schließen']);
   assert.deepEqual(REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), ['Tout nur bei Wenz und Solo', 'Es gibt nur 120 Augen', 'Mehr Laufende gibt es nicht', 'Schwarz nur bei 0 oder 120 Augen', 'Re gibt es nur nach Kontra']);
   assert.equal(lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), 'Im Tout zählt Schwarz nicht');

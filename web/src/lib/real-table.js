@@ -122,14 +122,20 @@ export class RealTable {
     if (at === null || !entry) return this.#show({ news: { what: 'only' } });
     const { place, move: was } = entry, real = this.#begin(this.#dealt, told.slice(0, at)), open = real.open().map(({ move }) => move).filter(move => move !== was);
     real.free();
-    this.#show({ change: { at, place: place ?? 0, was, open } });
+    // Yours was perhaps one that you have never told the page that you have.
+    this.#show({ change: { at, place: place ?? 0, was, open: place === 0 && isCard(was) ? [...open, ...this.#others] : open } });
   }
 
   /** @param {number} card */
   changeOwn(card) {
     const { hand } = this.#dealt;
     if (this.#isBehind() || !this.#way || !hand.includes(card)) return;
-    this.#show({ change: { at: null, place: 0, was: card, open: Array.from({ length: NO }, (_, other) => other).filter(other => !hand.includes(other)) } });
+    this.#show({ change: { at: null, place: 0, was: card, open: this.#others } });
+  }
+
+  /** The 24 cards that are not yours. */
+  get #others() {
+    return Array.from({ length: NO }, (_, card) => card).filter(card => !this.#dealt.hand.includes(card));
   }
 
   /** @param {boolean} writes */
@@ -179,8 +185,8 @@ export class RealTable {
   /** Puts this card, or game, in the place of the one that was wrong. If it was entered elsewhere the two change places.
    * @param {number} right */
   #putRight(right) {
-    const { at, was } = /** @type {import('./types.ts').RealChange} */ (this.state.change), before = this.#dealt, told = before.answers.flat();
-    const { hand, entries, refused } = at === null ? this.#withOwn(before, told, was, right) : { hand: before.hand, ...this.#withEntry(before, told, at, right) };
+    const { at, place, was } = /** @type {import('./types.ts').RealChange} */ (this.state.change), before = this.#dealt, told = before.answers.flat();
+    const { hand, entries, refused } = at === null || place === 0 && isCard(right) && !before.hand.includes(right) ? this.#withOwn(before, told, was, right) : { hand: before.hand, ...this.#withEntry(before, told, at, right) };
     if (refused) {
       const cards = told.slice(0, refused.at).filter(({ move }) => isCard(move)).length;
       return this.#show({ news: { what: 'refused', refused, trick: refused.at === at || !isCard(told[refused.at]?.move) ? null : Math.floor(cards / 4) + 1 }, change: this.state.change });

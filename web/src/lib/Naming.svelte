@@ -10,18 +10,19 @@
   // The games you may name, the cheapest nearest the thumb. The numbers are the engine's: 0 to 2 a Rufspiel, 3 the Wenz, 9 to 12 a Solo, and ten
   // more for its Tout. `open` holds those your hand and your promise allow; one that they do not says why when it is pressed, and so does the
   // Tout while no game is picked that can be one (`onclosed` without a number). `flags` are what the KI thinks of them, by game, and that of a Tout is for
-  // its switch.
+  // its switch. With `direct` a press names the game at once, as at the real table: so there the Tout is switched on before it.
   const WENZ_GAME = 3, SOLO_GAMES = [9, 10, 11, 12], SUIT_OF_SAU = [0, 1, 3];
-  let { open, picked = null, tout = false, flags = {}, onpick, ontout, onclosed }:
-    { open: number[]; picked?: number | null; tout?: boolean; flags?: Record<number, Mark>; onpick: (game: number) => void; ontout: (on: boolean) => void; onclosed: (game: number | null) => void } = $props();
+  let { open, picked = null, tout = false, flags = {}, direct = false, onpick, ontout, onclosed }:
+    { open: number[]; picked?: number | null; tout?: boolean; flags?: Record<number, Mark>; direct?: boolean; onpick: (game: number) => void; ontout: (on: boolean) => void; onclosed: (game: number | null) => void } = $props();
 
   const asTout = (game: number | null) => (game !== null && game >= WENZ_GAME ? game + 10 : null);
   const isOpen = (game: number | null) => game !== null && open.includes(game);
-  const may = (game: number) => isOpen(game) || isOpen(asTout(game));
+  const may = (game: number) => isOpen(asTout(game)) || !(direct && tout) && isOpen(game);
   // A Tout is said with a Wenz or a Solo. Whoever promised one has it on already, and cannot take it back.
-  let mayTout = $derived(isOpen(asTout(picked)));
-  let mustTout = $derived(mayTout && !isOpen(picked));
-  const pick = (game: number) => onePress(() => (may(game) ? onpick(game) : onclosed(game)));
+  let mayTout = $derived(direct ? open.some(game => game > SOLO_GAMES[3]) : isOpen(asTout(picked)));
+  let mustTout = $derived(mayTout && (direct ? open.every(game => game > SOLO_GAMES[3]) : !isOpen(picked)));
+  const named = (game: number) => (direct && (tout || !isOpen(game)) ? asTout(game) ?? game : game);
+  const pick = (game: number) => onePress(() => (may(game) ? onpick(named(game)) : onclosed(game)));
   const switchTout = onePress(() => { if (!mayTout) onclosed(asTout(picked)); else if (!mustTout) ontout(!tout); });
   let forTout = $derived([WENZ_GAME, ...SOLO_GAMES].map(game => flags[game + 10]).find(Boolean));
 </script>
@@ -36,7 +37,7 @@
   <div class="solo" role="group" aria-label={SOLO}>{#each SOLO_GAMES as game, suit (game)}{@render choice(game, SUITS[suit], suit)}{/each}</div>
   <div class="wenz">
     <button class:faint={!may(WENZ_GAME)} aria-disabled={!may(WENZ_GAME) || undefined} aria-pressed={picked === WENZ_GAME} onclick={pick(WENZ_GAME)}>{WENZ}{@render mark(flags[WENZ_GAME])}</button>
-    <button class:faint={!mayTout} role="switch" aria-checked={tout && mayTout} aria-disabled={!mayTout || mustTout || undefined} onclick={switchTout}>{TOUT}{@render mark(forTout)}</button>
+    <button class:faint={!mayTout} role="switch" aria-checked={(tout || direct && mustTout) && mayTout} aria-disabled={!mayTout || mustTout || undefined} onclick={switchTout}>{TOUT}{@render mark(forTout)}</button>
   </div>
   <h2>{RUFSPIEL}</h2>
   <div class="sauen" role="group" aria-label={RUFSPIEL}>{#each SAUEN as words, game (game)}{@render choice(game, words, SUIT_OF_SAU[game])}{/each}</div>

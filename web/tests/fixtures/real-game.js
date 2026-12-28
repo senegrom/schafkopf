@@ -42,7 +42,7 @@ export function heardAt(seat, { cards, moves }) {
 }
 
 /** The moves of a deal with these entries. In a round for Kontra or Re, which is asked of all four one after another, everybody before whoever says it has said no. */
-export const movesOf = (seat, entries) => entries.flatMap(({ place, move }, at) => {
+export const movesOf = (seat, entries) => entries.flatMap(({ place, move }) => {
   if (place === null) return [NO, NO, NO, NO];
   return move === KONTRA ? [...Array((place + seat) % 4).fill(NO), KONTRA] : move === SIE ? [] : [move];
 });

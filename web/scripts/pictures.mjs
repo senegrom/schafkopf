@@ -1,8 +1,8 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures, with the first set of cards, and some of them with each other set, in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read, and that a list or a sheet which goes on beyond its edge shows it; and with text twice as large that every button is still there. Nor may anything move in the settings, whoever is
- * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; and on a phone all of that bill is in sight,
- * in large text too. All cards of each set lie on pages of their own,
+ * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; nor at the real table from one answer to the next. On a
+ * phone all of that bill is in sight, in large text too, and so are all the cards that one can tap on at the real table. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
  * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
  * Safari's engine with that of the iPhone (.github/workflows/ci.yml), which ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
@@ -11,6 +11,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { pictures, REAL, SIZES } from '../gallery/pictures.js';
+import { THERE } from '../gallery/real-table.js';
 import { SETS } from '../src/cards/sets.js';
 import { atRest, FONT, openWindow, WEBKIT, WINDOWS, wordsContrast } from './browser-harness.mjs';
 import { look, lookAtCards, lookAtEdges, lookAtPictures } from './look.mjs';
@@ -20,25 +21,27 @@ const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-re
 // do. Safari knows no broken ones.
 const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1.5] };
 const chosen = process.argv.slice(2);
-const names = Object.keys(pictures).filter(name => !chosen.length || chosen.includes(name));
+const names = [...Object.keys(pictures), ...Object.keys(THERE)].filter(name => !chosen.length || chosen.includes(name));
 
 // What shows cards in the hand, in a trick, in all tricks, in the settings, as small as they get and in a line of words: that is enough to see that another
 // set is at home everywhere.
-const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'more'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
+const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'more', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
 /** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
  * card is, and that of a trick. */
 const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
 
 /** Pictures in which each of these parts has the same place, in one window and one size of the words: whatever can be pressed in the settings, with each of the opponents;
- * and the rows of the bill for real cards, whatever is told of the game. */
+ * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side the hand comes and goes there. */
+const isOff = name => !THERE[name].settings.realTips;
 const STILL = [
-  { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], parts: ':is(button, a, label)' },
-  { names: Object.keys(REAL), parts: ':is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
+  { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
+  { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
+  ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main :is(header, .places > li, .line, .zone, .mine, footer > div)', onItsSide: 'main :is(header, .places > li, footer > div)' })),
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;
   if (!still) return [];
-  const all = await page.evaluate(parts => [...document.querySelectorAll(`dialog[open] ${parts}`)].map(one => { const { x, y } = one.getBoundingClientRect(); return { x, y, words: one.textContent.trim().slice(0, 40) }; }), still.parts);
+  const all = await page.evaluate(({ parts, onItsSide = parts }) => [...document.querySelectorAll(innerHeight < 501 && innerWidth > innerHeight ? onItsSide : parts)].map(one => { const { x, y } = one.getBoundingClientRect(); return { x, y, words: one.textContent.trim().slice(0, 40) }; }), still);
   if (!places.has(place)) places.set(place, [name, all]);
   const [first, before] = places.get(place), others = all.filter(({ x, y }, at) => !before[at] || Math.hypot(x - before[at].x, y - before[at].y) > .5);
   return others.length || all.length !== before.length ? [`${others.length} of ${all.length} parts are not where they are in ${first}, "${others[0]?.words}" for one is ${others[0]?.y.toFixed(1)} from the top`] : [];
@@ -58,7 +61,7 @@ async function opened(size, options) {
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type()) && !message.text().startsWith('Canvas2D')) wrong.push(`${where}: ${message.text()}`); });
   const show = async (name, cards, wide = '') => {
     await page.goto(`${address}?picture=${name}&cards=${cards}&size=${wide}`, { waitUntil: WEBKIT ? 'networkidle' : 'networkidle0' });
-    await page.waitForFunction(() => document.getElementById('app').childNodes.length > 0);
+    await page.waitForFunction(() => document.querySelector('#app > :not(svg)'));
     await text(16);
     await page.evaluate(font => { document.body.style.fontFamily = `${font}, sans-serif`; }, FONT);
     // The line that runs down over a question stands still where it begins.
@@ -70,13 +73,11 @@ async function opened(size, options) {
 
 const shotOf = async (page, path) => `data:image/png;base64,${Buffer.from(await page.screenshot({ path })).toString('base64')}`;
 
-/** Whether all of this picture has to be in sight, in large text too: what is told of a game with real cards and nobody sees any more goes into the next bill as well. Only a
- * page that is enlarged by half has no room for it, and in large text a laptop. */
-const isWhole = (name, [width, height]) => name in REAL && width >= 320 && (width < 761 || height < 501);
-const outOfSight = page => page.evaluate(() => {
-  const { scrollHeight, clientHeight } = document.querySelector('dialog[open] .content');
-  return scrollHeight > clientHeight + 1 ? [`the sheet scrolls, ${scrollHeight} in ${clientHeight}`] : [];
-});
+/** Whether all of this picture has to be in sight, in large text too: what is told of a game with real cards and nobody sees any more goes into the next bill as well, and a card that
+ * one has to look for keeps the whole table waiting. Only a page that is enlarged by half has no room for it, and in large text a laptop. */
+const isWhole = (name, [width, height]) => (name in REAL || name in THERE) && width >= 320 && (width < 761 || height < 501);
+const outOfSight = page => page.evaluate(() => [...document.querySelectorAll('dialog[open] .content:has(> .price), main .keys')].flatMap(({ scrollHeight, clientHeight }) => (
+  scrollHeight > clientHeight + 1 ? [`the sheet, or the cards to tap on, scrolls, ${scrollHeight} in ${clientHeight}`] : [])));
 
 /** One picture, as it is and in large text: what is wrong with it. */
 async function photograph({ page, show, text }, name, cards, size) {
