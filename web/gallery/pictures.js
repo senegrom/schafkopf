@@ -277,7 +277,7 @@ function longest() {
   const [say] = LONG.steps, shown = LONG.steps[inTrick(4)(LONG)], [own, its] = cards('SO EU'), ends = { [own]: { points: 66, paid: 600 }, [its]: { points: 58, paid: -600 } };
   const step = {
     ...shown, move: own, like: 'other', advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
-    facts: { ...shown.facts, [own]: facts('ruffed', 3, { who: [1, 2], does: [does('frees', 0, 3)] }), [its]: facts('takes', 2, { does: [does('lowest')] }) },
+    facts: { ...shown.facts, [own]: facts('ruffed', 3, { who: [1, 2, 3], does: [does('frees', 0, 3)] }), [its]: facts('takes', 2, { does: [does('lowest')] }) },
   };
   const steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : other))];
   return lookBack({ ...LONG, kept: { ...LONG.kept, deal: 1128 }, over: { ...LONG.over, declarer: 3, stake: 4 }, steps }, () => steps.indexOf(step));

@@ -244,14 +244,14 @@ test('the review says of every state what it is, in the words of the table', () 
     'review-saved': wenz('o≠ o 1.✓ *2.· 3.✓ 4.✓ 5.✓ 6.≠ 7.≠', 'Du 0, sie 14 Augen, Dein Stich: 14', 'Schellen-Sau: Stich sicher.', 'Schellen-Sieben: sticht nicht, kostet am wenigsten Augen.', 'Die KI hätte Schellen-Sieben gespielt.',
       'Mit offenen Karten hätte deine Karte das Spiel gerettet: 71 statt 48 Augen.'),
     'review-counted': ['Du spielst mit der Gras-Sau', 'Spiel 14 · 5 von 8 wie die KI', 'o✓ o✓ 1.· 2.✓ 4.≠ 5.✓ *6.· 7.✓', 'Ihr 24, sie 49 Augen, Dein Stich: 24', 'Gras-Zehn: Resi kann stechen, macht dich in Gras frei.', 'Eichel-Unter: 1 höherer draußen, zieht Trumpf.',
-      'Die KI hätte nach dem Durchrechnen Eichel-Unter gespielt.', 'Mit offenen Karten beide gleich: 71 Augen, gewonnen.'],
+      'Die KI rechnet durch: Eichel-Unter.', 'Mit offenen Karten beide gleich: 71 Augen, gewonnen.'],
     'review-tout': ['Du spielst ein Herz-Solo-Tout', 'Spiel 15 · 3 von 9 wie die KI', 'o✓ o≠ 1.≠ *2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.≠', 'Du 1, sie 0 Stiche, Stich für Sepp', 'Schellen-Sau: noch nicht sicher, Schellen wurden noch nicht angespielt.',
       'Herz-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Die KI war klar für Herz-Ober.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet.'],
     'review-thrown': ['Zusammengeworfen', 'Spiel 13 · 0 von 1 wie die KI', '*o≠', six, 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau.'],
     'review-agreed': ['Zusammengeworfen', 'Spiel 21 · 1 von 1 wie die KI', '*o✓', 'Dein Blatt: 4 Trümpfe, davon 1 Ober und 2 Unter, dazu 1 Sau.', 'Wie die KI.'],
     'review-re': ['Du spielst ein Schellen-Solo ×2', 'Spiel 20 · 6 von 11 wie die KI', 'o✓ o✓ *×4≠ o✓ ×4✓ 1.✓ 2.≠ 3.≠ 4.≠ 5.≠ 7.✓', solo, 'Die KI war klar für „Re“.'],
     'longest-review': ['Toni spielt ein Schellen-Solo ×4', 'Spiel 1.128 · 9 von 14 wie die KI', 'o✓ o✓ o✓ o✓ o✓ ×4≠ o✓ ×4✓ 1.✓ 2.≠ 3.≠ *4.· 5.≠ 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23',
-      'Schellen-Ober: Resi und Sepp können stechen, macht dich in Schellen frei.', 'Eichel-Unter: Stich sicher, die kleinste, die sicher reicht.', 'Die KI hätte Eichel-Unter gespielt.', 'Mit offenen Karten hätte deine Karte das Spiel gerettet: 66 statt 58 Augen.'],
+      'Schellen-Ober: Resi, Sepp und Toni können stechen, macht dich in Schellen frei.', 'Eichel-Unter: Stich sicher, die kleinste, die sicher reicht.', 'Die KI hätte Eichel-Unter gespielt.', 'Mit offenen Karten hätte deine Karte das Spiel gerettet: 66 statt 58 Augen.'],
   });
 });
 

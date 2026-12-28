@@ -76,13 +76,15 @@ const words = (page, selector) => page.$$eval(selector, all => all.map(one => on
 /** The review is drawn over everything, or gone again. */
 const isOpen = page => page.waitForSelector(REVIEWED, { timeout: 10000 });
 const isBill = page => until(page, ([past, bill]) => !document.querySelector(past) && document.querySelector(bill), [REVIEWED, BILL], 20000);
+/** From the bill, until the next press is one of its own again: what comes there takes none that is as close upon the one that opened it. */
 async function lookBack(page) {
   await isBill(page);
   assert.equal(await words(page, ON_BILL), REVIEW);
   await press(page, ON_BILL);
   await isOpen(page);
+  await ownPress();
 }
-const shown = page => page.evaluate(() => [document.querySelector('.strip')?.getAttribute('aria-valuetext'), ...[...document.querySelectorAll('.says')].map(one => one.innerText.trim())]);
+const shown = page => page.evaluate(() => [document.querySelector('.strip')?.getAttribute('aria-valuetext'), ...[...document.querySelectorAll('dialog[open] .says')].map(one => one.innerText.trim())]);
 /** Until the page says this, word for word. */
 async function says(page, wanted, what, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end && JSON.stringify(await shown(page)) !== JSON.stringify(wanted); await wait(50));
@@ -192,8 +194,8 @@ try {
     try {
       await press(page, LOADS);
       const isOnItsWay = new RegExp(`^${noTip({ missing: 'loading', part: 0 }).replace('0', '\\d+')}$`);
-      await until(page, () => document.querySelector('.says.waits') && !document.querySelector('.loads'), null, 20000);
-      assert.match(await words(page, '.says.waits'), isOnItsWay);
+      await until(page, () => document.querySelector('dialog[open] .waits') && !document.querySelector('.loads'), null, 20000);
+      assert.match(await words(page, 'dialog[open] .waits'), isOnItsWay);
       await atRest(page);
       await page.screenshot({ path: `${pictures}on-its-way.png` });
     } finally { held.goOn(); }
@@ -215,7 +217,7 @@ try {
     hold();
     try {
       await press(page, LOADS);
-      await until(page, () => document.querySelector('.says.waits') && !document.querySelector('.loads'), null, 20000);
+      await until(page, () => document.querySelector('dialog[open] .waits') && !document.querySelector('.loads'), null, 20000);
       await press(page, BACK);
       await isBill(page);
       await wait(500);

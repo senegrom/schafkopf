@@ -104,7 +104,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         if (ki === 'Wie die KI.') assert.deepEqual([asked, like], [advice.move, 'same'], where);
         else if (ki === `Die KI war klar für ${its}.`) assert.deepEqual([asked, isFar], [move, true], where);
         else {
-          assert.equal(ki, `Die KI hätte ${advice.by === 'counted' ? 'nach dem Durchrechnen ' : ''}${its} gespielt.`, where);
+          assert.equal(ki, advice.by === 'counted' ? `Die KI rechnet durch: ${its}.` : `Die KI hätte ${its} gespielt.`, where);
           assert.ok(asked !== move || !isFar && move !== advice.move, where);
           if (advice.by === 'counted') assert.ok(step.trick > 3 && advice.move !== advice.shares[0].move, where);
         }
