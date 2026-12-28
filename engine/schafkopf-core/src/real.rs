@@ -144,11 +144,11 @@ impl Real {
 
     /// Whether this is an answer to what is asked now, true or not.
     fn is_asked(&self, Entry { seat, action }: Entry) -> bool {
-        let Game { phase, turn, auction, .. } = self.game;
+        let Game { phase, turn, .. } = self.game;
         let fits = match phase {
             Phase::Kontra | Phase::Re => return action == if seat.is_some() { KONTRA } else { PASS },
-            // Whoever has a Sie does not wait for his turn.
-            Phase::Say if action == SIE => return seat.is_some() && auction == Auction::default(),
+            // Whoever has a Sie does not wait for his turn. Once something has been said nobody has one.
+            Phase::Say if action == SIE => return seat.is_some(),
             Phase::Knock => action == PASS || action == KNOCK,
             Phase::Say => action == PASS || action == PLAY,
             Phase::Name => (NAME..KONTRA).contains(&action),
@@ -380,14 +380,18 @@ mod tests {
     }
 
     /// A deal of any kind. Every other table plays all the games there are, and by turns the careful player moves and chance, to which the questions around
-    /// the first card are always left. Whoever can run away does, and in one of twenty deals somebody has a Sie.
+    /// the first card are always left. Whoever can run away does. In one of twenty deals somebody has a Sie, and in as many all of one but a single card.
     fn recorded(seed: u64) -> Recorded {
         let every = Rules { farbwenz: true, geier: true, klopfen: true, partner_re: seed % 8 > 1, kontra: seed % 16 > 1, ..Rules::default() };
         let (rules, mut rng, mut packets) = (if seed.is_multiple_of(2) { Rules::default() } else { every }, Rng(seed), deal(seed));
-        if seed % 40 < 2 {
-            let mut others = cards(!(OBERS | UNTERS));
+        if seed % 40 < 4 {
+            let most = (OBERS | UNTERS) & if seed % 40 < 2 { u32::MAX } else { !bit(UNTER) };
+            let mut others: Vec<Card> = cards(!most).collect();
             packets = std::array::from_fn(|seat| {
-                let hand: u32 = if seat as u64 == seed / 40 % 4 { OBERS | UNTERS } else { others.by_ref().take(8).map(bit).sum() };
+                let mut hand = if seat as u64 == seed / 40 % 4 { most } else { 0 };
+                while hand.count_ones() < 8 {
+                    hand |= bit(others.swap_remove(rng.below(others.len())));
+                }
                 let first: u32 = cards(hand).take(4).map(bit).sum();
                 [first, hand & !first]
             });
@@ -884,6 +888,21 @@ mod tests {
     }
 
     #[test]
+    fn whoever_has_laid_no_sie_open_has_none() {
+        let open = |real: &Real, seat: usize, set: u32| {
+            let expected = cards(set).map(|card| Entry { seat: Some(seat), action: card.into() });
+            assert_eq!(real.open(), expected.collect::<Vec<_>>());
+        };
+        // Seat 0 has all the other trumps of his Solo, and seat 1 has none. So the eight Ober and Unter lie with the other two, and each of these has one at least.
+        let mut real = entered(0, "EA E10 EK E9 E8 E7 G7 S7", "0+ 1- 2- 3- 0n9 *- 0E7 *- 1G8");
+        open(&real, 2, OBERS | UNTERS);
+        assert_eq!(real.enter(entries("2G9")[0]), Err(Refused::Closed(Refusal::Trump)));
+        // Seat 3 has played two of the eight and has six cards left, and six of them are still out. These it cannot have, but seat 0 can have any card that is.
+        let real = entered(1, "EA E10 EK G10 HK H7 SA SK", "0- 1+ 2- 3- 1n12 *- 0GK *- 1G10 2G9 3SO 3SU");
+        open(&real, 0, !set("EA E10 EK G10 HK H7 SA SK GK G9 SO SU"));
+    }
+
+    #[test]
     fn a_sie_is_entered_for_whoever_lays_it_open() {
         let (without, court) = ("HA H10 HK EA E9 GK G7 SA", OBERS | UNTERS);
         let real = entered(0, without, "");
@@ -904,7 +923,12 @@ mod tests {
             });
             assert_eq!((real.open(), real.may_hold(), real.known()), (vec![], may, None));
         }
-        assert_eq!(entered(0, without, "0-").open(), entries("1- 1+"), "whoever has one does not wait for the first word");
+        let mut said = entered(0, without, "0-");
+        assert_eq!(
+            (said.open(), said.enter(entries("2S")[0])),
+            (entries("1- 1+"), Err(Refused::Never)),
+            "whoever has one does not wait for the first word"
+        );
         assert_eq!(entered(0, "SU H10 HK EA E9 GK G7 SA", "").open(), entries("0- 0+"), "nobody has all eight");
         let own = entered(2, "EO GO HO SO EU GU HU SU", "");
         assert_eq!((own.game().phase, own.game().payment, own.open()), (Phase::Over, [-520, -520, 1560, -520], vec![]));
