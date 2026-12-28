@@ -1,12 +1,14 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { Bill, Game, Place } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
   import { ALL_TRICKS, amount, LOST, NAMES, NEXT_DEAL, names, number, part, POINTS, signed, STANDING, SUM, TRICKS_WORD, WON } from './words.de.js';
 
   // What the deal has brought: both sides over a bar, yours in gold, with a mark where the game is won; what the price is made of; and what
-  // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
-  let { bill, game, totals, ontricks, onnext }: { bill: Bill; game: Game; totals: number[]; ontricks: () => void; onnext: () => void } = $props();
+  // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count. At the real table the
+  // four have other names, and other buttons lead on from there.
+  let { bill, game, totals, four = NAMES, ontricks = () => {}, onnext = () => {}, others }: { bill: Bill; game: Game; totals: number[]; four?: string[]; ontricks?: () => void; onnext?: () => void; others?: Snippet } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3];
   let mine = $derived(bill.side.includes(0) ? 0 : 1);
@@ -19,7 +21,7 @@
 <Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
   <h2><span>{bill.paid[0] > 0 ? WON : LOST}</span> <span class:plus={bill.paid[0] > 0}>{signed(bill.paid[0])}</span></h2>
   {#if game.kind !== 'sie'}
-    <p class="sides"><span>{names(sides[0])} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1])}</span></p>
+    <p class="sides"><span>{names(sides[0], four)} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1], four)}</span></p>
     <div class="scale" class:tout={game.tout} aria-hidden="true"><i style:width="{100 * counts[mine] / whole}%"></i></div>
   {/if}
   <div class="sums">
@@ -29,12 +31,15 @@
     </dl>
     <ul>
       <li class="heading" aria-hidden="true"><span>{STANDING}</span></li>
-      {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
+      {#each four as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
     </ul>
   </div>
   {#snippet buttons()}
-    {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
-    <Button words={NEXT_DEAL} main onpress={onnext} />
+    {#if others}{@render others()}
+    {:else}
+      {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
+      <Button words={NEXT_DEAL} main onpress={onnext} />
+    {/if}
   {/snippet}
 </Sheet>
 
@@ -62,7 +67,7 @@
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }
     .scale { margin: 6px 0 8px; }
     dl { line-height: 1.4; }
-    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
+    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: min(1em, 4.6cqw); }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
     li > span:first-child { text-align: left; }
     .heading > span:first-child { grid-column: 3; text-align: right; }

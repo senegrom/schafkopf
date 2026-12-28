@@ -10,8 +10,8 @@ export const SIZES = [28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
  * own `show` makes the picture. One deal runs through most of them: you deal, Resi plays with the Gras-Sau, which Sepp has, and you say Kontra and
  * win with Toni. Those called `longest` have the longest words put into them that each place has to take. */
 const SUIT = 'EGHS', RANK = ['7', '8', '9', 'U', 'O', 'K', '10', 'A'];
-const c = name => SUIT.indexOf(name[0]) * 8 + RANK.indexOf(name.slice(1));
-const cards = names => names.split(' ').map(name => (name === '-' ? null : c(name)));
+export const c = name => SUIT.indexOf(name[0]) * 8 + RANK.indexOf(name.slice(1));
+export const cards = names => names.split(' ').map(name => (name === '-' ? null : c(name)));
 
 const RUF = cards('EO GO HO SO EU GU HU SU HA H10 HK H9 H8 H7');
 const SOLO = cards('EO GO HO SO EU GU HU SU SA S10 SK S9 S8 S7');
@@ -31,7 +31,7 @@ const NAME = 34, NO = 32, YES = 33, KONTRA = 57;
 const games = (...numbers) => numbers.map(game => NAME + game);
 
 /** What is set until somebody chooses, once the offers of help are over. */
-const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, offered: 3, offeredIn: null };
+const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, offered: 3, offeredIn: null, realTips: null };
 /** Every picture stands at one position, and a tip is for that. */
 const AT = 1;
 
@@ -149,15 +149,15 @@ export const REAL = {
 };
 
 /** What the network says, in hundredths, the most first: in this deal and in the next one what it did say, the rest is made up. */
-function ki(...parts) {
+export function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
+export const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
 /** Where nothing was counted out, a second choice that is nearly as good comes along. */
-const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, ...more });
+export const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, ...more });
 /** What the engine says of a card. Whoever leads takes no trick from anybody, and else it is the others' unless `more` says so. */
-const facts = (about, there, more) => ({ about, who: [], count: 0, over: null, ours: ['comes', 'higher', 'under', 'top'].includes(about) ? null : false, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
+export const facts = (about, there, more) => ({ about, who: [], count: 0, over: null, ours: ['comes', 'higher', 'under', 'top'].includes(about) ? null : false, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
 const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };
 
 /** The Gras-Unter in the third trick, which Resi can still take. */
