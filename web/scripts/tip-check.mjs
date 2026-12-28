@@ -1,21 +1,18 @@
 /** Tips in the built game, in Chrome, given by the large network whoever the opponents are. For every kind of decision, in both phones and on its side, a tip is
- * what the strong opponent would do there, also where the engine has counted out another card in its worker, which "Genauer" says; and it neither plays nor lifts
- * anything; the time for Kontra stands while you look at one; the others move no later for it; and the red button that comes where "Tipp" was takes no press at
- * first, nor does what comes where somebody taps on the table. Whoever has to name a game with a hand on which the KI would have passed has no tip. Help is offered
- * in the first three deals, chosen in its sheet, which says what it costs, and loads the large network beside the one of the table. The pictures are written to
- * test-results/tips. */
+ * what the strong opponent would do there, and neither plays nor lifts anything; the time for Kontra stands while you look at one; the others move no later for
+ * it; and the red button that comes where "Tipp" was takes no press at first, nor does what comes where somebody taps on the table. Whoever has to name a game
+ * with a hand on which the KI would have passed has no tip. Help is offered in the first three deals, chosen in its sheet, which says what it costs, and loads
+ * the large network beside the one of the table. The pictures are written to test-results/tips. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
-import { adviceFrom } from '../src/lib/advise.js';
 import { strong as strongBy } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
-import { cardName, countedOut, GUIDE, HELP, HELP_OFFER, KI, LINE, MORE, noTip, TIP, tipFor } from '../src/lib/words.de.js';
+import { GUIDE, HELP, HELP_OFFER, KI, LINE, MORE, noTip, TIP, tipFor } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
-import { reckonerInNode } from '../tests/fixtures/reckoner-in-node.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, YES } from './game-page.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -30,9 +27,8 @@ const site = await serveSite({ async intercept(name) {
   await held?.promise;
   return lost ? { status: 503 } : undefined;
 } });
-const browser = await launchBrowser(), advise = adviceFrom({ network: await networkInNode('large'), reckoner: reckonerInNode }), strong = strongBy(advise), { signal } = new AbortController();
-const isCounted = evening => { const deal = dealOf(evening); try { return deal.position() !== null; } finally { deal.free(); } };
-const adviceFor = evening => { const deal = dealOf(evening); return advise(deal, { rank: 1, signal }).finally(() => deal.free()); }, strongMove = async evening => (await adviceFor(evening)).move;
+const browser = await launchBrowser(), network = await networkInNode('large'), strong = strongBy(network), { signal } = new AbortController();
+const strongMove = evening => { const deal = dealOf(evening); return strong(deal, signal).finally(() => deal.free()); };
 
 // ---- The deals: the hands by seat, from the one who speaks first, your seat, and what has been said and played.
 const PHONE = [390, 664], SIZES = [[320, 568], PHONE, [568, 268]], LAPTOP = [1280, 720];
@@ -47,20 +43,6 @@ function onTo(evening, isThere) {
     }
   } finally { deal.free(); }
   throw new Error('the deal never comes there');
-}
-/** The first card that counting has put in place of the network's own, in deals that four strong ones play, for whoever has to play it. */
-async function countedCard() {
-  for (let number = 0; number < 50; number++) {
-    const deal = Deal.fresh(RULES, 0, number, 5), { cards } = deal.record();
-    try {
-      while (deal.turn() >= 0) {
-        const { moves } = deal.record(), seat = deal.turn(), { move, by } = await advise(deal, { rank: 0, signal });
-        if (by === 'counted') return { ...eveningOf({ seat, hands: [], moves }), cards };
-        deal.play(move);
-      }
-    } finally { deal.free(); }
-  }
-  throw new Error('counting never plays another card');
 }
 /** You play with the Gras-Sau, and the small network says Kontra. */
 const GRAS = { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'] };
@@ -87,7 +69,6 @@ const ASKED = {
   re: eveningOf({ ...RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA] }),
   tout: onTo(eveningOf({ ...SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA] }), ({ phase }, deal) => phase === 'tout' && deal.turn() === 0),
   card: onTo(eveningOf({ ...RESI, moves: RESI_PLAYS }), ({ phase, last }, deal) => phase === 'play' && last && deal.turn() === 0 && deal.choices().length > 2),
-  counted: await countedCard(),
 };
 /** You have named your game, and somebody says Kontra a moment later. */
 const NAMED = onTo(eveningOf(GRAS), ({ game }) => game);
@@ -96,8 +77,8 @@ const THROWN = eveningOf({ seat: 1, hands: ['E9 GO H9 S7 E7 EA GU H7', 'G9 GA S8
 
 // ---- The page.
 /** Runs in the page ahead of the game. It puts the evening and the settings where the game looks for them, once, with `isCutOff` as after a page that was closed
- * while the large network got ready, and notes when each move is kept, and what the engine's worker has counted out. The page is one that nobody sees until
- * comeBack(), so that nobody moves before the network is there. */
+ * while the large network got ready, and notes when each move is kept. The page is one that nobody sees until comeBack(), so that nobody moves before the
+ * network is there. */
 function prepare({ evening, settings, isCutOff }) {
   if (!sessionStorage.getItem('begun')) {
     sessionStorage.setItem('begun', 'yes');
@@ -106,12 +87,6 @@ function prepare({ evening, settings, isCutOff }) {
     localStorage.setItem('schafkopf.settings.v1', JSON.stringify(settings));
   }
   window.kept = [];
-  window.counted = [];
-  const { postMessage } = Worker.prototype;
-  Worker.prototype.postMessage = function post(data, ...rest) {
-    if (data.what === 'best') this.addEventListener('message', ({ data: { answer } }) => window.counted.push(answer), { once: true });
-    return postMessage.call(this, data, ...rest);
-  };
   const { setItem } = Storage.prototype;
   Storage.prototype.setItem = function set(key, text) {
     if (key === 'schafkopf.table.v1') { const { deal, moves } = JSON.parse(text); window.kept.push({ at: performance.now(), deal, count: moves.length }); }
@@ -177,7 +152,7 @@ try {
       const page = await open(evening, { tips: 'wunsch', shares: true }, { size, context });
       await mayAsk(page);
       assert.deepEqual([await words(page, ASK), await count(page, '.flag')], [TIP, 0], what);
-      const before = await record(page), { move, by, alone } = await adviceFor(before), place = placeOf(move, what);
+      const before = await record(page), move = await strongMove(before), place = placeOf(move, what);
       await tap(page, ASK);
       await says(page, MORE);
       assert.equal(await count(page, `${place} ${FLAG}`), 1, `${what}: the flag is on ${place}`);
@@ -188,11 +163,6 @@ try {
       await tap(page, ASK);
       await page.waitForSelector('dialog[open]');
       assert.ok((await page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label'))).startsWith(tipFor('')), what);
-      // Where counting has decided, it is told which card the network would have played, and no numbers are.
-      const isDecided = what === 'counted', told = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim()));
-      assert.deepEqual([by === 'counted', told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0], [isDecided, isDecided, !isDecided && what !== 'say' && what !== 'name'], what);
-      // From the third trick on every card comes from the worker that counts, whether it is the network's or not.
-      assert.deepEqual(await page.evaluate(() => window.counted.map(({ card }) => card)), isCounted(before) ? [move] : [], what);
       await atRest(page);
       await page.screenshot({ path: `${pictures}${what}-more-${size.join('x')}.png` });
       await closeSheet(page);

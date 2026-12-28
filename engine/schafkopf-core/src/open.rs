@@ -34,49 +34,6 @@ const THEIRS: u8 = 32;
 /// How far a deal goes for the declarers: 0 without a trick, 122 with all of them, and else one more than their points.
 const ALL: i32 = 122;
 
-/// From these numbers on more is paid: for the first trick, for getting out of Schneider, for winning, for the Schneider of the others, and for all the
-/// tricks. A Tout is paid for all of them alone.
-const STEPS: [i32; 5] = [1, 32, 62, 92, ALL];
-/// So many steps there are at most, and before the first one.
-pub(crate) const STAGES: usize = STEPS.len() + 1;
-
-/// How many of its steps a card is known to come to, as far as that has been asked.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Comes {
-    pub(crate) least: usize,
-    pub(crate) most: usize,
-}
-
-/// Cards of one kind that follow one another and are worth the same: the four Ober, or the 9, 8 and 7 of a suit. Which of them are left counts only for who
-/// has the higher ones.
-#[derive(Clone, Copy, Default)]
-struct Run {
-    first: usize,
-    /// As many bits as there are cards.
-    all: usize,
-    /// For each set of them the highest cards of the same players in the same order.
-    as_good: [u32; 16],
-}
-
-impl Run {
-    fn deal_out(&mut self, hands: &[u32; 4]) {
-        let first = self.first;
-        let whose: [_; 4] = std::array::from_fn(|at| (0..4).find(|seat| hands[*seat] >> first >> at & 1 == 1));
-        self.as_good = std::array::from_fn(|left| {
-            let (mut good, mut next) = (0, 0);
-            for at in (0..4).filter(|at| left & self.all & 1 << at != 0) {
-                // The next card down of the same player, at the latest this one itself.
-                while whose[next] != whose[at] {
-                    next += 1;
-                }
-                good |= 1 << (first + next);
-                next += 1;
-            }
-            good
-        });
-    }
-}
-
 /// The points and the tricks of such a number.
 fn told(value: i32) -> (u32, u8) {
     match value {
@@ -132,15 +89,9 @@ pub(crate) struct Table {
     kind: [u32; 32],
     trumps: u32,
     sau: u32,
-    /// What is paid in this game, by the numbers of `STEPS`, and how many of these steps the last card has come to.
-    steps: &'static [i32],
-    guess: usize,
     /// The four hands as they are when the counting begins, and which seats are the declarers'.
     hands: [u32; 4],
     ours: [bool; 4],
-    /// The runs of cards that follow one another and are worth the same, and the cards that are in none.
-    runs: [Run; 6],
-    single: u32,
     deal: u8,
     known: Vec<Known>,
     /// How far a number is shifted to be a place among those.
@@ -172,12 +123,8 @@ impl Table {
             kind: [0; 32],
             trumps: 0,
             sau: 0,
-            steps: if contract.tout { &STEPS[4..] } else { &STEPS },
-            guess: 2,
             hands: [0; 4],
             ours: [false; 4],
-            runs: [Run::default(); 6],
-            single: 0,
             deal: 0,
             known: vec![Known::default(); 1 << room],
             shift: 32 - room,
@@ -192,18 +139,6 @@ impl Table {
             Kind::Ruf(suit) => table.numbered(bit(suit * 8 + SAU)),
             _ => 0,
         };
-        let (mut at, mut run) = (0, 0);
-        while at < 32 {
-            let is_same = |other: &usize| table.points[*other] == table.points[at] && table.kind[*other] == table.kind[at];
-            let wide = (at..32).take_while(is_same).count();
-            if wide > 1 {
-                table.runs[run] = Run { first: at, all: (1 << wide) - 1, ..Run::default() };
-                run += 1;
-            } else {
-                table.single |= 1 << at;
-            }
-            at += wide;
-        }
         table
     }
 
@@ -211,15 +146,11 @@ impl Table {
         cards(set).map(|card| bit(self.number[card as usize])).sum()
     }
 
-    /// Lays the hands of a deal open. What is known of one deal is of no use for another, so each has a number of its own, from 1 on, by which it can be
-    /// laid once more.
-    pub(crate) fn lay(&mut self, deal: &Game, number: u8) -> Start {
+    /// Lays the hands of a deal open. What is known of the last one is of no use for it.
+    pub(crate) fn lay(&mut self, deal: &Game) -> Start {
         self.hands = deal.hands.map(|hand| self.numbered(hand));
         self.ours = std::array::from_fn(|seat| deal.declares(seat));
-        self.deal = number;
-        for run in &mut self.runs {
-            run.deal_out(&self.hands);
-        }
+        self.deal += 1;
         let of = |ours: bool| (0..4).filter(move |seat| deal.declares(*seat) == ours);
         let (has, others_have) = (of(true).any(|seat| deal.won[seat] > 0), of(false).any(|seat| deal.won[seat] > 0));
         let marks = [(deal.sought, SOUGHT), (deal.ran_away.is_some(), RAN), (has, OURS), (others_have, THEIRS)];
@@ -241,52 +172,11 @@ impl Table {
         }
     }
 
-    /// Whether that was too much, and what was said last is worth nothing.
-    pub(crate) fn is_over(&self) -> bool {
-        self.looked > self.limit
-    }
-
-    /// From now on so many more positions may be looked at.
-    pub(crate) fn allow(&mut self, more: u32) {
-        self.limit = self.looked.saturating_add(more);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn looked(&self) -> u32 {
-        self.looked
-    }
-
-    /// Nothing asked yet.
-    pub(crate) fn unknown(&self) -> Comes {
-        Comes { least: 0, most: self.steps.len() }
-    }
-
-    /// Asks whether the declarers come to this step, from 1 on, if the seat to move plays this card, and from then on everybody at his best. So narrow a
-    /// question is settled much sooner than the one how far they come.
-    pub(crate) fn ask(&mut self, start: Start, card: Card, step: usize, comes: &mut Comes) {
+    /// The points and tricks that the declarers come to if the seat to move plays this card, and from then on everybody at his best. Of the tricks
+    /// only none and all of them are told from the rest.
+    pub(crate) fn after(&mut self, start: Start, card: Card) -> (u32, u8) {
         let Start { left, lying, marks, before } = start;
-        let high = self.steps[step - 1] - before;
-        if high <= 0 || self.play(left, lying, marks, self.number[card as usize], high - 1, high) >= high {
-            comes.least = comes.least.max(step);
-        } else {
-            comes.most = comes.most.min(step - 1);
-        }
-    }
-
-    /// Asks on until it is known to how many steps they come. What the last card has come to is a good first guess.
-    pub(crate) fn settle(&mut self, start: Start, card: Card, comes: &mut Comes) -> usize {
-        while comes.least < comes.most {
-            let step = self.guess.clamp(comes.least + 1, comes.most);
-            self.ask(start, card, step, comes);
-            self.guess = if comes.least == step { step + 1 } else { step - 1 };
-        }
-        self.guess = comes.least;
-        comes.least
-    }
-
-    /// The fewest points and tricks with which the declarers come to so many steps. Whatever is between them and the next step is paid the same.
-    pub(crate) fn at_least(&self, steps: usize) -> (u32, u8) {
-        told(if steps == 0 { 0 } else { self.steps[steps - 1] })
+        told(before + self.play(left, lying, marks, self.number[card as usize], 0, ALL))
     }
 
     /// The same for every open card, or none if it takes too long.
@@ -294,7 +184,7 @@ impl Table {
         if deal.phase != Phase::Play {
             return None;
         }
-        let start = self.lay(deal, 1);
+        let start = self.lay(deal);
         let hand = self.hands[deal.turn];
         let elsewhere = start.left & !hand | start.lying.cards;
         let (mut all, mut before) = (vec![], None);
@@ -336,10 +226,8 @@ impl Table {
     fn lead(&mut self, left: u32, marks: u8, mut low: i32, mut high: i32) -> i32 {
         // Who has no trick yet gets one more for the first; and so does whoever leaves none to the others, once all is played.
         let (first, last) = (i32::from(marks & OURS == 0), i32::from(marks & THEIRS == 0));
-        match left.count_ones() {
-            0 => return last,
-            4 => return self.last_trick(left, usize::from(marks & 3)).map_or(0, |points| points + first + last),
-            _ => {}
+        if left == 0 {
+            return last;
         }
         let all = self.richest(left, 32);
         let (mut least, mut most) = (0, all + first + last);
@@ -357,11 +245,9 @@ impl Table {
                 most = theirs + if others == 0 { 0 } else { first };
             }
         }
-        // One and the same comes of all positions in which the cards that are left are as good.
-        let left_as_good = self.as_good(left);
-        let at = (left_as_good.wrapping_mul(0x9e37_79b1) ^ u32::from(marks).wrapping_mul(0x85eb_ca77)) >> self.shift;
-        let is_same = |known: &Known| (known.left, known.marks, known.deal) == (left_as_good, marks, self.deal);
-        let fresh = Known { left: left_as_good, marks, deal: self.deal, least: least as u8, most: most as u8 };
+        let at = (left.wrapping_mul(0x9e37_79b1) ^ u32::from(marks).wrapping_mul(0x85eb_ca77)) >> self.shift;
+        let is_same = |known: &Known| (known.left, known.marks, known.deal) == (left, marks, self.deal);
+        let fresh = Known { left, marks, deal: self.deal, least: least as u8, most: most as u8 };
         let mut known = Some(self.known[at as usize]).filter(is_same).unwrap_or(fresh);
         (low, high) = (low.max(known.least.into()), high.min(known.most.into()));
         if low >= high {
@@ -376,20 +262,6 @@ impl Table {
         }
         self.known[at as usize] = known;
         value
-    }
-
-    /// The highest cards of the same players that beat the same others and are worth as much as these.
-    fn as_good(&self, left: u32) -> u32 {
-        self.runs.iter().fold(left & self.single, |good, run| good | run.as_good[left as usize >> run.first & run.all])
-    }
-
-    /// The points of the last trick if the declarers take it. In it nobody has a choice.
-    fn last_trick(&self, left: u32, leader: usize) -> Option<i32> {
-        let mut lying = Lying { turn: leader, ..Lying::default() };
-        for _ in 0..4 {
-            lying = self.laid(lying, (self.hands[lying.turn] & left).trailing_zeros() as Card);
-        }
-        self.ours[lying.by].then_some(lying.points)
     }
 
     /// The same in the middle of a trick: whoever has the turn tries his cards, the best for his side first.
@@ -579,13 +451,6 @@ mod tests {
         cards(game.legal() as u32).map(after).collect()
     }
 
-    /// To how many of the steps of the payment this comes in such a game.
-    fn steps_of(game: &Game, (points, tricks): (u32, u8)) -> usize {
-        let all: &[(u32, u8)] = &[(0, 1), (31, 1), (61, 1), (91, 1), (120, 8)];
-        let steps = if game.contract.unwrap().tout { &all[4..] } else { all };
-        steps.iter().filter(|(least, whole)| points >= *least && tricks >= *whole).count()
-    }
-
     /// The same position as if all tricks so far had gone to the declarers, or all to the others.
     fn all_taken(game: &Game, by_declarers: bool) -> Game {
         let taker = (0..4).find(|seat| game.declares(*seat) == by_declarers).expect("each side has a seat");
@@ -595,10 +460,9 @@ mod tests {
         deal
     }
 
-    /// In the last three tricks of many deals and in the last two of many more, both ways: all cards of one deal to the point, as for whoever looks
-    /// back, and one card after another in several deals of the same cards as far as it is paid, as at the table; also where one side has no trick yet.
-    /// The table of the positions has room for no more than four, so that they are taken for one another as soon as anything is wrong with telling them
-    /// apart.
+    /// In the last three tricks of many deals and in the last two of many more, both ways: all cards of one deal, as for whoever looks back, and one
+    /// card after another in several deals of the same cards, as at the table; also where one side has no trick yet. The table of the positions has
+    /// room for no more than four, so that they are taken for one another as soon as anything is wrong with telling them apart.
     #[test]
     fn a_deal_is_counted_out_as_by_playing_every_line() {
         let (mut counted, mut without, mut whole, mut ran, mut others) = (0, 0, 0, 0, 0);
@@ -611,32 +475,12 @@ mod tests {
                 assert_eq!(all.iter().map(|reached| (reached.card, (reached.points, reached.tricks))).collect::<Vec<_>>(), expected, "{game:?}");
                 let same_cards =
                     [Some(game.clone()), Some(all_taken(game, true)), Some(all_taken(game, false)), dealt_anew(game, rng), dealt_anew(game, rng)];
-                let deals: Vec<(Game, _)> = same_cards.into_iter().flatten().map(|deal| (deal.clone(), all_by_playing(&deal))).collect();
-                // Each is laid again after all the others, and what is known of it by then still holds.
-                for (number, (deal, reached)) in deals.iter().enumerate().chain(deals.iter().enumerate()) {
-                    let start = table.lay(deal, number as u8 + 2);
-                    for (card, reached) in reached {
-                        let (mut comes, steps) = (table.unknown(), steps_of(deal, *reached));
-                        assert_eq!(
-                            told(start.before + table.exactly(start, table.number[*card as usize], ALL / 2)),
-                            *reached,
-                            "card {card} in {deal:?}"
-                        );
-                        assert_eq!(
-                            (table.settle(start, *card, &mut comes), comes),
-                            (steps, Comes { least: steps, most: steps }),
-                            "card {card} in {deal:?}"
-                        );
-                        // Whatever is asked by itself only narrows what is known.
-                        let (step, mut comes) = (1 + rng.below(table.steps.len()), table.unknown());
-                        table.ask(start, *card, step, &mut comes);
-                        let all = table.unknown().most;
-                        assert_eq!(comes, if steps >= step { Comes { least: step, most: all } } else { Comes { least: 0, most: step - 1 } });
-                        // And so many steps are paid what the points and tricks are paid.
-                        let paid = |(points, tricks)| deal.paid(deal.turn, points, tricks);
-                        assert_eq!(paid(table.at_least(steps)), paid(*reached), "card {card} in {deal:?}");
+                for deal in same_cards.into_iter().flatten() {
+                    let start = table.lay(&deal);
+                    for (card, reached) in all_by_playing(&deal) {
+                        assert_eq!(table.after(start, card), reached, "card {card} in {deal:?}");
                     }
-                    others += i32::from(deal != game);
+                    others += i32::from(deal != *game);
                 }
                 for (_, (_, tricks)) in expected {
                     counted += 1;
@@ -647,7 +491,7 @@ mod tests {
             });
         }
         assert!(
-            counted > 50_000 && without > 200 && whole > 200 && ran > 200 && others > 20_000,
+            counted > 50_000 && without > 200 && whole > 200 && ran > 200 && others > 10_000,
             "{counted} cards, {without} without a trick, {whole} with all, {ran} after running away, {others} other deals"
         );
     }
@@ -716,7 +560,7 @@ mod tests {
                 positions += 1;
             }
         });
-        assert!(positions > 20 && looked < 27_000_000, "{looked} positions for {positions} first cards");
+        assert!(positions > 20 && looked < 31_000_000, "{looked} positions for {positions} first cards");
     }
 
     #[test]

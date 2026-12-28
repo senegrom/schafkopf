@@ -154,7 +154,7 @@ pub struct Game {
     /// hold the Sau, by not playing it when it was sought.
     pub sought: bool,
     pub ran_away: Option<usize>,
-    pub cleared: [bool; 4],
+    cleared: [bool; 4],
     pub payment: [i32; 4],
 }
 
