@@ -180,7 +180,7 @@ test('7, you play: an outline at your place, and the line says what to do or why
 
 test('7, where there is no tip the line says for a moment why, whatever else it would say', () => {
   const line = (missing, part = 0) => look(stateOf('play', named({ turn: 0, choices: cards('HO GU') })), { lifted: card('HO'), why: { missing, part } }).line;
-  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
+  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41\u00a0%', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
 });
 
 test('7, where one card may go the game has lifted it, and the line says so, or that the called Sau is sought', () => {
