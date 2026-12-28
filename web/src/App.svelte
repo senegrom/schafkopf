@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import init, { Deal } from './wasm/schafkopf.js';
+  import init, { Deal, price } from './wasm/schafkopf.js';
   import { setOf } from './cards/sets.js';
   import { advise } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
@@ -13,6 +13,7 @@
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
+  import { RealEvening } from './lib/real.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
@@ -108,6 +109,11 @@
   /** Nothing goes on under a sheet. The bill holds the game by itself. Whoever has found the help needs no more offers of it. */
   function openSheet(sheet: Open) {
     note = '';
+    if (sheet === 'price') {
+      on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real }) });
+      // Whoever comes back to it is not asked again what he left without an answer.
+      on.real.ask(false);
+    }
     change({ sheet });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
@@ -148,6 +154,8 @@
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
+    /** The evening with real cards, which has nothing to do with the one at this table and is only there once somebody has opened its sheet. */
+    real: null as RealEvening | null,
   };
 
   /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */
@@ -205,10 +213,11 @@
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
     const away = () => { session?.hold('away', document.hidden); if (network.status.state === 'loading') mark(network.status); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); network.stop(); };
+    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); network.stop(); on.real?.dispose(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
+      on.real?.changed(event);
       if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) { seat(); look(); } }
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
