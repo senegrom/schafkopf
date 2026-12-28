@@ -30,11 +30,11 @@ function goOn(deal, { seat, plays = seat, game, asks = 'play', said = '', kontra
     if (phase === asks && who === seat && !words.length && !left.length) return deal;
     if (phase === 'say') deal.play(words.length ? WORDS[words.shift()] : who === plays ? PLAY : PASS);
     else if (phase === 'name') deal.play(34 + GAMES[game]);
-    else if (phase === 'play') deal.play(left.length ? left.shift() : assert(`${who} plays now`));
+    else if (phase === 'play') deal.play(left.length ? left.shift() : fail(`it is the turn of seat ${who}`));
     else deal.play(who === (phase === 'kontra' ? kontra : re) ? KONTRA : PASS);
   }
 }
-const assert = message => { throw new Error(message); };
+const fail = why => { throw new Error(why); };
 
 /** The deal as you have it there. The cards that you do not see lie as they come, so that everybody could have said and played what he did. */
 export function dealAt(position) {

@@ -29,10 +29,11 @@ function said(position, says, { game = null, ...more } = {}) {
   return words;
 }
 
-// You are the fourth and have the called Sau: Resi plays, and has the trick with the Gras-Ober. Or Toni does, on a Gras of which you have none.
+// You are the last to play and have the called Sau. Resi plays, and has the trick with the Gras-Ober; or Toni plays, and has trumped a Gras, of which you have none.
 const RESI_LEADS = { seat: 4, plays: 1, game: 'G', hand: 'EO HU H9 GA G7 EK S10 S8', played: 'GO H8 H7' }, TONI_TRUMPS = { seat: 4, plays: 3, game: 'E', hand: 'EA E9 S10 S8 HU H7 SU HK', played: 'G9 GK H9' };
-// Sepp plays, and has the trick with his Gras-Sau. You have none of the Sau that is called, nor of the Gras.
+// Sepp plays, and has the trick with his Gras-Sau. You are the last again, against him, and have no Gras.
 const SEPP_TAKES = { seat: 4, plays: 2, game: 'E', hand: 'HA HU H8 E9 EK S9 S8 SK', played: 'GK GA G9' };
+/** You have taken the first trick with a Sau, and lead. */
 const YOU_PLAY = { seat: 2, plays: 2, game: 'E', hand: 'GO HO EU SU H10 H7 SA E9', played: 'S8 SA S7 SK' };
 /** After three rounds of trumps nobody has one but you. */
 const ALL_OUT = { seat: 1, plays: 1, game: 'G', hand: 'EO GO HO EU H9 H8 G9 SA', played: 'EO H7 HK SU GO SO HU H10 HO GU HA E7' };
@@ -151,7 +152,7 @@ test('whoever looks back at a deal finds the same reason, from the shares as the
 });
 
 test('a reason is the same however the cards lie that one does not see', () => {
-  // The same evening with the others' cards dealt otherwise: Resi plays, and you lead to the second trick.
+  // Sepp plays, and you lead to the second trick, five times with the others' cards dealt otherwise.
   const says = new Set([1, 2, 3, 4, 5].map(seed => {
     const position = { seat: 3, plays: 1, game: 'E', hand: 'EU H7 E9 E8 GK G7 SA S10', played: 'H9 H8 EU HK', seed }, deal = dealAt(position), asked = deal.question();
     const words = JSON.stringify([because(reasonFor(deal.view(), asked, { advice: advised(openIn(asked), new Map([[card('E9'), 1]])), game: null }))]), others = deal.record().cards.join();
