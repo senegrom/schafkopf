@@ -52,6 +52,22 @@ pub fn best_and_second(game: &Game, order: &[Card], effort: Effort, odds: Option
     (order[best], (best == 0 && counted.in_place_of(1) == Some(1)).then(|| order[1]))
 }
 
+/// The same card, and what each of the order is paid on average over the deals that are drawn, for a network that learns from it. It takes longer than to find
+/// the card alone, as that has to be known of every one in every deal. None where nothing can be counted.
+pub fn worths(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Option<(Card, Vec<f32>)> {
+    let mut counted = Counted::of(game, order, effort, odds)?;
+    for (number, Laid { deal, comes, .. }) in counted.laid.iter_mut().enumerate() {
+        let start = counted.table.lay(deal, number as u8 + 1);
+        for (card, comes) in order.iter().zip(comes) {
+            counted.table.settle(start, *card, comes);
+        }
+    }
+    let best = counted.in_place_of(0)?;
+    let deals: i32 = counted.laid.iter().map(|laid| laid.times).sum();
+    let paid = |at: usize| counted.laid.iter().map(|laid| laid.times * laid.pays[laid.comes[at].least]).sum::<i32>();
+    Some((order[best], (0..order.len()).map(|at| paid(at) as f32 / deals as f32).collect()))
+}
+
 /// The deal as the seat to move knows it, if its card is one that is counted out: the cards that it has not seen lie in one of the ways that fit, always
 /// in the same one, and nothing tells how they do lie. What is counted in it is the same.
 pub fn as_known(game: &Game, effort: Effort) -> Option<Game> {
@@ -301,6 +317,8 @@ mod tests {
             let expected = (order[first], (first == 0 && second == 1).then(|| order[1]));
             assert_eq!(best_and_second(game, order, effort, read.as_deref()), expected, "{all:?} for {order:?} in {game:?}");
             assert_eq!(best(game, order, effort, read.as_deref()), expected.0);
+            let each = || all.iter().map(|paid| *paid as f32 / count as f32).collect();
+            assert_eq!(worths(game, order, effort, read.as_deref()), (count >= TOO_FEW).then(|| (expected.0, each())), "in {game:?}");
             stood += i32::from(first == 0 && second == 1);
             second_fell += i32::from(first == 0 && second != 1);
             changed += i32::from(first != 0);
