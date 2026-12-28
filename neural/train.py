@@ -122,7 +122,7 @@ def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, pu
             break
         guard.check()
         planes, hidden, legal = (torch.from_numpy(a).cuda(non_blocking=True) for a in arena.observe(tables))
-        logits, worth = decide(planes, legal, hidden)
+        logits, hands, worth = decide(planes, legal, hidden)
         gumbel = -torch.rand_like(logits).clamp_(1e-20, 1 - 1e-7).log_().neg_().log_()
         table, seat = (torch.from_numpy(a.astype(np.int64)).cuda() for a in (tables, seats))
         is_pushed = (push[table] == seat) & (legal[:, PLAY] > 0)
@@ -130,8 +130,9 @@ def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, pu
         action = torch.where(is_pushed, PLAY, (logits + gumbel).argmax(-1))
         moves, is_late = action.cpu().numpy().astype(np.uint8), np.zeros(len(tables), bool)
         if len(rows := np.flatnonzero(is_counted[tables])):
-            likes = logits[torch.from_numpy(rows).cuda(), :CARDS].float().cpu().numpy()
-            best, late = arena.count(tables[rows], np.where(np.isfinite(likes).any(1), likes.argmax(1), moves[rows]), likes, how.start, how.deals)
+            on = torch.from_numpy(rows).cuda()
+            likes, odds = logits[on, :CARDS].float().cpu().numpy(), hands[on].log_softmax(1).cpu().numpy() if how.by_odds else None
+            best, late = arena.count(tables[rows], np.where(np.isfinite(likes).any(1), likes.argmax(1), moves[rows]), likes, how.start, how.deals, odds)
             moves[rows[late]], is_late[rows[late]] = best[late], True
         arena.step(tables, moves)
         if is_late.all():
@@ -352,6 +353,7 @@ def main() -> None:
     parser.add_argument("--counted", type=float, default=0.8, help="share of the deals whose last tricks are counted out by the engine")
     parser.add_argument("--count-from", type=int, default=Counting().start, help="from which trick on is counted, from 0; also in every measurement")
     parser.add_argument("--count-deals", type=int, default=Counting().deals)
+    parser.add_argument("--count-by-odds", type=int, choices=(0, 1), default=0, help="1: over the deals that the network's own reading of the hands holds for likely")
     parser.add_argument("--settled", type=float, default=100, help="the generation from which the rates fall")
     parser.add_argument("--clip", type=float, default=0.2)
     parser.add_argument("--target-kl", type=float, default=0.03)
@@ -437,7 +439,7 @@ def main() -> None:
 
     versions = folder / "versions"
     versions.mkdir(exist_ok=True)
-    how = Counting(args.count_from, args.count_deals)
+    how = Counting(args.count_from, args.count_deals, bool(args.count_by_odds))
 
     def note(**line) -> None:
         print(json.dumps(line, default=str), file=log, flush=True)
