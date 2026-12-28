@@ -44,6 +44,8 @@ function onTo(evening, isThere) {
   } finally { deal.free(); }
   throw new Error('the deal never comes there');
 }
+/** With this hand the network plays with the Gras-Sau, and somebody says Kontra. */
+const GRAS = { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'] };
 const RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 // Resi speaks first and plays with the Schellen-Sau, which Sepp has.
@@ -51,14 +53,14 @@ const RESI = { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK
 /** What is asked of you, each once. */
 const ASKED = {
   say: eveningOf(RUFSPIEL),
-  name: eveningOf({ ...RUFSPIEL, moves: [YES, NO, NO, NO] }),
+  name: eveningOf({ ...GRAS, moves: [YES, NO, NO, NO] }),
   kontra: eveningOf({ ...RESI, moves: RESI_PLAYS }),
   re: eveningOf({ ...RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA] }),
   tout: onTo(eveningOf({ ...SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA] }), ({ phase }, deal) => phase === 'tout' && deal.turn() === 0),
   card: onTo(eveningOf({ ...RESI, moves: RESI_PLAYS }), ({ phase, last }, deal) => phase === 'play' && last && deal.turn() === 0 && deal.choices().length > 2),
 };
 /** You have named your game, and somebody says Kontra a moment later. */
-const NAMED = onTo(eveningOf({ seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'] }), ({ game }) => game);
+const NAMED = onTo(eveningOf(GRAS), ({ game }) => game);
 /** Nobody plays, if you do not either. */
 const THROWN = eveningOf({ seat: 1, hands: ['E9 GO H9 S7 E7 EA GU H7', 'G9 GA S8 S10 EO G7 HO HA', 'EU G8 HU SA E10 G10 H8 HK', 'GK S9 SU SK E8 EK H10 SO'] });
 

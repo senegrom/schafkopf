@@ -1,9 +1,9 @@
 /** Plays whole deals in the built game, by touch or on a wide screen with a mouse, in the windows and engines that browser-harness.mjs opens. The game is
  * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
- * covered or has moved. With AGAIN=yes one of each kind in every deal, and in two deals every picture, one of them with a tip at each of your turns, has to
- * come again when the page is loaded again, the same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen
- * may tell who has the called Sau, and no tip either. At last one deal is played as it moves. The deals are played with one set of cards after another, and in
- * Safari's engine each with another than in Chrome.
+ * covered or has moved. With AGAIN=yes one of each kind in every deal, every picture of one deal, and every one in which you are asked for something of
+ * another that has a tip there each time, has to come again when the page is loaded again, the same in every point, and once more with the cards that you
+ * cannot see dealt otherwise: nothing on the screen may tell who has the called Sau, and no tip either. At last one deal is played as it moves. The deals are
+ * played with one set of cards after another, and in Safari's engine each with another than in Chrome.
  *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -26,7 +26,7 @@ const SILENCE = -1;
 // asked. That player also has the other three seats, and says no Kontra, so in two deals one of them has said it before the page is opened. In the last
 // three deals the small `network` has them, and says Kontra and Re by itself; and in two of these the large one gives you a tip at each of your turns, as
 // `help` has it.
-// With AGAIN=yes a `whole` deal is loaded again at every picture.
+// With AGAIN=yes a `whole` deal is loaded again at every picture, or with tips at every one in which you are asked: before each the two networks have to start.
 const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 const DEALS = {
@@ -334,7 +334,7 @@ async function settle({ page, press, evening }, show) {
 async function playStill(table) {
   const { page, kinds } = table, show = async kind => { kinds.add(kind); await photograph(table, kind); };
   for (let step = 0; step < 100; step++) {
-    const kind = await kindOf(page), isDue = table.whole || !kinds.has(kind), asked = await waitsFor(page), evening = await record(page);
+    const kind = await kindOf(page), asked = await waitsFor(page), isDue = !kinds.has(kind) || table.whole && Boolean(asked || !table.hasTips), evening = await record(page);
     await show(kind);
     if (evening.deal !== table.evening.deal) return;
     if (AGAIN && isDue) {
@@ -412,7 +412,7 @@ try {
   }
   if (!chosen.length) await check(`the deals together bring every picture${AGAIN ? `, ${others} of them also with other hidden cards` : ''}`, async () => {
     assert.deepEqual(KINDS.filter(kind => !kinds.has(kind)), []);
-    assert.ok(!AGAIN || others > 90 * WINDOWS.length);
+    assert.ok(!AGAIN || others > 75 * WINDOWS.length, `${others}`);
   });
 } finally {
   await site.close();
