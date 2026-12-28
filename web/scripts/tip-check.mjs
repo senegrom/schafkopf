@@ -1,7 +1,8 @@
 /** Tips in the built game, in Chrome, given by the network that it has. For every kind of decision, in both phones and on its side, a tip is what the strong
  * opponent would do there, and neither plays nor lifts anything; the time for Kontra stands while you look at one; the others move no later for it; and the
- * red button that comes where "Tipp" was takes no press at first. Where the network was measured to err too often there is no tip. Help is offered in the first
- * three deals, chosen in its sheet, and loads the network for whoever plays against simple opponents. The pictures are written to test-results/tips. */
+ * red button that comes where "Tipp" was takes no press at first, nor does what comes where somebody taps on the table. Where the network was measured to err
+ * too often there is no tip. Help is offered in the first three deals, chosen in its sheet, and loads the network for whoever plays against simple opponents.
+ * The pictures are written to test-results/tips. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,8 @@ const site = await serveSite({ async intercept(name) {
 } });
 const browser = await launchBrowser(), network = await networkInNode(), strong = strongBy(network), { signal } = new AbortController();
 const strongMove = evening => { const deal = dealOf(evening); return strong(deal, signal).finally(() => deal.free()); };
+/** Whether that is no tip because the network was measured to err too often there, or nobody could tell. */
+const isHeldBack = (evening, move) => { const deal = dealOf(evening), view = deal.view(), breaks = brokenBy(customsIn(view, deal.question()), move); deal.free(); return errsTooOften(breaks, worseIn('network'), view); };
 
 // ---- The deals: the hands by seat, from the one who speaks first, your seat, and what has been said and played.
 const PHONE = [390, 664], SIZES = [[320, 568], PHONE, [568, 268]], LAPTOP = [1280, 720];
@@ -92,7 +95,7 @@ async function open(evening, settings, { size = PHONE, context = null, isReady =
   page.on('console', message => { if (message.type() === 'error') page.wrong.push(message.text()); });
   await page.setViewport({ width: size[0], height: size[1], deviceScaleFactor: 2, isMobile: isPhone, hasTouch: isPhone });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
-  await beforeLoad(page, prepare, { evening, settings: { pace: 'flott', twice: true, opponent: 'klein', offered: 3, ...settings }, isCutOff });
+  await beforeLoad(page, prepare, { evening, settings: { pace: 'flott', twice: true, opponent: 'klein', offered: 3, offeredIn: null, ...settings }, isCutOff });
   await page.goto(site.url);
   await page.waitForSelector('main .hand button', { timeout: 60000 });
   if (isReady) await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 });
@@ -134,13 +137,20 @@ const placeOf = (move, what) => (isCard(move) ? cardButton(move) : move === NO ?
 
 try {
   for (const size of SIZES) await check(`a tip for everything that can be asked, at ${size.join(' x ')}: it is the strong opponent's move, and nothing is played or lifted by it`, async () => {
-    const context = await openContext(browser);
+    const context = await openContext(browser), without = [];
     for (const [what, evening] of Object.entries(ASKED)) {
       const page = await open(evening, { tips: 'wunsch', shares: true }, { size, context });
       await mayAsk(page);
       assert.deepEqual([await words(page, ASK), await count(page, '.flag')], [TIP, 0], what);
       const before = await record(page), move = await strongMove(before), place = placeOf(move, what);
       await tap(page, ASK);
+      if (isHeldBack(before, move)) {
+        await until(page, words => document.querySelector('main > .line').textContent === words, noTip({ missing: 'weak', part: 1 }), 10000);
+        assert.deepEqual([await count(page, '.flag'), await record(page), page.wrong], [0, before, []], what);
+        without.push(what);
+        await page.close();
+        continue;
+      }
       await says(page, MORE);
       assert.equal(await count(page, `${place} ${FLAG}`), 1, `${what}: the flag is on ${place}`);
       assert.equal(await count(page, FLAG), what === 'name' && move >= NAME + 13 ? 2 : 1, what);
@@ -164,6 +174,8 @@ try {
       assert.deepEqual(page.wrong, [], what);
       await page.close();
     }
+    // A Re and a late Tout come up so seldom that perhaps nobody could tell of a network how good its answer is.
+    assert.deepEqual(without.filter(what => !['re', 'tout'].includes(what)), []);
   });
 
   await check('the time for Kontra stands from the press to the answer, and with "immer" it begins as the tip is there', async () => {
@@ -219,6 +231,35 @@ try {
     assert.deepEqual(page.wrong, []);
   });
 
+  await check('whoever taps on the table to get on does not press what comes there with the last word of the others, and after a moment he can', async () => {
+    const context = await openContext(browser), first = await open(eveningOf(RESI), { tips: 'wunsch' }, { context });
+    await mayAsk(first);
+    const [x, y] = await middle(first, ASK);
+    await first.close();
+    for (const [tips, gap] of [['aus', 380], ['aus', 500], ['aus', 700], ['wunsch', 380], ['wunsch', 500], ['wunsch', 700]]) {
+      const page = await open(eveningOf(RESI), { tips, pace: 'ruhig', offered: 0 }, { context });
+      // At the same place again and again, until the button has come there and is hit.
+      const taps = await page.evaluate(async ({ x, y, gap }) => {
+        for (let taps = 1; taps < 60; taps++) {
+          const under = document.elementFromPoint(x, y);
+          under.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+          if (under.closest('.ask')) return taps;
+          await new Promise(done => setTimeout(done, gap));
+        }
+        return null;
+      }, { x, y, gap }), how = `tips ${tips}, a tap every ${gap} ms`;
+      assert.ok(taps > 1, `${how}: the button came under the finger`);
+      await wait(300);
+      assert.deepEqual([await count(page, 'dialog[open]'), await words(page, ASK), (await settingsOf(page)).offered], [0, tips === 'aus' ? HELP_OFFER : TIP, tips === 'aus' ? 1 : 0], how);
+      await wait(700);
+      await tap(page, ASK);
+      if (tips === 'aus') await page.waitForSelector(`dialog[open][aria-label="${HELP}"]`, { timeout: 5000 });
+      else await says(page, MORE);
+      assert.deepEqual(page.wrong, [], how);
+      await page.close();
+    }
+  });
+
   await check('with a tip at every question the others move no later than without', async () => {
     const context = await openContext(browser), runs = [];
     for (const tips of ['aus', 'immer']) {
@@ -254,18 +295,22 @@ try {
     const [without, always] = runs;
     assert.deepEqual(always.moves, without.moves);
     const later = without.gaps.map((gap, index) => (gap === null ? null : always.gaps[index] - gap)).filter(gap => gap !== null), mean = later.reduce((sum, ms) => sum + ms, 0) / later.length;
-    assert.ok(later.length > 15 && Math.abs(mean) < 40, `${later.map(ms => Math.round(ms))}`);
+    assert.ok(later.length > 15 && Math.abs(mean) < 40 && Math.max(...later) < 400, `${later.map(ms => Math.round(ms))}: on the whole, and none of them by itself`);
   });
 
-  await check('help is offered at the first question of three deals, and no more once somebody has looked at it', async () => {
+  await check('help is offered at the first question of three deals, whoever loads the page again, and no more once somebody has looked at it', async () => {
     const context = await openContext(browser), isOffered = async page => { await until(page, () => document.querySelector('footer.wide button'), null, 20000); return (await count(page, ASK)) > 0 && await words(page, ASK) === HELP_OFFER; };
-    for (const [offered, then] of [[undefined, 1], [2, 3]]) {
-      const page = await open(THROWN, { opponent: 'einfach', offered }, { context });
-      assert.equal(await isOffered(page), true, `after ${offered ?? 0} deals`);
+    for (const [offered, offeredIn] of [[undefined, undefined], [2, 11]]) {
+      const page = await open(THROWN, { opponent: 'einfach', offered, offeredIn }, { context }), now = (offered ?? 0) + 1, counted = async () => { const { offered, offeredIn } = await settingsOf(page); return [offered, offeredIn]; };
+      assert.deepEqual([await isOffered(page), await counted()], [true, [now, 12]], `after ${offered ?? 0} deals it is counted as soon as it is there`);
+      await page.reload();
+      await page.waitForSelector('main .hand button', { timeout: 60000 });
+      await page.evaluate(() => window.comeBack());
+      assert.deepEqual([await isOffered(page), await counted()], [true, [now, 12]], 'in the same deal it is there again, and counted once');
       await ownPress();
       await tap(page, LEFT);
       await until(page, () => JSON.parse(localStorage.getItem('schafkopf.table.v1')).deal > 12, null, 20000);
-      assert.deepEqual([(await settingsOf(page)).offered, await isOffered(page)], [then, then < 3], 'the next deal, in which you speak first');
+      assert.deepEqual([await isOffered(page), await counted()], now < 3 ? [true, [now + 1, 13]] : [false, [3, null]], 'the next deal, in which you speak first');
       assert.deepEqual(page.wrong, []);
       await page.close();
     }
@@ -387,7 +432,7 @@ try {
       await tap(page, choice);
       await wait(300);
       assert.deepEqual([await networkOf(page), page.workers().length], ['failed', 0]);
-      assert.equal(await words(page, 'dialog[open] .stands'), choice === NEVER ? '' : KI.failed());
+      assert.equal(await words(page, 'dialog[open] .stands'), choice === NEVER ? '' : KI.givenUp());
       await closeSheet(page);
     }
     await tap(page, ASK);

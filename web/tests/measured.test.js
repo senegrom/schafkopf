@@ -28,14 +28,14 @@ test('whatever a tip can break has its numbers for both networks of the page, an
   assert.equal(worseOf('constructor'.padEnd(64, '0')), null);
 });
 
-test('whole deals hold a tip back, or clear it, where they tell by two errors; else one position does; and what nobody could tell is none if much may be lost', () => {
+test('whole deals hold a tip back, or clear it, where they tell by two errors; else one position does; and where much may be lost for all that is known there is none', () => {
   const held = (play, ...positions) => isHeldBack({ play, positions });
   assert.deepEqual([held([-5, 2, 90]), held([-5, 2, 90], [8, 1])], [true, true], 'worse, whatever the positions say');
   assert.deepEqual([held([5, 2, 90]), held([5, 2, 90], [-8, 1])], [false, false], 'better, whatever they say');
   // As with the large network's own cards on a sure trick of its side: 1.5 errors better in whole deals, and 7 worse in a position.
   assert.deepEqual([held([4.86, 3.26, 144], [-5.86, .82]), held([4.86, 3.26, 144], [-1.5, .82]), held([4.86, 3.26, 144])], [true, false, false]);
   assert.deepEqual([held([-1, 1.4, 400]), held([-1, 1.4, 400], [2, 1], [-3, 1])], [false, true], 'one of several is enough');
-  assert.deepEqual([held([-1.88, 10.16, 64]), held([-1, 2.1, 300]), held([-.9, 2, 300]), held([1.88, 10.16, 64])], [true, true, false, false], 'more than five points may be lost by it');
+  assert.deepEqual([held([-1.88, 10.16, 64]), held([-1, 2.1, 300]), held([-.9, 2, 300]), held([1.88, 10.16, 64]), held([18, 23, 32]), held([48, 23, 32])], [true, true, false, true, true, false], 'whether it may be worse by more than five points, for all that is known');
   assert.equal(held(null), true, 'what hardly ever came up');
   assert.equal(held(null, [3, 1]), true);
   assert.deepEqual([held([0, 0, 40]), held([-20, 0, 2])], [false, true]);

@@ -52,9 +52,10 @@ what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, al
 In the page the engine stands at its side (`web/src/lib/advise.js`), for what a network that learns from payments alone does badly. It does not count, so
 from the fifth trick on the engine does (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the player knows, plays each to its end
 with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or
-keep one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it
-nothing and spares its partner. With all this the small one wins 3.3 points a deal against three of itself without it, 8.3 against three of the careful
-player, and the large one 8.7; and the large one wins 2.0 against three of the small one, give or take 0.4 each.
+keep one from his own, he does not; and of two trumps that are worth as much nobody throws the higher one away. With three trumps or fewer, or with four
+and no Ober, the network calls no Sau but says "Weiter", which costs it nothing and spares its partner. With all this the small one wins 3.3 points a deal
+against three of itself without it, 8.3 against three of the careful player, and the large one 8.7; and the large one wins 2.0 against three of the small
+one, give or take 0.4 each.
 
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
@@ -71,19 +72,24 @@ was played with last. Until they are there, and wherever they fail, the careful 
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe". A tip goes through the same advice as the
 moves of the strong opponents, with the engine at its side, and comes from the network that they play with; against the simple ones it is the small one's.
-It is made of what you know yourself and never of the other hands, it plays nothing, and nothing waits for it but your own time for Kontra. What stands
-behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie. Where the tip breaks a custom
-that everybody has who teaches the game (`web/src/lib/customs.js`), it says what is usual.
+It is made of what you know yourself and never of the other hands, and it plays nothing. Your own time for Kontra waits for it. The others are asked for
+their moves first, and wait at most until an answer is there that the network has begun: with the large one on a slow phone that may be half a second or more,
+where you play before your tip has come. What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however
+the other cards lie. Where the tip breaks a custom that everybody has who teaches the game (`web/src/lib/customs.js`), it says what is usual.
 
 A network that learned by playing against itself has habits that nobody would teach. So its tips were measured before the first one was shown
-(`web/scripts/measure-help.mjs`): 28 such customs are held against every move of whole deals that the network plays with itself, and against its tips in a
-hundred made-up positions, and wherever it moves otherwise both moves are played out. Mostly its own is worth as much. Where it is worth less, by more than
-two errors, the page gives no tip against the custom, up to the fourth trick; from the fifth on the engine counts. The whole deals decide that, and where
-they leave it open the positions do. Which customs these are stands in `web/src/lib/measured.js`, for each network by its checksum. A network that nobody
-has measured gives no tip against any custom, so whoever publishes another one measures it as well:
+(`web/scripts/measure-help.mjs`): 29 such customs are held against every move of whole deals that the network plays with itself, and against its tips in a
+hundred made-up positions, and wherever it moves otherwise both moves are played out. No custom says anything of a Re or a late Tout, nor of the game that
+somebody has to name who has said yes where the network would have passed; there its answer is held against the other one. Mostly its own is worth as much.
+
+Up to the fourth trick the page gives no such tip where whole deals say, by two errors, that the network's own move is worth less; where they do not tell,
+if it was worth less in one of the positions; nor where it may be worth less by more than five points for all that they tell. From the fifth trick on the
+engine counts. The numbers stand in `web/src/lib/measurements.js`, for each network by its checksum, and what follows from them in
+`web/src/lib/measured.js`. A network that nobody has measured gives no tip against any custom, so whoever publishes another one measures it as well:
 
 ```sh
-gh workflow run measure --ref the-branch     # GitHub's machines take some hours; what comes out worse has to be entered in web/src/lib/measured.js
+gh workflow run measure --ref the-branch                      # four parts, for which GitHub's machines take up to four hours
+cd web && node scripts/measure-help.mjs --enter found/*/help-measured.json     # what they have found goes into measurements.js
 ```
 
 ## Licence

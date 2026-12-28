@@ -1,16 +1,16 @@
 /** Plays whole deals in the built game, by touch or on a wide screen with a mouse, in the windows and engines that browser-harness.mjs opens. The game is
  * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
- * covered or has moved. With AGAIN=yes one of each kind in every deal, and in one deal every picture, has to come again when the page is loaded again, the
- * same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau, and no tip
- * either. At last one deal is played as it moves. The deals are played with one set of cards after another, and in Safari's engine each with another than in
- * Chrome.
+ * covered or has moved. With AGAIN=yes one of each kind in every deal, and in two deals every picture, one of them with a tip at each of your turns, has to
+ * come again when the page is loaded again, the same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen
+ * may tell who has the called Sau, and no tip either. At last one deal is played as it moves. The deals are played with one set of cards after another, and in
+ * Safari's engine each with another than in Chrome.
  *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { SETS } from '../src/cards/sets.js';
 import { RULES } from '../src/lib/settings.js';
-import { ALL_TRICKS, MORE, said as spoken, SAID, SETTINGS, TIP } from '../src/lib/words.de.js';
+import { ALL_TRICKS, MORE, noTip, said as spoken, SAID, SETTINGS, TIP } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, until, WEBKIT, WINDOWS } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
@@ -43,15 +43,17 @@ const DEALS = {
   re: { ...MY_RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA], says: { re: () => KONTRA } },
   tout: { ...MY_SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA], says: { re: () => NO, tout: (_, choices) => choices.find(move => move >= NAME) } },
   // You play with a Sau, and the network says Kontra.
-  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true, help: { tips: 'immer', shares: true } },
+  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true, help: { tips: 'immer', shares: true }, whole: true },
   // Sepp plays, the network says Kontra before the first card, and Re once it lies.
   'their-re': { seat: 0, hands: ['GO H10 S7 S10 E10 G10 GA H9', 'EK G7 H8 S9 E8 EA G8 GK', 'E7 EU HU SK G9 HK HA SO', 'E9 S8 SU SA EO GU H7 HO'], network: true },
   // You are bold with a Herz-Solo, and after the Kontra you are asked for a Tout.
   'their-kontra-solo': { seat: 2, hands: ['G7 G8 HK S10 E7 E10 G9 H9', 'E8 GK HU HA EK EA S7 S9', 'GO H7 SU SK GU H8 H10 SA', 'EO G10 S8 SO E9 EU GA HO'], network: true, help: { tips: 'immer' },
     says: { say: () => YES, name: () => NAME + 11, tout: () => NO } },
 };
-/** What the game itself shows, one picture after another; the deals together have to bring them all. */
-const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie'];
+/** What the game itself shows, one picture after another, and what stands behind a tip; the deals together have to bring them all. */
+const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie', 'more'];
+/** The one good reason why there is no tip where you have a choice. */
+const WEAK = noTip({ missing: 'weak', part: 1 });
 
 const chosen = process.argv.slice(2), names = Object.keys(DEALS).filter(name => !chosen.length || chosen.includes(name));
 const eveningOf = ({ seat, hands, moves = [] }) => ({ format: 1, rules: RULES, deal: 12, seat, totals: [-80, 120, -220, 180], cards: cards(hands.join(' ')), moves });
@@ -128,7 +130,7 @@ async function sitDown(size, name, { moves = false } = {}) {
   // What a move brings at once, as every no of the others, is over before the game is held again.
   const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
   const { says = {}, whole = false } = DEALS[name];
-  return { browser, page, phone, isThere, press, move, wrong, evening, says, whole, where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
+  return { browser, page, phone, isThere, press, move, wrong, evening, says, whole, hasTips: help?.tips === 'immer', where: `${name}-${size.join('x')}`, number: 0, kinds: new Set(), rows: null };
 }
 
 /** What kind of picture is on the screen. */
@@ -277,10 +279,21 @@ async function lookAround(table, show) {
   if (!before.equals(await points(table))) wrong.push(`${where}: the table is another after a look around`);
 }
 
-/** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. */
-async function lookBehind(table, show) {
-  const { page, press, wrong, where } = table;
-  if (await page.evaluate(() => document.querySelector('.ask button:not([aria-disabled])')?.textContent.trim()) !== MORE) return;
+/** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. In a deal with tips there is one wherever you
+ * have a choice, or a press says that the KI errs too often there: any other reason is a fault. */
+async function lookBehind(table, asked, show) {
+  const { page, press, wrong, where, hasTips } = table;
+  if (await page.evaluate(() => document.querySelector('.ask button:not([aria-disabled])')?.textContent.trim()) !== MORE) {
+    const deal = dealOf(await record(page)), { phase } = deal.view(), answers = deal.choices().filter(move => !isCard(move) || !['kontra', 're'].includes(phase));
+    if (!hasTips || !asked || asked === 'sheet' || answers.length < 2) return;
+    const line = () => page.$eval('main > .line', line => line.textContent), words = await line();
+    await press('.ask button');
+    const said = await line();
+    if (said !== WEAK) wrong.push(`${where}: no tip for ${phase}, and the line says "${said}"`);
+    // It says so for a moment only.
+    await until(page, words => document.querySelector('main > .line').textContent === words, words, 5000);
+    return;
+  }
   const before = await points(table);
   await press('.ask button');
   await show('more');
@@ -316,7 +329,7 @@ async function playStill(table) {
       await comesAgain(table, evening, 'loading again');
     }
     if (kind === 'bill') return settle(table, show);
-    await lookBehind(table, show);
+    await lookBehind(table, asked, show);
     if (kind === 'card' && kinds.has('full') && !kinds.has('last')) await lookAround(table, show);
     if (asked) await answer(table, asked, show);
     else await goOn(page);
