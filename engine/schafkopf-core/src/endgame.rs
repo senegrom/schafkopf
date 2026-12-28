@@ -3,10 +3,10 @@
 //! the others that are open. A few of the deals that fit all that its player knows are drawn, and each is played to its end by everybody at his
 //! best, with all hands open. Another card goes in place of the network's if over these deals it pays more.
 //!
-//! Nothing else is ever put in place of the large network's own choice. The small one has two rules of thumb beside it as well (`corrected`), since
-//! what pays the same is all one to a network that learns from payments alone, but not to whoever sees it: in every trick the last to play gives no
-//! Sau or Zehn away to the others while he has less to give, and keeps none from his own side. And whoever throws a trump away keeps the higher of
-//! two that are worth as much.
+//! So the engine helps the small network, which does not say who holds which card. For the large one, which does, `count` does more, and nothing else is
+//! ever put in place of its own choice. The small one has two rules of thumb beside it as well (`corrected`), since what pays the same is all one to a
+//! network that learns from payments alone, but not to whoever sees it: in every trick the last to play gives no Sau or Zehn away to the others while he
+//! has less to give, and keeps none from his own side. And whoever throws a trump away keeps the higher of two that are worth as much.
 
 use std::cmp::Reverse;
 
@@ -389,21 +389,22 @@ pub(crate) mod tests {
         );
     }
 
-    /// Every open card of a thousand deals as the one that a network likes best, and what counting makes of it. If this number changes, the strong
-    /// opponents play other cards than those they were measured with, and so do the tips.
+    /// Every open card of a thousand deals as the one that a network likes best, what counting makes of it, and what counting and the rules of thumb make of
+    /// it together. If one of these numbers changes, the opponents with the small network play other cards than those they were measured with.
     #[test]
     fn counting_at_the_table_always_gives_the_same_cards() {
-        let (mut sum, mut changed) = (0u64, 0);
+        let [mut by_counting, mut with_rules] = [(0u64, 0); 2];
         late(1_000, 0, |game, _| {
             let open: Vec<Card> = cards(game.legal() as u32).collect();
             for at in 0..open.len() {
                 let order: Vec<Card> = open[at..].iter().chain(&open[..at]).copied().collect();
-                let better = counted(game, &order);
-                sum = sum.wrapping_mul(0x0100_0000_01b3) ^ u64::from(better);
-                changed += u32::from(better != order[0]);
+                for ((sum, changed), better) in [(&mut by_counting, counted(game, &order)), (&mut with_rules, corrected(game, open[at]))] {
+                    *sum = sum.wrapping_mul(0x0100_0000_01b3) ^ u64::from(better);
+                    *changed += i32::from(better != open[at]);
+                }
             }
         });
-        assert_eq!((sum, changed), (9_021_915_057_127_972_208, 3_151));
+        assert_eq!((by_counting, with_rules), ((9_021_915_057_127_972_208, 3_151), (5_213_306_641_366_258_137, 5_613)));
     }
 
     #[test]
