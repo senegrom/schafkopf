@@ -152,11 +152,11 @@ function naming({ hand }, move, open) {
 /** @param {View} view @param {number[]} open @returns {Found} */
 function doubling({ hand, trumps, game, declarer, trick }, open) {
   // Your own first card may lie there already.
-  const own = trumps.filter(card => hand.includes(card) || trick?.cards[0] === card), isWenz = game?.kind === 'wenz';
+  const own = trumps.filter(card => hand.includes(card) || trick?.cards[0] === card);
   // The third highest of all, say, is as good as a trick for whoever has three: two smaller ones go under what is higher elsewhere.
   const good = own.filter(card => trumps.indexOf(card) < own.length).length;
   return {
-    kontra: !isWenz && good > 2 && { right: [KONTRA], among: open, who: declarer ?? 0 },
-    unsure: !good && (!isWenz || hand.filter(isSau).length < 2) && { right: [PASS], among: open },
+    kontra: good > 2 && { right: [KONTRA], among: open, who: declarer ?? 0 },
+    unsure: !good && (game?.kind !== 'wenz' || hand.filter(isSau).length < 2) && { right: [PASS], among: open },
   };
 }

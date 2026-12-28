@@ -144,7 +144,7 @@ test('a reason begins with "Warum:", says "du" to you, and is no more than a lin
   const all = SAID.filter(said => said.startsWith('Warum: ')), said = reason => loose(words.because(reason));
   assert.ok(all.length > 500);
   for (const one of all) assert.ok(one.endsWith('.') && one.length < 80 && !/\bSie\b|\bIhnen\b|\bIhr\b/.test(one), one);
-  assert.deepEqual([20, 21, 22, 23].map(card => said({ rule: 'fat', card: card - 8 })), ['deine Gras-Ober', 'dein Gras-König', 'deine Gras-Zehn', 'deine Gras-Sau'].map(own => `Warum: Bei der eigenen Sau ist ${own} gut aufgehoben.`));
+  assert.deepEqual([20, 21, 22, 23].map(card => said({ rule: 'fat', card: card - 8 })), ['deine Gras-Ober', 'dein Gras-König', 'deine Gras-Zehn', 'deine Gras-Sau'].map(own => `Warum: Bei der gerufenen Sau ist ${own} gut aufgehoben.`));
   assert.deepEqual([said({ rule: 'short', card: card('E9'), count: 1 }), said({ rule: 'short', card: card('S9'), count: 2 })], ['Warum: Von Eichel hast du nur 1 Karte, da bist du schnell frei.', 'Warum: Von Schellen hast du nur 2 Karten, da bist du schnell frei.']);
   assert.deepEqual([3, 4].map(count => said({ rule: 'weak', count })), ['Warum: Für ein Spiel fehlen dir Trümpfe.', 'Warum: Für ein Spiel fehlen dir hohe Trümpfe.']);
 });

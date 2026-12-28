@@ -34,6 +34,8 @@ const RESI_LEADS = { seat: 4, plays: 1, game: 'G', hand: 'EO HU H9 GA G7 EK S10 
 // Sepp plays, and has the trick with his Gras-Sau. You have none of the Sau that is called, nor of the Gras.
 const SEPP_TAKES = { seat: 4, plays: 2, game: 'E', hand: 'HA HU H8 E9 EK S9 S8 SK', played: 'GK GA G9' };
 const YOU_PLAY = { seat: 2, plays: 2, game: 'E', hand: 'GO HO EU SU H10 H7 SA E9', played: 'S8 SA S7 SK' };
+/** After three rounds of trumps nobody has one but you. */
+const ALL_OUT = { seat: 1, plays: 1, game: 'G', hand: 'EO GO HO EU H9 H8 G9 SA', played: 'EO H7 HK SU GO SO HU H10 HO GU HA E7' };
 const SOLO = { seat: 1, plays: 2, game: 'H-Solo', hand: 'HO SU EA E9 GK G8 S10 S7' }, WENZ = { seat: 1, plays: 2, game: 'Wenz', hand: 'GA G9 EK E8 H10 H7 S9 SO' };
 const speaks = (hand, more) => ({ seat: 1, asks: 'say', hand, ...more }), names = hand => ({ seat: 1, asks: 'name', hand }), kontra = (hand, more) => ({ seat: 4, plays: 1, game: 'E', asks: 'kontra', hand, ...more });
 
@@ -41,7 +43,7 @@ test('each rule is named by its sentence where the network keeps to it', () => {
   assert.equal(said(YOU_PLAY, 'H7 60, SU 35, E9 5'), 'Wer spielt, zieht Trumpf.');
   assert.equal(said({ seat: 1, plays: 1, game: 'Wenz', hand: 'EU SA S10 SK GA G10 E9 E8' }, 'EU 100'), 'Wer spielt, zieht Trumpf.', 'the highest Unter of a Wenz draws alone');
   assert.equal(said({ seat: 1, plays: 3, game: 'G', hand: 'EO HA H9 H8 GA E10 E7 SK' }, 'H8 100'), 'Wer mitspielt, zieht auch Trumpf.');
-  assert.equal(said({ seat: 1, plays: 1, game: 'G', hand: 'EO GO HO EU H9 H8 G9 SA', played: 'EO H7 HK SU GO SO HU H10 HO GU HA E7' }, 'SA 99, EU 1'), 'Die Gegner haben keinen Trumpf mehr, jetzt kommt Farbe.');
+  assert.equal(said(ALL_OUT, 'SA 99, EU 1'), 'Die Gegner haben keinen Trumpf mehr, jetzt kommt Farbe.');
   assert.equal(said({ seat: 3, plays: 1, game: 'E', hand: 'EU H7 E9 E8 GK G7 SA S10', played: 'H9 H8 EU HK' }, 'E9 70, E8 25, SA 5'), 'Wer nicht spielt, sucht die Sau. Dann zeigt sich, wer mitspielt.');
   assert.deepEqual([said({ seat: 1, plays: 3, game: 'G', hand: 'HO EU H10 H8 EK E8 S9 SA' }, 'SA 92, H8 8'), said(SOLO, 'GK 100')], Array(2).fill('Wer nicht spielt, kommt mit Farbe raus, nicht mit Trumpf.'));
   assert.equal(said(WENZ, 'GA 97, E8 3'), 'Im Wenz geht über eine Sau nur ein Unter.');
@@ -54,13 +56,13 @@ test('each rule is named by its sentence where the network keeps to it', () => {
   assert.deepEqual(['spiele', 'spiele spiele spiele'].map(before => said(speaks('EO GU HK H9 H7 EA E9 S8', { seat: 2, said: before }), 'Weiter 100')), ['Für einen Wenz fehlen dir Unter, für ein Solo Trümpfe.', 'Für ein Solo fehlen dir Trümpfe.']);
   assert.deepEqual([['EO HO EU SU HA H8 G9 S7', 'Ruf G'], ['EO GO HO EU SA S10 SK S8', 'Solo S']].map(([hand, game]) => said(speaks(hand), 'Spiele 100', { game })), ['Rufspiel', 'Solo'].map(game => `Das ist Trumpf genug für ein ${game}.`));
   assert.deepEqual([said(names('EO HO GU HA H8 G10 S9 S7'), 'Ruf G 96, Ruf S 4'), said(names('GO HK H8 EK E9 S9 S8 S7'), 'Ruf E 100')], ['Von Gras hast du nur 1 Karte, da bist du schnell frei.', 'Von Eichel hast du nur 2 Karten, da bist du schnell frei.']);
-  assert.deepEqual([said(names('EO GU SU HK H9 H7 S10 E7'), 'Ruf S 95, Ruf E 5'), said(names('EO HO EU H9 H8 EK G9 S8'), 'Ruf E 100')], ['Bei der eigenen Sau ist deine Schellen-Zehn gut aufgehoben.', 'Bei der eigenen Sau ist dein Eichel-König gut aufgehoben.']);
-  assert.equal(said(kontra('EO GO HO EU GU H9 S8 S7'), 'Kontra 97, Nein 3'), 'Deine hohen Trümpfe fehlen Resi.');
+  assert.deepEqual([said(names('EO GU SU HK H9 H7 S10 E7'), 'Ruf S 95, Ruf E 5'), said(names('EO HO EU H9 H8 EK G9 S8'), 'Ruf E 100')], ['Bei der gerufenen Sau ist deine Schellen-Zehn gut aufgehoben.', 'Bei der gerufenen Sau ist dein Eichel-König gut aufgehoben.']);
+  assert.deepEqual([said(kontra('EO GO HO EU GU H9 S8 S7'), 'Kontra 97, Nein 3'), said(kontra('EU GU HU EA E9 GK G9 S8', { plays: 2, game: 'Wenz' }), 'Kontra 100')], ['Resi', 'Sepp'].map(who => `Deine hohen Trümpfe fehlen ${who}.`));
   assert.equal(said(kontra('SO H9 H7 E10 EK GK S8 S7'), 'Nein 100'), 'Für ein Kontra fehlen dir sichere Trumpfstiche.');
 });
 
 test('of a rule that the tip breaks nothing is said, nor where counting has decided, where no rule has anything to say or there is no choice about it', () => {
-  assert.equal(said(YOU_PLAY, 'E9 95, H7 5'), null);
+  assert.deepEqual([said(YOU_PLAY, 'E9 95, H7 5'), said(ALL_OUT, 'EU 100')], [null, null], 'where there is no trump left to be drawn neither');
   assert.equal(said(YOU_PLAY, 'H7 100', { by: 'counted', alone: card('GO') }), null);
   assert.equal(said(kontra('EO GO H7 GK G9 S9 S8 S7'), 'Nein 100'), null, 'two sure tricks are a matter of taste');
   assert.equal(said({ seat: 1, plays: 1, game: 'G', asks: 're', kontra: 2, hand: 'EO GO HO EU H9 H8 G9 SA' }, 'Kontra 100'), null, 'nobody teaches when to say Re');
@@ -70,6 +72,8 @@ test('of a rule that the tip breaks nothing is said, nor where counting has deci
 test('a rule is the network\'s own from nine tenths on, of what it gives to the moves that the rule is about', () => {
   const DRAWS = 'Wer spielt, zieht Trumpf.', HOME = 'Nach dir kommt keiner mehr, da ist die Herz-Sau sicher daheim.';
   assert.deepEqual(['H7 90, E9 10', 'H7 45, SU 45, E9 10', 'H7 89.9, E9 10.1', 'H7 60, E9 40'].map(says => said(YOU_PLAY, says)), [DRAWS, DRAWS, null, null]);
+  // In whole thousandths, as a deal that is kept has them: 899 of 998.
+  assert.equal(said({ seat: 1, plays: 1, game: 'G', hand: 'EO HO EU HU HK H8 G9 S7' }, 'H8 89.95, G9 5.09, S7 4.96'), DRAWS);
   // With which card one takes the trick is a matter of those that take it, whatever is given to the others.
   assert.deepEqual(['HA 50, H8 5, E9 45', 'HA 50, H8 6, E9 44'].map(says => said(SEPP_TAKES, says)), [HOME, null]);
   // A game that has no Sau to call is no matter of which one is called.

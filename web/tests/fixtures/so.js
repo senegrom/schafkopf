@@ -52,7 +52,7 @@ const SENTENCES = [
     const { suit: called } = gameOf(move - NAME), lengths = [0, 1, 3].map(of => plain(hand, of)).filter(cards => cards.length && !cards.some(card => rank(card) === 7)).map(cards => cards.length);
     return name === SUITS[called] && Number(count) === plain(hand, called).length && Math.min(...lengths) === Number(count) && Number(count) < 3;
   }],
-  [/^Bei der eigenen Sau ist (deine?) (.+) gut aufgehoben\.$/, ({ move, hands: [hand] }, article, name) => {
+  [/^Bei der gerufenen Sau ist (deine?) (.+) gut aufgehoben\.$/, ({ move, hands: [hand] }, article, name) => {
     const card = Math.max(...plain(hand, gameOf(move - NAME).suit));
     return name === cardName(card) && points(card) > 3 && (article === 'dein') === (rank(card) === 5);
   }],
