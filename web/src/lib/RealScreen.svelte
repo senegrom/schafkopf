@@ -111,7 +111,7 @@
       {#if picture.who.length}<div class="who">{#each picture.who as one (one.id)}<div><Button words={one.words} flag={one.flag} onpress={() => press(one)} /></div>{/each}</div>{/if}
     {/if}
   </section>
-  <div class="mine" class:aside={picture.zone === 'keys'}>
+  <div class="mine" class:aside={picture.zone === 'keys' || picture.zone === 'games' && now.asks?.place !== 0}>
     <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || !isYours} onlift={on.lift} onplay={on.tap} onclosed={on.tap} />
   </div>
   <footer>
@@ -158,7 +158,7 @@
   .zone > :global(.keys) { margin: auto; }
   /* Where it goes on beyond its edge a shadow lies there, as in a sheet. */
   .zone > :global(.list) { overflow: auto; overscroll-behavior: contain; padding: 2px 3px; border: 1px solid var(--edge-quiet); border-radius: 12px; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
-    linear-gradient(#000b, transparent) 0 1px / 100% 12px, linear-gradient(transparent, #000b) 0 calc(100% - 1px) / 100% 12px, var(--sheet); background-repeat: no-repeat; background-attachment: local, local, scroll, scroll, local; }
+    linear-gradient(#000b, transparent) top / 100% 12px, linear-gradient(transparent, #000b) bottom / 100% 12px, var(--sheet); background-repeat: no-repeat; background-attachment: local, local, scroll, scroll, local; }
   .says { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; align-items: safe center; width: 100%; max-width: 560px; margin-inline: auto; font-size: min(1rem, 4.7vw); line-height: 1.3; }
   .zone > :global(.says.list) { padding: 8px 12px; }
   .says > div:last-child { flex: 1; min-width: 0; }
@@ -171,8 +171,10 @@
 
   .who { --under-flag: calc(var(--flags) / 2 + 1px); flex: none; display: flex; flex-wrap: wrap; gap: 8px 6px; width: 100%; max-width: 560px; margin: auto auto 2px; padding-inline: 4px; }
   .who > div { flex: 1 1 30%; }
+  /* The row above is only 8 away. */
+  .who > div:nth-child(n + 4) { --above: 7px; }
 
-  footer { --under-flag: calc(var(--flags) / 2 + 1px); --size-button: min(.9375rem, 4.4vw); --button-inner: 2px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; min-height: calc(var(--foot-high) + env(safe-area-inset-bottom, 0px));
+  footer { --under-flag: calc(var(--flags) / 2 + 1px); --size-button: min(.9375rem, 4.4vw, 14.5px); --button-inner: 2px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; min-height: calc(var(--foot-high) + env(safe-area-inset-bottom, 0px));
     padding: 6px max(6px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
   /* The place of a button that is not there now is as high, and the others stay where they are. */
   footer > div { display: grid; align-self: stretch; align-content: center; }
@@ -188,19 +190,27 @@
     footer { --size-button: min(1.0625rem, max(15px, 2.4vh)); }
   }
 
+  /* Where the page is enlarged as well the hand gives its place to the cards to tap on and to the games. */
+  @media (max-width: 307.98px) { .aside, .real:has(:global(.naming)) > .mine { display: none; } }
+
   /* On its side: the four at the left, the buttons at the right, and the line in the bar. While a card of somebody else is told the hand gives its place to the cards to tap on, or they would have none. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .real { grid-template: auto minmax(0, 1fr) auto / min(19vw, 116px) minmax(0, 1fr) auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+    .real { grid-template: auto minmax(0, 1fr) auto / min(18.7vw, 128px) minmax(0, 1fr) auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
     .real > :global(header) { grid-area: 1 / 1 / 2 / 4; margin-inline: calc(-1 * env(safe-area-inset-left, 0px)) calc(-1 * env(safe-area-inset-right, 0px)); }
     .real > :global(.places) { grid-area: 2 / 1 / 4 / 2; }
     .line { display: none; }
+    .zone > :global(.keys.list) { padding-block: 1px; }
     .zone { grid-area: 2 / 2; }
     .real:has(> .aside) .zone { grid-area: 2 / 2 / 4 / 3; }
     .aside { display: none; }
-    .mine { --card: min((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - min(19vw, 116px) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high)); grid-area: 3 / 2; }
+    .mine { --card: min((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - min(18.7vw, 128px) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high)); grid-area: 3 / 2; }
     .who { flex-wrap: nowrap; }
     .who > div { flex: 1 1 0; }
-    footer { grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); grid-template: repeat(4, minmax(0, 64px)) / minmax(0, 1fr); align-content: end; gap: 2px; width: calc(var(--buttons) + 16px); min-height: 0; padding: 2px 8px calc(4px + env(safe-area-inset-bottom, 0px)); background: none; }
+    footer { --one: 64px; grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); grid-template: repeat(4, minmax(0, var(--one))) / minmax(0, 1fr); align-content: end; gap: 2px; width: calc(var(--buttons) + 16px); min-height: 0; padding: 2px 8px calc(4px + env(safe-area-inset-bottom, 0px)); background: none; }
     .after { grid-template-columns: 1fr; }
+  }
+  /* On whole points, or the words on a flag are blurred. */
+  @supports (width: round(down, 1px, 2px)) {
+    @media (max-height: 500.98px) and (orientation: landscape) { footer { --one: round(down, min(64px, (var(--high) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 56px) / 4), 2px); } }
   }
 </style>

@@ -31,16 +31,16 @@
 <style>
   ul { --size-name: min(.9375rem, 4.2vw); --size-tag: min(.8125rem, 3.75vw); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, var(--wide)); margin-inline: auto; padding: 4px 4px 0; }
   li { min-width: 0; }
-  .seat { display: grid; grid-template: auto minmax(1.15em, auto) 28px / minmax(0, 1fr) auto; align-content: space-between; width: 100%; min-height: 64px; padding: 2px 4px 3px; border: 1px solid var(--edge-quiet); border-radius: 10px; background: var(--felt-deep); text-align: left; white-space: nowrap;
+  .seat { display: grid; grid-template: auto minmax(1.15em, auto) 28px / minmax(0, 1fr) auto; align-content: space-between; width: 100%; min-height: 64px; padding: 2px 4px 3px; border: 1px solid var(--edge-quiet); border-radius: 8px; background: var(--felt-deep); text-align: left; white-space: nowrap;
     line-height: 1.15; transition: border-color .15s, box-shadow .15s; }
   .next .seat { border-color: var(--gold-words); box-shadow: 0 0 0 1.5px var(--gold-words); }
   strong { font-size: var(--size-name); font-weight: 700; }
-  .seat > :global(.tricks) { align-self: center; }
+  .seat > :global(.tricks) { --size-tag: min(.75rem, 3.4vw); align-self: center; }
   .tag { grid-column: 1 / -1; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
   /* The place of the card is there before it comes. */
-  .laid { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .laid { grid-column: 1 / -1; display: flex; align-items: end; justify-content: center; gap: 4px; }
   i { width: min(54px, 76%); height: 24px; font-size: min(17px, 4.7vw); animation: come .16s ease-out; }
-  b { color: var(--gold-words); font-size: var(--size-tag); }
+  b { color: var(--gold-words); font-size: var(--size-tag); line-height: 24px; }
   .old i { opacity: .5; }
   .changed i { border-radius: 6px; outline: 3px solid var(--blue); outline-offset: 1px; }
   button { cursor: pointer; }
@@ -50,8 +50,12 @@
   @media (min-width: 761px) and (min-height: 501px) {
     ul { --size-name: min(1.125rem, max(16px, 2.6vh)); --size-tag: min(1rem, max(14px, 2.3vh)); gap: 16px; padding: 8px 16px 0; }
     .seat { grid-template-rows: auto minmax(1.15em, auto) 34px; min-height: 78px; padding-inline: 10px; }
-    i { width: 64px; height: 32px; font-size: 20px; }
+    i { width: 64px; height: 30px; font-size: 20px; }
+    b { line-height: 30px; }
+    .seat > :global(.tricks) { --size-tag: min(1rem, max(14px, 2.3vh)); }
   }
+  /* Where the page is enlarged there is room for the number of the tricks alone. */
+  @media (max-width: 307.98px) { .seat { padding-inline: 5px; } .seat > :global(.tricks i) { display: none; } }
   /* On its side they stand below each other at the left, each with his card at the right of his name. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     ul { --size-name: min(1rem, max(14px, 2.3vw)); --size-tag: min(.875rem, max(11.5px, 1.9vw)); grid-template: repeat(4, minmax(0, 1fr)) / minmax(0, 1fr); gap: 3px; height: 100%; padding: 4px 0 4px 4px; }
@@ -61,7 +65,8 @@
     .tag:not(:empty) { justify-self: start; }
     .seat:has(.tag:not(:empty)) > :global(.tricks) { display: none; }
     .tag:empty { display: none; }
-    .laid { grid-area: 1 / 2 / 3 / 3; flex-direction: column; justify-content: end; gap: 1px; padding-bottom: 2px; line-height: 1; }
+    .laid { grid-area: 1 / 2 / 3 / 3; flex-direction: column; justify-content: end; align-items: center; gap: 4px; padding-bottom: 2px; }
+    b { line-height: 1; }
     i { width: 40px; font-size: 13.5px; }
   }
   @keyframes come { from { opacity: 0; transform: scale(.8); } }

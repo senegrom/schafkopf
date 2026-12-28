@@ -75,7 +75,7 @@
   }
   @media (orientation: portrait) {
     @container table (max-height: 240px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 25px; padding: 6px; } }
-    @container table (max-height: 230px) { .naming { --sign: 19px; } }
+    @container table (max-height: 236px) { .naming { --sign: 19px; } }
   }
 
   /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. A flag lies within its button there, in place of
@@ -91,6 +91,14 @@
     .wenz button + button { grid-row: 2; grid-column: 16 / -1; }
     .sauen button { grid-row: 2; grid-column: span 5; }
     .sauen i { width: var(--sign); height: var(--sign); }
+    /* Beside the four at the real table there is less width: the Tout has as much as a finger needs, and the longest name the rest. */
+    @container table (max-width: 340px) {
+      .naming { display: flex; flex-wrap: wrap; width: 100cqw; margin-left: -50cqw; padding: 7px; }
+      .solo button, .wenz button { flex: 1 1 calc(20% - 4.8px); order: 1; }
+      .wenz button { order: 2; }
+      .sauen button { flex: 1 1 calc((100% - 63px) / 3); order: 3; }
+      .wenz button + button { flex: 0 0 44px; order: 4; }
+    }
     @container table (max-height: 116px) { .naming { --row: 44px; --middle: 44px; --sau: 44px; --sign: 18px; padding: 7px; } }
   }
 </style>

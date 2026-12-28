@@ -67,7 +67,7 @@
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }
     .scale { margin: 6px 0 8px; }
     dl { line-height: 1.4; }
-    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
+    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: min(1em, 4.6cqw); }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
     li > span:first-child { text-align: left; }
     .heading > span:first-child { grid-column: 3; text-align: right; }

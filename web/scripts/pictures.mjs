@@ -31,17 +31,17 @@ const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'more', 't
 const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
 
 /** Pictures in which each of these parts has the same place, in one window and one size of the words: whatever can be pressed in the settings, with each of the opponents;
- * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side the hand comes and goes there. */
+ * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side, and where the page is enlarged, the hand comes and goes there. */
 const isOff = name => !THERE[name].settings.realTips;
 const STILL = [
   { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
-  ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main :is(header, .places > li, .line, .zone, .mine, footer > div)', onItsSide: 'main :is(header, .places > li, footer > div)' })),
+  ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;
   if (!still) return [];
-  const all = await page.evaluate(({ parts, onItsSide = parts }) => [...document.querySelectorAll(innerHeight < 501 && innerWidth > innerHeight ? onItsSide : parts)].map(one => { const { x, y } = one.getBoundingClientRect(); return { x, y, words: one.textContent.trim().slice(0, 40) }; }), still);
+  const all = await page.evaluate(({ parts, onItsSide = parts }) => [...document.querySelectorAll(innerWidth < 308 || innerHeight < 501 && innerWidth > innerHeight ? onItsSide : parts)].map(one => { const { x, y } = one.getBoundingClientRect(); return { x, y, words: one.textContent.trim().slice(0, 40) }; }), still);
   if (!places.has(place)) places.set(place, [name, all]);
   const [first, before] = places.get(place), others = all.filter(({ x, y }, at) => !before[at] || Math.hypot(x - before[at].x, y - before[at].y) > .5);
   return others.length || all.length !== before.length ? [`${others.length} of ${all.length} parts are not where they are in ${first}, "${others[0]?.words}" for one is ${others[0]?.y.toFixed(1)} from the top`] : [];
