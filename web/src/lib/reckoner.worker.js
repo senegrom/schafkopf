@@ -2,7 +2,7 @@
  * question after another: what each open card comes to at one step of a deal that is over. */
 import init, { Review } from '../wasm/schafkopf.js';
 
-/** After so many positions a step is given up, and there is no answer to it. It is seldom so much, and only from the first trick on. */
+/** After so many positions a step is given up, and there is no answer to it. That happens with one of some 250 cards of the first trick, and with none later. */
 const MOST = 20_000_000;
 const ready = init();
 
