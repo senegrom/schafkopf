@@ -23,10 +23,10 @@
   import { moreOf, moveOf } from './screen.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
-  // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, and `network` how it stands with
-  // the opponents that are chosen; `on` holds what every press leads to, with the engine's numbers for cards and games.
-  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, saved = true, note = '', on }: {
-    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; note?: string;
+  // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, `network` how it stands with the
+  // opponents that are chosen, and `ki` with whoever gives the tips; `on` holds what every press leads to, with the engine's numbers for cards and games.
+  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, ki = { state: 'off', part: 0 }, saved = true, note = '', on }: {
+    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
       tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void;
@@ -88,7 +88,7 @@
 {#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} flags={flagsOfGames} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
-<main class="screen" class:help={picture.help} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} bind:this={screen}>
+<main class="screen" class:help={picture.help} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} onhurry={hurry} />
   <p class="line">{picture.line}</p>
@@ -105,7 +105,7 @@
 {#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} totals={now.totals} ontricks={() => on.sheet('tricks')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
 {#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'help'}<HelpSheet {settings} {network} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price' && held.real && on.real}<PriceSheet real={held.real} on={on.real} onclose={() => on.sheet(null)} />{/if}

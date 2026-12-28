@@ -98,13 +98,17 @@ export class MadeUpDeal {
   }
 
   /** The engine alone knows better than a network. */
-  counted(move) { this.#use(); return move; }
-  /** Every game is open after a yes. Too thin is a hand without an Ober. */
+  counted([first]) { this.#use(); return first; }
+  corrected(move) { this.#use(); return move; }
+  /** Every game is open after a yes. */
   ifYes() {
     this.#use();
-    if (this.#phase !== 'say') return null;
-    const isThin = this.#holder === null && !this.#hands[this.#turn].some(card => (card & 7) === OBER);
-    return { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(NAMES.includes(move - NAME))), thin: isThin };
+    return this.#phase === 'say' ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(NAMES.includes(move - NAME))) } : null;
+  }
+  /** Too thin is a hand without an Ober. */
+  isThin() {
+    this.#use();
+    return this.#phase === 'say' && this.#holder === null && !this.#hands[this.#turn].some(card => (card & 7) === OBER);
   }
   /** Whoever names a game was asked before whether he plays. */
   beforeYes() {

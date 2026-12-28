@@ -9,7 +9,7 @@ import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-compon
 const face = await svelteModule('<script>let { card = null } = $props();</script><u data-card={card}></u>');
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
 const Screen = await load('Screen.svelte'), on = new Proxy({}, { get: () => () => {} });
-const drawn = ({ state, held, picture, hand, settings, network, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, saved, note, on } }).body;
+const drawn = ({ state, held, picture, hand, settings, network, ki, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, ki, saved, note, on } }).body;
 const dialog = html => html.slice(html.indexOf('<dialog')), sheet = name => dialog(drawn(pictures[name]));
 /** The sheet for real cards with this on it. */
 const drawnWith = real => dialog(drawn({ ...REAL.price, held: { ...REAL.price.held, real } }));

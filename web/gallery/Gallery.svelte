@@ -19,7 +19,7 @@
 {#if name === 'cards'}
   <Cards set={setOf(cards)} size={Number(asked.get('size'))} />
 {:else if shown}
-  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} saved={shown.saved} note={shown.note} {on} />
+  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} ki={shown.ki} saved={shown.saved} note={shown.note} {on} />
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>

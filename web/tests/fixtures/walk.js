@@ -1,9 +1,9 @@
 /** The session with everything that can happen to it in any order: time passes, you act, tap, open sheets, leave the page and come back to it, load it
- * again or open it twice; the players answer at once, late, in the wrong order or not at all. So does the network, which plays for the others and gives you
- * tips: it comes and goes, tips are switched on and off, and you ask for one at any time. After each step the rules hold that must never break, and in the
- * end the game still goes on. An evening's number is all its chance, so one that fails can be played again. */
+ * again or open it twice; the players answer at once, late, in the wrong order or not at all. So do the networks, the small one that plays for the others and
+ * the large one that does too, or gives you tips: they come and go, tips are switched on and off, and you ask for one at any time. After each step the rules
+ * hold that must never break, and in the end the game still goes on. An evening's number is all its chance, so one that fails can be played again. */
 import assert from 'node:assert/strict';
-import { strong } from '../../src/lib/players.js';
+import { helped, strong } from '../../src/lib/players.js';
 import { moveOf, show } from '../../src/lib/screen.js';
 import { settled } from './clock.js';
 import { assertSaved, chance, HELD, sitDown } from './evening.js';
@@ -17,8 +17,6 @@ const FOLLOWS = {
   thrown: ['dealt'], bill: ['dealt'],
 };
 const isCard = move => move < 32, byNumber = (a, b) => a - b;
-/** Customs about which something is to be said in the made-up deals: in some evenings the network breaks them to its harm. */
-const CUSTOMS = ['passes', 'plays', 'calls', 'says Kontra', 'says no to Kontra', 'the player draws', 'leads a plain suit', 'leads a plain suit against one alone', 'takes as the last', 'says no to Re'];
 /** How much of a deal has been heard and seen. */
 const told = ({ view }) => view.said.length + 4 * view.won.reduce((sum, won) => sum + won, 0) + (view.trick?.cards.filter(card => card !== null).length ?? 0);
 const isQuestion = ({ view }) => ['kontra', 're'].includes(view.phase);
@@ -59,20 +57,22 @@ export async function walk(clock, evening, seen, Deal) {
     thinking.push({ resolve, reject, signal, move: move(deal) });
   });
   const mixed = (deal, signal) => (random() < 0.5 ? quick(deal) : slow(deal, signal));
-  /** The network of the page plays, the large or the small one, unless the simple ones are chosen. */
-  const network = page => (deal, signal) => (page.settings.opponent === 'einfach' ? quick(deal) : strong(page.network)(deal, signal));
+  /** The networks of the page play, the large or the small one, unless the simple opponents are chosen. */
+  const network = ({ settings, network, small }) => (deal, signal) => ({ gross: strong(network), klein: helped(small), einfach: quick })[settings.opponent](deal, signal);
   const players = [1, 2, 3].map(() => pick([quick, quick, mixed, slow, network, network]));
 
   /** Opens a window. Its first picture has nothing before it. */
   async function open() {
-    const mine = { settings: { opponent: 'klein' }, network: new MadeUpNetwork(pick(['ready', 'ready', 'ready', 'ready', 'loading', 'failed']), { isDeaf: evening % 4 === 0 }) };
+    const [large, small] = [1, 2].map(() => new MadeUpNetwork(pick(['ready', 'ready', 'ready', 'ready', 'loading', 'failed']), { isDeaf: evening % 4 === 0 }));
+    const mine = { settings: { opponent: 'klein' }, network: large, small };
     let page = null;
-    page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? network(mine) : player))], network: mine.network, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), worse: evening % 5 ? [] : CUSTOMS, Deal,
+    page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? (deal, signal) => network(mine)(deal, signal) : player))], network: large, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal,
       onChange: held(state => { if (page) watch(page, state); }), onTip: held(onTip) });
-    Object.assign(page, { held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), asks: { at: page.state.at, open: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false, loads: 'network' });
+    Object.assign(page, { small, held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), asks: { at: page.state.at, open: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false });
     mine.settings = page.settings;
     page.settings.opponent = 'klein';
     pages.push(page);
+    serve(page);
     return page;
   }
 
@@ -148,6 +148,7 @@ export async function walk(clock, evening, seen, Deal) {
     const { state } = page, { advice, game, facts, hand } = tip, isCovered = page.asks?.at === state.at && !answers(state).length, open = isCovered ? page.asks.open : answers(state);
     assert.ok(page.isOpen !== false && !page.told.length, 'nobody is told who does not play here any more');
     assert.equal(tip.at, state.at, 'for this position');
+    if (tip.missing === 'passed') assert.equal(state.view.phase, 'name');
     if (tip.state !== 'there') { count(`tip ${tip.missing ?? tip.state}`); return; }
     count('tip there');
     if (page.isOwner) tipped.add(page.saved.cards.join());
@@ -156,8 +157,8 @@ export async function walk(clock, evening, seen, Deal) {
     for (const { move, shares, by, alone } of game ? [advice, game] : [advice]) {
       assert.deepEqual([shares.some(share => share.move === move), shares[0].move], [true, alone]);
       assert.ok(Math.abs(shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
-      // Whoever names a game with a hand on which the network would have passed is told no Tout.
-      if (by === 'passed') { count('tip after a wrong yes'); assert.ok(state.view.phase === 'name' && move < 47); } else assert.equal(by === 'ki', move === alone);
+      assert.equal(by === 'ki', move === alone);
+      if (by !== 'ki') assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 3, 'nothing but counting puts another card in place of the network\'s');
     }
     assert.ok(tip.second === null || tip.second === advice.shares[1].move && advice.by === 'ki');
     assert.deepEqual(advice.shares.map(({ move }) => move).toSorted(byNumber), open.toSorted(byNumber));
@@ -185,18 +186,20 @@ export async function walk(clock, evening, seen, Deal) {
     return undefined;
   }
 
-  /** What the settings of the page need of its network: none, or this one, for which the other has to go. */
-  function serve(page) {
-    const { settings: { tips, opponent }, network } = page, needed = tips === 'aus' && opponent === 'einfach' ? null : opponent === 'gross' ? 'large' : 'network';
-    if (!needed) network.stand('off');
-    else if (network.status.state === 'off' || page.loads !== needed) network.stand('loading', 0);
-    page.loads = needed;
+  /** What the settings of the page need of its networks: the large one for tips and for the strong opponents, and the small one for those in the middle. */
+  function serve({ settings: { tips, opponent }, network, small }) {
+    for (const [one, isNeeded] of [[network, tips !== 'aus' || opponent === 'gross'], [small, opponent === 'klein']]) {
+      if (!isNeeded) one.stand('off');
+      else if (one.status.state === 'off') one.stand('loading', 0);
+    }
   }
 
   const alive = () => pages.filter(page => page.isOpen && !page.told.includes('conflict'));
+  /** The questions that wait for an answer of either network. */
+  const waiting = ({ network, small }) => [...network.left, ...small.left];
   /** Nobody is waited for, neither you nor one of the others. */
-  const isIdle = ({ state: { choices, stage }, held, network }) => !choices.length && !held.size && stage !== 'bill'
-    && ![...thinking, ...network.left.filter(({ rank }) => rank === 0)].some(({ signal }) => !signal.aborted);
+  const isIdle = page => !page.state.choices.length && !page.held.size && page.state.stage !== 'bill'
+    && ![...thinking, ...waiting(page).filter(({ rank }) => rank === 0)].some(({ signal }) => !signal.aborted);
   const acts = {
     async time(page, ms = pick(page.state.window !== null && asked(page).length ? [1500, 7400, 7400] : [50, 300, 700, 1500, 6200])) {
       // The time of a held game stands still. Several windows live by one clock.
@@ -250,7 +253,7 @@ export async function walk(clock, evening, seen, Deal) {
       for (const reason of reasons) page.session.hold(reason, false);
     },
     answer() {
-      const tips = alive().flatMap(asked), all = [...thinking, ...pages.flatMap(({ network }) => network.left)];
+      const tips = alive().flatMap(asked), all = [...thinking, ...pages.flatMap(waiting)];
       if (!all.length) return;
       const one = pick(tips.length && random() < 0.5 ? tips : all), { signal } = one, hasFailed = random() < 0.15;
       if (signal.aborted) count('late answer');
@@ -302,20 +305,20 @@ export async function walk(clock, evening, seen, Deal) {
       serve(page);
     },
     opponents(page) {
-      const { settings: { opponent, tips } } = page, [question] = asked(page), next = pick(['gross', 'klein', 'einfach'].filter(other => other !== opponent));
-      page.settings.opponent = next;
+      const { settings: { opponent } } = page, [question] = asked(page);
+      page.settings.opponent = pick(['gross', 'klein', 'einfach'].filter(other => other !== opponent));
       serve(page);
       page.look();
-      if (!question || tips === 'aus') return;
-      const isOther = next === 'gross' || opponent === 'gross';
-      count(isOther ? 'other network' : 'simple');
-      assert.equal(asked(page).includes(question), !isOther, 'your tip needs its network, and not the opponents');
+      if (!question) return;
+      count('other opponents');
+      assert.ok(asked(page).includes(question), 'your tip needs its network, whoever the opponents are');
     },
-    network({ network }) {
-      const { state, part } = network.status;
+    network(page) {
+      const network = pick([page.network, page.small]), { state, part } = network.status, before = asked(page)[0];
       if (state === 'loading') network.stand(...pick([['ready'], ['ready'], ['ready'], ['loading', Math.min(.99, part + .2)], ['failed']]));
       else if (state === 'failed') network.stand('loading', 0);
       else if (state === 'ready' && random() < 0.1) network.stand('failed');
+      if (before && network === page.small) assert.equal(asked(page)[0], before, 'a tip has nothing to do with the small network');
     },
   };
   const OFTEN = [...Array(6).fill('time'), ...Array(5).fill('choose'), ...Array(5).fill('answer'), 'hurry', 'hold', 'hold', 'release', 'release', 'next', 'restart', 'reload', 'window', 'news', 'want', 'want', 'tips', 'opponents', 'network', 'network'];
@@ -364,7 +367,7 @@ export async function walk(clock, evening, seen, Deal) {
   for (let step = 0; page.state.deal < deal + 2; step += 1) {
     assert.ok(step < 2000, `it goes on from ${page.state.stage}, ${page.state.view.phase}`);
     for (const { resolve, move: answer } of thinking.splice(0)) resolve(answer);
-    for (const question of page.network.left) question.say({ [any(question.open)]: 1 });
+    for (const question of waiting(page)) question.say({ [any(question.open)]: 1 });
     await settled();
     await acts.time(page, 3200);
     if (page.state.choices.length) acts.choose(page);

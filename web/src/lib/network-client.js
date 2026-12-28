@@ -1,5 +1,6 @@
-/** The network that is chosen, for whoever asks it: a worker loads it and answers one question after another. What waits, waits here, so that a question
- * which nobody needs any more never reaches the worker. The table is asked for first, then a tip, then a deal that is over. */
+/** A network, for whoever asks it: a worker loads it and answers one question after another. What waits, waits here, so that a question which nobody needs any
+ * more never reaches the worker. The table is asked for first, then a tip, then a deal that is over. The page has one of these for each of its networks
+ * (networks.js). */
 import { FILES } from '../../network/files.js';
 import { deadline } from './awake.js';
 
@@ -7,8 +8,9 @@ import { deadline } from './awake.js';
  * @typedef {import('./types.ts').Question} Question
  * @typedef {import('./types.ts').Missing} Missing
  * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one
+ * @typedef {import('./types.ts').Answer} Answer
  * A question, and whoever waits for its answer.
- * @typedef {{ asked: Question, rank: number, id: number, take: (ratings: Float32Array) => void, fail: (missing: Missing, why: string) => void }} Asking */
+ * @typedef {{ asked: Question, rank: number, id: number, take: (answer: Answer) => void, fail: (missing: Missing, why: string) => void }} Asking */
 
 /** An answer after so long is none. A phone needs a second or so for a large network. */
 const PATIENCE = 5000;
@@ -66,7 +68,7 @@ export class NetworkClient {
     return this.#status;
   }
 
-  /** Loads this network, unless it is there or on its way. Another one is let go first: a phone has hardly room for two.
+  /** Loads this network, unless it is there or on its way. Another one that was loaded here is let go first.
    * @param {Name} name */
   start(name) {
     if (this.#worker && this.#name === name) return;
@@ -108,10 +110,10 @@ export class NetworkClient {
     this.#begin();
   }
 
-  /** What the network says of all moves, a number each and the highest for the best. Whoever has no answer gets an Error with `missing`, at once while the
-   * network is not there. One that has failed is tried again by the first question after its time.
-   * @param {Question} asked @param {import('./types.ts').How} how @returns {Promise<Float32Array>} */
-  ratings(asked, { rank, signal }) {
+  /** What the network says of all moves, a number each and the highest for the best, and the large one also of the other hands. Whoever has no answer gets an Error
+   * with `missing`, at once while the network is not there. One that has failed is tried again by the first question after its time.
+   * @param {Question} asked @param {import('./types.ts').How} how @returns {Promise<Answer>} */
+  answer(asked, { rank, signal }) {
     if (signal.aborted) return Promise.reject(none('dropped', 'Nobody needs the answer'));
     if (this.#failedAt !== null && Date.now() - this.#failedAt > Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST)) this.#begin();
     const { state } = this.#status;
@@ -121,7 +123,7 @@ export class NetworkClient {
       /** @type {Asking} */
       const one = {
         asked, rank, id: 0,
-        take: ratings => { settled(); resolve(ratings); },
+        take: answer => { settled(); resolve(answer); },
         fail: (missing, why) => { settled(); reject(none(missing, why)); },
       };
       // What the worker has begun it brings to its end, but for nobody.
@@ -154,25 +156,25 @@ export class NetworkClient {
   #hear(data) {
     if (data.loading !== undefined) {
       this.#listen();
-      this.#say('loading', data.loading, data.size ?? this.#status.size);
+      this.#say('loading', data.loading);
     } else if (data.ready) {
       clearInterval(this.#silence);
-      this.#say('ready', 1, 0);
+      this.#say('ready', 1);
     } else if (data.failed !== undefined) this.#fail(data.failed);
-    else if (data.id === this.#running?.id) this.#answer(data);
+    else if (data.id === this.#running?.id) this.#take(data);
     // It has only now done with a question that was given up, and begins with this one: what that took is not to make this one late.
     else if (this.#running) this.#giveTime();
   }
 
-  /** @param {{ ratings: Float32Array, error?: string }} data */
-  #answer({ ratings, error }) {
+  /** @param {Answer & { error?: string }} data */
+  #take({ ratings, hands, error }) {
     const one = this.#running;
     if (!one) return;
     if (error !== undefined) return this.#miss('failed', error);
     if (best(ratings, one.asked.mask) < 0) return this.#miss('failed', 'It rates no open move');
     this.#late = this.#failures = 0;
     this.#free();
-    one.take(ratings);
+    one.take({ ratings, hands });
     this.#next();
   }
 
@@ -218,11 +220,11 @@ export class NetworkClient {
     for (const one of all) one.fail(missing, why);
   }
 
-  /** @param {NetworkStatus['state']} state @param {number} part @param {number} [size] */
-  #say(state, part, size) {
-    const { state: before, part: had, size: known } = this.#status;
-    if (state === before && Math.floor(part * 100) === Math.floor(had * 100) && size === known) return;
-    this.#status = size === undefined ? { state, part } : { state, part, size };
+  /** @param {NetworkStatus['state']} state @param {number} part */
+  #say(state, part) {
+    const { state: before, part: had } = this.#status;
+    if (state === before && Math.floor(part * 100) === Math.floor(had * 100)) return;
+    this.#status = { state, part };
     this.#onStatus(this.#status);
   }
 }

@@ -1,36 +1,27 @@
-/** What the KI would do for whoever has the turn: the opponents who are strong ask it for their moves, and you for your tip. */
+/** What the KI would do for whoever has the turn: the strong opponents ask it for their moves, and you for your tip. */
 import { shares } from './shares.js';
 
-/** @typedef {import('./types.ts').Question} Question */
+/** @typedef {import('./types.ts').Question} Question
+ * @typedef {(asked: Question) => Promise<import('./types.ts').Answer>} Asked what a network says */
 
-// The engine's moves: "Weiter", "Ich spiele", the three games with a called Sau, and from this one on up to Kontra each game as a Tout.
-const PASS = 32, PLAY = 33, RUFE = [34, 35, 36], TOUT = 47, KONTRA = 57;
-const isTout = (/** @type {number} */ move) => move >= TOUT && move < KONTRA;
+// The engine's "Weiter".
+const PASS = 32;
 
-/** The network with the engine at its side, for what it does and nobody at a table would. It learned from payments alone, without counting. So with hardly
- * a trump it calls a Sau, which brings it nothing more than "Weiter" and vexes whoever has her: where the engine finds a hand too thin for that, the
- * network says first what it would name, and passes if it is a Rufspiel. And on every card the engine has the last word: it counts in the last tricks, and
- * gives no points to the wrong side for nothing. A game with a hand on which it passes it has never had to name, and would mostly make it a Tout: whoever
- * has said yes to it all the same is told the best of the others. Where the network has no answer, there is no advice either.
- * @param {(asked: Question) => Promise<Float32Array>} ratings @param {import('./types.ts').Seen} seen @returns {Promise<import('./types.ts').Advice>} */
-export async function advise(ratings, seen) {
-  const rated = async (/** @type {Question} */ asked) => {
-    // Whoever is asked may keep what he is given, as a worker does.
-    const mask = asked.mask.slice();
-    return shares(await ratings(asked), mask);
-  };
-  const said = await rated(seen.question()), [{ move: alone }] = said;
-  const after = alone === PLAY ? seen.ifYes() : null;
-  if (after?.thin) {
-    const [{ move: game }] = await rated(after);
-    if (RUFE.includes(game)) return { move: PASS, shares: said, by: 'thin', alone };
-  }
+/** What a network says of the open moves, the one that it is most for first, and what it says of the other hands, if anything.
+ * @param {Asked} answer @param {Question} asked */
+export async function ranked(answer, asked) {
+  // Whoever is asked may keep what he is given, as a worker does.
+  const mask = asked.mask.slice(), { ratings, hands } = await answer(asked);
+  return { all: shares(ratings, mask), hands };
+}
+
+/** The large network's own first choice. One thing alone can put another move in its place: in the last tricks, which it does not count, the engine does, over
+ * deals that are likely by what the network says of the other hands (`Deal.counted`). A game with a hand on which it passes it has never had to name, so whoever
+ * has said yes to that all the same gets no advice. Nor is there any where the network has no answer.
+ * @param {Asked} answer @param {import('./types.ts').Asks} seen @returns {ReturnType<import('./types.ts').Advise>} */
+export async function advise(answer, seen) {
   const before = seen.beforeYes();
-  if (before && (await rated(before))[0].move === PASS) {
-    const left = said.find(({ move }) => !isTout(move));
-    if (!left) throw Object.assign(new Error('It would have passed, and has nothing else to name'), { missing: 'weak' });
-    return { move: left.move, shares: said, by: 'passed', alone };
-  }
-  const move = seen.counted(alone);
-  return { move, shares: said, by: move === alone ? 'ki' : 'counted', alone };
+  if (before && (await ranked(answer, before)).all[0].move === PASS) throw Object.assign(new Error('It would have passed with this hand, and has never learned to name a game with it'), { missing: 'passed' });
+  const { all, hands } = await ranked(answer, seen.question()), order = all.map(({ move }) => move), [alone] = order, move = seen.counted(order, hands);
+  return { move, shares: all, by: move === alone ? 'ki' : 'counted', alone, hands };
 }

@@ -1,9 +1,9 @@
 /** Plays whole deals in the built game, by touch or on a wide screen with a mouse, in the windows and engines that browser-harness.mjs opens. The game is
  * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
- * covered or has moved. With AGAIN=yes one of each kind in every deal, and in two deals every picture, one of them with a tip at each of your turns, has to
- * come again when the page is loaded again, the same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen
- * may tell who has the called Sau, and no tip either. At last one deal is played as it moves. The deals are played with one set of cards after another, and in
- * Safari's engine each with another than in Chrome.
+ * covered or has moved. With AGAIN=yes one of each kind in every deal, every picture of one deal, and every one in which you are asked for something of
+ * another that has a tip there each time, has to come again when the page is loaded again, the same in every point, and once more with the cards that you
+ * cannot see dealt otherwise: nothing on the screen may tell who has the called Sau, and no tip either. At last one deal is played as it moves. The deals are
+ * played with one set of cards after another, and in Safari's engine each with another than in Chrome.
  *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -24,8 +24,9 @@ const SILENCE = -1;
 
 // The hands by seat, from the one who speaks first, and your seat among them. You play as the engine's own player would, but for `says`, by what is
 // asked. That player also has the other three seats, and says no Kontra, so in two deals one of them has said it before the page is opened. In the last
-// three deals the `network` has them, and says Kontra and Re by itself; and in two of these it gives you a tip at each of your turns, as `help` has it.
-// With AGAIN=yes a `whole` deal is loaded again at every picture.
+// three deals the small `network` has them, and says Kontra and Re by itself; and in two of these the large one gives you a tip at each of your turns, as
+// `help` has it.
+// With AGAIN=yes a `whole` deal is loaded again at every picture, or with tips at every one in which you are asked: before each the two networks have to start.
 const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 const DEALS = {
@@ -52,8 +53,8 @@ const DEALS = {
 };
 /** What the game itself shows, one picture after another, and what stands behind a tip; the deals together have to bring them all. */
 const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie', 'more'];
-/** The one good reason why there is no tip where you have a choice. */
-const WEAK = noTip({ missing: 'weak', part: 1 });
+/** The one good reason why there is no tip where you have a choice: you name a game with a hand on which the KI would have passed. The line says so for a moment. */
+const PASSED = noTip({ missing: 'passed', part: 1 });
 
 const chosen = process.argv.slice(2), names = Object.keys(DEALS).filter(name => !chosen.length || chosen.includes(name));
 const eveningOf = ({ seat, hands, moves = [] }) => ({ format: 1, rules: RULES, deal: 12, seat, totals: [-80, 120, -220, 180], cards: cards(hands.join(' ')), moves });
@@ -105,11 +106,11 @@ function prepare({ evening, settings, font, moves }) {
 /** Lets the game go on to its next picture, without waiting for a pause, or until a press brings that one. */
 const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurries), hurries);
 /** Until the tip is there, where one comes: a moment after the picture that it is about, which it belongs to. As long as it is on its way the button is faint
- * with the words that it has behind it, or says that it was asked for; and where none comes it is faint with its first ones. */
-const isAdvised = page => until(page, ([tip, more]) => {
+ * with the words that it has behind it, or says that it was asked for; and where none comes it is faint with its first ones, and the line has said why. */
+const isAdvised = page => until(page, ([tip, more, passed]) => {
   const button = document.querySelector('.ask button'), words = button?.textContent.trim();
-  return !button || (button.hasAttribute('aria-disabled') ? words !== more : !words.startsWith(tip));
-}, [TIP, MORE], 20000);
+  return (!button || (button.hasAttribute('aria-disabled') ? words !== more : !words.startsWith(tip))) && document.querySelector('main > .line')?.textContent !== passed;
+}, [TIP, MORE, PASSED], 20000);
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
@@ -118,12 +119,12 @@ async function sitDown(size, name, { moves = false } = {}) {
   const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
-  // The network is there before anybody moves, so that a deal is the same in every run.
+  // The networks are there before anybody moves, so that a deal is the same in every run.
   const isThere = async () => {
     await page.waitForSelector(CARDS_THERE);
     if (!network) return;
-    await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 }).catch(async error => {
-      throw new Error(`the network is "${await page.$eval('main', main => main.dataset.network)}" after a minute, and the page has said ${JSON.stringify(wrong)}`, { cause: error });
+    await page.waitForSelector(`main[data-network="ready"]${help ? '[data-ki="ready"]' : ''}`, { timeout: 60000 }).catch(async error => {
+      throw new Error(`the networks are "${await page.$eval('main', ({ dataset }) => [dataset.network, dataset.ki])}" after a minute, and the page has said ${JSON.stringify(wrong)}`, { cause: error });
     });
     await isAdvised(page);
   };
@@ -292,7 +293,7 @@ async function lookAround(table, show) {
 }
 
 /** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. In a deal with tips there is one wherever you
- * have a choice, or a press says that the KI errs too often there: any other reason is a fault. */
+ * have a choice, or you name a game and a press says that the KI would have passed: any other reason is a fault. */
 async function lookBehind(table, asked, show) {
   const { page, press, wrong, where, hasTips } = table;
   // Where the bare table was the button takes no press for a moment after a tap there, and every pause was ended by one.
@@ -302,7 +303,8 @@ async function lookBehind(table, asked, show) {
     if (!hasTips || !asked || asked === 'sheet' || answers.length < 2) return;
     const line = () => page.$eval('main > .line', line => line.textContent), words = await line();
     await press('.ask button');
-    await until(page, weak => document.querySelector('main > .line').textContent === weak, WEAK, 1000).catch(async () => wrong.push(`${where}: no tip for ${phase}, and the line says "${await line()}"`));
+    if (phase !== 'name') wrong.push(`${where}: no tip for ${phase}`);
+    await until(page, passed => document.querySelector('main > .line').textContent === passed, PASSED, 1000).catch(async () => wrong.push(`${where}: no tip for ${phase}, and the line says "${await line()}"`));
     // It says so for a moment only.
     await until(page, words => document.querySelector('main > .line').textContent === words, words, 5000);
     return;
@@ -332,7 +334,7 @@ async function settle({ page, press, evening }, show) {
 async function playStill(table) {
   const { page, kinds } = table, show = async kind => { kinds.add(kind); await photograph(table, kind); };
   for (let step = 0; step < 100; step++) {
-    const kind = await kindOf(page), isDue = table.whole || !kinds.has(kind), asked = await waitsFor(page), evening = await record(page);
+    const kind = await kindOf(page), asked = await waitsFor(page), isDue = !kinds.has(kind) || table.whole && Boolean(asked || !table.hasTips), evening = await record(page);
     await show(kind);
     if (evening.deal !== table.evening.deal) return;
     if (AGAIN && isDue) {
@@ -410,7 +412,7 @@ try {
   }
   if (!chosen.length) await check(`the deals together bring every picture${AGAIN ? `, ${others} of them also with other hidden cards` : ''}`, async () => {
     assert.deepEqual(KINDS.filter(kind => !kinds.has(kind)), []);
-    assert.ok(!AGAIN || others > 90 * WINDOWS.length);
+    assert.ok(!AGAIN || others > 75 * WINDOWS.length, `${others}`);
   });
 } finally {
   await site.close();

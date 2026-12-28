@@ -13,9 +13,9 @@
   let { settings, network = { state: 'off', part: 0 }, saved = true, help = false, waits = false, note = '', onpace, onhelp, oncards, onopponent, onrestart, onupdate, onclose }:
     { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; help?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; onhelp: () => void;
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
-  // Beside simple opponents a network may be there for the tips alone.
-  let theirs = $derived(settings.opponent === 'einfach' ? 'off' : network.state);
-  let stands = $derived(theirs === 'loading' ? STRONG.loading(network.part) : theirs === 'failed' ? STRONG.failed() : settings.opponent === 'gross' ? '' : STRONG.costs(FILES.large.bytes));
+  // Whoever has tips has what the strong ones need already.
+  let isPaid = $derived(settings.opponent === 'gross' || settings.tips !== 'aus');
+  let stands = $derived(network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? STRONG.failed() : isPaid ? '' : STRONG.costs(FILES.large.bytes));
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau, in one small picture, as the others of a set come only when it is chosen.

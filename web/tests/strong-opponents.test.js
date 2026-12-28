@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { NetworkClient } from '../src/lib/network-client.js';
-import { opponents, strong } from '../src/lib/players.js';
+import { helped, opponents, strong } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
@@ -13,7 +13,7 @@ globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
 
 /** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
  * every move is noted with its time. */
-async function evening(t, workers, { chosen = () => 'klein', seed = 3 } = {}) {
+async function evening(t, workers, { chosen = () => 'klein', name = 'network', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
   const network = new NetworkClient(({ state }) => states.push(state), () => {
@@ -22,9 +22,9 @@ async function evening(t, workers, { chosen = () => 'klein', seed = 3 } = {}) {
     if (next instanceof Error) throw next;
     return made.at(-1);
   });
-  network.start('network');
+  network.start(name);
   await settled();
-  const opponent = opponents(chosen, strong(network));
+  const opponent = opponents(chosen, { gross: strong(network), klein: helped(network) });
   const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
   let known = '';
   const pass = async ms => {
@@ -53,16 +53,24 @@ function theirs({ saved }, answer) {
   return made;
 }
 
-test('the network is asked for every move of the three, once for each of them, also where a single one is open, and the engine counts the last tricks', async t => {
-  let counted = 0;
-  for (const seed of [3, 4, 5, 6]) {
-    const { page, made, states, pass } = await evening(t, [{}], { seed });
-    while (page.state.stage !== 'bill') await pass(20);
+for (const kind of ['gross', 'klein']) test(`the network is asked for every move of the three, once for each of them, also where a single one is open, and the engine counts the last tricks: ${kind}`, async t => {
+  // The highest of all games, a Solo-Tout, is over with the first trick that somebody else takes, and then there is nothing left to be counted: so the large
+  // network plays here with some hands and not with others, by the sum of their numbers, and names the lowest game that it may.
+  const wants = planes => planes.subarray(0, 32).reduce((sum, isHis, card) => sum + (isHis ? card : 0), 0) % 3 === 0;
+  const lowest = (open, planes) => (open[33] ? (wants(planes) ? 33 : 32) : open.indexOf(1) < 32 ? last(open.slice(0, 32)) : open.indexOf(1)), rate = kind === 'klein' ? last : lowest;
+  let counted = 0, deals = 0;
+  for (let seed = 3; seed < 23; seed++) {
+    const { page, made, states, pass } = await evening(t, [{ rate }], { seed, chosen: () => kind, name: kind === 'gross' ? 'large' : 'network' });
+    while (page.state.stage !== 'bill' && page.state.deal === 1) await pass(20);
+    // Nobody has played the first one.
+    if (page.state.deal > 1) { page.session.dispose(); t.mock.restoreAll(); continue; }
     let doubts = 0;
     const all = theirs(page, deal => {
-      const move = last([...deal.question().mask]), better = deal.counted(move);
-      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the network. And whoever names it is asked again whether he plays.
-      if (move === 33 && deal.ifYes().thin || deal.beforeYes()) doubts++;
+      const { mask, planes } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), move = rate([...mask], planes);
+      // Of the rest it says the same, so that the lowest number comes next, and of each card that it is as likely in any hand.
+      const better = kind === 'gross' ? deal.counted([move, ...open.filter(other => other !== move)], new Float32Array(96)) : deal.corrected(move);
+      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the small network. And whoever names it is asked again whether he plays.
+      if (kind === 'klein' && move === 33 && deal.isThin() || deal.beforeYes()) doubts++;
       if (better !== move) counted++;
       return better;
     });
@@ -71,8 +79,9 @@ test('the network is asked for every move of the three, once for each of them, a
     assert.deepEqual([made.length, made[0].asked, states], [1, all.length + doubts, ['loading', 'ready']]);
     page.session.dispose();
     t.mock.restoreAll();
+    deals += 1;
   }
-  assert.ok(counted > 0, 'some of the cards are the engine\'s');
+  assert.ok(counted > 0 && deals > 5, `${counted} of the cards are the engine's, in ${deals} deals`);
 });
 
 test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
@@ -163,7 +172,7 @@ test('whatever kept it from starting, it is tried again after a minute, after tw
   const pass = async minutes => {
     for (let turn = 0; turn < 6 * minutes; turn++) {
       clock.pass(10000);
-      network.ratings({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }, { rank: 0, signal: new AbortController().signal }).catch(() => {});
+      network.answer({ planes: new Uint8Array(1), mask: Uint8Array.of(1) }, { rank: 0, signal: new AbortController().signal }).catch(() => {});
       await settled();
     }
   };

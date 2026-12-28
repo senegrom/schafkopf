@@ -17,7 +17,6 @@ more planes than a network learned from, always at the end: it sees the first on
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -133,8 +132,7 @@ def main() -> None:
             (args.web / files[what]["url"]).unlink(missing_ok=True)
         name = f"{what}-{hashlib.sha256(data).hexdigest()[:12]}.{ending}"
         (folder / name).write_bytes(data)
-        # What travels is said before it is loaded: the page's host sends every file compressed.
-        files[what] = {"url": f"network/{name}", "bytes": len(data), "travels": len(gzip.compress(data)), "sha256": hashlib.sha256(data).hexdigest()}
+        files[what] = {"url": f"network/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     known = learned_from(whole)
     files[args.name] |= {"whole": len(whole), "planes": known, "moves": ACTIONS}
     listed.write_text(HEAD + "export const FILES = " + json.dumps(files, indent=2) + ";\n", encoding="utf-8", newline="\n")

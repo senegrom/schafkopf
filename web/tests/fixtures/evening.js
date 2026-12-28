@@ -27,9 +27,9 @@ export function chance(seed) {
 }
 
 /** Opens the page in one window, which may be hidden behind others. `shown` holds every picture and when it came, and `records` what was saved then,
- * which has to be that picture. Session, adviser and network are put together as the page does it, and `tips` holds every tip and when it was told; `worse`
- * are the customs that the network breaks to its harm. */
-export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', worse = [], network = new MadeUpNetwork(), random = chance(7), onChange = () => {}, onTip = () => {}, rules = RULES, Deal = MadeUpDeal, isHidden = false } = {}) {
+ * which has to be that picture. Session, adviser and network are put together as the page does it: `network` is the one that gives the tips, and `tips` holds
+ * every tip and when it was told. */
+export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', network = new MadeUpNetwork(), random = chance(7), onChange = () => {}, onTip = () => {}, rules = RULES, Deal = MadeUpDeal, isHidden = false } = {}) {
   const storage = site.window(), shown = [], records = [], told = [], tips = [];
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
@@ -47,7 +47,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     /** Nobody plays here any more. */
     close() { page.session?.dispose(); page.adviser.drop(); },
   };
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => page.settings.tips, worse: () => worse, onChange(tip) {
+  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.answer(asked, how), seen), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
     page.tip = tip;
     tips.push({ at: clock.now, tip });
     onTip(tip, page);

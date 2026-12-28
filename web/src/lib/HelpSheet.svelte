@@ -1,37 +1,26 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { FILES } from '../../network/files.js';
   import type { NetworkStatus, Settings } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
   import { DONE, GUIDE, HELP, KI, PRICE, REAL_TABLE, SHARES, TIPS, TIPS_WHEN, TWICE } from './words.de.js';
 
   // What helps you to play: when the KI gives a tip, whether it says how sure it is, and how a card is played. All of it holds at once, also in the middle
-  // of a trick. Below the tips stands how it is with the KI until that is there; the line keeps its place while it is empty. And here is the way to the bill for a
-  // game with real cards.
-  let { settings, network = { state: 'off', part: 0 }, ontips, onshares, ontwice, onprice, onguide, onclose }:
-    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onprice: () => void; onguide: () => void; onclose: () => void } = $props();
+  // of a trick. Below the tips stands what they cost, unless the strong opponents need the same already; and once they are chosen how it is with the KI, `ki`,
+  // until that is there. The line keeps its place while it is empty. And here is the way to the bill for a game with real cards.
+  let { settings, ki = { state: 'off', part: 0 }, ontips, onshares, ontwice, onprice, onguide, onclose }:
+    { settings: Omit<Settings, 'rules'>; ki?: NetworkStatus; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onprice: () => void; onguide: () => void; onclose: () => void } = $props();
 
   let isOn = $derived(settings.tips !== 'aus');
-  let isLoading = $derived(isOn && network.state === 'loading');
-  // Whoever has just asked for a download is told first how large it is, for long enough to read it.
-  const FIRST = 4000;
-  let isFirst = $state(false), wasLoading = untrack(() => isLoading);
-  $effect.pre(() => {
-    const begins = isLoading && !wasLoading;
-    wasLoading = isLoading;
-    if (!begins) return;
-    isFirst = true;
-    const read = setTimeout(() => { isFirst = false; }, FIRST);
-    return () => { clearTimeout(read); isFirst = false; };
-  });
   const failed = ({ isGivenUp }: NetworkStatus) => (isGivenUp ? KI.givenUp() : KI.failed());
-  let stands = $derived(isLoading ? (network.size && (isFirst || network.part < .01) ? KI.first(Math.ceil(network.size)) : KI.loading(network.part)) : isOn && network.state === 'failed' ? failed(network) : '');
+  let stands = $derived(!isOn ? (settings.opponent === 'gross' ? '' : KI.costs(FILES.large.bytes)) : ki.state === 'loading' ? KI.loading(ki.part) : ki.state === 'failed' ? failed(ki) : '');
 
   // Only what comes of it is heard, and not every percent on the way.
-  let told = $state(''), before = untrack(() => network.state);
+  let told = $state(''), before = untrack(() => ki.state);
   $effect.pre(() => {
-    const { state } = network;
-    if (state !== before) told = !isOn ? '' : state === 'ready' ? KI.ready() : state === 'failed' ? failed(network) : '';
+    const { state } = ki;
+    if (state !== before) told = state === 'ready' ? KI.ready() : state === 'failed' ? failed(ki) : '';
     before = state;
   });
 </script>
