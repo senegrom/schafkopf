@@ -64,7 +64,8 @@ while (!(await isOver()) && Date.now() < end) {
     await shot('more');
     await pressed('^Fertig$');
   }
-  if (await pressed('^(Weiter|Nein)$')) { await wait(700); continue; }
+  // Beside the word may stand how much the KI is for it.
+  if (await pressed('^(Weiter|Nein)( |$)')) { await wait(700); continue; }
   const cards = () => page.$$eval('main .hand button', all => all.length), before = await cards();
   for (let i = 0; i < before && (await cards()) === before && !(await isOver()); i++) {
     const card = (await page.$$('main .hand button'))[i];
