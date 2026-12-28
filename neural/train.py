@@ -32,7 +32,7 @@ from torch.nn import functional as F
 
 from .arena import ACTIONS, CARDS, CAREFUL, ENGINE, LED, NAMES, NETWORK, ORACLE, PLANES, PLAY, Arena
 from .card import RUNS, GiveWay, Guard, memory, only_one, own_memory, too_little_memory, who_wants_the_card
-from .matches import Place, duel, earlier, meeting
+from .matches import Counting, Place, duel, earlier, meeting
 from .model import SHAPES, Combined, read, save, shape_of
 from .recorded import Asked, Recorded
 
@@ -99,16 +99,20 @@ class Store:
 
 
 @torch.no_grad()
-def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, pushed: float, trace: float, guard: Guard) -> Rollout:
+def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, pushed: float, counted: float, how: Counting, trace: float, guard: Guard) -> Rollout:
     """Plays `deals` deals with the network at every seat. In a share of them, `led`, the plain player speaks and names in its place, so
     that there are always games to learn the play of the cards from, even when it has just learned that passing costs nothing.
 
     In a share of the others, `pushed`, somebody says that he plays as soon as he may, whatever his cards are. Else nobody would ever have to
-    name a game with a hand on which the network passes, and it would not know how. That word was not its own, so nothing is learned from it."""
+    name a game with a hand on which the network passes, and it would not know how. That word was not its own, so nothing is learned from it.
+
+    And in a share of all of them, `counted`, the engine counts the last tricks out for all four, as it does in the page (`how`). Nothing is learned
+    from those cards either. What comes before them is learned for endings that are played well, and is paid without the chance of one that is not."""
     chance = np.random.default_rng(seed)
     is_led = chance.random(deals) < led
     kinds = np.where(is_led[:, None], LED, NETWORK).repeat(4, 1)
     push = torch.from_numpy(np.where(~is_led & (chance.random(deals) < pushed), chance.integers(4, size=deals), -1)).cuda()
+    is_counted = chance.random(deals) < counted
     arena = Arena(deals, seed, kinds)
     course = []
     store.take()
@@ -124,15 +128,25 @@ def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, pu
         is_pushed = (push[table] == seat) & (legal[:, PLAY] > 0)
         push[table] = torch.where(is_pushed, -1, push[table])
         action = torch.where(is_pushed, PLAY, (logits + gumbel).argmax(-1))
-        arena.step(tables, action.cpu().numpy())
+        moves, is_late = action.cpu().numpy().astype(np.uint8), np.zeros(len(tables), bool)
+        if len(rows := np.flatnonzero(is_counted[tables])):
+            likes = logits[torch.from_numpy(rows).cuda(), :CARDS].float().cpu().numpy()
+            best, late = arena.count(tables[rows], np.where(np.isfinite(likes).any(1), likes.argmax(1), moves[rows]), likes, how.start, how.deals)
+            moves[rows[late]], is_late[rows[late]] = best[late], True
+        arena.step(tables, moves)
+        if is_late.all():
+            continue
+        is_late = torch.from_numpy(is_late).cuda()
         logps = logits.log_softmax(-1)
-        own = (~is_pushed).nonzero().squeeze(1)
+        own = (~is_pushed & ~is_late).nonzero().squeeze(1)
         store.add(*(column[own] for column in (planes, hidden, legal, action, logps.gather(1, action[:, None]).squeeze(1), worth[:, 0])))
         # Where each of the four sits, seen from the one to move; what the position is worth to them, and what the move played is.
         round_table = (seat[:, None] + torch.arange(4, device="cuda")) % 4
         value = (logps.exp()[:, None] * worth).sum(-1)
         played = worth.gather(2, action[:, None, None].expand(-1, 4, 1)).squeeze(2)
-        course.append((table[:, None], round_table, value, played, own))
+        # The endings that were counted out are no decisions of the network: the one before them is paid what the deal pays.
+        early = (~is_late).nonzero().squeeze(1)
+        course.append((table[early, None], round_table[early], value[early], played[early], (~is_pushed[early]).nonzero().squeeze(1)))
     results = arena.results()
 
     # From the payment back through every decision at the table, whoever made it. If the judge were right, nothing would be left over.
@@ -335,6 +349,9 @@ def main() -> None:
     parser.add_argument("--led", type=float, default=0.5, help="share of the deals the plain player bids in, at the start")
     parser.add_argument("--led-least", type=float, default=0.05)
     parser.add_argument("--pushed", type=float, default=0.03, help="share of the deals in which somebody says that he plays, whatever his cards are")
+    parser.add_argument("--counted", type=float, default=0.8, help="share of the deals whose last tricks are counted out by the engine")
+    parser.add_argument("--count-from", type=int, default=Counting().start, help="from which trick on is counted, from 0; also in every measurement")
+    parser.add_argument("--count-deals", type=int, default=Counting().deals)
     parser.add_argument("--settled", type=float, default=100, help="the generation from which the rates fall")
     parser.add_argument("--clip", type=float, default=0.2)
     parser.add_argument("--target-kl", type=float, default=0.03)
@@ -420,6 +437,7 @@ def main() -> None:
 
     versions = folder / "versions"
     versions.mkdir(exist_ok=True)
+    how = Counting(args.count_from, args.count_deals)
 
     def note(**line) -> None:
         print(json.dumps(line, default=str), file=log, flush=True)
@@ -453,18 +471,18 @@ def main() -> None:
 
     def meet(rival: Path) -> dict:
         saved = read(rival)
-        return meeting(decide, places[shape_of(saved)].seat(saved), args.meeting_deals, guard=guard)
+        return meeting(decide, places[shape_of(saved)].seat(saved), args.meeting_deals, guard=guard, counting=(how, how))
 
     def measure(generation: int) -> None:
         """Both networks against the plain player, and the mean against the careful one, earlier means and other networks. What learning has left
         unused on the card is given back first, and what measuring leaves afterwards: the two need room of different sizes."""
         torch.cuda.empty_cache()
-        both = tried(put_down, "latest", generation, keep=False) | {"duel": tried(duel, decide, args.duel_deals, guard=guard)}
+        both = tried(put_down, "latest", generation, keep=False) | {"duel": tried(duel, decide, args.duel_deals, guard=guard, counting=how)}
         # Changing places with the mean is not tried but has to succeed: with a mixture of the two nothing could go on.
         with mean.worn():
             both |= tried(put_down, "mean", generation, keep=generation % args.keep_every == 0 or generation == args.generations)
-            both["duel_mean"] = tried(duel, decide, args.duel_deals, guard=guard)
-            both["duel_mean_careful"] = tried(duel, decide, args.duel_deals, against=CAREFUL, guard=guard)
+            both["duel_mean"] = tried(duel, decide, args.duel_deals, guard=guard, counting=how)
+            both["duel_mean_careful"] = tried(duel, decide, args.duel_deals, against=CAREFUL, guard=guard, counting=how)
             both["meets"] = {rival.stem: tried(meet, rival) for rival in (*args.rivals, *earlier(versions, generation))}
         torch.cuda.empty_cache()
         ever = torch.cuda.max_memory_reserved() / 2**30, torch.cuda.max_memory_allocated() / 2**30, own_memory()[2]
@@ -475,7 +493,7 @@ def main() -> None:
     finished = begin
     try:
         if not begin:
-            note(generation=0, duel=duel(decide, args.duel_deals, guard=guard))
+            note(generation=0, duel=duel(decide, args.duel_deals, guard=guard, counting=how))
         elif is_due(begin) and not is_measured(begin):
             # The run had to give way in the middle of it.
             measure(begin)
@@ -485,7 +503,7 @@ def main() -> None:
             for group in optimiser.param_groups:
                 group["lr"] = lr
             # Seeds of deals: a stretch of its own for every generation, and for every run.
-            rollout = self_play(decide, store, args.deals, args.seed * 10**9 + generation * args.deals, led, args.pushed, args.trace, guard)
+            rollout = self_play(decide, store, args.deals, args.seed * 10**9 + generation * args.deals, led, args.pushed, args.counted, how, args.trace, guard)
             played = time.perf_counter()
             if generation == 0:
                 # Before the first lesson: nothing changes by it, as every move is still equally likely.
