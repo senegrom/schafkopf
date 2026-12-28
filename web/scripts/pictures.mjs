@@ -29,7 +29,7 @@ const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'more'], i
 const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
 
 /** The settings with each of the opponents: whatever can be pressed there has the same place in all of them, in one window and one size of the words. */
-const WITH_OPPONENTS = ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], places = new Map();
+const WITH_OPPONENTS = ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-given-up', 'settings-simple'], places = new Map();
 async function moved(page, name, where) {
   if (!WITH_OPPONENTS.includes(name)) return [];
   const all = await page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(button, a, label)')].map(one => { const { x, y } = one.getBoundingClientRect(); return { x, y, words: one.textContent.trim() }; }));

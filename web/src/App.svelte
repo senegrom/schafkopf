@@ -200,6 +200,7 @@
     const changed = (event: StorageEvent) => {
       store?.changed(event);
       if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) networks.serve(); }
+      else if (session) networks.changed();
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
     const askAgain = () => { loadCards(); networks.retry(); };

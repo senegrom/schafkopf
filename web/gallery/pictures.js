@@ -96,6 +96,7 @@ const PLAIN = {
   'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' } }),
   'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
+  'settings-given-up': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'failed', part: 0, isGivenUp: true } }),
   'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),

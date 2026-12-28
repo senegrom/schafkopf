@@ -432,7 +432,7 @@ try {
     await next.reload();
     await standsSo('failed');
     // The settings speak of the opponents, and the simple ones need nothing.
-    assert.deepEqual([await settings(next, isForTips ? 'cut-off-tips' : 'cut-off'), next.workers().length], [isForTips ? '' : STRONG.failed(), 0]);
+    assert.deepEqual([await settings(next, isForTips ? 'cut-off-tips' : 'cut-off'), next.workers().length], [isForTips ? '' : STRONG.givenUp(), 0]);
     if (isForTips) {
       await tap(next, 'dialog[open] .help button');
       await ownPress();
@@ -444,6 +444,15 @@ try {
     await next.reload();
     await standsSo('ready');
     assert.deepEqual([parts.filter(part => part === 'all').length, next.wrong], [1, []], 'and what had come is still there');
+  });
+
+  await check('a window that is opened just as the large network gets ready in another one has it too, as soon as that one has stopped for it', async () => {
+    const browser = await launch(), first = await open(browser, { deal: DEALS.kontra, opponent: 'gross', isStuck: true });
+    await first.waitForFunction(() => localStorage.getItem('schafkopf.starting.v1'), { timeout: 60000 });
+    const second = await open(browser, { deal: DEALS.re });
+    await first.waitForSelector('.notice');
+    await stands(second, 'ready');
+    assert.deepEqual([await second.evaluate(() => localStorage.getItem('schafkopf.starting.v1')), first.wrong, second.wrong], [null, [], []]);
   });
 
   await check('a window that has stopped, as the game goes on in another one, loads nothing, whatever is chosen there', async () => {
