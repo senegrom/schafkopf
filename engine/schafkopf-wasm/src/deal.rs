@@ -204,6 +204,8 @@ pub struct Facts {
     about: Option<String>,
     who: Vec<usize>,
     count: u32,
+    over: Option<Card>,
+    ours: Option<bool>,
     there: u32,
     does: Vec<Deed>,
 }
@@ -223,6 +225,7 @@ impl From<Does> for Deed {
             Does::Runs(suit) => ("runs", Some(suit), 0),
             Does::Smears(points) => ("smears", None, points),
             Does::Gives(points) => ("gives", None, points),
+            Does::Adds(points) => ("adds", None, points),
             Does::Lowest => ("lowest", None, 0),
             Does::Least => ("least", None, 0),
             Does::Frees(suit) => ("frees", Some(suit), 0),
@@ -454,9 +457,10 @@ impl Deal {
         if !self.is_asked() || card >= PASS {
             return None;
         }
-        let facts::Facts { about, who, count, there, does } = facts::of_card(self.after_no().as_ref().unwrap_or(&self.game), card as Card)?;
+        let facts::Facts { about, who, count, over, ours, there, does } =
+            facts::of_card(self.after_no().as_ref().unwrap_or(&self.game), card as Card)?;
         let who = who.into_iter().map(|seat| self.place(seat)).collect();
-        Some(Facts { about: about.map(code), who, count, there, does: does.into_iter().map(Deed::from).collect() })
+        Some(Facts { about: about.map(code), who, count, over, ours, there, does: does.into_iter().map(Deed::from).collect() })
     }
 
     /// Whom the engine waits for.
@@ -479,6 +483,23 @@ impl Deal {
     pub fn if_yes(&self) -> Option<IfYes> {
         let (named, thin) = facts::if_yes(&self.game)?;
         Some(IfYes { question: asked(&named), thin })
+    }
+
+    /// The question to which whoever names his game now has last said that he plays, as it was asked. None where no game is being named.
+    pub fn before_yes(&self) -> Option<Question> {
+        if self.game.phase != Phase::Name {
+            return None;
+        }
+        let Record { cards, moves } = self.record();
+        let mut deal = Deal::restore(self.game.rules, self.seat, &cards, &[]).ok()?;
+        let mut before = None;
+        for action in moves {
+            if action == PLAY && deal.game.turn == self.game.turn {
+                before = Some(asked(&deal.game));
+            }
+            deal.play(action).ok()?;
+        }
+        before
     }
 
     /// The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the
@@ -635,7 +656,7 @@ mod tests {
                 assert!((0..NAMES).all(|name| (world.sorted(name), world.strength(name)) == (deal.sorted(name), deal.strength(name))));
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
-                    assert_eq!((world.question(), world.if_yes()), (deal.question(), deal.if_yes()));
+                    assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
                     assert!((0..ACTIONS).all(|action| world.counted(action) == deal.counted(action)));
                 }
                 worlds += 1;
@@ -651,6 +672,7 @@ mod tests {
         every_state(|deals, _| {
             let deal = &deals[0];
             let can_say_it = deal.game.phase == Phase::Say && deal.game.legal() >> PLAY & 1 == 1;
+            assert_eq!(deal.before_yes().is_some(), deal.game.phase == Phase::Name);
             let Some(yes) = deal.if_yes() else {
                 assert!(!can_say_it);
                 return;
@@ -664,6 +686,8 @@ mod tests {
             }
             assert_eq!((played.game.phase, played.game.turn), (Phase::Name, deal.game.turn));
             assert_eq!(yes.question, played.question().unwrap());
+            // And as he names it, what he has said yes to is still known.
+            assert_eq!(played.before_yes(), deal.question().ok());
             let is_first = deal.game.auction.holder.is_none();
             assert_eq!(yes.thin, is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
             thin += usize::from(yes.thin);
@@ -691,9 +715,9 @@ mod tests {
                 }
             }
         });
-        let codes = ["comes", "safe", "higher", "ruffed", "top", "takes", "open", "misses", "ours", "oursOpen", "robs"];
+        let codes = ["comes", "safe", "higher", "ruffed", "under", "top", "takes", "open", "misses", "ours", "oursOpen", "robs"];
         assert_eq!(abouts, codes.map(String::from).into());
-        assert_eq!(deeds, HashSet::from(["seeks", "draws", "runs", "smears", "gives", "lowest", "least", "frees", "fresh"]));
+        assert_eq!(deeds, HashSet::from(["seeks", "draws", "runs", "smears", "gives", "adds", "lowest", "least", "frees", "fresh"]));
     }
 
     /// The third trick of a Ruf on the Gras-Sau, which seat 1 has: the one who plays sits at seat 0, and seat 3 comes before him.
@@ -706,10 +730,13 @@ mod tests {
         let moves = [before, cards("H7 HA EO G10 G8 GA G9 HK S10")].concat();
         let deal = Deal::restore(Rules::default(), 3, &table(hands), &moves).unwrap();
         let facts = |name: &str| deal.facts(cards(name)[0]);
-        let expected = Facts { about: Some("open".into()), who: vec![1], count: 0, there: 16, does: vec![] };
+        let expected = Facts { about: Some("open".into()), who: vec![1], count: 0, over: None, ours: Some(false), there: 16, does: vec![] };
         assert_eq!(facts("GU"), Some(expected));
         let least = Deed { what: "least", suit: None, points: 0 };
-        assert_eq!(facts("H8"), Some(Facts { about: Some("misses".into()), who: vec![], count: 0, there: 14, does: vec![least] }));
+        assert_eq!(
+            facts("H8"),
+            Some(Facts { about: Some("misses".into()), who: vec![], count: 0, over: None, ours: Some(false), there: 14, does: vec![least] })
+        );
         assert_eq!((facts("S9"), facts("EO"), deal.facts(PASS), deal.facts(usize::MAX)), (None, None, None, None), "closed, played, and no cards");
         let expected = Strength { trumps: 5, ober: 1, unter: 2, saus: 0, free: vec![EICHEL, GRAS] };
         assert_eq!(deal.strength(RUF_GRAS - NAME), Ok(expected), "what is left of the hand");
@@ -944,7 +971,8 @@ mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.if_yes(), deal.facts(5), deal.counted(5), deal.counted(usize::MAX)), (None, None, 5, usize::MAX));
+        assert_eq!((deal.if_yes(), deal.before_yes(), deal.facts(5)), (None, None, None));
+        assert_eq!((deal.counted(5), deal.counted(usize::MAX)), (5, usize::MAX));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 

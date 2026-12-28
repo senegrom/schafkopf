@@ -68,6 +68,11 @@ impl Deal {
         js(&self.0.if_yes())
     }
 
+    #[wasm_bindgen(js_name = beforeYes)]
+    pub fn before_yes(&self) -> Result<JsValue, JsError> {
+        js(&self.0.before_yes())
+    }
+
     pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
         js(&self.0.facts(whole(card)?))
     }

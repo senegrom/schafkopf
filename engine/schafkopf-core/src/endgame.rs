@@ -4,7 +4,8 @@
 //! best, with all hands open. Another card goes in place of the network's if over these deals it pays more.
 //!
 //! What pays the same is all one to a network that learns from payments alone, but not to whoever sees it: in every trick the last to play gives
-//! no Sau or Zehn away to the others while he has less to give, and keeps none from his own side.
+//! no Sau or Zehn away to the others while he has less to give, and keeps none from his own side. And whoever throws a trump away keeps the higher
+//! of two that are worth as much.
 
 use std::cmp::Reverse;
 
@@ -31,7 +32,8 @@ pub fn counted(game: &Game, card: Card) -> Card {
     let of = |card: Card| paid.as_ref().map_or(0, |paid| paid[open.iter().position(|other| *other == card).expect("an open card")]);
     let best = open.iter().copied().max_by_key(|other| (of(*other), Reverse(missed(game, *other)))).expect("two are open");
     let card = if of(best) >= of(card) + MORE * DEALS as i32 { best } else { card };
-    seemly(game, card).filter(|other| of(*other) >= of(card)).unwrap_or(card)
+    let card = seemly(game, card).filter(|other| of(*other) >= of(card)).unwrap_or(card);
+    lowest_alike(game, card).filter(|other| of(*other) >= of(card)).unwrap_or(card)
 }
 
 /// What each of these cards pays the seat to move, over all the deals that are drawn; as if there were always as many of them, and nothing if there
@@ -71,6 +73,14 @@ fn seemly(game: &Game, card: Card) -> Option<Card> {
     } else {
         others.min_by_key(|other| missed(game, *other))
     }
+}
+
+/// For a trump that does not take the trick: the lowest of those that do not either and are worth as much.
+fn lowest_alike(game: &Game, card: Card) -> Option<Card> {
+    let (_, above) = game.best()?;
+    let trumps = game.legal() as u32 & game.contract?.trumps() & !above;
+    let alike = cards(trumps).filter(|other| points(*other) == points(card));
+    alike.min_by_key(|other| missed(game, *other)).filter(|_| trumps & bit(card) != 0)
 }
 
 /// How much one misses a card, to compare it with others: least one that is no trump, then one with few points, then a low one.
@@ -567,36 +577,54 @@ mod tests {
         assert!(changed > 300 && worlds > 2_000, "{changed} cards changed, {worlds} worlds");
     }
 
-    /// In the first tricks a card is changed only for one that leaves the trick to the same seat, and only from rich to poor or back, by whoever is
-    /// the last to play and knows whose trick it is.
+    /// In the first tricks a card is changed only for one that leaves the trick to the same seat: from rich to poor or back, by whoever is the last to
+    /// play and knows whose trick it is; or for the lower of two trumps that are worth as much.
     #[test]
-    fn in_the_first_tricks_only_the_last_to_play_is_corrected_and_only_where_he_gives_the_wrong_side_too_much() {
-        let (mut kept, mut spared, mut given, mut unknown) = (0, 0, 0, 0);
+    fn in_the_first_tricks_a_card_is_corrected_only_where_it_gives_the_wrong_side_too_much_or_wastes_the_higher_trump() {
+        let (mut kept, mut spared, mut given, mut lowered, mut unknown) = (0, 0, 0, 0, 0);
         late(400, 0, |game, _| {
             if game.trick >= FROM {
                 return;
             }
             let open: Vec<Card> = cards(game.legal() as u32).collect();
+            let contract = game.contract.unwrap();
+            // The trumps below this one that are worth as much and may go.
+            let below = |card: Card| -> Vec<Card> {
+                let is_so = |other: &Card| points(*other) == points(card) && contract.power(*other) < contract.power(card);
+                cards(game.legal() as u32 & contract.trumps()).filter(is_so).collect()
+            };
+            let is_trump = |card: Card| contract.trumps() & bit(card) != 0;
             for card in &open {
                 let (other, rich) = (counted(game, *card), points(*card) >= 10);
+                let Some((holder, above)) = game.best() else {
+                    assert_eq!(other, *card, "whoever leads is not corrected");
+                    continue;
+                };
+                let is_thrown = is_trump(*card) && above & bit(*card) == 0;
                 if other == *card {
                     kept += 1;
+                    assert!(!is_thrown || below(*card).is_empty(), "card {card} in {game:?}");
                     continue;
                 }
-                let (holder, above) = game.best().unwrap();
+                assert!(open.contains(&other) && above & (bit(*card) | bit(other)) == 0, "card {card} in {game:?}");
+                if points(other) == points(*card) {
+                    assert!(is_thrown && is_trump(other) && below(*card).contains(&other) && below(other).is_empty(), "card {card} in {game:?}");
+                    lowered += 1;
+                    continue;
+                }
                 assert_eq!((game.on_table, game.same_side(game.turn, holder)), (3, Some(!rich)), "card {card} in {game:?}");
-                assert!(open.contains(&other) && (points(other) >= 10) != rich && above & (bit(*card) | bit(other)) == 0);
+                assert!((points(other) >= 10) != rich);
                 spared += i32::from(rich);
                 given += i32::from(!rich);
             }
             if game.on_table == 3 && game.same_side(game.turn, game.best().unwrap().0).is_none() {
                 unknown += 1;
-                assert!(open.iter().all(|card| counted(game, *card) == *card));
+                assert!(open.iter().all(|card| points(counted(game, *card)) == points(*card)));
             }
         });
         assert!(
-            kept > 5_000 && spared > 100 && given > 100 && unknown > 20,
-            "{kept} kept, {spared} spared, {given} given, {unknown} times unknown whose"
+            kept > 5_000 && spared > 100 && given > 100 && lowered > 100 && unknown > 20,
+            "{kept} kept, {spared} spared, {given} given, {lowered} lowered, {unknown} times unknown whose"
         );
     }
 

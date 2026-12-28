@@ -106,11 +106,16 @@ export class MadeUpDeal {
     const isThin = this.#holder === null && !this.#hands[this.#turn].some(card => (card & 7) === OBER);
     return { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(NAMES.includes(move - NAME))), thin: isThin };
   }
+  /** Whoever names a game was asked before whether he plays. */
+  beforeYes() {
+    this.#use();
+    return this.#phase === 'name' ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number([PASS, PLAY].includes(move))) } : null;
+  }
   /** What there is to say is the engine's to know. This is for a card of yours that may go, and says no more than what lies there with it. */
   facts(card) {
     this.#use();
     const isOpen = this.#phase === 'play' && this.choices().includes(card), there = [...this.#table, card].reduce((sum, one) => sum + (one === null ? 0 : AUGEN[one & 7]), 0);
-    return isOpen ? { about: this.#lying() ? 'misses' : 'safe', who: [], count: 0, there, does: [] } : null;
+    return isOpen ? { about: this.#lying() ? 'misses' : 'safe', who: [], count: 0, over: null, ours: null, there, does: [] } : null;
   }
   strength(game) {
     this.#use();
