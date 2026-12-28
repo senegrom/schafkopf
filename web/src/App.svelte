@@ -6,19 +6,16 @@
   import { Adviser } from './lib/adviser.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
-  import { markStart, wasCutOff } from './lib/heavy-start.js';
-  import { notePlayed } from './lib/kept-files.js';
-  import { worseIn } from './lib/measured.js';
-  import { NetworkClient } from './lib/network-client.js';
+  import { Networks } from './lib/networks.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
-  import { opponents, strong } from './lib/players.js';
+  import { helped, opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Held, NetworkStatus, Open, Settings, State, Tip, Why } from './lib/types';
+  import type { Held, Open, Settings, State, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import Screen from './lib/Screen.svelte';
 
@@ -36,22 +33,16 @@
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 
-  // The network that is chosen plays for the three once it is there, and until then and wherever it fails the engine's own player does.
-  let networkStatus = $state.raw<NetworkStatus>({ state: 'off', part: 0 });
-  /** Marks that the large network has come and gets ready, but not on a page that nobody sees: that may be closed at any time, and not for want of memory alone. */
-  const mark = ({ state, part }: NetworkStatus) => markStart(storage, settings.opponent === 'gross' && state === 'loading' && part === 1 && !document.hidden);
-  const network = new NetworkClient(status => { networkStatus = status; mark(status); look(); });
-  const opponent = opponents(() => settings.opponent, strong(network));
-  const chosenNetwork = () => (settings.opponent === 'gross' ? 'large' : 'network');
-  /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one; without them a new
-   * version of the game has no large one to bring either. */
-  const seat = () => {
-    if (settings.opponent === 'einfach' && settings.tips === 'aus') { network.stop(); notePlayed('network', document.baseURI); }
-    else network.start(chosenNetwork());
-  };
+  // The network of the chosen opponents plays for the three once it is there, and until then and wherever it fails the engine's own player does.
+  const networks = new Networks({ storage, base: document.baseURI, settings: () => settings, isHidden: () => document.hidden, onChange: () => { stands = bothStand(); look(); } });
+  /** How it stands with the network of the opponents, and with the one for your tips. */
+  const bothStand = () => ({ table: networks.table, tips: networks.tips });
+  let stands = $state.raw(bothStand());
+  const opponent = opponents(() => settings.opponent, { gross: strong(networks.large), klein: helped(networks.small) });
 
-  // Your tips are what the strong opponents would do in your place. The adviser is shown every picture, and all else that they hang on, and tells of each change.
-  const adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => settings.tips, worse: () => worseIn(chosenNetwork()), onChange: tell });
+  // Your tips are what the strong opponents would do in your place, whoever yours are. The adviser is shown every picture, and all else that they hang on, and
+  // tells of each change.
+  const adviser = new Adviser({ advise: (seen, how) => advise(asked => networks.large.ratings(asked, how), seen), status: () => networks.tips, when: () => settings.tips, onChange: tell });
   const look = () => { if (now && session) adviser.look(now, session); };
 
   let picture = $derived(now && show(now, held, settings));
@@ -76,7 +67,8 @@
   function tell(tip: Tip | null) {
     change({ tip });
     if (held.sheet === 'more' && tip?.state !== 'there') openSheet(null);
-    if (tip && askedAt !== null && tip.at === askedAt) sayMissing(tip);
+    // Where the KI would have passed the line says so by itself, or somebody who has a tip at every other question would wait for this one.
+    if (tip && (tip.at === askedAt || tip.missing === 'passed')) sayMissing(tip);
   }
   /** The position for which you have asked for a tip yourself. */
   let askedAt: State['at'] | null = null;
@@ -87,7 +79,7 @@
   }
   /** That it is not your turn, or that a single card may go, is seen. */
   function sayMissing({ state, missing }: Tip) {
-    if (state === 'none' && missing && missing !== 'single' && missing !== 'turn' && missing !== 'dropped') say({ missing, part: networkStatus.part });
+    if (state === 'none' && missing && missing !== 'single' && missing !== 'turn' && missing !== 'dropped') say({ missing, part: stands.tips.part });
   }
 
   /** The last trick lies on the table again, and nobody plays on until it goes. */
@@ -141,9 +133,8 @@
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
-    opponent: (opponent: Settings['opponent']) => { set({ opponent }); seat(); },
-    // No tip brings back a large network over which the browser has closed the page: that is for whoever chooses it again.
-    tips: (tips: Settings['tips']) => { set({ tips }); if (settings.opponent === 'einfach') seat(); else network.retry(); look(); },
+    opponent: (opponent: Settings['opponent']) => { set({ opponent }); networks.serve(opponent === 'gross'); },
+    tips: (tips: Settings['tips']) => { set({ tips }); networks.serve(tips !== 'aus'); },
     shares: (shares: boolean) => set({ shares }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
@@ -159,7 +150,7 @@
   function stopHere() {
     session?.dispose();
     adviser.drop();
-    network.stop();
+    networks.stop();
     // Whatever is set in the other window, nothing is loaded here any more.
     session = null;
     change({ sheet: null });
@@ -174,8 +165,7 @@
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
     session.hold('away', document.hidden);
-    if (settings.opponent === 'gross' && wasCutOff(storage)) networkStatus = { state: 'failed', part: 0, isGivenUp: true };
-    else seat();
+    networks.serve();
   }
 
   /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */
@@ -203,16 +193,16 @@
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
-    const away = () => { session?.hold('away', document.hidden); if (network.status.state === 'loading') mark(network.status); if (!document.hidden) askAgain(); };
+    const away = () => { session?.hold('away', document.hidden); networks.seen(); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); network.stop(); };
+    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); networks.stop(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) { seat(); look(); } }
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) networks.serve(); }
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
-    const askAgain = () => { loadCards(); network.retry(); };
+    const askAgain = () => { loadCards(); networks.retry(); };
     document.addEventListener('visibilitychange', away);
     window.addEventListener('pagehide', leave);
     window.addEventListener('pageshow', back);
@@ -247,4 +237,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={networkStatus} {saved} {note} {on} />{/if}{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={stands.tips} {saved} {note} {on} />{/if}{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

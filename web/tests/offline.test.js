@@ -18,7 +18,7 @@ const base = 'https://test.invalid/schafkopf/', CACHE = 'schafkopf-offline-v1:/s
 const bodies = { 'index.html': '<html>Game</html>', 'app.js': 'game', 'engine.wasm': 'the rules of the game' };
 const inventory = files => Object.entries(files).map(([url, body]) => ({ url, hash: sha(body), bytes: Buffer.byteLength(body) }));
 const address = body => `${base}__offline_content__/${sha(body)}`;
-/** What a page that plays against a network keeps by itself, and its note of the one that has played last. */
+/** What a page that has networks keeps by itself, and its note of those that it uses. */
 const RUNTIME = 'the runtime', A_NETWORK = 'a network', A_LARGE_ONE = 'a large network', NETWORK_CACHE = 'schafkopf-network-v1:/schafkopf/', NOTE = `${base}__network__/played`;
 const networkOf = (body, large = A_LARGE_ONE, runtime = RUNTIME) => ({ 'network/runtime.wasm': runtime, [`network/network-${sha(body).slice(0, 12)}.bin`]: body, [`network/large-${sha(large).slice(0, 12)}.bin`]: large });
 const networkAddress = body => `${base}__network__/${sha(body)}`;
@@ -244,15 +244,16 @@ test('a new version brings another network along where one is kept, for a first 
   assert.deepEqual([Object.fromEntries(same.counts), again.held()], [{ 'app.js': 1 }, before]);
 });
 
-test('of two networks a new version brings only the one that this device has played with last, with its runtime, and says so to the next version', async () => {
+test('of the networks a new version brings those that this device uses, one or both, with their runtime, and says so to the next version', async () => {
   const newer = 'a newer runtime', better = networkOf('a better network', 'a better large one', newer), [runtime, small, large] = Object.keys(better);
-  for (const [note, url] of [['network', small], ['large', large]]) {
-    const { old, held } = await playedOn(note), before = held(), next = worker({ files: { ...bodies, 'app.js': 'new game' }, played: better, caches: old.caches });
+  // One name alone is also what the version before two could be used at once has noted.
+  for (const [note, urls] of [['network', [small]], ['large', [large]], ['network large', [small, large]]]) {
+    const { old, held } = await playedOn(note), before = held(), next = worker({ files: { ...bodies, 'app.js': 'new game' }, played: better, caches: old.caches }), come = urls.map(url => networkAddress(better[url]));
     await next.install();
-    assert.deepEqual(Object.fromEntries(next.counts), { 'app.js': 1, [runtime]: 1, [url]: 1 }, note);
-    assert.deepEqual(new Set(held()), new Set([...before, networkAddress(newer), networkAddress(better[url])]), note);
+    assert.deepEqual(Object.fromEntries(next.counts), { 'app.js': 1, [runtime]: 1, ...Object.fromEntries(urls.map(url => [url, 1])) }, note);
+    assert.deepEqual(new Set(held()), new Set([...before, networkAddress(newer), ...come]), note);
     await next.activate();
-    assert.deepEqual(new Set(held()), new Set([NOTE, networkAddress(newer), networkAddress(better[url])]), note);
+    assert.deepEqual(new Set(held()), new Set([NOTE, networkAddress(newer), ...come]), note);
     assert.equal(await (await (await next.caches.open(NETWORK_CACHE)).match(NOTE)).text(), note);
   }
 });
@@ -263,8 +264,8 @@ test('whoever tried the large network and went back is not sent the next one, an
   assert.deepEqual(Object.fromEntries(next.counts), { 'app.js': 1 });
   await next.activate();
   assert.deepEqual(tried.held(), [networkAddress(RUNTIME), networkAddress(A_NETWORK), `${networkAddress(A_NETWORK)}/4`, NOTE]);
-  // One that is still the same is let go of by nobody, whichever has played last.
-  for (const note of ['network', 'large']) {
+  // One that is still the same is let go of by nobody, whichever is used.
+  for (const note of ['network', 'large', 'network large']) {
     const { old, held } = await playedOn(note), before = held(), same = worker({ files, caches: old.caches });
     await same.install(); await same.activate();
     assert.deepEqual([Object.fromEntries(same.counts), held()], [{ 'app.js': 1 }, before], note);

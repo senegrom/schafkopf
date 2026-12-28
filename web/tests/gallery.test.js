@@ -20,15 +20,15 @@ test('a picture of help stands in the gallery as soon as what draws it is there,
 });
 
 test('every state of help has a picture', () => {
-  const kinds = helped.flatMap(([, { held: { sheet, tip }, settings, network, state }]) => [
+  const kinds = helped.flatMap(([, { held: { sheet, tip }, settings, ki, state }]) => [
     `sheet ${sheet}`, `tips ${settings.tips}`, `shares ${settings.shares}`, settings.offered < 3 ? 'offer' : settings.offeredIn === state.deal ? 'last offer' : '',
-    ...(sheet === 'help' ? [`network ${network.isGivenUp ? 'given up' : network.state}${network.part ? '' : ' at first'}`] : []),
+    ...(sheet === 'help' ? [`ki ${ki.isGivenUp ? 'given up' : ki.state}, against ${settings.opponent}`] : []),
     ...(tip ? [`${tip.state} ${tip.missing}`, ...(tip.advice ? [`${state.view.phase} ${tip.advice.by}`] : [])] : []),
   ]);
   const wanted = ['sheet help', 'sheet more', 'sheet guide', 'sheet settings', 'tips aus', 'tips wunsch', 'tips immer', 'shares true', 'shares false', 'offer', 'last offer',
-    'network loading at first', 'network loading', 'network ready', 'network failed at first', 'network given up at first',
-    ...['null', 'loading', 'failed', 'late', 'weak', 'broken', 'single', 'turn'].map(missing => `none ${missing}`), 'asked null', 'there null',
-    'say ki', 'say thin', 'name ki', 'name passed', 'kontra ki', 're ki', 'tout ki', 'play ki', 'play counted'];
+    'ki off, against klein', 'ki off, against gross', 'ki loading, against klein', 'ki ready, against klein', 'ki failed, against klein', 'ki given up, against klein',
+    ...['null', 'loading', 'failed', 'late', 'passed', 'broken', 'single', 'turn'].map(missing => `none ${missing}`), 'asked null', 'there null',
+    'say ki', 'name ki', 'kontra ki', 're ki', 'tout ki', 'play ki', 'play counted'];
   assert.deepEqual(wanted.filter(kind => !kinds.includes(kind)), []);
   assert.ok(tips.some(([, { state: { choices } }]) => choices.includes(KONTRA) && choices.some(move => move < NO)), 'a Kontra where a card could be played instead');
 });
@@ -53,7 +53,9 @@ test('the tips there are such as could be given: open moves, shares that make a 
       if (moves) assert.deepEqual(all.toSorted((a, b) => a - b), moves.toSorted((a, b) => a - b), name);
       else assert.ok(all.every(one => one >= NAME && one < KONTRA), name);
       assert.deepEqual([new Set(all).size, alone, all.includes(move)], [all.length, all[0], true], name);
-      if (by !== 'passed') assert.equal(by === 'ki', move === alone, name);
+      assert.equal(by === 'ki', move === alone, name);
+      // Counted out is only a card, and that in the last tricks.
+      if (by !== 'ki') assert.ok(move < NO && view.won.reduce((sum, won) => sum + won, 0) > 3, name);
     }
     assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [advice.move === YES, advice.move < NO, advice.move >= NO], name);
     // With a "Weiter" the hand is told as in a Rufspiel.
@@ -76,30 +78,27 @@ function told({ state, held }) {
   assert.ok(isAsShown, title);
   return [title, ...says, ...(rows.length ? [rows.map(({ words, part, isTip }) => `${isTip ? '*' : ''}${words} ${percent(part)}`).join(', ')] : [])].map(words => words.replaceAll('\u00a0', ' '));
 }
-test('the sheet behind a tip says what the card does or the word brings, how strong the hand is, and why it is no other', () => {
+test('the sheet behind a tip says what the card does or the word brings, how strong the hand is, and what was counted out', () => {
   const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
   assert.deepEqual(Object.fromEntries(Object.entries(HELPED.MoreSheet).map(([name, picture]) => [name, told(picture)])), {
     more: ['Tipp: Gras-Unter', 'Sticht, Resi kann noch drüber, 16 Augen.', '*Gras-Unter 57 %, Herz-Zehn 35 %, Schellen-Unter 7 %'],
-    'more-usual': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf. Üblich ist: Nichtspieler suchen die Sau.', '*Herz-Acht 99 %'],
+    'more-leads': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf.', '*Herz-Acht 99 %'],
     'more-nearly': ['Tipp: Herz-Acht', 'Sticht nicht. Kostet am wenigsten Augen.', 'Fast genauso gern: Schellen-Unter.', '*Herz-Acht 45 %, Schellen-Unter 40 %, Gras-Unter 14 %'],
-    // Where the engine has decided there are no shares, or the tip would have the least of all.
-    'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet ist Herz-Zehn besser.'],
-    'more-last': ['Tipp: Herz-Acht', 'Sticht nicht. Kostet am wenigsten Augen.', 'Als Letzter verschenkt man keine Augen: besser als Herz-Zehn.'],
-    'more-lower': ['Tipp: Schellen-Unter', 'Sticht nicht. Kostet am wenigsten Augen.', 'Der Gras-Unter wäre dafür zu schade.'],
-    'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei. Üblich ist: Eine einzelne Zehn spielt man nicht unter ihre Sau.', '*Herz-Zehn 99 %'],
+    // Where a card was counted out there are no shares, or the tip would have the least of all.
+    'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.'],
+    'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', '*Herz-Zehn 99 %'],
     'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann noch drüber.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
     'more-ours': ['Tipp: Gras-Sau', 'Euer Stich, aber Resi kann noch drüber. Schmiert 11 Augen.', '*Gras-Sau 97 %, Gras-König 3 %'],
     'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', HAND],
-    'more-pass': ['Tipp: Weiter', 'Für ein Rufspiel zu wenig Trumpf.', 'Dein Blatt: 3 Trümpfe.'],
-    'more-higher': ['Tipp: Weiter', 'Für einen Wenz oder ein Solo reicht es nicht.', 'Dein Blatt: 3 Trümpfe, davon 1 Ober und 1 Unter, dazu 1 Sau, in Schellen frei.'],
-    'more-anyhow': ['Tipp: Eichel-Solo', 'Die KI hätte Weiter gesagt. So verlierst du wohl am wenigsten.', 'Dein Blatt: 6 Trümpfe, davon 1 Ober und 1 Unter, in Schellen frei.'],
+    'more-pass': ['Tipp: Weiter', 'Dein Blatt: 3 Trümpfe.'],
+    'more-higher': ['Tipp: Weiter', 'Möglich wäre nur ein Wenz oder ein Solo.', 'Dein Blatt: 3 Trümpfe, davon 1 Ober und 1 Unter, dazu 1 Sau, in Schellen frei.'],
     'more-name': ['Tipp: Mit der Gras-Sau', HAND],
     'more-kontra': ['Tipp: Kontra', 'Verdoppelt alles. Euch reichen weiter 60 Augen.', HAND, '*Kontra 99 %'],
     'more-re': ['Tipp: Re', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.', HAND.replace(', in', ', dazu 1 Sau, in'), '*Re 71 %, Nein 29 %'],
     'more-tout': ['Tipp: Tout', 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.', 'Dein Blatt: 7 Trümpfe, davon 4 Ober und 1 Unter, dazu 1 Sau, in Eichel und Gras frei.', '*Tout 71 %, Nein 29 %'],
-    'more-seeks': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit. Üblich ist: Man sucht mit einer kleinen Karte.', 'Fast genauso gern: Schellen-König.',
+    'more-seeks': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit.', 'Fast genauso gern: Schellen-König.',
       '*Schellen-Zehn 24 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Sau 13 %, Eichel-Zehn 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Herz-Zehn 3 %'],
-    'longest-more': ['Tipp: Eichel-Sau', 'Höchste Eichel, kann gestochen werden. Eichel wurde noch nicht angespielt. Üblich ist: Mit vier Karten der gerufenen Farbe läuft man davon.', 'Fast genauso gern: Schellen-König.',
+    'longest-more': ['Tipp: Eichel-Sau', 'Höchste Eichel, kann gestochen werden. Eichel wurde noch nicht angespielt.', 'Fast genauso gern: Schellen-König.',
       '*Eichel-Sau 23 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Zehn 13 %, Schellen-Sau 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Schellen-Zehn 4 %'],
   });
 });
@@ -107,7 +106,6 @@ test('the sheet behind a tip says what the card does or the word brings, how str
 test('of the same tips another place at the table, another game and another choice make another sheet', () => {
   /** This picture, with something else in its view or its tip. */
   const other = (name, { view = {}, ...tip }) => { const { state, held } = HELPED.MoreSheet[name]; return told({ state: { ...state, view: { ...state.view, ...view } }, held: { ...held, tip: { ...held.tip, ...tip } } }); };
-  assert.equal(other('more-usual', { breaks: [] })[1], '5 höhere sind noch draußen. Zieht Trumpf.', 'whoever plays, and whoever plays with him, breaks no custom by that');
   assert.equal(other('more-kontra', { view: { game: { kind: 'wenz', suit: null, tout: true } } })[1], 'Verdoppelt alles. Euch reicht weiter ein Stich.');
   // To say no brings nothing.
   const { advice } = HELPED.MoreSheet['more-re'].held.tip;

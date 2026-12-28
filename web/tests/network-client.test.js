@@ -177,12 +177,12 @@ test('what is asked stays whole for whoever asks, and nothing of him stays behin
   assert.equal(getEventListeners(signal, 'abort').length, 0);
 });
 
-test('it says how many megabytes have to come, from when the worker knows until they are there', async t => {
-  const { network, states, made } = client(t, [{ loads: [{ loading: 0, size: 7 }, { loading: .25 }, { loading: .254 }] }]);
+test('it says how it stands, and how much has come by whole hundredths', async t => {
+  const { network, states, made } = client(t, [{ loads: [{ loading: 0 }, { loading: .25 }, { loading: .254 }] }]);
   network.start('network');
   await settled();
   made[0].say({ ready: true });
   made[0].onerror({ message: 'the script is gone' });
   network.stop();
-  assert.deepEqual(states, [{ state: 'loading', part: 0 }, { state: 'loading', part: 0, size: 7 }, { state: 'loading', part: .25, size: 7 }, { state: 'ready', part: 1, size: 0 }, { state: 'failed', part: 0 }, { state: 'off', part: 0 }]);
+  assert.deepEqual(states, [{ state: 'loading', part: 0 }, { state: 'loading', part: .25 }, { state: 'ready', part: 1 }, { state: 'failed', part: 0 }, { state: 'off', part: 0 }]);
 });

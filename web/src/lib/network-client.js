@@ -1,5 +1,6 @@
-/** The network that is chosen, for whoever asks it: a worker loads it and answers one question after another. What waits, waits here, so that a question
- * which nobody needs any more never reaches the worker. The table is asked for first, then a tip, then a deal that is over. */
+/** A network, for whoever asks it: a worker loads it and answers one question after another. What waits, waits here, so that a question which nobody needs any
+ * more never reaches the worker. The table is asked for first, then a tip, then a deal that is over. The page has one of these for each of its networks
+ * (networks.js). */
 import { FILES } from '../../network/files.js';
 import { deadline } from './awake.js';
 
@@ -66,7 +67,7 @@ export class NetworkClient {
     return this.#status;
   }
 
-  /** Loads this network, unless it is there or on its way. Another one is let go first: a phone has hardly room for two.
+  /** Loads this network, unless it is there or on its way. Another one that was loaded here is let go first.
    * @param {Name} name */
   start(name) {
     if (this.#worker && this.#name === name) return;
@@ -154,10 +155,10 @@ export class NetworkClient {
   #hear(data) {
     if (data.loading !== undefined) {
       this.#listen();
-      this.#say('loading', data.loading, data.size ?? this.#status.size);
+      this.#say('loading', data.loading);
     } else if (data.ready) {
       clearInterval(this.#silence);
-      this.#say('ready', 1, 0);
+      this.#say('ready', 1);
     } else if (data.failed !== undefined) this.#fail(data.failed);
     else if (data.id === this.#running?.id) this.#answer(data);
     // It has only now done with a question that was given up, and begins with this one: what that took is not to make this one late.
@@ -218,11 +219,11 @@ export class NetworkClient {
     for (const one of all) one.fail(missing, why);
   }
 
-  /** @param {NetworkStatus['state']} state @param {number} part @param {number} [size] */
-  #say(state, part, size) {
-    const { state: before, part: had, size: known } = this.#status;
-    if (state === before && Math.floor(part * 100) === Math.floor(had * 100) && size === known) return;
-    this.#status = size === undefined ? { state, part } : { state, part, size };
+  /** @param {NetworkStatus['state']} state @param {number} part */
+  #say(state, part) {
+    const { state: before, part: had } = this.#status;
+    if (state === before && Math.floor(part * 100) === Math.floor(had * 100)) return;
+    this.#status = { state, part };
     this.#onStatus(this.#status);
   }
 }

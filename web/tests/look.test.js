@@ -13,7 +13,7 @@ const face = await svelteModule('<script>let { card = null, trump = false } = $p
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
 const Screen = await load('Screen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
-const drawn = ({ state, held, picture, hand, settings, network, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, saved, note, on } }).body;
+const drawn = ({ state, held, picture, hand, settings, network, ki, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, ki, saved, note, on } }).body;
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
 const plain = html => html.split(/<[^>]*>/).join('');
 
@@ -76,8 +76,8 @@ test('a tap on the table is for the finger alone, and the menu is read with what
 });
 
 test('the settings say who plays against you, how it stands with them while they do not play yet, and else what the strong ones cost', () => {
-  const chosen = name => {
-    const html = drawn(pictures[name]), group = html.slice(html.indexOf('aria-labelledby="opponent"')), [choice, line] = group.split(/<p class="stands[^>]*>/);
+  const chosen = (name, settings = {}) => {
+    const html = drawn({ ...pictures[name], settings: { ...pictures[name].settings, ...settings } }), group = html.slice(html.indexOf('aria-labelledby="opponent"')), [choice, line] = group.split(/<p class="stands[^>]*>/);
     assert.deepEqual(plain(choice).match(/stark|mittel|einfach/g), ['stark', 'mittel', 'einfach']);
     return [Object.keys(OPPONENTS)[each(choice, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true')], plain(line.slice(0, line.indexOf('</p>')))];
   };
@@ -88,9 +88,8 @@ test('the settings say who plays against you, how it stands with them while they
   assert.deepEqual(chosen('settings-large'), ['gross', '']);
   assert.deepEqual(chosen('settings-loading'), ['gross', STRONG.loading(0.4)]);
   assert.deepEqual(chosen('settings-failed'), ['klein', STRONG.failed()]);
-  // A network that is on its way for your tips alone is none of the simple opponents'.
-  const { 'settings-simple': simple } = pictures;
-  for (const state of ['loading', 'failed']) assert.ok(plain(drawn({ ...simple, settings: { ...simple.settings, tips: 'immer' }, network: { state, part: .4 } })).includes(costs), state);
+  // Whoever has tips has what the strong ones need already.
+  for (const tips of ['wunsch', 'immer']) assert.deepEqual([chosen('settings', { tips }), chosen('settings-simple', { tips }), chosen('settings-failed', { tips })], [['klein', ''], ['einfach', ''], ['klein', STRONG.failed()]]);
 });
 
 /** What stands over the open dialog, or in it. */
@@ -136,21 +135,21 @@ test('the menu says that help is on, and the settings lead to it', () => {
   for (const [name, isOn] of [['settings', false], ['settings-help', true]]) assert.ok(plain(sheet(drawn(pictures[name]))).includes(HELP_IS(isOn)), name);
 });
 
-test('the sheet for help has one of three choices for the tips, says how it stands with the KI, and has no shares without tips', () => {
+test('the sheet for help has one of three choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
   const look = name => {
     const html = sheet(drawn(pictures[name])), [shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
     return { when: each(html, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true'), line: /<p class="stands[^>]*>([^<]*)</.exec(html)[1], shares: [isChecked(shares), isDisabled(shares)], twice: [isChecked(twice), isDisabled(twice)] };
   };
-  const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false];
-  assert.deepEqual(look('help'), { when: AUS, line: '', shares: [false, true], twice });
+  const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
+  assert.deepEqual(look('help'), { when: AUS, line: costs, shares: [false, true], twice });
+  assert.deepEqual(look('help-strong'), { when: AUS, line: '', shares: [false, true], twice }, 'the strong opponents have it already');
   assert.deepEqual(look('help-on'), { when: WUNSCH, line: '', shares: [true, false], twice });
-  assert.deepEqual(look('help-first'), { when: WUNSCH, line: KI.first(8), shares: [false, false], twice });
   assert.deepEqual(look('help-loading'), { when: IMMER, line: KI.loading(.41), shares: [false, false], twice });
   assert.deepEqual(look('help-failed'), { when: IMMER, line: KI.failed(), shares: [true, false], twice });
-  assert.deepEqual(look('help-given-up'), { when: IMMER, line: KI.givenUp(), shares: [false, false], twice }, 'where no choice in this sheet brings it back it says which one does');
-  // While there are no tips nobody has to know, and a size that is not known is not told.
-  const with_ = (settings, network) => /<p class="stands[^>]*>([^<]*)</.exec(sheet(drawn({ ...pictures.help, settings: { ...pictures.help.settings, ...settings }, network })))[1];
-  assert.deepEqual([with_({}, { state: 'loading', part: .41, size: 8 }), with_({ tips: 'immer' }, { state: 'loading', part: 0 }), with_({ tips: 'immer' }, { state: 'loading', part: 0, size: 7.2 }), with_({ tips: 'immer' }, { state: 'off', part: 0 })], ['', KI.loading(0), KI.first(8), '']);
+  assert.deepEqual(look('help-given-up'), { when: IMMER, line: KI.givenUp(), shares: [false, false], twice });
+  // How it stands with the opponents' own network is told in the settings alone.
+  const { help } = pictures, line = (tips, ki, network) => /<p class="stands[^>]*>([^<]*)</.exec(sheet(drawn({ ...help, settings: { ...help.settings, tips }, ki, network })))[1];
+  for (const network of [{ state: 'loading', part: .7 }, { state: 'failed', part: 0 }]) assert.deepEqual([line('aus', { state: 'off', part: 0 }, network), line('immer', { state: 'loading', part: 0 }, network), line('immer', { state: 'ready', part: 1 }, network)], [costs, KI.loading(0), '']);
 });
 
 test('behind a tip stands all that is said of it, and a bar for each share', () => {
