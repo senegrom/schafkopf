@@ -283,6 +283,8 @@ async function lookAround(table, show) {
  * have a choice, or a press says that the KI errs too often there: any other reason is a fault. */
 async function lookBehind(table, asked, show) {
   const { page, press, wrong, where, hasTips } = table;
+  // Where the bare table was the button takes no press for a moment after a tap there, and every pause was ended by one.
+  await wait(400);
   if (await page.evaluate(() => document.querySelector('.ask button:not([aria-disabled])')?.textContent.trim()) !== MORE) {
     const deal = dealOf(await record(page)), { phase } = deal.view(), answers = deal.choices().filter(move => !isCard(move) || !['kontra', 're'].includes(phase));
     if (!hasTips || !asked || asked === 'sheet' || answers.length < 2) return;
