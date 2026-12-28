@@ -322,7 +322,7 @@ export const MARKS = [
   { mark: 'led', name: '1.', means: 'Damit fing der Stich an.' },
   { mark: 'next', name: 'Goldener Rahmen um einen Namen', means: 'Der ist dran.' },
   { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Tipps sind an.' },
-  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ oder „mittel“ gegen dich spielt.' },
+  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ oder „mittel“ gegen dich spielt. Wo sie zu oft irrt, gibt sie keinen Tipp.' },
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'share', name: percent(.57), means: 'So sicher ist sie sich, keine Gewinnchance. Andere Karten müssen nicht schlechter sein.' },
   { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },

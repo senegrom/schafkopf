@@ -10,7 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILES as PLAYED } from '../network/files.js';
-import { LOAD_UPDATE, MENU, PAGE } from '../src/lib/words.de.js';
+import { RULES } from '../src/lib/settings.js';
+import { LOAD_UPDATE, MENU, MORE, PAGE } from '../src/lib/words.de.js';
+import { cards } from '../tests/fixtures/cards.js';
 import { beforeLoad, browserChecks, CARDS_THERE, launchChrome, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { inventory, untilStored } from './inventory.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -74,7 +76,7 @@ const check = (name, body) => run(name, async () => {
   Object.assign(headers, { 'Cache-Control': 'no-store' });
   try { await body(); } finally { for (const browser of [...browsers]) await close(browser); }
 });
-async function open(browser, { offline = false, browserCache = false, opponent = 'einfach' } = {}) {
+async function open(browser, { offline = false, browserCache = false, opponent = 'einfach', tips = 'aus' } = {}) {
   const page = await browser.newPage();
   page.errors = [];
   page.on('pageerror', error => page.errors.push(error.message));
@@ -86,7 +88,7 @@ async function open(browser, { offline = false, browserCache = false, opponent =
     if (offline) await page.setOfflineMode(true);
   }
   // What the network needs is kept by the page itself, so most of these checks leave it out.
-  await beforeLoad(page, opponent => localStorage.setItem('schafkopf.settings.v1', localStorage.getItem('schafkopf.settings.v1') ?? JSON.stringify({ opponent })), opponent);
+  await beforeLoad(page, settings => localStorage.setItem('schafkopf.settings.v1', localStorage.getItem('schafkopf.settings.v1') ?? JSON.stringify(settings)), { opponent, tips });
   await page.goto(`${site.url}${OPENED}`, { waitUntil: 'domcontentloaded' });
   await started(page);
   return page;
@@ -131,6 +133,23 @@ try {
     const cold = await open(await launch(folder), { offline: true });
     await plays(cold);
     assert.deepEqual([askedInVain(), cold.errors], [[], []]);
+  });
+  await check('whoever plays against the simple opponents has his tips in flight mode too', async () => {
+    // You speak first, and have a hand to play with.
+    const asked = { format: 1, rules: RULES, deal: 12, seat: 0, totals: [0, 0, 0, 0], cards: cards('HK H10 HA S8 EU EO GA SO G8 H9 SK S10 E8 EA H7 SU E7 E9 EK S7 E10 G10 H8 HO G9 GU GO SA G7 GK HU S9'), moves: [] };
+    const folder = await profile(), first = await launch(folder), page = await open(first, { tips: 'wunsch' });
+    await plays(page);
+    await stored(page);
+    await page.evaluate(evening => localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening)), asked);
+    await close(first);
+    away = true; count.clear();
+    const cold = await open(await launch(folder), { offline: true });
+    await plays(cold);
+    await until(cold, () => document.querySelector('.ask button:not([aria-disabled])'));
+    await ownPress();
+    await cold.click('.ask button');
+    await until(cold, more => document.querySelector('.flag') && document.querySelector('.ask button').textContent.trim() === more, MORE, 20000);
+    assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves], [[], [], []]);
   });
   // Only Chrome's driver can switch the browser's own cache.
   if (!WEBKIT) await check('a first visit asks the server for each file once: the worker takes what the page has just loaded from the browser\'s cache', async () => {
