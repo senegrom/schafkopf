@@ -60,12 +60,12 @@ test('what a custom rests on is so: whose side somebody is on, who still has a t
       seen[kind] = (seen[kind] ?? 0) + 1;
       assert.ok(right.length && among.some(move => !right.includes(move)) && [...right, ...among].every(move => deal.choices().includes(move)), kind);
     }
+    if (has('seeks')) assert.ok(!fell.some((card, at) => at % 4 === 0 && !isTrump(card) && card >> 3 === game.suit), 'nobody seeks twice, also where she ran away');
     // Once the called Sau has fallen, all is known; before that the record says who has it.
     const isKnown = sau === null || !fell.includes(sau);
     if (!isKnown) continue;
     if (!trick) {
-      const led = fell.filter((_, at) => at % 4 === 0), isLed = led.some(card => !isTrump(card) && card >> 3 === game.suit);
-      if (has('seeks')) assert.ok(!isMine(declarer) && !isLed && hands[0].some(card => !isTrump(card) && card >> 3 === game.suit), 'seeks');
+      if (has('seeks')) assert.ok(!isMine(declarer) && hands[0].some(card => !isTrump(card) && card >> 3 === game.suit), 'seeks');
       if (has('leads a plain suit') || has('leads a plain suit against one alone')) assert.ok(!isMine(declarer), 'against');
       if (has('the partner draws') || has('runs away')) assert.ok(isMine(declarer) && declarer !== 0 && hands[0].includes(sau), 'partner');
       if (has('stops drawing')) assert.ok(declarer === 0 && others.every(place => isMine(place) || !hands[place].some(isTrump)), 'nobody on the other side has a trump');
@@ -78,6 +78,40 @@ test('what a custom rests on is so: whose side somebody is on, who still has a t
   }
   const wanted = ['the player draws', 'the partner draws', 'seeks', 'seeks low', 'leads a plain suit', 'leads a plain suit against one alone', 'runs away', 'draws in a Solo', 'stops drawing', 'leaves the trick', 'leaves a plain trick', 'smears', 'gives little', 'takes as the last', 'takes with the right card'];
   assert.deepEqual(wanted.filter(kind => !(seen[kind] >= 15)), [], JSON.stringify(seen));
+});
+
+/** The customs in a position that is written as in help-positions.mjs, by their kinds with what is right. */
+const saidIn = position => {
+  const { all, moves } = prepared({ name: 'here', right: 'plain', ...position }), deal = Deal.restore(RULES, position.seat - 1, all, moves);
+  return Object.fromEntries(customsOf(deal).map(({ kind, right }) => [kind, right.toSorted((a, b) => a - b)]));
+};
+const sorted = names => cards(names).toSorted((a, b) => a - b);
+
+test('whoever adds four Augen or more takes nothing from his own side, and a trump trick is no plain one', () => {
+  // The declarer leads the König, and his partner is the last to play.
+  const found = saidIn({ seat: 4, plays: 1, game: 'G', hand: 'H10 H7 HU GA G8 E10 E9 S8', played: 'HK H8 H9' });
+  assert.deepEqual(found, { 'leaves the trick': sorted('H10 H7'), smears: sorted('H10') });
+  const plain = saidIn({ seat: 4, plays: 1, game: 'G', hand: 'HU H10 GA G8 E9 E8 E7 EK', played: 'SA S9 S7' });
+  assert.deepEqual([plain['leaves the trick'], plain['leaves a plain trick']], [sorted('H10 G8 E9 E8 E7 EK'), sorted('H10 G8 E9 E8 E7 EK')], 'not even with the Zehn of trumps');
+});
+
+test('one plays with four trumps if an Ober above the last is among them', () => {
+  const asks = hand => Object.keys(saidIn({ seat: 1, asks: 'say', hand }));
+  assert.deepEqual([asks('HO GU HA H7 EA GA S9 S8'), asks('SO GU HA H7 EA GA S9 S8')], [['plays', 'plays with four'], []]);
+});
+
+test('whoever plays draws trumps until none of the others can have one, and stops though his partner has some', () => {
+  const hands = ['EO GO HO EU H9 G9 SA S7', 'SU EA E10 EK G10 GK S10 SK', 'GA SO GU HU HA H10 HK H8', 'H7 E9 E8 E7 G8 G7 S9 S8'], no = [PASS, PASS, PASS, PASS];
+  const before = [PLAY, PASS, PASS, PASS, 35, ...no], [first, ...others] = cards('EO SU H8 H7'), said = later => {
+    const deal = Deal.restore(RULES, 0, cards(hands.join(' ')), [...before, first, ...no, ...others, ...cards(later)]);
+    assert.equal(deal.turn(), 0);
+    return Object.fromEntries(customsOf(deal).map(({ kind, right }) => [kind, right.toSorted((a, b) => a - b)]));
+  };
+  assert.deepEqual(said(''), { 'the player draws': sorted('GO HO EU H9') });
+  // Both opponents have no trump any more, but whose partner is who is open.
+  assert.deepEqual(said('GO S10 HU E7'), { 'the player draws': sorted('HO EU H9') });
+  // The called Sau has shown it.
+  assert.deepEqual(said('GO S10 HU E7 G9 GK GA G7 SO E8 HO SK'), { 'stops drawing': sorted('SA S7') });
 });
 
 test('nothing is said where there is nothing to choose, or where no custom is about it', () => {

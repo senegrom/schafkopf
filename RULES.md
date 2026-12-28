@@ -148,8 +148,8 @@ highest class anybody went to has the game, and among equals the earliest seat:
 - **R60** The program offers only what is allowed, so there are no mistakes and no penalties. [C Bedienen]
 - **R61** Open to all at any time: what was said aloud and by whom; the game; who led; who played which card on the table; the last
   trick; and, once the called Sau has been played, who played it. Who said Kontra or Re belongs on the screen and in the network's
-  input. On the screen no running count of Augen or trumps during play; the network's input may hold
-  what can be counted from the cards played. (Not on the page: K24 5.1.9, 5.2.8, 5.4.4)
+  input. On the screen no running count of Augen or trumps during play, unless the player has switched it on (all help is off at
+  first); the network's input may hold what can be counted from the cards played. (Not on the page: K24 5.1.9, 5.2.8, 5.4.4)
 - Always true: 120 Augen, 8 tricks, payments that add up to 0, a legal card for whoever is to play, one partner in a Rufspiel.
 - Checked on 26 December 2026: a rewrite from this text alone agrees with the engine in 16,000 recorded deals (517,812 decisions, all
   payments), and 158 different real games booked by Sauspiel (from the tests of openschafkopf, MIT licence) come out as booked.

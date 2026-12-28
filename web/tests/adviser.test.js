@@ -127,7 +127,7 @@ test('as you are asked whether you play, the network is asked twice, and the gam
   const thin = [0, 1, 2, 3, 5, 6, 7, 8], page = await open(clock, { cards: [...thin, ...CARDS.filter(card => !thin.includes(card))] }, { tips: 'immer', then: 600 });
   await answer(page, { [SPIELE]: 1 }, { [RUF_GRAS]: 1 }, { [RUF_GRAS]: 1 });
   const { advice, game } = page.tip;
-  assert.deepEqual([advice.move, advice.alone, advice.by, game.move], [WEITER, SPIELE, 'thin', RUF_GRAS]);
+  assert.deepEqual([advice.move, advice.alone, advice.by, game.move, page.tip.breaks], [WEITER, SPIELE, 'thin', RUF_GRAS, []], 'held to the customs is what the tip says, not what the network alone would do');
   page.close();
 });
 
@@ -293,6 +293,10 @@ test('a custom that it may break is told with the tip, and from the fifth trick 
   await answer(page, { [trump]: 1 });
   assert.deepEqual([stands(page), page.tip.advice.move, page.tip.breaks], ['there null', trump, [LEADS_TRUMP]]);
   page.close();
+  const word = await open(clock, YOU_GIVE, { tips: 'immer', worse: [LEADS_TRUMP] });
+  await answer(word, { [KONTRA]: 1 });
+  assert.deepEqual([word.tip.advice.move, word.tip.breaks], [KONTRA, [DOUBLES_ON_NOTHING]], 'of what is said as well');
+  word.close();
   // You have taken four tricks with the highest cards of your suit.
   const played = [7, 6, 5, 2].flatMap((card, trick) => [card, ...(trick ? [] : [NEIN, NEIN, NEIN, NEIN]), 8 + trick, 16 + trick, 24 + trick]);
   const late = await open(clock, { ...YOU_LEAD, moves: [...YOU_LEAD.moves, NEIN, NEIN, NEIN, NEIN, ...played] }, { tips: 'immer', worse: [LEADS_TRUMP], then: 1400 });

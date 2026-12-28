@@ -103,20 +103,25 @@ test('the strong opponent has no move where the network has no answer, and the q
   assert.equal(asked.asked.length, 1);
 });
 
-test('with the page\'s own network the first of the shares is the move that it made in the training', async () => {
-  const { ratings } = await networkInNode();
-  const deals = JSON.parse(readFileSync(new URL('./fixtures/network-deals.json', import.meta.url))).slice(0, 6);
-  let asked = 0;
+for (const [name, count, least] of [['network', 8, 25], ['large', 1, 4]]) test(`the shares are those of the same network in Python, and the first of them is the move that it made there: ${name}`, async () => {
+  const { ratings } = await networkInNode(name);
+  const deals = JSON.parse(readFileSync(new URL(`./fixtures/${name}-deals.json`, import.meta.url))).slice(0, count);
+  let asked = 0, compared = 0;
   for (const { seed, decisions } of deals) {
     const table = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = [...decisions];
     while (table.turn() >= 0) {
-      const open = openIn(table.question().mask), [, played] = open.length > 1 ? left.shift() : [null, open[0]], advice = await advise(ratings, table);
+      const open = openIn(table.question().mask), [, played, numbers] = open.length > 1 ? left.shift() : [null, open[0]], advice = await advise(ratings, table);
       assert.deepEqual([advice.alone, advice.shares[0].move, advice.shares.length], [played, played, open.length], `deal ${seed}`);
       assert.ok(Math.abs(advice.shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
+      if (numbers) {
+        const most = Math.max(...numbers), weights = numbers.map(number => Math.exp(number - most)), whole = weights.reduce((sum, weight) => sum + weight, 0);
+        for (const { move, part } of advice.shares) assert.ok(Math.abs(part - weights[open.indexOf(move)] / whole) < .001, `deal ${seed}, move ${move}: ${part}`);
+        compared += 1;
+      }
       asked += 1;
       table.play(played);
     }
     table.free();
   }
-  assert.ok(asked > 200, `${asked} questions`);
+  assert.ok(asked > 30 * count && compared >= least, `${asked} questions, ${compared} of them with numbers`);
 });
