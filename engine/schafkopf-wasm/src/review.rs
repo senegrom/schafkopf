@@ -132,7 +132,7 @@ mod tests {
     /// Whole deals, in which the person has another seat by turns. Each is shown before every move, with that move.
     fn played(deals: u64, mut look: impl FnMut(&Deal, usize)) -> Vec<Deal> {
         let mut whole = |seed: u64| {
-            let rules = if seed % 2 == 0 { Rules::default() } else { everything() };
+            let rules = if seed.is_multiple_of(2) { Rules::default() } else { everything() };
             let (mut deal, mut rng) = (Deal::fresh(rules, seed as usize / 2 % 4, seed).unwrap(), Rng(seed));
             while deal.turn().is_some() {
                 let action = next(&deal, &mut rng);

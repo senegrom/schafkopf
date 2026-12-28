@@ -1,6 +1,6 @@
 /** The built engine's review of a deal that is over: what is refused, that a step is told what it was told then, and what a card comes to with open hands. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as gallery from '../gallery/reviews.js';
 import { RULES } from '../src/lib/settings.js';
@@ -93,4 +93,11 @@ test('where it takes too many positions nothing is said, and what is no step is 
   ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
   assert.equal(review.steps().length, steps.length, 'and the review goes on');
   review.free();
+});
+
+test('nothing in the page has all four hands from the engine but the review and the reckoner', () => {
+  const src = new URL('../src/', import.meta.url), modules = readdirSync(src, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => /\.(js|ts|svelte)$/.test(name) && !name.startsWith('wasm/'));
+  const naming = modules.filter(name => /\bReview\b/.test(readFileSync(new URL(name, src), 'utf8')));
+  assert.deepEqual(naming.filter(name => !['lib/reckoner.worker.js', 'lib/review.js', 'lib/types.ts'].includes(name)), []);
+  assert.ok(modules.length > 50 && naming.includes('lib/reckoner.worker.js'), `${modules.length} modules`);
 });
