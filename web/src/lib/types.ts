@@ -193,16 +193,25 @@ export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'counted'>;
 export interface Share { move: number; part: number }
 /** What to do, and `by` what: the large network's own first choice, which is always `alone`; or another card, that was `counted` out. */
 export interface Advice { move: number; shares: Share[]; by: 'ki' | 'counted'; alone: number }
+/** The rules of thumb that a tip may be explained by (reasons.js). Leading: whoever plays draws trumps, and whoever plays with him helps; he stops once no opponent has
+ * one; who does not play seeks the called Sau, or leads a plain card, and against a Wenz a Sau. Following: one leaves a trick to one's own side, or smears, and gives
+ * the others as little as one can; the last takes a rich trick, and so brings home a Sau or a Zehn. In words: a hand is too weak to play, or for a higher game, or strong
+ * enough; one calls the Sau of the shortest suit, or of two as short that to which one has the fatter card; and high trumps are good for a Kontra, or one is unsure. */
+export type Rule = 'draws' | 'helps' | 'stops' | 'seeks' | 'plain' | 'sau' | 'leaves' | 'smears' | 'little' | 'takes' | 'home' | 'weak' | 'higher' | 'strong' | 'short' | 'fat' | 'kontra' | 'unsure';
+/** Why the KI does so, and what the sentence speaks of. `who`: has the trick, or plays; of those against you only who plays alone; and who has the called Sau that you seek,
+ * if you know it. `card`: the one that is played, or your best of the suit that is called. `count`: the Augen that lie there, your trumps, or your cards of that suit.
+ * `class`: the lowest that you could still name, or the one of the game that it would be. */
+export interface Reason { rule: Rule; who?: Place; card?: number; count?: number; class?: number }
 /** One function for the strong opponents and for your tip, so that no tip names a card which they would not play themselves. `hands` is what the network says of
  * the other hands, by which another card would be counted out in the same way. */
 export type Advise = (seen: Asks, how: How) => Promise<Advice & { hands: Float32Array | null }>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
  * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice, unless counting would play another card in its
- * place. */
+ * place, and `reason` the rule of thumb by which the tip can be explained, if there is one. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
-  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null;
+  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null; reason: Reason | null;
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {

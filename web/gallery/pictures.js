@@ -151,7 +151,7 @@ function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null });
+const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
 /** Where nothing was counted out, its second choice comes along. */
 const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' ? advice.shares[1].move : null, ...more });
 /** What the engine says of a card. Whoever leads takes no trick from anybody, and else it is the others' unless `more` says so. */
@@ -177,7 +177,9 @@ const ALL_EIGHT = tip(ki([c('H8'), 31], [c('SU'), 21], [c('S9'), 14], [c('G10'),
 const GRAS_SOLO = { kind: 'solo', suit: 1, tout: false }, GRAS_TRUMPS = cards('EO GO HO SO EU GU HU SU GA G10 GK G9 G8 G7');
 const against = (place, game, view) => ({ stage: 'play', view: { ...called, phase: 'play', turn: 0, declarer: place, holder: place, game, trumps: game.kind === 'wenz' ? WENZ : GRAS_TRUMPS, said: said([place, 'spiele', 1], ...[1, 2, 3].map(step => [(place + step) % 4, 'weiter']), [place, 'game', game.kind === 'wenz' ? 4 : 5, game]), ...view } });
 const toni = { ...against(3, GRAS_SOLO, { dealer: 3, hand: cards('EO G9 E8 E7 H10 SA S9 S8'), gap: 2 }), choices: cards('EO G9 E8 E7 H10 SA S9 S8') };
-const BARE = tip(ki([c('H10'), 99.2], [c('EO'), .5], [c('SA'), .3], ...cards('G9 E8 E7 S9 S8').map(card => [card, 0])), { facts: facts('under', 10, { over: c('HA'), does: [does('frees', 0, 2), does('fresh', 0, 2)] }) });
+const BARE = tip(ki([c('H10'), 99.2], [c('EO'), .5], [c('SA'), .3], ...cards('G9 E8 E7 S9 S8').map(card => [card, 0])), { facts: facts('under', 10, { over: c('HA'), does: [does('frees', 0, 2), does('fresh', 0, 2)] }), reason: { rule: 'plain' } });
+/** Hardly anything for a trump there, but something for each of the eight. */
+const ALL_BUT_TRUMPS = tip(ki([c('SA'), 26], [c('S9'), 22], [c('E8'), 17], [c('H10'), 11], [c('S8'), 9], [c('E7'), 7], [c('EO'), 5], [c('G9'), 3]), { facts: facts('top', 11, { does: [does('fresh', 0, 3)] }), reason: { rule: 'plain' } });
 const sepp = { ...against(2, GRAS_SOLO, { dealer: 1, hand: cards('SO GA EA E9 HK H8 S10 S7'), gap: 2, trick: trick('- - GO G9', 2, 2) }), choices: cards('SO GA') };
 const ADDED = tip(ki([c('GA'), 98.6], [c('SO'), 1.4]), { facts: facts('misses', 14, { who: [1], does: [does('adds', 11)] }) });
 const resi = { ...against(1, A_WENZ, { dealer: 1, hand: cards('GU E9 E8 GA GK H8 S9 S7'), gap: 1, trick: trick('- - G7 G10', 2, 3) }), choices: cards('GA GK') };
@@ -188,10 +190,10 @@ const FINE = { hand: cards('EO SO EU HU HA H9 G9 S7'), gap: 6 }, next = { deal: 
 const speaking = { ...next, view: { ...FINE, dealer: 1, turn: 0, said: said([2, 'weiter'], [3, 'weiter']), yes: { word: 'spiele', class: 1, least: 1 } }, choices: [NO, YES] };
 const naming = { ...next, view: { ...FINE, dealer: 1, turn: 0, phase: 'name', holder: 0, promised: 1, said: said([2, 'weiter'], [3, 'weiter'], [0, 'spiele', 1], [1, 'weiter']) }, choices: FINE_GAMES };
 const BEST = ki([35, 95.5], [36, 4.4], [45, .04], [46, .02], [44, .02], [55, .01], [54, .01], [56, 0], [37, 0], [47, 0]), SIX_TRUMPS = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [0] };
-const SAYS_YES = tip(ki([YES, 99.97], [NO, .03]), { game: BEST, hand: SIX_TRUMPS });
+const SAYS_YES = tip(ki([YES, 99.97], [NO, .03]), { game: BEST, hand: SIX_TRUMPS, reason: { rule: 'strong', class: 1 } });
 /** The one after two more, where you speak first with a hand on which nobody calls a Sau. */
 const thin = { deal: 15, view: { hand: cards('H9 H8 H7 E8 GK G8 S10 S7'), gap: 3, dealer: 3, turn: 0, yes: { word: 'spiele', class: 1, least: 1 } }, choices: [NO, YES] };
-const SAYS_WEITER = tip(ki([NO, 97.6], [YES, 2.4]), { hand: { trumps: 3, ober: 0, unter: 0, saus: 0, free: [] } });
+const SAYS_WEITER = tip(ki([NO, 97.6], [YES, 2.4]), { hand: { trumps: 3, ober: 0, unter: 0, saus: 0, free: [] }, reason: { rule: 'weak', count: 3 } });
 /** Resi plays already, and you could name nothing below a Wenz. You may say that you play all the same, and then you need a game, for which the network has no
  * tip: with this hand it would have passed. */
 const LITTLE = { hand: cards('HO SU H10 EA E9 E8 E7 G10'), gap: 3 }, late = { view: { ...LITTLE, turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES] };
@@ -201,7 +203,7 @@ const anyhow = { view: { ...LITTLE, turn: 0, phase: 'name', holder: 0, promised:
 const higher = { view: { phase: 'name', turn: 0, holder: 0, promised: 4 }, choices: games(3, 10, 11, 12, 13, 20, 21, 22) };
 const A_TOUT = tip(ki([55, 58], [45, 31], [37, 6], [47, 2], [44, 1.5], [46, 1], [54, .3], [56, .2]), { hand: SIX_TRUMPS });
 
-const kontra = { stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }, SAYS_KONTRA = tip(ki([KONTRA, 99.97], [NO, .03]), { hand: SIX_TRUMPS });
+const kontra = { stage: 'named', view: called, choices: [NO, KONTRA], window: 6000 }, SAYS_KONTRA = tip(ki([KONTRA, 99.97], [NO, .03]), { hand: SIX_TRUMPS, reason: { rule: 'kontra', who: 1 } });
 /** Toni plays and has led, and you may play your card, which means no. */
 const kontraOrCard = { stage: 'play', view: { ...called, dealer: 2, holder: 3, declarer: 3, repeats: true, turn: 0, trick: trick('- - - GO', 3, 3), said: said([3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [2, 'weiter'], [3, 'game', 1, GRAS]) }, choices: [NO, KONTRA, ...cards('EO HO GU SU H10 H8')] };
 /** You have called the Gras-Sau yourself, and are asked for a Re. */
@@ -216,9 +218,11 @@ const tout = { stage: 'named', view: { ...called, hand: cards('EO GO HO SO EU HA
 const SAYS_TOUT = tip(ki([55, 71], [NO, 29]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } });
 const SOUGHT = { stage: 'play', view: { ...playing, dealer: 3, partner: null, game: { ...GRAS, suit: 3 }, hand: cards('HO GU H10 EA E10 S10 SK S9'), gap: 3, turn: 0 }, choices: cards('HO GU H10 EA E10 S10 SK S9') };
 const A_TEN = tip(ki([c('S10'), 24], [c('SK'), 21], [c('S9'), 17], [c('EA'), 13], [c('E10'), 11], [c('HO'), 6], [c('GU'), 5], [c('H10'), 3]), { facts: facts('comes', 10, { does: [does('seeks', 0, 3), does('gives', 10)] }) });
-/** The called Sau is yours, with three more of her suit, and you lead an Eichel. */
+/** The called Sau is yours, with three more of her suit, and you lead an Eichel, or a trump. */
 const MINE_CALLED = { stage: 'play', view: { ...called, phase: 'play', dealer: 3, partner: 0, game: { ...GRAS, suit: 3 }, hand: cards('HO GU EA E10 SA S10 SK S9'), gap: 2, turn: 0 }, choices: cards('HO GU EA E10 SA S10 SK S9') };
 const NOT_AWAY = tip(ki([c('EA'), 23], [c('SK'), 21], [c('S9'), 17], [c('E10'), 13], [c('SA'), 11], [c('HO'), 6], [c('GU'), 5], [c('S10'), 4]), { facts: facts('top', 11, { does: [does('fresh', 0, 0)] }) });
+/** With the longest of all reasons. */
+const DRAWN_FOR_HER = tip(ki([c('GU'), 48], [c('HO'), 44], [c('EA'), 2], [c('SK'), 2], ...cards('S9 E10 SA S10').map(card => [card, 1])), { facts: facts('higher', 2, { count: 4, does: [does('draws')] }), reason: { rule: 'helps' } });
 
 /** One of these, with the tip on it, and with the sheet behind it. */
 const tipped = (picture, tip, { held, ...more } = {}) => made({ settings: ON, ...picture, ...more, held: { ...picture.held, tip, ...held } });
@@ -287,6 +291,8 @@ export const HELPED = {
     'more-tout': behind(tout, SAYS_TOUT),
     'more-seeks': behind(SOUGHT, A_TEN),
     'longest-more': behind(MINE_CALLED, NOT_AWAY),
+    'longest-why': behind(toni, ALL_BUT_TRUMPS),
+    'longest-draws': behind(MINE_CALLED, DRAWN_FOR_HER),
   },
   GuideSheet: {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),

@@ -1,6 +1,7 @@
 /** Your tips: what the KI would do in your place, asked for on request or with every question. A tip is for the position that is on the screen, and what
  * answers another one is dropped. What the KI says is the tip, and nothing here weighs it or keeps it back. It plays nothing, and nothing waits for it but
  * your own time for Kontra. The strong opponents ask the same network: their questions go first, and wait only for an answer that it has begun. */
+import { reasonFor } from './reasons.js';
 
 /** @typedef {import('./types.ts').Tip} Tip
  * @typedef {import('./types.ts').State} State
@@ -136,7 +137,7 @@ export class Adviser {
 const opened = () => ({ abort: null, isThere: false, isWanted: false, failure: null, tried: null });
 
 /** @param {State} state @param {Partial<Tip>} tip @returns {Tip} */
-const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, second: null, ...tip });
+const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, second: null, reason: null, ...tip });
 
 /** Why a tip would be of no use: nothing is asked of you, or there is a single answer. A card that you may pick in a question for Kontra or Re is no answer
  * to it.
@@ -151,18 +152,19 @@ function needless({ choices, view: { phase } }) {
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. With "Ich
- * spiele" the KI is asked too which game that would be. Its second choice comes along unless counting would play another card in its place as well.
+ * spiele" the KI is asked too which game that would be. Its second choice comes along unless counting would play another card in its place as well. And once the tip
+ * stands it is looked up whether a rule of thumb explains it.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, { advise }, how) {
   const { hands, ...advice } = await advise(seen, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
   const second = by === 'ki' && other !== undefined && seen.counted([other, first, ...others], hands) === other ? other : null;
-  if (move < NO) return { advice, facts: seen.facts(move), second };
+  if (move < NO) return { advice, facts: seen.facts(move), second, reason: reasonFor(view, seen.question(), { advice, game: null }) };
   const after = move === PLAY ? seen.ifYes() : null;
   const game = after && await advise({ question: () => after, beforeYes: () => null, counted: ([first]) => first }, how);
   // With a "Weiter" no game is meant, and your hand is told as it lies there: as in a Rufspiel.
   const named = view.game ? numberOf(view.game) : move === NO ? RUFSPIEL : (game ?? advice).move - NAME;
-  return { advice, game, second, hand: seen.strength(named) };
+  return { advice, game, second, hand: seen.strength(named), reason: reasonFor(view, seen.question(), { advice, game }) };
 }
 
 /** The engine's number of a game that this table plays.

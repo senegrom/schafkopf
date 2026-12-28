@@ -283,6 +283,20 @@ export const cardDoes = (facts, card, holder) => {
 export const nearly = move => `Fast genauso gern: ${move}.`;
 /** Another card than the KI's own first choice: that is what counting has found. @param {string} card @param {string} own */
 export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet bringt ${card} mehr.`;
+/** What a reason is for, where it is one for any trump or any plain card, and not for this very one. @type {Partial<Record<import('./types.ts').Rule, string>>} */
+const FOR = { draws: ' Trumpf', helps: ' Trumpf', plain: ' Farbe' };
+/** Why the KI does so, by a rule of thumb that it keeps to here (reasons.js). What such a sentence says of the deal is so, by all that you can know.
+ * @param {import('./types.ts').Reason} reason */
+export const because = ({ rule, who = 0, card = 0, count = 0, class: level = 0 }) => `Warum${FOR[rule] ?? ''}: ${{
+  draws: 'Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', helps: 'Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen.', stops: 'Die Gegner haben keinen Trumpf mehr, jetzt kommt Farbe.',
+  seeks: `Wer nicht spielt, sucht die Sau.${who ? '' : ' Dann zeigt sich, wer mitspielt.'}`, plain: 'Wer nicht spielt, kommt nicht mit Trumpf raus.', sau: 'Im Wenz geht über eine Sau nur ein Unter.',
+  leaves: `Den Stich hat ${NAMES[who]}, und ihr gehört zusammen.`, smears: 'Der Stich ist euch sicher, also wird geschmiert.',
+  little: `${who ? `Den Stich hat ${NAMES[who]}` : 'Der Stich ist den Gegnern'} sicher, also keine Augen dazu.`,
+  takes: `${some(count, POINTS)} liegen schon da, und nach dir kommt keiner mehr.`, home: `Nach dir kommt keiner mehr, da ist die ${cardName(card)} sicher daheim.`,
+  weak: `Für ein Spiel fehlen dir ${count > 3 ? 'hohe ' : ''}Trümpfe.`, higher: level > 4 ? 'Für ein Solo fehlen dir Trümpfe.' : 'Für einen Wenz fehlen dir Unter, für ein Solo Trümpfe.', strong: `Das ist Trumpf genug für ein ${CLASSES[level]}.`,
+  short: `Von ${suitName(card >> 3)} hast du nur ${some(count, count > 1 ? 'Karten' : 'Karte')}, da bist du schnell frei.`, fat: `Bei der gerufenen Sau ist ${(card & 7) === 5 ? 'dein' : 'deine'} ${cardName(card)} gut aufgehoben.`,
+  kontra: `Deine hohen Trümpfe fehlen ${NAMES[who]}.`, unsure: 'Für ein Kontra fehlen dir sichere Trumpfstiche.',
+}[rule]}`;
 /** Under the shares. */
 export const SURE = 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.';
 /** Which game it would be, after "Tipp: Ich spiele". @param {Game} game */
