@@ -26,6 +26,10 @@
     before = real;
     if (words !== null) heard = words;
   });
+
+  // The next game is told from the top down again.
+  let sheet: HTMLElement;
+  $effect(() => { if (!begun) sheet.parentElement?.scrollTo({ top: 0 }); });
 </script>
 
 {#snippet choice<Part extends 'declarer' | 'kind' | 'partner' | 'all'>(part: Part, value: Told[Part], words: string)}
@@ -33,7 +37,7 @@
 {/snippet}
 
 <Sheet title={PRICE} {onclose}>
-  <div class="price">
+  <div class="price" bind:this={sheet}>
     <div class="head">
       <h2>{PRICE}</h2>
       <div class="anew"><Button words={RESTART} faint={isNew || asks} onpress={() => { if (!isNew) on.ask(true); }} /></div>
@@ -119,6 +123,10 @@
 
   /* With an iPhone's letters "Augen des Spielers" has no room for more beside the Laufende. */
   @media (max-width: 359.98px) and (orientation: portrait) { .price { font-size: .9375em; } }
+  /* Nor has a phone that is held upright for much larger words. Two rows would go out of sight, and with them what else counts: so in large text too all of it
+     grows only as far as it can be seen at once. */
+  @media (max-width: 760.98px) and (orientation: portrait) { :global(dialog):has(.price) { font-size: min(1rem, 16px); } }
+  @media (min-width: 360px) and (max-width: 760.98px) and (orientation: portrait) { :global(dialog):has(.price) { font-size: min(1.0625rem, max(17px, min(4.5vw, 2.7vh, 20px))); } }
 
   /* Seven rows of targets and four of words have room on a small phone, and in the window of a laptop, only so close together. */
   @media (max-height: 655px) and (orientation: portrait), (min-width: 761px) and (max-height: 760px) { :global(dialog):has(.price) { --button-high: 48px; --between: 8px; } }

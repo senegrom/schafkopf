@@ -1,7 +1,8 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures, with the first set of cards, and some of them with each other set, in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read, and that a list or a sheet which goes on beyond its edge shows it; and with text twice as large that every button is still there. Nor may anything move in the settings, whoever is
- * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there. All cards of each set lie on pages of their own,
+ * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; and on a phone all of that bill is in sight,
+ * in large text too. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
  * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
  * Safari's engine with that of the iPhone (.github/workflows/ci.yml), which ENGINE=webkit asks for. WINDOW=390x664 asks for one window, any:
@@ -69,18 +70,27 @@ async function opened(size, options) {
 
 const shotOf = async (page, path) => `data:image/png;base64,${Buffer.from(await page.screenshot({ path })).toString('base64')}`;
 
+/** Whether all of this picture has to be in sight, in large text too: what is told of a game with real cards and nobody sees any more goes into the next bill as well. Only a
+ * page that is enlarged by half has no room for it, and in large text a laptop. */
+const isWhole = (name, [width, height]) => name in REAL && width >= 320 && (width < 761 || height < 501);
+const outOfSight = page => page.evaluate(() => {
+  const { scrollHeight, clientHeight } = document.querySelector('dialog[open] .content');
+  return scrollHeight > clientHeight + 1 ? [`the sheet scrolls, ${scrollHeight} in ${clientHeight}`] : [];
+});
+
 /** One picture, as it is and in large text: what is wrong with it. */
-async function photograph({ page, show, text }, name, cards, where) {
+async function photograph({ page, show, text }, name, cards, size) {
+  const where = size.join('x'), whole = isWhole(name, size);
   await show(name, cards);
   const shot = await shotOf(page, `${out}${cards}/${name}-${where}.png`);
-  const found = [...await page.evaluate(look, false), ...await page.evaluate(lookAtPictures, shot), ...await page.evaluate(lookAtEdges, shot), ...await moved(page, name, `${cards} ${where}`)];
+  const found = [...await page.evaluate(look, false), ...(whole ? await outOfSight(page) : []), ...await page.evaluate(lookAtPictures, shot), ...await page.evaluate(lookAtEdges, shot), ...await moved(page, name, `${cards} ${where}`)];
   // The colours are the same everywhere, so it is enough to read them in one engine.
   const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
   if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
   await text(32);
   await atRest(page);
   const large = await shotOf(page, `${out}${cards}/${name}-${where}-large.png`);
-  found.push(...[...await page.evaluate(look, true), ...await page.evaluate(lookAtEdges, large), ...await moved(page, name, `${cards} ${where} large`)].map(what => `in large text ${what}`));
+  found.push(...[...await page.evaluate(look, true), ...(whole ? await outOfSight(page) : []), ...await page.evaluate(lookAtEdges, large), ...await moved(page, name, `${cards} ${where} large`)].map(what => `in large text ${what}`));
   return found;
 }
 
@@ -88,7 +98,7 @@ async function photograph({ page, show, text }, name, cards, where) {
 async function photographAll(size) {
   const where = size.join('x'), shown = await opened(size);
   try {
-    for (const { id } of SETS) for (const name of names.filter(name => isPart(name, id))) for (const what of await photograph(shown, name, id, where)) wrong.push(`${name} ${where} ${id}: ${what}`);
+    for (const { id } of SETS) for (const name of names.filter(name => isPart(name, id))) for (const what of await photograph(shown, name, id, size)) wrong.push(`${name} ${where} ${id}: ${what}`);
   } finally {
     await shown.browser.close();
   }
