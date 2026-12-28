@@ -92,11 +92,10 @@ impl Real {
         let mut again = Real::begin(self.own.rules, self.own.seat, self.own.packets);
         for (number, (mut other, asked)) in self.entries.iter().copied().zip(self.asked.iter().copied()).enumerate() {
             let is_twice = number != at && (other.action, asked) == (entry.action, self.asked[at]);
-            if is_twice && entry.action == KONTRA {
-                continue;
-            }
-            if is_twice && entry.action < PASS {
-                other.action = self.entries[at].action;
+            match entry.action {
+                0..PASS if is_twice => other.action = self.entries[at].action,
+                KONTRA if is_twice => continue,
+                _ => {}
             }
             let entered = if number == at { again.enter(entry) } else { again.enter_again(other, asked) };
             entered.map_err(|refused| (number, refused))?;
@@ -970,7 +969,7 @@ mod tests {
             assert_eq!((real.exchange(at, entries(right)[0]), real.entries()), (Ok(()), anew.entries()), "{right} at {at} of {before}");
             assert_eq!((real.moves(), &real.game, real.open()), (anew.moves(), &anew.game, anew.open()));
         }
-        // What was heard does not go. Without the Kontra there is no Re, and nobody takes it for a Kontra; and no other Tout after the lead's questions.
+        // What was heard does not go. Without the Kontra there would be no Re to it, which is not taken for a Kontra either, nor a Tout made after it.
         for ((seat, hand, before), at, first) in [
             (begun("*- 0GO 3K 1K"), 7, 8),
             (begun("3K 1K"), 5, 6),
@@ -1036,7 +1035,7 @@ mod tests {
         let all_of = |deal: &Recorded| heard(deal).into_iter().map(|(entry, _)| entry).collect::<Vec<Entry>>();
         let waits = |real: &Real| matches!(real.game.phase, Phase::Kontra | Phase::Re | Phase::Tout);
         let mut changes = HashMap::<String, i32>::new();
-        for (seed, deal) in of_every_kind(400) {
+        for (seed, deal) in of_every_kind(300).into_iter().chain(of_a_shown_partner(12_000)) {
             let Some(now) = said(&deal.over) else { continue };
             let (me, was) = (seed as usize / 4 % 4, all_of(&deal));
             let entered = |entries: &[Entry]| {
@@ -1051,7 +1050,8 @@ mod tests {
             others.extend((now.name > 2).then_some(("name", Said { name, ..now })));
             for (what, then) in others {
                 let (from, to) = if what == "Re" { (now.re, then.re) } else { (now.kontra, then.kontra) };
-                let [from, to] = [from, to].map(|word| word.map_or("never", |(_, is_early)| if is_early { "before the lead" } else { "at the first card" }));
+                let [from, to] =
+                    [from, to].map(|word| word.map_or("never", |(_, is_early)| if is_early { "before the lead" } else { "at the first card" }));
                 // What was said later than it was entered takes two steps: it is taken out, and then put in.
                 if then == now || (from, to) == ("before the lead", "at the first card") {
                     continue;
@@ -1081,8 +1081,7 @@ mod tests {
                 assert_eq!(entered(&was).exchange(kontra, Entry { seat: None, action: PASS }), Err((answer, Refused::Turn)), "deal {seed}");
             }
         }
-        println!("{changes:#?}");
-        assert!(changes.len() == 18 && changes.values().all(|count| *count >= 20), "{changes:?}");
+        assert!(changes.len() == 18 && changes.values().all(|count| *count >= 20), "{changes:#?}");
     }
 
     #[test]
