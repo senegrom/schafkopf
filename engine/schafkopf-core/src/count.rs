@@ -84,7 +84,7 @@ pub fn odds(hands: &[f32]) -> Option<Vec<f32>> {
 }
 
 /// `wanted` of these deals, each as often as it is likely beside the others.
-fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut Rng) -> Vec<(Game, i32)> {
+pub(crate) fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut Rng) -> Vec<(Game, i32)> {
     let weight = |deal: &Game| {
         let of = |step: usize| cards(deal.hands[(seat + 1 + step) % 4]).map(|card| odds[step * 32 + card as usize]).sum::<f32>();
         (0..3).map(of).sum::<f32>()
