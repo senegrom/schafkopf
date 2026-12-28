@@ -74,8 +74,8 @@ The page can say what the strong opponents would do in your place, from the firs
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
 A tip is the move that the large network rates highest, whoever your opponents are, and from the fifth trick on what counting makes of it. The strong ones move
-by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
-on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
+by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip or holds it back.
+It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
 the network would have passed, has to name a game with a hand for which it has never learned to.
 
 Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 53 MB, and
@@ -85,6 +85,17 @@ or more, where you play before your tip has come. Your own time for Kontra waits
 
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
 is. Beside that stands how much the network is for each move, and where a card was counted out.
+
+Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
+network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
+from playing against itself alone, and has found most of them by itself, so that in 5,000 whole deals its own choice kept to them so often:
+
+- in words: it passes after somebody who plays 100 %, says no Kontra without a sure trick 100 %, passes with three small trumps 95 %, calls the Sau of its shortest
+  suit 86 %, plays with six trumps 85 %;
+- as it leads: a plain suit against one who plays alone 96 %, trumps in its own Solo 94 %, the Unter first in its own Wenz 92 %;
+- as it follows: no trump on a plain trick of its own side 95 %, it takes a rich trick as the last 94 %, lays no Augen on a trick of the other side 93 %, leaves its
+  own side's trick 88 %, smears 87 %;
+- but it seeks the called Sau only 44 %, and runs away with her 20 %.
 
 ## Licence
 
