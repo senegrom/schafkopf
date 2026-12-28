@@ -212,8 +212,9 @@ export declare class Real {
   open(): Entry[];
   /** Enters it; or says why it cannot have been, and then nothing has changed. */
   play(entry: Entry): Refused | null;
-  /** Puts this entry in the place of number `at`. If its card has been entered elsewhere too, the two change places. All the rest stays if it can still have been
-   * so; if not, nothing changes, and you are told the first entry that cannot. */
+  /** Puts this entry in the place of number `at`. If its card has been entered elsewhere too, the two change places; and of two Kontras, or two Re, the other one
+   * goes. All the rest stays, in its order, if it can still have been so; if not, nothing changes, and you are told the first entry that cannot. Only a no that
+   * nobody hears, to Kontra, to Re or to a late Tout, comes and goes with its question: with another word or another game there can be more entries then, or fewer. */
   exchange(at: number, entry: Entry): Refused | null;
   /** By place the cards that he can still have, trumps first; `open` has only those of them that he can play now. */
   may(): number[][];
