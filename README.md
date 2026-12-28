@@ -37,11 +37,11 @@ npm run verify      # all that GitHub checks of the page before main is publishe
 The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.3 million,
 `stark`, whose 53 MB are loaded only by those who choose it. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
 layers that weigh what both say of every move. It sees what its player knows, planes made by `engine/schafkopf-core/src/observe.rs`, and plays the open
-move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 228 of them by now; the last 23 add up the points and the tricks of
-both sides, what is missing to 61 and to Schneider, and what is still out. They came later, and the two networks in the page learned from the first 205.
-Both learned from nothing, by playing at all four seats, the small one 820,000 deals and the large one 3.7 million so far, with a judge beside them that
-saw every hand and said what each move was worth. This is what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without
-the engine's help that they have in the page:
+move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
+both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
+is surely with whom. They came later, and the two networks in the page learned from the first 205. Both learned from nothing, by playing at all four seats,
+the small one 820,000 deals and the large one 3.7 million so far, with a judge beside them that saw every hand and said what each move was worth. This is
+what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
 
 | | small | large | give or take |
 |---|---|---|---|
