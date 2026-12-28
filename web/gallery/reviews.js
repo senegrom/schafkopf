@@ -129,8 +129,8 @@ const partOf = ({ shares }, move) => shares.find(share => share.move === move)?.
 const likeOf = (move, advice) => (move === advice.move ? 'same' : advice.by === 'ki' && partOf(advice, move) < .05 && partOf(advice, advice.move) >= .6 ? 'far' : 'other');
 
 /** A deal by its number, your seat, the hands by place, its record, and what was `found` of each of your decisions: what the KI `says`, and what the engine puts
- * `instead`, for which reason it does (`by`); whether the KI `errs` too often there; which `game` it would name; and what the cards come to with `open` hands,
- * in Augen or as "all" tricks. */
+ * `instead`, for which reason it does (`by`); whether the KI `errs` too often there; which `game` it would name, if it says yes; and what the cards come to with
+ * `open` hands, in Augen or as "all" tricks. */
 function reviewed({ deal, seat, hands, record, found }) {
   const dealt = hands.map(cards), moves = record.split(' ').map(moveOf), decisions = [], { over, all, bill } = through({ seat, dealt, moves }, step => decisions.push(step));
   const isYours = bill?.side.includes(0), reachedOf = text => text.split(', ').map(one => one.split(' ')).map(([card, comes]) => {
@@ -139,8 +139,9 @@ function reviewed({ deal, seat, hands, record, found }) {
     return { card: moveOf(card), points, all, none: false, paid: billOf(over, isYours ? points : 120 - points, isYours ? tricks : 8 - tricks, dealt, []).paid[0] };
   });
   const steps = decisions.map((step, n) => {
-    const { says, by, instead, game: names = null, errs = false, open = null } = found[n], advice = adviceOf(says, step.open, by, instead), game = names && adviceOf(names), like = errs ? 'weak' : likeOf(step.move, advice);
-    const named = over.declarer === 0 || step.view.game ? over.game : gameOf((game ?? advice).move - NAME), isKnown = like !== 'weak';
+    const { says, by, instead, game: names = null, errs = false, open = null } = found[n], advice = adviceOf(says, step.open, by, instead), game = names && advice.move === YES ? adviceOf(names) : null, like = errs ? 'weak' : likeOf(step.move, advice);
+    // Where nobody names a game your hand is told as in a Rufspiel.
+    const named = over.declarer === 0 || step.view.game ? over.game : gameOf(game ? game.move - NAME : 0), isKnown = like !== 'weak';
     return {
       ...step, after: step.trick === null ? null : all[step.trick], asking: false, like, advice: isKnown ? advice : null, game: isKnown ? game : null, hidesSau: false,
       counts: decisions.length === 1 || !(step.move === NO && like === 'same' && partOf(advice, NO) >= .99), hand: step.kind === 'card' ? null : { game: named, strength: handIn(named, step.view.hand.map(nameOf)) },

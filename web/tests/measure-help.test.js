@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { POSITIONS } from '../scripts/help-positions.mjs';
-import { answered, chanceFrom, compared, grouped, heldToRules, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
-import { customsIn } from '../src/lib/customs.js';
+import { answered, asModule, chanceFrom, compared, forThePage, grouped, heldToRules, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
+import { customsIn, NAMED_ANYHOW } from '../src/lib/customs.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
@@ -111,6 +111,46 @@ test('in play every move is held to the rules, and where it is another one the d
     assert.equal(wrong.better, (await through(moves, move))[seat] - (await through(moves, book))[seat], `deal ${seed}`);
   }
   assert.ok(sought > 0 && others > 5, `${sought} times he seeks, in ${others} deals he does not`);
+});
+
+test('in play somebody who would pass says yes now and then, and the game that he is told is held against a Rufspiel, or the one with the most trumps', async () => {
+  const isRight = [];
+  /** Passes with every hand, but has to name a game after a yes: the one with the highest number that is no Tout, and before it he is for the lowest. */
+  const passes = async deal => {
+    const open = [...deal.question().mask].flatMap((can, move) => (can ? [move] : [])), games = open.filter(move => move >= 34 && move < 47), move = games.at(-1) ?? open[0];
+    if (games.length) {
+      // By the most trumps, then the most Ober and then Unter among them: a hand with a Sau to call has nothing to do with that.
+      const [most] = games.map(game => ({ game, ...deal.strength(game - 34) })).toSorted((a, b) => b.trumps - a.trumps || b.ober - a.ober || b.unter - a.unter || a.game - b.game);
+      isRight.push(games[0] < 37 ? move === games[0] : move === most.game);
+    }
+    return { move, ratings: Float32Array.from({ length: 59 }, (_, other) => -other) };
+  };
+  const rows = [], expected = [];
+  for (let seed = 1; seed <= 200; seed++) {
+    isRight.length = 0;
+    rows.push(...(await heldToRules(seed, passes)).filter(({ kind }) => kind === NAMED_ANYHOW));
+    // He is asked first of all. Later on a good hand, with which one plays by custom, comes to a game as well.
+    expected.push(...isRight.slice(0, 1));
+  }
+  assert.ok(rows.every(({ trick, share, better }) => trick === 0 && share > 0 && share < 1 && (better === null || Number.isInteger(better))));
+  assert.deepEqual(rows.map(({ better }) => better === null), expected);
+  assert.ok(rows.length > 150 && expected.filter(Boolean).length > 1, `${rows.length} times, ${expected.filter(Boolean).length} of them by the rule`);
+  assert.deepEqual((await heldToRules(1, passes, ['seeks'])).filter(({ kind }) => kind === NAMED_ANYHOW), []);
+});
+
+test('for the page the two ways and the two networks are put together, each by the last look at it', () => {
+  const kinds = play => [{ kind: 'smears', play }, { kind: 'plays alone', play: null }], better = (mean, error) => ({ mean, error });
+  const found = forThePage([
+    { network: 'small, aaa', played: 100, deals: 0, kinds: kinds({ alone: { count: 9, better: better(-1.234, .5) } }), positions: [] },
+    { network: 'small, aaa', played: 0, deals: 64, kinds: kinds(null), positions: [
+      { kind: 'smears', looks: [{ better: better(1, 1) }, { better: better(-2, .333) }] }, { kind: 'smears', looks: [] }, { kind: 'smears', isAside: true, looks: [{ better: better(9, 1) }] }, { kind: 'smears', looks: [{ better: null }] },
+      { kind: 'plays alone', looks: [{ better: better(9, 1) }] },
+    ] },
+    { network: 'large, bbb', played: 100, deals: 0, kinds: kinds({ alone: { count: 1, better: null } }), positions: [] },
+  ]);
+  assert.deepEqual([Object.keys(found), found.aaa.smears, found.bbb.smears, found.aaa.seeks, 'plays alone' in found.aaa], [['aaa', 'bbb'], { play: [-1.23, .5, 9], positions: [[-2, .33]] }, { play: null, positions: [] }, { play: null, positions: [] }, false]);
+  const text = asModule({ aaa: { smears: found.aaa.smears } });
+  assert.match(text, /export const MEASURED = \{\n {2}'aaa': \{\n {4}'smears': \{ play: \[-1\.23, 0\.5, 9\], positions: \[\[-2, 0\.33\]\] \},\n {2}\},\n\};\n$/);
 });
 
 test('what is worse is told by two errors, of a position and of its kind', () => {

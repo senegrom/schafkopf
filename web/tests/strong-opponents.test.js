@@ -61,8 +61,8 @@ test('the network is asked for every move of the three, once for each of them, a
     let doubts = 0;
     const all = theirs(page, deal => {
       const move = last([...deal.question().mask]), better = deal.counted(move);
-      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the network.
-      if (move === 33 && deal.ifYes().thin) doubts++;
+      // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the network. And whoever names it is asked again whether he plays.
+      if (move === 33 && deal.ifYes().thin || deal.beforeYes()) doubts++;
       if (better !== move) counted++;
       return better;
     });

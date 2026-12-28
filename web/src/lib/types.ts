@@ -67,17 +67,21 @@ export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 
 export interface Question { planes: Uint8Array; mask: Uint8Array }
 
 /** How the trick would stand with a card of yours, as far as you can know it. You lead: a called Sau that is not yours has to come; nobody who may be
- * against you can be above; higher trumps are out; somebody has shown that he has none of its suit, and may trump it; it is only the top of its suit. You
- * do not lead: it takes the trick for certain, or somebody can still be above; it does not take it; your side has the trick already, for certain, or
- * somebody can still be above; it takes it from your own side for nothing. */
-export type About = 'comes' | 'safe' | 'higher' | 'ruffed' | 'top' | 'takes' | 'open' | 'misses' | 'ours' | 'oursOpen' | 'robs';
+ * against you can be above; higher trumps are out; somebody has shown that he has none of its suit, and may trump it; it is worth something, and a higher
+ * one of its suit is out; it is only the top of its suit. You do not lead: it takes the trick for certain, or somebody can still be above; it does not take
+ * it; your side has the trick already, for certain, or somebody can still be above; it takes it from your own side for nothing. */
+export type About = 'comes' | 'safe' | 'higher' | 'ruffed' | 'under' | 'top' | 'takes' | 'open' | 'misses' | 'ours' | 'oursOpen' | 'robs';
 /** What else the card does: it seeks the called Sau of the other side, draws trumps, or runs away from your own Sau; it gives Augen to your side, or to the
- * others; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go; it is your last of a plain suit, or the first of one
- * that anybody leads. */
-export type Does = 'seeks' | 'draws' | 'runs' | 'smears' | 'gives' | 'lowest' | 'least' | 'frees' | 'fresh';
-/** `who` are the places that `about` speaks of, else none; `count` is how many higher trumps are out if it speaks of them, else 0; `there` are the Augen of
- * the trick with this card. Of what it `does` at most two, in the order of the type, with the `suit` that it is about, or the `points` that it gives. */
-export interface Facts { about: About | null; who: Place[]; count: number; there: number; does: { what: Does; suit: number | null; points: number }[] }
+ * others, or adds them to a trick that may still be yours; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go; it is
+ * your last of a plain suit, or the first of one that anybody leads. */
+export type Does = 'seeks' | 'draws' | 'runs' | 'smears' | 'gives' | 'adds' | 'lowest' | 'least' | 'frees' | 'fresh';
+/** `who` are the places that `about` speaks of, else none: who can be above, or still take a trick that the card does not. `count` is how many higher trumps
+ * are out if it speaks of them, else 0, and `over` the highest card of its suit that is. `ours`: whether your side has the trick before this card, null if
+ * you cannot know it, or lead. `there` are the Augen of the trick with this card. Of what it `does` at most two, in the order of the type, with the `suit`
+ * that it is about, or the `points` that it gives. */
+export interface Facts {
+  about: About | null; who: Place[]; count: number; over: number | null; ours: boolean | null; there: number; does: { what: Does; suit: number | null; points: number }[];
+}
 /** A hand in one game: its trumps, the Ober and the Unter among them, the Sauen beside them, and the plain suits of which it has no card. */
 export interface Strength { trumps: number; ober: number; unter: number; saus: number; free: number[] }
 
@@ -109,12 +113,14 @@ export declare class Deal {
   /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. `thin`: nobody holds the
    * game yet, and the hand is too thin for a Rufspiel. */
   ifYes(): (Question & { thin: boolean }) | null;
+  /** The question to which whoever names his game now has last said yes, as it was asked; null where no game is being named. */
+  beforeYes(): Question | null;
   /** What an open card of yours would do, null for any other. */
   facts(card: number): Facts | null;
   /** Your hand in game n. */
   strength(game: number): Strength;
-  /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
-   * play one that gives the other side less or his own more. */
+  /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, as the last to play
+   * one that gives the other side less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
   counted(move: number): number;
   free(): void;
 }
@@ -150,21 +156,23 @@ export declare class Review {
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
- * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. */
+ * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
+ * of these by its number, null before the first. */
 export interface Settings {
   pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
-  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; offered: number; rules: Rules;
+  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; offered: number; offeredIn: number | null; rules: Rules;
 }
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
 /** How it stands with the network that is chosen: `part` of its files has come. `size`: the megabytes that have to come over the line for it, 0 where all of it is on the
- * device, and missing until that is known. */
-export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; size?: number }
+ * device, and missing until that is known. `isGivenUp`: it is only tried again once somebody chooses it anew (heavy-start.js). */
+export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; size?: number; isGivenUp?: boolean }
 
 /** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
 export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
-/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; or the KI errs too often where it moves like this (measured.js). */
-export type Without = Missing | 'single' | 'turn' | 'weak';
+/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; the KI errs too often where it moves like this (measured.js); or
+ * something is wrong with the page itself. */
+export type Without = Missing | 'single' | 'turn' | 'weak' | 'broken';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
 /** The network's worker, which answers one question after another (network-client.js). */
@@ -183,21 +191,21 @@ export declare class NetworkClient {
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see. */
-export type Seen = Pick<Deal, 'question' | 'ifYes' | 'counted' | 'facts' | 'strength'>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'counted' | 'facts' | 'strength'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
 export interface Share { move: number; part: number }
-/** What to do, and `by` whom: the network; or the engine, where a hand is too thin for a Rufspiel, or `counted` has given another card. `alone` is what the
- * network would do without the engine. */
-export interface Advice { move: number; shares: Share[]; by: 'ki' | 'thin' | 'counted'; alone: number }
+/** What to do, and `by` whom: the network; or the engine, where a hand is too thin for a Rufspiel, where `counted` has given another card, or where somebody
+ * names a game with a hand with which the network would have `passed`. `alone` is what the network would do without the engine. */
+export interface Advice { move: number; shares: Share[]; by: 'ki' | 'thin' | 'counted' | 'passed'; alone: number }
 /** One function for the opponents and for your tip, so that no tip names a card which the strong opponent himself would not play. */
 export type Advise = (seen: Seen, how: How) => Promise<Advice>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
  * As you are asked whether you play, `game` is the advice which game it would be, and `hidesSau` says that the KI errs too often in which Sau it would call.
- * With a card come its `facts`, and with everything that is said your `hand` in the game that is named, or would be. `breaks` are the customs that the tip
- * does not follow, by their kinds (customs.js). */
+ * With a card come its `facts`, and with everything that is said your `hand` in the game that is named, or would be, and with a "Weiter" as in a Rufspiel.
+ * `breaks` are the customs that the tip does not follow, by their kinds (customs.js). `second` is the KI's second choice, if it could be a tip as well. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
-  advice: Advice | null; game: Advice | null; hidesSau: boolean; facts: Facts | null; hand: Strength | null; breaks: string[];
+  advice: Advice | null; game: Advice | null; hidesSau: boolean; facts: Facts | null; hand: Strength | null; breaks: string[]; second: number | null;
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {
@@ -337,8 +345,8 @@ export interface Picture {
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
   help: boolean; ask: Ask | null; flags: Record<number, Flag>; tip: string;
 }
-/** What stands behind a tip: what is said of it, one paragraph after another, and how sure the KI is of each move, but for those that it hardly thinks of.
- * `card` is null for a word. */
+/** What stands behind a tip: what is said of it, one paragraph after another, and how much the KI is for each move, but for those that it hardly thinks of;
+ * no `rows` during the bidding, nor where the engine has decided. `card` is null for a word. */
 export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
 
 /** A column of the strip, for the decision at this place in `Reviewed.steps`. `words` stand over it, and where there are none a bubble does. `mark` is 'asked' while the KI's

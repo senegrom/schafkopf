@@ -75,25 +75,27 @@ function othersOf({ view, hands, after }, over) {
   });
 }
 
-/** What the KI thinks of each move, as at the table but always with its numbers. Where the engine has decided for it, there is none of its own for that move.
+/** What the KI thinks of each move, as at the table but always with its numbers. Where the engine has decided for it there are none.
  * @param {Judged} step @returns {Record<number, Flag>} */
 function flagsOf({ advice }) {
   /** @type {Record<number, Flag>} */
   const flags = {};
-  if (!advice) return flags;
-  for (const { move, part } of advice.shares) {
-    if (move === advice.move) flags[move] = advice.by === 'ki' ? { kind: 'tip', words: percent(part), spoken: kiSpoken(part) } : { kind: 'tip', words: KI_FLAG, spoken: kiSpoken() };
+  if (advice && advice.by !== 'ki') flags[advice.move] = { kind: 'tip', words: KI_FLAG, spoken: kiSpoken() };
+  for (const { move, part } of sharesOf(advice)) {
+    if (move === advice?.move) flags[move] = { kind: 'tip', words: percent(part), spoken: kiSpoken(part) };
     else if (part >= LEAST) flags[move] = { kind: 'share', words: percent(part), spoken: percentSpoken(part) };
   }
   return flags;
 }
+/** Its numbers, which are told only where it has decided itself. @param {Judged['advice']} advice */
+const sharesOf = advice => (advice?.by === 'ki' ? advice.shares : []);
 
 /** The answers that there were to a question, in the order of their buttons: both of two, and of many games yours, the KI's and those that it is most for.
  * @param {Judged} step @param {Record<number, Flag>} flags @returns {Past['answers']} */
 function answersOf(step, flags) {
   const { kind, open, move, advice } = step;
   if (kind === 'card') return [];
-  const liked = [move, advice?.move ?? move, ...(advice?.shares ?? []).filter(({ part }) => part >= LEAST).map(share => share.move)], first = [...new Set(liked)].slice(0, LISTED);
+  const liked = [move, advice?.move ?? move, ...sharesOf(advice).filter(({ part }) => part >= LEAST).map(share => share.move)], first = [...new Set(liked)].slice(0, LISTED);
   return open.filter(one => open.length <= 2 || first.includes(one)).map(one => {
     const game = kind === 'name' ? gameOf(one - NAME) : null, words = wordsOf(one, step);
     return { move: one, words, short: game ? besideSign(game) : words, suit: game?.suit ?? null, said: one === move, flag: flags[one] ?? null };
@@ -104,11 +106,11 @@ function answersOf(step, flags) {
  * open cards.
  * @param {Judged} step @param {number} card @param {NetworkStatus} network @param {boolean} isTout @returns {Sentence[]} */
 function saidOf(step, card, network, isTout) {
-  const { kind, move, facts, hand, like, advice, asking, counting, reached } = step, isCard = kind === 'card', other = advice && advice.move !== card ? advice.move : null;
+  const { kind, view, move, facts, hand, like, advice, asking, counting, reached } = step, isCard = kind === 'card', other = advice && advice.move !== card ? advice.move : null;
   const known = (/** @type {string} */ words) => ({ about: '', words, known: true }), waits = (/** @type {string} */ words) => ({ about: '', words, known: false });
-  const own = isCard ? cardsDo({ card, facts: facts[card] }, other === null ? null : { card: other, facts: facts[other] }) : hand ? [yourHand(hand.strength, hand.game)] : [];
+  const own = isCard ? cardsDo({ card, facts: facts[card] }, other === null ? null : { card: other, facts: facts[other] }, view.trick?.best ?? null) : hand ? [yourHand(hand.strength, hand.game)] : [];
   const says = own.map(words => { const end = words.indexOf(': ') + 1; return { about: words.slice(0, end), words: words.slice(end).trim(), known: true }; });
-  if (like) says.push(known([kiSays(card !== move && like !== 'weak' ? 'other' : like, advice?.by ?? 'ki', wordsOf(advice?.move ?? move, step), isCard), likedBy(step)].filter(Boolean).join(' ')));
+  if (like) says.push(known([kiSays(card !== move && like !== 'weak' ? 'other' : like, advice?.by ?? 'ki', wordsOf(advice?.move ?? move, step), isCard, hand?.strength.trumps), likedBy(step)].filter(Boolean).join(' ')));
   else if (network.state === 'loading') says.push(waits(noTip({ missing: 'loading', part: network.part })));
   else says.push(asking ? waits(KI_ASKED) : known(WITHOUT_KI));
   if (reached) says.push(known(opened(reached, card, other, { isTout, isPlayed: card === move })));

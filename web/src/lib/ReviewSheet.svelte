@@ -117,6 +117,8 @@
   ul { --flag: calc(1.35 * var(--size-flag)); display: flex; justify-content: center; gap: 8px; margin: calc(var(--flag) / 2 + 2px) 3px 8px; font-size: min(.9375em, 4.4vw); }
   li { position: relative; flex: 0 1 auto; align-content: center; min-width: 4.5em; padding: calc(var(--flag) / 2 + 2px) 10px 6px; border-radius: 9px; background: var(--felt-deep); font-weight: 700; line-height: 1.2; text-align: center; }
   .chosen { box-shadow: 0 0 0 3px var(--blue); }
+  /* There is room for a flag over the edge on a phone on its side too, as nothing stands above. */
+  li > :global(.edge) { top: calc(var(--flag) / -2 - 1.5px); }
   .answer { display: flex; align-items: center; justify-content: center; gap: .35em; }
   i { flex: none; width: 1.4em; height: 1.4em; }
   .says { padding-bottom: 3px; font-size: min(.9375rem, 1em); line-height: 1.3; }

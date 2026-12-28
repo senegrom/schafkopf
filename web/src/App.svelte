@@ -74,13 +74,11 @@
     const sheet = stage === 'bill' ? held.sheet ?? 'bill' : held.sheet === 'bill' || held.sheet === 'tricks' ? null : held.sheet;
     now = next;
     change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout, price: stage === 'bill' ? held.price : null });
-    // How often help was offered is counted once the deal is over, or the offer would go in the middle of the last one.
-    if (offeredIn !== null && offeredIn !== next.deal) { set({ offered: settings.offered + 1 }); offeredIn = null; }
-    if (picture?.ask?.id === 'help') offeredIn = next.deal;
+    // A deal in which help is offered is counted as soon as it is seen, once: whoever closes the page at the bill does not begin anew.
+    if (settings.offeredIn !== null && settings.offeredIn !== next.deal) set({ offeredIn: null });
+    if (picture?.ask?.id === 'help' && settings.offeredIn === null) set({ offered: settings.offered + 1, offeredIn: next.deal });
     look();
   }
-  /** The deal in which help is offered. */
-  let offeredIn: number | null = null;
 
   /** Another tip, or another reason why there is none. Whoever has asked for one hears why it does not come, and nothing stays open behind one that is gone. */
   function tell(tip: Tip | null) {
@@ -124,7 +122,7 @@
     // The phone's own way back closes the review and not the game.
     if (sheet === 'review') wayBack.open();
     if (isLeft) { wayBack.close(); reviewer?.close(); }
-    if (sheet === 'help') { offeredIn = null; if (settings.offered < OFFERS) set({ offered: OFFERS }); }
+    if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
   }
 
   let standing: ReturnType<typeof setTimeout>;
@@ -193,7 +191,7 @@
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
     session.hold('away', document.hidden);
-    if (settings.opponent === 'gross' && wasCutOff(storage)) networkStatus = { state: 'failed', part: 0 };
+    if (settings.opponent === 'gross' && wasCutOff(storage)) networkStatus = { state: 'failed', part: 0, isGivenUp: true };
     else seat();
   }
 

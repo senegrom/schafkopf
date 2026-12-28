@@ -2,7 +2,7 @@
   import type { Flag } from './types';
 
   // What the KI would do, light like all that is said; the share of another move is dark. It stands on the card or on the upper edge of the button that it
-  // belongs to, and without a `place` where it is put. It takes no touch.
+  // belongs to, on a phone on its side just inside of that, and without a `place` where it is put. It takes no touch.
   let { flag, place = null }: { flag: Flag; place?: 'card' | 'button' | null } = $props();
 </script>
 
@@ -18,5 +18,7 @@
   .over { inset: auto 0 100%; }
   :global(:is([data-lifted], :focus-visible)) > .over { bottom: calc(100% + 3px); }
   .edge { top: calc(var(--flag) / -2 - 1.5px); left: 0; right: 0; width: max-content; margin-inline: auto; padding-inline: 5px; }
+  /* On its side one button stands so close under the other that a flag over its edge would lie on both. */
+  @media (max-height: 500.98px) and (orientation: landscape) { .edge { top: 1px; } }
   @keyframes appear { from { opacity: 0; } }
 </style>

@@ -86,8 +86,8 @@ export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {
   const mayBeAgainst = whose => whose !== 'ours', mayBeWith = whose => whose !== 'theirs', places = found => found.map(({ place }) => place);
 
   const leads = lying.length === 0, led = leads ? null : ledTo(table), best = leads ? null : lying.reduce((top, one) => (beats(one, top, led) ? one : top));
-  const has = leads ? null : side(table.cards.indexOf(best));
-  const says = (about, who = [], count = 0) => ({ about, who, count });
+  const has = leads ? null : side(table.cards.indexOf(best)), ours = has && has === 'ours';
+  const says = (about, who = [], count = 0, over = null) => ({ about, who, count, over, ours });
   const isSearch = leads && kind(card) === called && !searches.length && !hand.includes(sau);
   const ledCard = () => {
     const danger = above(card, kind(card), mayBeAgainst), shown = danger.filter(({ place, cards }) => hasNone(place, kind(card)) && cards.some(one => kind(one) === 'trump'));
@@ -95,20 +95,25 @@ export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {
     if (!danger.length) return says('safe');
     if (kind(card) === 'trump') return says('higher', [], trumps.slice(0, trumps.indexOf(card)).filter(isOut).length);
     if (shown.length) return says('ruffed', places(shown));
-    const left = ranks.map(rank => suitOf(card) + rank).filter(one => kind(one) !== 'trump' && !lies.includes(one));
-    return says(left[0] === card ? 'top' : null);
+    const suit = ranks.map(rank => suitOf(card) + rank).filter(one => kind(one) !== 'trump'), over = suit.find(one => danger.some(({ cards }) => cards.includes(one)));
+    if (over && augen(card) >= 4) return says('under', [], 0, DECK.indexOf(over));
+    return says(suit.find(one => !lies.includes(one)) === card ? 'top' : null);
   };
   const added = one => {
     const before = above(best, led, mayBeAgainst), after = above(one, led, mayBeAgainst);
-    if (!beats(one, best, led)) return has !== 'ours' ? says('misses') : before.length ? says('oursOpen', places(before)) : says('ours');
-    if (has === 'ours' && JSON.stringify(before) === JSON.stringify(after)) return says('robs');
+    if (!beats(one, best, led)) {
+      if (has !== 'ours') return says('misses', places(above(best, led, has ? mayBeWith : () => true)));
+      return before.length ? says('oursOpen', places(before)) : says('ours');
+    }
+    if (has === 'ours' && JSON.stringify(before) === JSON.stringify(after)) return says('robs', places(after));
     return after.length ? says('open', places(after)) : says('takes');
   };
-  const stands = leads ? ledCard() : added(card);
+  const augen = one => AUGEN[rankOf(one)], stands = leads ? ledCard() : added(card);
 
-  const augen = one => AUGEN[rankOf(one)], points = augen(card), suit = SUITS.indexOf(suitOf(card)), does = [];
+  const points = augen(card), suit = SUITS.indexOf(suitOf(card)), does = [];
   const add = (is, what, more) => { if (is && does.length < 2) does.push({ what, suit: null, points: 0, ...more }); };
-  const isLastOfSuit = kind(card) !== 'trump' && hand.filter(one => kind(one) === kind(card)).length === 1;
+  // In the seventh trick it is of no use any more: the last card goes by itself.
+  const isLastOfSuit = kind(card) !== 'trump' && hand.filter(one => kind(one) === kind(card)).length === 1 && tricks.length < 7;
   if (leads) {
     const isAgainst = isSearch && declarer !== 0;
     add(isAgainst, 'seeks', { suit });
@@ -118,11 +123,14 @@ export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {
     add(isLastOfSuit, 'frees', { suit });
     add(kind(card) !== 'trump' && !begun.some(trick => ledTo(trick) === kind(card)), 'fresh', { suit });
   } else {
-    const goesOver = beats(card, best, led), surely = open.filter(one => added(one).about === 'takes');
+    const goesOver = beats(card, best, led), surely = open.filter(one => added(one).about === 'takes'), isLost = has === 'theirs' && !above(best, led, mayBeWith).length;
     add(has === 'ours' && points >= 4 && (!goesOver || stands.about === 'robs'), 'smears', { points });
-    add(has === 'theirs' && points >= 4 && !goesOver && !above(best, led, mayBeWith).length, 'gives', { points });
+    add(isLost && points >= 4 && !goesOver, 'gives', { points });
+    add(has !== 'ours' && !isLost && points >= 4 && !goesOver, 'adds', { points });
     add(surely.includes(card) && surely.length > 1 && surely.every(one => one === card || beats(one, card, led)), 'lowest');
-    add(!goesOver && open.every(one => augen(one) >= points) && open.some(one => augen(one) > points), 'least');
+    // Of what is worth as little a plain card goes before a trump, and the lower one before the higher one.
+    const isCheaper = one => augen(one) === points && (kind(one) === kind(card) ? beats(card, one, kind(card)) : kind(card) === 'trump');
+    add(!goesOver && open.every(one => augen(one) >= points) && open.some(one => augen(one) > points) && !open.some(isCheaper), 'least');
     add(isLastOfSuit && kind(card) !== led, 'frees', { suit });
   }
   return { ...stands, there: [...lying, card].reduce((sum, one) => sum + augen(one), 0), does };

@@ -1,7 +1,7 @@
 /** Your tips: what the KI would do in your place, asked for on request or with every question. A tip is for the position that is on the screen, and what
- * answers another one is dropped. It plays nothing, and nothing waits for it but your own time for Kontra. Where the KI moves against a custom, as it was
- * measured, to its harm, there is none. */
-import { brokenBy, customsIn } from './customs.js';
+ * answers another one is dropped. It plays nothing. Your own time for Kontra waits for it, and else only an answer that the network has begun: the others
+ * are asked for their moves right after that. Where the KI moves against a custom, as it was measured, to its harm, there is none. */
+import { brokenBy, customsIn, NAMED_ANYHOW } from './customs.js';
 import { errsTooOften } from './measured.js';
 
 /** @typedef {import('./types.ts').Tip} Tip
@@ -14,8 +14,8 @@ import { errsTooOften } from './measured.js';
  * @typedef {{ abort: AbortController | null, soon?: Timer, most?: Timer, isThere: boolean, isWanted: boolean, failure: Tip['missing'],
  *   tried: string | null }} Position */
 
-// The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", and from 34 on the games.
-const NO = 32, PLAY = 33, NAME = 34;
+// The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", and from 34 on the games, of which the first is a Rufspiel.
+const NO = 32, PLAY = 33, NAME = 34, RUFSPIEL = 0;
 /** A tip that comes within this time, in milliseconds, comes at once. Only after it the button says that one was asked for. */
 const SOON = 200;
 /** So long the time for Kontra waits at most for a tip that comes by itself. */
@@ -109,7 +109,11 @@ export class Adviser {
       if (position === this.#position && !position.isWanted) session.hold('tip', false);
     };
     const answer = session.peek(seen => found(seen, state, this.#parts, { rank: 1, signal }));
-    if (answer) answer.then(all => come({ state: 'there', ...all }), error => come({ missing: reasonOf(error) }));
+    if (answer) answer.then(all => come({ state: 'there', ...all }), error => {
+      // Nobody is told but the checks. After another move the deal is another, and what fails then fails for nobody.
+      if (!error?.missing && position === this.#position) console.error(error);
+      come({ missing: reasonOf(error) });
+    });
     else come({ missing: 'turn' });
   }
 
@@ -134,7 +138,7 @@ export class Adviser {
 const opened = () => ({ abort: null, isThere: false, isWanted: false, failure: null, tried: null });
 
 /** @param {State} state @param {Partial<Tip>} tip @returns {Tip} */
-const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, hidesSau: false, facts: null, hand: null, breaks: [], ...tip });
+const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, hidesSau: false, facts: null, hand: null, breaks: [], second: null, ...tip });
 
 /** Why a tip would be of no use: nothing is asked of you, or there is a single answer. A card that you may pick in a question for Kontra or Re is no answer
  * to it.
@@ -144,29 +148,31 @@ function needless({ choices, view: { phase } }) {
   return length > 1 ? null : length ? 'single' : 'turn';
 }
 
-/** Why there is no answer. Whatever else has gone wrong, it is as if the network were not there; and that nobody waits for an answer is no reason to be told.
+/** Why there is no answer. That nobody waits for one any more is no reason to be told.
  * @param {any} error @returns {Tip['missing']} */
-const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'failed');
+const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
-/** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be; and which
- * customs it does not follow. As you are asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add; and that is
- * held to the customs like the tip that comes as you name it.
+/** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be; which
+ * customs it does not follow; and its second choice, where that could be the tip as well. With "Ich spiele" the KI is asked too which game that would be,
+ * where the engine has nothing to add; and that is held to the customs like the tip that comes as you name it.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise' | 'worse'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
-async function found(seen, { view, choices }, { advise, worse }, how) {
-  const after = choices.includes(PLAY) ? seen.ifYes() : null;
+async function found(seen, { view }, { advise, worse }, how) {
+  const isHeldBack = (/** @type {import('./customs.js').Custom[]} */ customs, /** @type {number} */ move) => errsTooOften(brokenBy(customs, move), worse(), view);
   // A question leaves nothing here when it goes to the network.
-  const customs = customsIn(view, seen.question()), calls = after ? customsIn({ ...view, phase: 'name' }, after) : [];
-  const advice = await advise(seen, how), breaks = brokenBy(customs, advice.move);
-  if (errsTooOften(breaks, worse(), view)) throw Object.assign(new Error('It errs too often where it moves like this'), { missing: 'weak' });
-  const ahead = after && {
-    question: () => after, ifYes: () => null, counted: (/** @type {number} */ move) => move,
+  const customs = customsIn(view, seen.question()), advice = await advise(seen, how), { move, by, shares } = advice;
+  if (isHeldBack(customs, move) || by === 'passed' && errsTooOften([NAMED_ANYHOW], worse(), view)) throw Object.assign(new Error('It errs too often where it moves like this'), { missing: 'weak' });
+  const breaks = brokenBy(customs, move), other = by === 'ki' && shares.length > 1 ? shares[1].move : null;
+  const second = other === null || isHeldBack(customs, other) || seen.counted(other) !== other || other === PLAY && seen.ifYes()?.thin ? null : other;
+  if (move < NO) return { advice, facts: seen.facts(move), breaks, second };
+  const after = move === PLAY ? seen.ifYes() : null, calls = after ? customsIn({ ...view, phase: 'name' }, after) : [];
+  const game = after && await advise({
+    question: () => after, ifYes: () => null, beforeYes: () => null, counted: (/** @type {number} */ move) => move,
     facts: () => null, strength: (/** @type {number} */ game) => seen.strength(game),
-  };
-  const game = ahead && await advise(ahead, how);
-  if (advice.move < NO) return { advice, game, facts: seen.facts(advice.move), hand: null, breaks };
-  const hidesSau = game !== null && errsTooOften(brokenBy(calls, game.move), worse(), view);
-  return { advice, game, hidesSau, facts: null, breaks, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
+  }, how);
+  // With a "Weiter" no game is meant, and your hand is told as it lies there: as in a Rufspiel.
+  const named = view.game ? numberOf(view.game) : move === NO ? RUFSPIEL : (game ?? advice).move - NAME;
+  return { advice, game, hidesSau: game !== null && isHeldBack(calls, game.move), breaks, second, hand: seen.strength(named) };
 }
 
 /** The engine's number of a game that this table plays.

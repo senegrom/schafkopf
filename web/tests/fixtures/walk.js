@@ -18,7 +18,7 @@ const FOLLOWS = {
 };
 const isCard = move => move < 32, byNumber = (a, b) => a - b;
 /** Customs about which something is to be said in the made-up deals: in some evenings the network breaks them to its harm. */
-const CUSTOMS = ['passes', 'plays', 'calls', 'says Kontra', 'says no to Kontra', 'the player draws', 'leads a plain suit', 'leads a plain suit against one alone', 'takes as the last'];
+const CUSTOMS = ['passes', 'plays', 'calls', 'says Kontra', 'says no to Kontra', 'the player draws', 'leads a plain suit', 'leads a plain suit against one alone', 'takes as the last', 'says no to Re'];
 /** How much of a deal has been heard and seen. */
 const told = ({ view }) => view.said.length + 4 * view.won.reduce((sum, won) => sum + won, 0) + (view.trick?.cards.filter(card => card !== null).length ?? 0);
 const isQuestion = ({ view }) => ['kontra', 're'].includes(view.phase);
@@ -152,11 +152,14 @@ export async function walk(clock, evening, seen, Deal) {
     count('tip there');
     if (page.isOwner) tipped.add(page.saved.cards.join());
     page.isUnwritten = Boolean(page.held?.has('away'));
-    assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [open.includes(33), advice.move < 32, advice.move >= 32]);
+    assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [advice.move === 33, advice.move < 32, advice.move >= 32]);
     for (const { move, shares, by, alone } of game ? [advice, game] : [advice]) {
-      assert.deepEqual([shares.some(share => share.move === move), shares[0].move, by === 'ki'], [true, alone, move === alone]);
+      assert.deepEqual([shares.some(share => share.move === move), shares[0].move], [true, alone]);
       assert.ok(Math.abs(shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
+      // Whoever names a game with a hand on which the network would have passed is told no Tout.
+      if (by === 'passed') { count('tip after a wrong yes'); assert.ok(state.view.phase === 'name' && move < 47); } else assert.equal(by === 'ki', move === alone);
     }
+    assert.ok(tip.second === null || tip.second === advice.shares[1].move && advice.by === 'ki');
     assert.deepEqual(advice.shares.map(({ move }) => move).toSorted(byNumber), open.toSorted(byNumber));
     if (isCovered) count('tip over the last trick');
   }

@@ -1,7 +1,7 @@
 /** The customs of the game, as those who teach it have them, for whatever position comes up: which moves are right by each. The tips are held to them
  * (adviser.js), and so is every move of whole deals, as it is measured whether the KI gives good tips (scripts/measure-help.mjs). In help-positions.mjs
  * beside that script each has its sentence, and positions to which it gives a clear answer; the tests hold these functions to those. All of it goes by what
- * the player can know: whose side somebody is on, and what he can still have. */
+ * the player can know: whose side somebody is on, and what he can still have. For a few answers there is no custom: they are measured all the same. */
 
 /** @typedef {import('./types.ts').View} View
  * @typedef {import('./types.ts').Question} Question
@@ -35,6 +35,9 @@ const empty = cards => cards.filter(card => !points(card));
 /** From so many Augen on the engine too says of a card that it smears. */
 const WORTH = 4;
 
+/** Whoever has said yes against the KI's advice names a game that it has never had to name: held against the one in which he has the most trumps. */
+export const NAMED_ANYHOW = 'names the game with the most trumps';
+
 /** Of the planes that the engine draws for whoever has the turn (engine/schafkopf-core/src/observe.rs): added to a place that with what it may still hold; the
  * one that says that the called suit has been led; and added to a place the one that says that it has the called Sau, as far as he can know. */
 const MAY = 90, SOUGHT = 95, HOLDS = 96;
@@ -59,6 +62,9 @@ function found(view, open, planes) {
     case 'say': return speaking(view);
     case 'name': return naming(view, open);
     case 'kontra': return doubling(view);
+    // When to say Re, or to make it a Tout, nobody teaches: so either answer is held against the other, and only what was measured tells.
+    case 're': return { 'says Re': open.filter(move => move === KONTRA), 'says no to Re': [PASS] };
+    case 'tout': return { 'says Tout': open.filter(move => move >= NAME), 'says no to Tout': [PASS] };
     case 'play': return view.trick ? following(view, view.trick, open, planes) : leading(view, open, planes);
     default: return {};
   }
@@ -97,12 +103,15 @@ function leading(view, open, planes) {
   // Nobody who may be on the other side can have a trump any more.
   const isOut = [1, 2, 3].every(place => side(place) || !mayHave(place, isTrump));
   const suit = isRuf ? hand.filter(card => !isTrump(card) && suitOf(card) === game?.suit) : [], isSought = shown(planes, SOUGHT).length > 0;
-  // A single Unter draws nothing while somebody has a higher one.
-  const canDraw = trumps.length > 1 || trumps.some(card => ![1, 2, 3].some(place => mayHave(place, other => isTrump(other) && beats(other, card))));
+  // The last trump is kept for the end; and in a Wenz a single Unter draws nothing while somebody has a higher one.
+  const hasSome = trumps.length > 1, canDraw = hasSome || trumps.some(card => ![1, 2, 3].some(place => mayHave(place, other => isTrump(other) && beats(other, card))));
   const seeks = isAgainst && !isSought && suit.length > 0, runs = isPartner && !isSought && suit.length > 3 ? suit.filter(card => !isSau(card)) : [];
+  /** A Zehn that is all he has of her suit, while her Sau may be with somebody who is not surely on his side. In the called suit one seeks. @type {Is} */
+  const isBare = card => isZehn(card) && plain.filter(other => suitOf(other) === suitOf(card)).length === 1 && !(isRuf && suitOf(card) === game?.suit)
+    && [1, 2, 3].some(place => side(place) !== true && mayHave(place, other => other === card + 1));
   return {
-    'the player draws': isRuf && plays && !isOut && trumps,
-    'the partner draws': isPartner && !isOut && !runs.length && trumps,
+    'the player draws': isRuf && plays && !isOut && hasSome && trumps,
+    'the partner draws': isPartner && !isOut && !runs.length && hasSome && trumps,
     seeks: seeks && suit,
     'seeks with the Zehn alone': seeks && suit.length === 1 && suit.filter(isZehn),
     'seeks low': seeks && { right: empty(suit).length ? empty(suit) : suit.filter(card => !isZehn(card)), among: suit },
@@ -112,8 +121,9 @@ function leading(view, open, planes) {
     'runs away low': { right: empty(runs), among: runs },
     'draws in a Wenz': game?.kind === 'wenz' && plays && !isOut && canDraw && trumps,
     'leads a Sau against a Wenz': game?.kind === 'wenz' && isAgainst && !trumps.length && plain.filter(isSau),
-    'draws in a Solo': game?.kind === 'solo' && plays && !isOut && trumps,
+    'draws in a Solo': game?.kind === 'solo' && plays && !isOut && hasSome && trumps,
     'stops drawing': plays && isOut && plain,
+    'leads no bare Zehn': plain.some(isBare) && open.filter(card => !isBare(card)),
   };
 }
 
@@ -137,7 +147,8 @@ function following(view, trick, open, planes) {
     smears: isOurSure && fat(open),
     'gives little': isOurs === false && isSure && !over.length && empty(open),
     'takes as the last': isLastToARichOne && over,
-    'takes with the right card': isLastToARichOne && { right: fat(over).length ? fat(over) : lowest, among: over },
+    // Without a Sau or a Zehn that takes it a König brings something home as well.
+    'takes with the right card': isLastToARichOne && { right: fat(over).length ? fat(over) : over.filter(card => lowest.includes(card) || points(card) >= WORTH), among: over },
     'trumps with an Unter': isAlone && plays && view.game?.kind === 'solo' && after.length > 0 && !isTrump(led) && { right: unter, among: [...unter, ...fat(over).filter(isInDanger)] },
   };
 }

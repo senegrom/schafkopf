@@ -13,7 +13,7 @@ function look(deal, where, { asked = null, network = READY, known = {}, all = {}
   return pastOf({ ...deal, on, steps, ...more }, asked, network);
 }
 const flagsOf = picture => picture.hand.filter(({ flag }) => flag).map(({ card, flag }) => [card, flag.kind, flag.words, flag.spoken]);
-const says = picture => picture.says.map(({ about, words }) => `${about} ${words}`.trim());
+const says = picture => picture.says.map(({ about, words }) => `${about} ${words}`.trim().replaceAll('\u00a0', ' '));
 const ki = (move, ...parts) => ({ move, shares: parts.map(([one, part]) => ({ move: one, part })), by: 'ki', alone: parts[0][0] });
 
 test('all four hands lie open as they lay just before your card, each card once, with those of the trick apart', () => {
@@ -48,11 +48,11 @@ test('what somebody was in the deal is told at every step, and trumps and plain 
   assert.deepEqual([say.trumps, card.trumps.length, say.gap, card.gap], [[], 14, 6, 5]);
 });
 
-test('the KI\'s choice has a light flag, every other move that it thinks of a dark one, and where the engine has decided there is no number on it', () => {
+test('the KI\'s choice has a light flag, every other move that it thinks of a dark one, and where the engine has decided there are no numbers', () => {
   const [GU, SU, H10] = cards('GU SU H10');
   assert.deepEqual(flagsOf(look(TWELVE, inTrick(3))), [[GU, 'tip', '57 %', 'KI, 57 Prozent'], [SU, 'share', '7 %', '7 Prozent'], [H10, 'share', '35 %', '35 Prozent']]);
   const advice = { ...TWELVE.steps[inTrick(3)(TWELVE)].advice, move: SU, by: 'counted' };
-  assert.deepEqual(flagsOf(look(TWELVE, inTrick(3), { known: { advice } })), [[GU, 'share', '57 %', '57 Prozent'], [SU, 'tip', 'KI', 'KI'], [H10, 'share', '35 %', '35 Prozent']]);
+  assert.deepEqual(flagsOf(look(TWELVE, inTrick(3), { known: { advice } })), [[SU, 'tip', 'KI', 'KI']]);
   assert.deepEqual([flagsOf(look(ERRS, inTrick(4))), look(ERRS, at('name')).answers.map(({ flag }) => flag)], [[], [null]], 'and none where it errs too often');
 });
 
@@ -71,7 +71,7 @@ test('of a card that you ask about everything is said as if it had been played, 
 test('of two answers both stand there, and of many games at most four: yours, the KI\'s, and those that it is most for', () => {
   const told = picture => picture.answers.map(({ words, short, suit, said, flag }) => [words, short, suit, said, flag?.words ?? null]);
   assert.deepEqual(told(look(THROWN, at('say'))), [['Weiter', 'Weiter', null, true, null], ['Ich spiele', 'Ich spiele', null, false, '99 %']]);
-  assert.deepEqual(told(look(THIN, at('say'))), [['Weiter', 'Weiter', null, true, 'KI'], ['Ich spiele', 'Ich spiele', null, false, '89 %']]);
+  assert.deepEqual(told(look(THIN, at('say'))), [['Weiter', 'Weiter', null, true, 'KI'], ['Ich spiele', 'Ich spiele', null, false, null]]);
   assert.deepEqual(told(look(LONG, at('tout'))).map(([words]) => words), ['Nein', 'Tout']);
   const named = (move, ...parts) => told(look(LOST, at('name'), { known: { move, advice: ki(NAME + parts[0][0], ...parts.map(([game, part]) => [NAME + game, part])) } }));
   const [SCHELLEN, WENZ, EICHEL_SOLO, SCHELLEN_SOLO, TOUT] = [2, 3, 9, 12, 22];
@@ -79,6 +79,10 @@ test('of two answers both stand there, and of many games at most four: yours, th
     ['Mit der Schellen-Sau', 'Sau', 3, true, '1 %'], ['Wenz', 'Wenz', null, false, '20 %'], ['Eichel-Solo', 'Solo', 0, false, '15 %'], ['Schellen-Solo', 'Solo', 3, false, '50 %']], 'in the order of the panel');
   assert.deepEqual(named(NAME + SCHELLEN_SOLO, [SCHELLEN_SOLO, .995], [WENZ, .004], [SCHELLEN, .001]), [['Schellen-Solo', 'Solo', 3, true, '99 %']]);
   assert.deepEqual(told(look(LOST, at('name'), { known: { like: null, advice: null, game: null } })), [['Schellen-Solo', 'Solo', 3, true, null]], 'without the KI yours alone');
+  // Whoever has said yes against its advice sees the game that it would have named then, but no numbers, for it never had to choose.
+  const advice = { ...ki(NAME + TOUT, [NAME + TOUT, .6], [NAME + WENZ, .3], [NAME + SCHELLEN_SOLO, .1]), move: NAME + WENZ, by: 'passed' }, passed = look(LOST, at('name'), { known: { like: 'other', advice } });
+  assert.deepEqual(told(passed), [['Wenz', 'Wenz', null, false, 'KI'], ['Schellen-Solo', 'Solo', 3, true, null]]);
+  assert.equal(says(passed)[1], 'Die KI hätte „Weiter“ gesagt, sonst „Wenz“.');
   assert.deepEqual(look(TWELVE, inTrick(2)).answers, []);
 });
 

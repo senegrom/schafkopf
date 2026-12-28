@@ -183,7 +183,7 @@ test('the settings begin at a normal pace with two taps, the first set of cards,
     assert.equal(rules, RULES, 'the rules are no setting');
     return settings;
   };
-  const normal = { pace: 'normal', twice: true, cards: CARDS, opponent: 'klein', tips: 'aus', shares: false, offered: 0 };
+  const normal = { pace: 'normal', twice: true, cards: CARDS, opponent: 'klein', tips: 'aus', shares: false, offered: 0, offeredIn: null };
   for (const text of [undefined, '', '{', 'null', '7', '[]', '{}', '{"pace":"quick","twice":1,"cards":0}', '{"cards":"a set that is no more"}', '{"rules":{"klopfen":true}}']) assert.deepEqual(read(text), normal, text);
   assert.deepEqual(read('{"pace":"flott"}'), { ...normal, pace: 'flott' });
   assert.deepEqual(read('{"pace":4,"twice":false}'), { ...normal, twice: false });
@@ -192,8 +192,9 @@ test('the settings begin at a normal pace with two taps, the first set of cards,
   for (const opponent of ['stark', 'mittel', 'large', true, null]) assert.deepEqual(read(JSON.stringify({ opponent })), normal, opponent);
   for (const tips of ['wunsch', 'immer', 'aus']) assert.deepEqual(read(JSON.stringify({ tips })), { ...normal, tips });
   // A choice that only a later version has is none here.
-  for (const text of ['{"tips":"warnen"}', '{"tips":true}', '{"shares":"true"}', '{"shares":1}', '{"offered":-1}', '{"offered":1.5}', '{"offered":"2"}', '{"offered":null}', '{"offered":1e99}']) assert.deepEqual(read(text), normal, text);
+  for (const text of ['{"tips":"warnen"}', '{"tips":true}', '{"shares":"true"}', '{"shares":1}', '{"offered":-1}', '{"offered":1.5}', '{"offered":"2"}', '{"offered":null}', '{"offered":1e99}', '{"offeredIn":"2"}', '{"offeredIn":2.5}']) assert.deepEqual(read(text), normal, text);
   assert.deepEqual(read('{"shares":true,"tips":"immer","offered":3}'), { ...normal, tips: 'immer', shares: true, offered: 3 });
+  assert.deepEqual(read('{"offered":1,"offeredIn":12}'), { ...normal, offered: 1, offeredIn: 12 });
   assert.deepEqual(read(`{"pace":"ruhig","twice":false,"cards":"${OTHERS}","opponent":"einfach"}`), { ...normal, pace: 'ruhig', twice: false, cards: OTHERS, opponent: 'einfach' });
   assert.deepEqual(readSettings(null), { ...normal, rules: RULES });
   assert.deepEqual(readSettings({ getItem() { throw new Error('denied'); } }), { ...normal, rules: RULES });

@@ -1,4 +1,4 @@
-/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons and the width of a sheet are asked about.
+/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons, their flags and the width of a sheet are asked about.
  * What is scrolled out of sight is not looked at: a list may scroll everywhere, and a whole sheet in a low window, as on a phone on its side, or in large text; and
  * what is said in the review where the window is not much higher than the smallest phone. */
 export function look(large) {
@@ -39,12 +39,21 @@ export function look(large) {
     if (!card && Math.min(box.width, box.height) < least) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
   }
 
+  // A flag is for one card or button: it touches no other, and is whole.
+  const lieOn = (box, its) => box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5;
+  for (const flag of over.querySelectorAll('button > .flag')) {
+    const box = flag.getBoundingClientRect(), panel = flag.closest('.naming')?.getBoundingClientRect();
+    if (!shown(flag)) continue;
+    if (panel && !within(box, panel, 0)) wrong.add(`the flag of ${called(flag.parentElement)} is cut at the edge of the panel`);
+    for (const button of over.querySelectorAll('button')) if (button !== flag.parentElement && shown(button) && lieOn(box, button.getBoundingClientRect())) wrong.add(`the flag of ${called(flag.parentElement)} lies on ${called(button)}`);
+  }
+
   // A box may not grow over its neighbour.
-  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, p.line, .ask, .past > :not(.steps, .others), .column, .other, .aside > *')].filter(element => shown(element) && element.getClientRects().length)
+  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, p.line, .ask, .large p, .large .shown, .past > :not(.steps, .others), .column, .other, .aside > *')].filter(element => shown(element) && element.getClientRects().length)
     .map(element => [element, element.getBoundingClientRect()]).filter(([element, box]) => !isOut(element, box));
   for (const [element, box] of boxes) {
     if (!within(box, all, .5)) wrong.add(`${called(element)} leaves the window`);
-    for (const [other, its] of boxes) if (element !== other && box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5) wrong.add(`${called(element)} lies on ${called(other)}`);
+    for (const [other, its] of boxes) if (element !== other && lieOn(box, its)) wrong.add(`${called(element)} lies on ${called(other)}`);
   }
 
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
@@ -75,6 +84,29 @@ export function look(large) {
   }
   solid.remove();
   return [...wrong];
+}
+
+/** Where a photograph of the screen does not show that a list or a sheet goes on beyond its edge, or shows it where it does not, as sentences: a shadow lies
+ * there, darker than the sheet further in, beside the words. Runs in the page. */
+export async function lookAtEdges(shot) {
+  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = [];
+  image.src = shot;
+  await image.decode();
+  const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
+  context.drawImage(image, 0, 0);
+  const light = (x, y) => { const [r, g, b] = context.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data; return .299 * r + .587 * g + .114 * b; };
+  for (const part of over.querySelectorAll('.content, .list, .aside')) {
+    const { left, top, bottom, height } = part.getBoundingClientRect(), { scrollTop } = part, below = part.scrollHeight - part.clientHeight - scrollTop;
+    if (!/auto|scroll/.test(getComputedStyle(part).overflowY) || height < 60) continue;
+    // The upper corners of a sheet are round, and behind them it is dark. What stands beside a review has its shadow a little further in.
+    const x = left + (part.matches('.aside') ? 4.5 : 1.5), middle = light(x, (top + bottom) / 2), edges = [['below', below, bottom - 2], ...(part.matches('.list, .aside') ? [['above', scrollTop, top + 2]] : [])];
+    for (const [where, more, y] of edges) {
+      const isDark = light(x, y) < middle - 8;
+      // A shadow that has only begun to come out from under its cover is no matter.
+      if (more > 14 && !isDark || more < 1 && isDark) wrong.push(`"${part.textContent.trim().slice(0, 30)}" ${isDark ? 'seems to go on' : 'goes on'} ${where}, ${isDark ? 'and does not' : 'and nothing shows it'}`);
+    }
+  }
+  return wrong;
 }
 
 /** What a photograph of the screen does not show of the cards that are drawn from pictures, as sentences: each has to be there as it was drawn, point for
