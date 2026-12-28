@@ -166,9 +166,14 @@ class Combined(nn.Module):
         """The logits played; all that a move needs."""
         return self._play(planes, legal)[-1]
 
-    def moves(self, planes: torch.Tensor, legal: torch.Tensor, hidden: torch.Tensor) -> tuple[torch.Tensor]:
-        """The logits alone, asked for like `decide`, so that a network which only plays can stand in for one that learns."""
-        return (self(planes, legal),)
+    def moves(self, planes: torch.Tensor, legal: torch.Tensor, hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """What `decide` says but for the judge, asked for in the same way, so that a network which only plays can stand in for one that learns."""
+        x, phi, features, logits = self._play(planes, legal)
+        return logits, self._read(x, phi, features)
+
+    def _read(self, x: torch.Tensor, phi: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
+        """Who of the other three is thought to hold each card, as `(positions, 3, cards)` logits, from the next to play on."""
+        return (self.ours.hands(torch.cat([features, self.ours.belief(x)], 1)) + self.fuse.hands_fix(phi).unflatten(-1, (OPPONENTS, CARDS))).float()
 
     def _judge(self, x: torch.Tensor, hidden: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
         """What each move is worth to each of the four, the one to move first, as `(positions, 4, moves)`, to a judge who sees every hand.
@@ -178,10 +183,10 @@ class Combined(nn.Module):
         worth = torch.cat([self.ours.oracle_cards(seen), rest], -1).float()
         return worth - worth.mean(1, keepdim=True)
 
-    def decide(self, planes: torch.Tensor, legal: torch.Tensor, hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """The logits, and what each move is worth to one who sees every hand."""
-        x, _, features, logits = self._play(planes, legal)
-        return logits, self._judge(x, hidden, features)
+    def decide(self, planes: torch.Tensor, legal: torch.Tensor, hidden: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """The logits, who is thought to hold what, and what each move is worth to one who sees every hand."""
+        x, phi, features, logits = self._play(planes, legal)
+        return logits, self._read(x, phi, features), self._judge(x, hidden, features)
 
     def everything(self, planes: torch.Tensor, legal: torch.Tensor, hidden: torch.Tensor):
         """For training: the logits, what each move is worth with every hand open, the value of the position as the player sees it, and
@@ -189,8 +194,7 @@ class Combined(nn.Module):
         x, phi, features, logits = self._play(planes, legal)
         phi, features = phi.detach(), features.detach()
         value = (self.ours.value(features.mean(-1)) + self.fuse.value_fix(phi)).squeeze(-1).float()
-        hands = self.ours.hands(torch.cat([features, self.ours.belief(x)], 1)) + self.fuse.hands_fix(phi).unflatten(-1, (OPPONENTS, CARDS))
-        return logits, self._judge(x, hidden, features), value, hands.float()
+        return logits, self._judge(x, hidden, features), value, self._read(x, phi, features)
 
     def take(self, saved: dict) -> None:
         """Takes on the numbers of a saved network, where its own lie."""

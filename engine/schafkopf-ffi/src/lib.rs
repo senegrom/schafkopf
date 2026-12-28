@@ -1,8 +1,10 @@
 //! Many deals at once for Python, through ctypes: nothing to install and nothing to depend on. `neural/arena.py` is the other side.
 
 use std::ffi::{c_char, CString};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
+use schafkopf_core::count::{best, is_late, Effort};
 use schafkopf_core::observe::{observe, oracle, CARDS, ORACLE, PLANES};
 use schafkopf_core::*;
 
@@ -153,6 +155,55 @@ pub unsafe extern "C" fn sk_observe(arena: *const Arena, tables: *const u32, n: 
             } else {
                 scope.spawn(move || see(tables, planes, hidden, mask));
             }
+        }
+    });
+}
+
+/// Where a card of the last tricks is to be played, puts the one that counting finds best in place of a network's move. `likes` is how much the network
+/// likes each card, `odds` how likely each card is with each of the other three, as logarithms, or null. `late` says where it was counted.
+///
+/// # Safety
+/// `actions` and `late` hold `n` numbers, `likes` `n * CARDS` and `odds` `n * 3 * CARDS`.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn sk_count(
+    arena: *const Arena,
+    tables: *const u32,
+    n: usize,
+    likes: *const f32,
+    odds: *const f32,
+    from: usize,
+    deals: usize,
+    actions: *mut u8,
+    late: *mut u8,
+) {
+    let (arena, effort) = (&*arena, Effort { from, deals });
+    let tables = std::slice::from_raw_parts(tables, n);
+    let likes = std::slice::from_raw_parts(likes, n * CARDS);
+    let odds = if odds.is_null() { None } else { Some(std::slice::from_raw_parts(odds, n * 3 * CARDS)) };
+    let (actions, late) = (std::slice::from_raw_parts_mut(actions, n), std::slice::from_raw_parts_mut(late, n));
+    let next = AtomicUsize::new(0);
+    // Some take a thousand times as long as others, so each of the threads takes the next one that is left.
+    let work = || {
+        let mut found = vec![];
+        loop {
+            let at = next.fetch_add(1, Ordering::Relaxed);
+            let Some(table) = tables.get(at) else { return found };
+            let game = &arena.games[*table as usize];
+            if !is_late(game, effort) {
+                continue;
+            }
+            let of = |card: Card| likes[at * CARDS + card as usize];
+            let mut order: Vec<Card> = cards(game.legal() as u32).collect();
+            order.sort_by(|one, other| of(*other).total_cmp(&of(*one)));
+            found.push((at, best(game, &order, effort, odds.map(|odds| &odds[at * 3 * CARDS..(at + 1) * 3 * CARDS]))));
+        }
+    };
+    late.fill(0);
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..4).map(|_| scope.spawn(work)).collect();
+        for (at, card) in threads.into_iter().flat_map(|thread| thread.join().expect("a thread that counts does not fail")) {
+            (actions[at], late[at]) = (card, 1);
         }
     });
 }
