@@ -82,6 +82,9 @@ function prepare({ evening, settings, font, moves }) {
     return requestAnimationFrame(note);
   }
 
+  // How long before the last tap the one before it was, as the page has it.
+  let last = -Infinity;
+  addEventListener('click', ({ timeStamp }) => { window.between = timeStamp - last; last = timeStamp; }, true);
   window.seen = () => JSON.stringify([...document.querySelectorAll('main, dialog[open]')].map(part => [part.innerText,
     [...part.querySelectorAll('[aria-label], [data-ring], .next, .outline')].map(element => [element.getAttribute('aria-label'), element.dataset.ring, ...[...element.classList].sort()])]));
   let isHeld = true, before = '', come = null;
@@ -262,16 +265,25 @@ async function pressAllGames({ page, press }, show) {
   await press(TOUT);
 }
 
+/** A double tap. On a machine that is slow for a moment the second half may come so late that nobody would take it for one: that is made once more. */
+async function pressTwice({ page, press }, selector) {
+  const seen = () => page.evaluate(() => window.seen()), before = await seen();
+  for (let tries = 1; tries <= 3; tries++) {
+    await press(selector, 2);
+    if (await seen() !== before || await page.evaluate(() => window.between) <= 350) return;
+  }
+}
+
 /** Opens on your turn what lies over the table, with a double tap, whose second half must not close it again; and closes it. Then all is as it was. */
 async function lookAround(table, show) {
   const { press, wrong, where } = table, before = await points(table);
-  await press(LEFT, 2);
+  await pressTwice(table, LEFT);
   await show('last');
   await press(LEFT);
-  await press('header .said', 2);
+  await pressTwice(table, 'header .said');
   await show('said');
   await press('.buttons button');
-  await press('header .menu', 2);
+  await pressTwice(table, 'header .menu');
   await show('settings');
   await press('.pair button');
   await show('settings-restart');
@@ -291,8 +303,8 @@ async function lookBehind(table, asked, show) {
     if (!hasTips || !asked || asked === 'sheet' || answers.length < 2) return;
     const line = () => page.$eval('main > .line', line => line.textContent), words = await line();
     await press('.ask button');
-    const said = await line();
-    if (said !== PASSED || phase !== 'name') wrong.push(`${where}: no tip for ${phase}, and the line says "${said}"`);
+    if (phase !== 'name') wrong.push(`${where}: no tip for ${phase}`);
+    await until(page, passed => document.querySelector('main > .line').textContent === passed, PASSED, 1000).catch(async () => wrong.push(`${where}: no tip for ${phase}, and the line says "${await line()}"`));
     // It says so for a moment only.
     await until(page, words => document.querySelector('main > .line').textContent === words, words, 5000);
     return;
