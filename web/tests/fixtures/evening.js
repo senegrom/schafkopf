@@ -1,6 +1,6 @@
 /** An evening for the tests of the session: a clock in the test's hands, a browser's storage, and the made-up deal unless another is given. */
 import assert from 'node:assert/strict';
-import { advise } from '../../src/lib/advise.js';
+import { adviceFrom } from '../../src/lib/advise.js';
 import { Adviser } from '../../src/lib/adviser.js';
 import { show } from '../../src/lib/screen.js';
 import { TableSession } from '../../src/lib/session.js';
@@ -9,6 +9,7 @@ import { SAVE_KEY, Store } from '../../src/lib/store.js';
 import { settled } from './clock.js';
 import { MadeUpDeal } from './made-up-deal.js';
 import { MadeUpNetwork } from './made-up-network.js';
+import { leaves, MadeUpReckoner } from './made-up-reckoner.js';
 import { browser } from './storage.js';
 
 /** Eight cards of one suit for each seat, so that whoever leads takes the trick. */
@@ -27,13 +28,13 @@ export function chance(seed) {
 }
 
 /** Opens the page in one window, which may be hidden behind others. `shown` holds every picture and when it came, and `records` what was saved then,
- * which has to be that picture. Session, adviser and network are put together as the page does it: `network` is the one that gives the tips, and `tips` holds
- * every tip and when it was told. */
-export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', network = new MadeUpNetwork(), random = chance(7), onChange = () => {}, onTip = () => {}, rules = RULES, Deal = MadeUpDeal, isHidden = false } = {}) {
+ * which has to be that picture. Session, adviser, network and reckoner are put together as the page does it: `network` is the one that gives the tips, `reckoner`
+ * counts out their cards, and `tips` holds every tip and when it was told. */
+export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', network = new MadeUpNetwork(), reckoner = new MadeUpReckoner(leaves), random = chance(7), onChange = () => {}, onTip = () => {}, rules = RULES, Deal = MadeUpDeal, isHidden = false } = {}) {
   const storage = site.window(), shown = [], records = [], told = [], tips = [];
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
-    site, shown, records, told, tips, tip: null, settings: { pace, twice: true, tips: when, rules }, session: null, adviser: null, network, Deal,
+    site, shown, records, told, tips, tip: null, settings: { pace, twice: true, tips: when, rules }, session: null, adviser: null, network, reckoner, Deal,
     /** The record as this window read it or wrote it last, and so whether the game is still its own. */
     knows: null,
     get isOwner() { return page.knows === (site.records.get(SAVE_KEY) ?? null); },
@@ -47,7 +48,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     /** Nobody plays here any more. */
     close() { page.session?.dispose(); page.adviser.drop(); },
   };
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.answer(asked, how), seen), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
+  page.adviser = new Adviser({ advise: adviceFrom({ network, reckoner }), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
     page.tip = tip;
     tips.push({ at: clock.now, tip });
     onTip(tip, page);

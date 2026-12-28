@@ -1,28 +1,36 @@
-//! The last tricks counted out as at the table (`endgame`), but by nothing else than what is paid, with as much effort as one likes, and if one has it
-//! with a guess at who holds which card. For the training, and to find out what more of it would bring.
+//! A card counted out by nothing else than what is paid, from some trick on, with as much effort as one likes, and with a guess at who holds which card
+//! if one has it. So play the strong opponents of the page and its tips, and so does the training.
 
 use crate::cards::*;
 use crate::endgame::Unseen;
 use crate::game::*;
-use crate::open::Table;
+use crate::observe::CARDS;
+use crate::open::{Comes, Table, STAGES};
 
-/// From which trick on, counted from 0, and over how many deals; at most `MOST`, as the table of positions tells no more of them apart.
+/// From which trick on, counted from 0, and over how many deals; at most `MOST`, as the table of positions tells no more of them apart. Some cards take a
+/// hundred times as long as others, so there is an end once so many `positions` have been looked at: for half of them deals are laid open, as many as
+/// come to an end, and for the other half it is found out what is still to be known of these. That is the same on every machine, and with it the card
+/// that comes of it, as it would not be with a time.
 #[derive(Clone, Copy)]
 pub struct Effort {
     pub from: usize,
     pub deals: usize,
+    pub positions: u32,
 }
 
 pub const MOST: usize = 200;
-/// What the page takes for a network that says who holds which card: from the fourth trick on, which a slow phone counts out in a moment too.
-pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16 };
+/// What the engine on the page itself counts for a network that says who holds which card, where the one in the worker does not come: from the fourth
+/// trick on, which a slow phone counts out in a moment too.
+pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16, positions: 500_000 };
 /// Fewer deals than that say nothing.
-const TOO_FEW: usize = 4;
+const TOO_FEW: i32 = 4;
 /// What another card has to be paid more than the first in one of them on average.
 const MORE: i32 = 2;
 /// So many deals are looked at for each that is counted out, as some do not fit; and so many where the likelier ones are taken.
 const LOOKS: usize = 8;
 const LOOKS_BY_ODDS: usize = 64;
+/// The table of the positions has room for so many, as a power of two: a quarter of a megabyte.
+const ROOM: u32 = 15;
 
 /// Whether the card that is to be played now is one that is counted out.
 pub fn is_late(game: &Game, effort: Effort) -> bool {
@@ -33,54 +41,192 @@ pub fn is_late(game: &Game, effort: Effort) -> bool {
 /// deals that are drawn; of several the one that the network likes best. `odds` are, for each of the other three from the next to play on and for each
 /// card, the logarithm of how likely it is there.
 pub fn best(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Card {
-    if order.len() < 2 || !is_late(game, effort) {
-        return order[0];
-    }
-    let seat = game.turn;
-    let mut rng = Rng(u64::from(game.played) << 32 | u64::from(game.hands[seat]));
-    let unseen = Unseen::new(game);
-    let deals = effort.deals.clamp(TOO_FEW, MOST);
-    let looks = deals * if odds.is_some() { LOOKS_BY_ODDS } else { LOOKS };
-    let mut fitting = (0..looks).filter_map(|_| game.with_hands(unseen.draw(&mut rng)));
-    let drawn: Vec<(Game, i32)> = match odds {
-        None => fitting.take(deals).map(|deal| (deal, 1)).collect(),
-        Some(odds) => likely(fitting.by_ref().collect(), seat, odds, deals, &mut rng),
-    };
-    let counted: i32 = drawn.iter().map(|(_, times)| times).sum();
-    if counted < TOO_FEW as i32 {
-        return order[0];
-    }
-    let room = if game.trick < 4 { 16 } else { 13 };
-    let mut table = Table::new(game.contract.expect("a game is played"), room, u32::MAX);
-    let mut paid = vec![0; order.len()];
-    for (deal, times) in &drawn {
-        let start = table.lay(deal);
-        for (paid, card) in paid.iter_mut().zip(order) {
-            let (points, tricks) = table.after(start, *card);
-            *paid += times * deal.paid(seat, points, tricks);
-        }
-    }
-    let most = *paid.iter().max().expect("two are open");
-    if most < paid[0] + MORE * counted {
-        return order[0];
-    }
-    order[paid.iter().position(|paid| *paid == most).expect("one of them")]
+    Counted::of(game, order, effort, odds).and_then(|mut counted| counted.in_place_of(0)).map_or(order[0], |best| order[best])
 }
 
-/// The odds of a network, whose numbers for each card count beside each other alone: 3 x 32 of them, the next to play first.
+/// The same card, and the second of the order if it would stand as well, had it come first: for whoever tells of a second choice where the first one
+/// stands.
+pub fn best_and_second(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> (Card, Option<Card>) {
+    let Some(mut counted) = Counted::of(game, order, effort, odds) else { return (order[0], order.get(1).copied()) };
+    let best = counted.in_place_of(0).unwrap_or(0);
+    (order[best], (best == 0 && counted.in_place_of(1) == Some(1)).then(|| order[1]))
+}
+
+/// The same card, and what each of the order is paid on average over the deals that are drawn, for a network that learns from it. It takes longer than to find
+/// the card alone, as that has to be known of every one in every deal. None where nothing can be counted.
+pub fn worths(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Option<(Card, Vec<f32>)> {
+    let mut counted = Counted::of(game, order, effort, odds)?;
+    for (number, Laid { deal, comes, .. }) in counted.laid.iter_mut().enumerate() {
+        let start = counted.table.lay(deal, number as u8 + 1);
+        for (card, comes) in order.iter().zip(comes) {
+            counted.table.settle(start, *card, comes);
+        }
+    }
+    let best = counted.in_place_of(0)?;
+    let deals: i32 = counted.laid.iter().map(|laid| laid.times).sum();
+    let paid = |at: usize| counted.laid.iter().map(|laid| laid.times * laid.pays[laid.comes[at].least]).sum::<i32>();
+    Some((order[best], (0..order.len()).map(|at| paid(at) as f32 / deals as f32).collect()))
+}
+
+/// The deal as the seat to move knows it, if its card is one that is counted out: the cards that it has not seen lie in one of the ways that fit, always
+/// in the same one, and nothing tells how they do lie. What is counted in it is the same.
+pub fn as_known(game: &Game, effort: Effort) -> Option<Game> {
+    if !is_late(game, effort) || game.legal().count_ones() < 2 {
+        return None;
+    }
+    let mut known = Drawing::new(game).fitting(effort.deals * LOOKS_BY_ODDS).next()?;
+    // Nor does it tell which four cards the others had first.
+    for seat in (0..4).filter(|seat| *seat != game.turn) {
+        known.first[seat] = cards(known.dealt[seat]).take(4).map(bit).sum();
+    }
+    Some(known)
+}
+
+/// How likely each card is with each of the three, as logarithms, from the numbers that a network has for them, the next to play first. Only the distances
+/// between the three of a card count. None if they are not as many, or no numbers.
 pub fn odds(hands: &[f32]) -> Option<Vec<f32>> {
-    if hands.len() != 96 || hands.iter().any(|number| !number.is_finite()) {
+    if hands.len() != 3 * CARDS || !hands.iter().all(|number| number.is_finite()) {
         return None;
     }
     let mut odds = hands.to_vec();
-    for card in 0..32 {
-        let most = (0..3).map(|other| hands[other * 32 + card]).fold(f32::NEG_INFINITY, f32::max);
-        let all: f32 = (0..3).map(|other| (hands[other * 32 + card] - most).exp()).sum();
-        for other in 0..3 {
-            odds[other * 32 + card] = hands[other * 32 + card] - most - all.ln();
+    for card in 0..CARDS {
+        let of = [0, 1, 2].map(|step| hands[step * CARDS + card]);
+        let most = of.into_iter().fold(f32::NEG_INFINITY, f32::max);
+        let all = most + of.iter().map(|number| (number - most).exp()).sum::<f32>().ln();
+        for (step, number) in of.iter().enumerate() {
+            odds[step * CARDS + card] = number - all;
         }
     }
     Some(odds)
+}
+
+/// Deals that fit what the seat to move knows, by chance, but always the same ones in the same position.
+struct Drawing<'a> {
+    game: &'a Game,
+    unseen: Unseen,
+    rng: Rng,
+}
+
+impl Drawing<'_> {
+    fn new(game: &Game) -> Drawing<'_> {
+        Drawing { game, unseen: Unseen::new(game), rng: Rng(u64::from(game.played) << 32 | u64::from(game.hands[game.turn])) }
+    }
+
+    /// Those that fit among so many.
+    fn fitting(&mut self, looks: usize) -> impl Iterator<Item = Game> + '_ {
+        (0..looks).filter_map(|_| self.game.with_hands(self.unseen.draw(&mut self.rng)))
+    }
+
+    /// So many of them, each with how often it counts: the likelier ones oftener.
+    fn deals(mut self, wanted: usize, odds: Option<&[f32]>) -> Vec<(Game, i32)> {
+        let Some(odds) = odds else { return self.fitting(wanted * LOOKS).take(wanted).map(|deal| (deal, 1)).collect() };
+        let all: Vec<Game> = self.fitting(wanted * LOOKS_BY_ODDS).collect();
+        likely(all, self.game.turn, odds, wanted, &mut self.rng)
+    }
+}
+
+/// One of the deals that are counted out, and how often it counts.
+struct Laid {
+    deal: Game,
+    times: i32,
+    /// Whether the seat to move is one of the declarers in it, and what it is paid for each number of steps that these come to.
+    ours: bool,
+    pays: [i32; STAGES],
+    /// What is known of each card of the order.
+    comes: Vec<Comes>,
+}
+
+impl Laid {
+    /// The most that a card can be paid more than the first, of which all is known.
+    fn more(&self, at: usize, first: usize) -> i32 {
+        let Comes { least, most } = self.comes[at];
+        self.times * (self.pays[least].max(self.pays[most]) - self.pays[self.comes[first].least])
+    }
+}
+
+/// The cards of an order in all these deals, as far as it had to be asked what they come to.
+struct Counted<'a> {
+    order: &'a [Card],
+    table: Table,
+    laid: Vec<Laid>,
+    /// So much more than the first another card has to be paid over all the deals.
+    need: i32,
+}
+
+impl Counted<'_> {
+    fn of<'a>(game: &Game, order: &'a [Card], effort: Effort, odds: Option<&[f32]>) -> Option<Counted<'a>> {
+        if order.len() < 2 || !is_late(game, effort) {
+            return None;
+        }
+        let drawn = Drawing::new(game).deals(effort.deals.clamp(TOO_FEW as usize, MOST), odds);
+        let mut counted = Counted { order, table: Table::new(game.contract?, ROOM, effort.positions / 2), laid: vec![], need: 0 };
+        let mut deals = 0;
+        for (deal, times) in drawn {
+            let unknown = counted.table.unknown();
+            let mut pays = [0; STAGES];
+            for (steps, pays) in pays.iter_mut().enumerate().take(unknown.most + 1) {
+                let (points, tricks) = counted.table.at_least(steps);
+                *pays = deal.paid(game.turn, points, tricks);
+            }
+            counted.laid.push(Laid { ours: deal.declares(game.turn), deal, times, pays, comes: vec![unknown; order.len()] });
+            counted.compare(counted.laid.len() - 1, 0);
+            if counted.table.is_over() {
+                counted.laid.pop();
+                break;
+            }
+            deals += times;
+        }
+        counted.table.allow(effort.positions / 2);
+        counted.need = MORE * deals;
+        (deals >= TOO_FEW).then_some(counted)
+    }
+
+    /// Finds out what the first card comes to in one of the deals, and of each other card only whether it is worth more: mostly none is, and there is
+    /// nothing else to be known of it.
+    fn compare(&mut self, number: usize, first: usize) {
+        let Laid { deal, ours, comes, .. } = &mut self.laid[number];
+        let start = self.table.lay(deal, number as u8 + 1);
+        let steps = self.table.settle(start, self.order[first], &mut comes[first]);
+        // The declarers are paid more from the next step on, and the others where it does not even come to this one.
+        let step = steps + usize::from(*ours);
+        for at in (0..self.order.len()).filter(|at| *at != first) {
+            if comes[at].least < step && step <= comes[at].most {
+                self.table.ask(start, self.order[at], step, &mut comes[at]);
+            }
+        }
+    }
+
+    /// Which card is played in place of this one, if it came first: itself, unless others are paid enough more over all the deals, and then the first of
+    /// those that are paid best. A card is only looked at for as long as it can still be that one. None if that takes too long.
+    fn in_place_of(&mut self, first: usize) -> Option<usize> {
+        for number in 0..self.laid.len() {
+            self.compare(number, first);
+        }
+        if self.table.is_over() {
+            return None;
+        }
+        let (mut best, mut most) = (first, self.need - 1);
+        for at in (0..self.order.len()).filter(|at| *at != first) {
+            let mut more: i32 = self.laid.iter().map(|laid| laid.more(at, first)).sum();
+            for number in 0..self.laid.len() {
+                if more <= most {
+                    break;
+                }
+                let hoped = self.laid[number].more(at, first);
+                let Laid { deal, comes, .. } = &mut self.laid[number];
+                let start = self.table.lay(deal, number as u8 + 1);
+                self.table.settle(start, self.order[at], &mut comes[at]);
+                if self.table.is_over() {
+                    return None;
+                }
+                more += self.laid[number].more(at, first) - hoped;
+            }
+            if more > most {
+                (best, most) = (at, more);
+            }
+        }
+        Some(best)
+    }
 }
 
 /// `wanted` of these deals, each as often as it is likely beside the others.
@@ -113,28 +259,188 @@ fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut 
 mod tests {
     use super::*;
     use crate::bot;
+    use crate::endgame::tests::{dealt_anew, late as every_choice};
+    use crate::open::{reached, Reached};
     use crate::rules::Rules;
 
-    /// Every choice of a card from this trick on in some deals of the plain player.
+    /// Every choice of a card from this trick on, in all games there are, with the open cards in the order in which some network may like them.
     fn late(deals: u64, from: usize, mut see: impl FnMut(&Game, &[Card], &mut Rng)) {
-        let mut rng = Rng(77);
-        for seed in 0..deals {
-            let mut game = Game::new(Rules::default(), 900_000 + seed);
-            while game.phase != Phase::Over {
-                if game.phase == Phase::Play && game.trick >= from && game.legal().count_ones() > 1 {
-                    let mut order: Vec<Card> = cards(game.legal() as u32).collect();
-                    for i in (1..order.len()).rev() {
-                        order.swap(i, rng.below(i + 1));
-                    }
-                    see(&game, &order, &mut rng);
-                }
-                let action = bot::choose(&game, &mut rng);
-                game.apply(action);
+        every_choice(deals, from, |game, rng| {
+            let mut order: Vec<Card> = cards(game.legal() as u32).collect();
+            for i in (1..order.len()).rev() {
+                order.swap(i, rng.below(i + 1));
             }
+            see(game, &order, rng);
+        });
+    }
+
+    const USUAL: Effort = Effort { from: 4, deals: 16, positions: u32::MAX };
+
+    /// What some network may say of the other hands: now and then it is as good as sure.
+    fn read(rng: &mut Rng) -> Vec<f32> {
+        let sure = [0.0, 1.0, 4.0, 20.0][rng.below(4)];
+        odds(&std::array::from_fn::<f32, 96, _>(|_| sure * rng.below(1_000) as f32 / 1_000.0)).expect("three numbers for each card")
+    }
+
+    /// What each card of the order is paid over these deals, with every one of them counted out to the last point.
+    fn paid(deals: &[(Game, i32)], order: &[Card]) -> Vec<i32> {
+        let mut paid = vec![0; order.len()];
+        for (deal, times) in deals {
+            for Reached { card, points, tricks } in reached(deal, u32::MAX).expect("a card is to be played") {
+                paid[order.iter().position(|other| *other == card).expect("an open one")] += times * deal.paid(deal.turn, points, tricks);
+            }
+        }
+        paid
+    }
+
+    /// Which card goes in place of this one by what they are paid: the first of the best, if it is paid enough more.
+    fn in_place_of(first: usize, paid: &[i32], deals: i32) -> usize {
+        let most = *paid.iter().max().unwrap();
+        if most < paid[first] + MORE * deals {
+            first
+        } else {
+            paid.iter().position(|paid| *paid == most).unwrap()
         }
     }
 
-    const USUAL: Effort = Effort { from: 4, deals: 16 };
+    /// Only what the choice needs is asked, and it comes to the same as if everything were known.
+    #[test]
+    fn the_best_card_is_the_one_that_is_paid_most_over_all_the_deals() {
+        let (mut stood, mut changed, mut second_fell, mut by_odds) = (0, 0, 0, 0);
+        late(60, 2, |game, order, rng| {
+            let read = (rng.below(4) > 0).then(|| read(rng));
+            let effort = Effort { from: 2, deals: if game.trick == 2 { 6 } else { 24 }, positions: u32::MAX };
+            let deals = Drawing::new(game).deals(effort.deals, read.as_deref());
+            let (all, count) = (paid(&deals, order), deals.iter().map(|(_, times)| times).sum());
+            let (first, second) = (in_place_of(0, &all, count), in_place_of(1, &all, count));
+            let (first, second) = if count < TOO_FEW { (0, 1) } else { (first, second) };
+            let expected = (order[first], (first == 0 && second == 1).then(|| order[1]));
+            assert_eq!(best_and_second(game, order, effort, read.as_deref()), expected, "{all:?} for {order:?} in {game:?}");
+            assert_eq!(best(game, order, effort, read.as_deref()), expected.0);
+            let each = || all.iter().map(|paid| *paid as f32 / count as f32).collect();
+            assert_eq!(worths(game, order, effort, read.as_deref()), (count >= TOO_FEW).then(|| (expected.0, each())), "in {game:?}");
+            stood += i32::from(first == 0 && second == 1);
+            second_fell += i32::from(first == 0 && second != 1);
+            changed += i32::from(first != 0);
+            by_odds += i32::from(read.is_some());
+        });
+        assert!(
+            stood > 300 && changed > 100 && second_fell > 80 && by_odds > 400,
+            "{stood} times both stood, {second_fell} times only the first, {changed} times another card went, {by_odds} times by odds"
+        );
+    }
+
+    /// R38, also of the second choice, and of the deal that goes to whoever counts elsewhere.
+    #[test]
+    fn what_a_seat_cannot_know_has_no_part_in_what_is_counted_for_it() {
+        let (mut worlds, mut partners, mut changed) = (0, 0, 0);
+        late(150, 2, |game, order, rng| {
+            let (effort, read) = (Effort { from: 2, deals: 8, positions: 100_000 }, read(rng));
+            let told = |game: &Game| (best_and_second(game, order, effort, Some(&read)), as_known(game, effort));
+            let (card, known) = told(game);
+            let known = known.expect("some deal fits");
+            assert_eq!((known.hands[game.turn], known.first[game.turn], known.legal()), (game.hands[game.turn], game.first[game.turn], game.legal()));
+            assert_eq!(told(&known), (card, Some(known.clone())), "in {game:?}");
+            changed += i32::from(card.0 != order[0]);
+            let Some(mut world) = dealt_anew(game, rng) else { return };
+            // Nor does the seat know which four cards the others had first.
+            for seat in (0..4).filter(|seat| *seat != game.turn) {
+                world.first[seat] = cards(world.dealt[seat]).skip(4).map(bit).sum();
+            }
+            assert_eq!(told(&world), (card, Some(known)), "in {game:?}");
+            worlds += 1;
+            partners += i32::from(world.partner != game.partner);
+        });
+        assert!(worlds > 600 && partners > 25 && changed > 200, "{worlds} worlds, {partners} with another partner, {changed} cards changed");
+    }
+
+    #[test]
+    fn nothing_is_counted_before_its_time_or_where_there_is_no_choice() {
+        let (mut early, mut single, effort) = (0, 0, Effort { from: 2, deals: 8, positions: u32::MAX });
+        let mut rng = Rng(3);
+        for seed in 0..40 {
+            let mut game = Game::new(Rules::default(), seed);
+            while game.phase != Phase::Over {
+                let open = (0..ACTIONS).filter(|action| game.legal() >> action & 1 == 1).count();
+                let is_counted = game.phase == Phase::Play && game.trick >= 2 && open > 1;
+                assert_eq!(as_known(&game, effort).is_some(), is_counted, "{game:?}");
+                early += i32::from(!is_counted && open > 1);
+                single += i32::from(open == 1);
+                if game.phase == Phase::Play && !is_counted {
+                    let order: Vec<Card> = cards(game.legal() as u32).collect();
+                    assert_eq!(best_and_second(&game, &order, effort, None), (order[0], order.get(1).copied()));
+                }
+                game.apply(bot::choose_carefully(&game, &mut rng));
+            }
+        }
+        assert!(early > 300 && single > 300, "{early} choices before that, {single} moves without one");
+    }
+
+    /// The same deals in the same order, only fewer of them; and there is an end to what is asked of these too.
+    #[test]
+    fn whatever_takes_too_long_is_counted_over_fewer_deals() {
+        let (mut fewer, mut all, mut too_few, mut ended) = (0, 0, 0, 0);
+        late(40, 2, |game, order, rng| {
+            let read = read(rng);
+            let effort = Effort { from: 2, deals: 24, positions: 2 * (200 + rng.below(20_000) as u32) };
+            let deals = Drawing::new(game).deals(24, Some(&read));
+            let (card, second) = best_and_second(game, order, effort, Some(&read));
+            let Some(mut counted) = Counted::of(game, order, effort, Some(&read)) else {
+                too_few += 1;
+                return assert_eq!((card, second), (order[0], Some(order[1])));
+            };
+            let laid = counted.laid.len();
+            assert!(counted.laid.iter().zip(&deals).all(|(laid, (deal, times))| laid.deal == *deal && laid.times == *times), "{game:?}");
+            *if laid < deals.len() { &mut fewer } else { &mut all } += 1;
+            let (paid, count) = (paid(&deals[..laid], order), deals[..laid].iter().map(|(_, times)| times).sum());
+            assert!(count >= TOO_FEW, "{count} deals say nothing");
+            let best = counted.in_place_of(0).expect("the other half was enough");
+            assert_eq!((best, order[best]), (in_place_of(0, &paid, count), card), "{laid} deals in {game:?}");
+            // Neither half goes far beyond what it was given, whatever else is asked.
+            ended += i32::from((1..order.len()).any(|first| counted.in_place_of(first).is_none()));
+            assert!(counted.table.looked() < effort.positions + 1_000, "{} positions for {}", counted.table.looked(), effort.positions);
+        });
+        assert!(
+            fewer > 50 && all > 50 && too_few > 10 && ended > 10,
+            "{fewer} times fewer deals, {all} times all of them, {too_few} times too few, {ended} times an end to what was asked of them"
+        );
+    }
+
+    /// Whatever is still to be known of the deals once they are laid open, and cannot be found out in time, changes nothing.
+    #[test]
+    fn what_is_not_known_in_time_is_not_said() {
+        let (mut known, mut unknown) = (0, 0);
+        late(40, 2, |game, order, rng| {
+            let effort = Effort { from: 2, deals: 16, positions: u32::MAX };
+            let mut counted = Counted::of(game, order, effort, None).expect("so many deals fit");
+            let deals: Vec<(Game, i32)> = counted.laid.iter().map(|laid| (laid.deal.clone(), laid.times)).collect();
+            counted.table.allow(rng.below(400) as u32);
+            match counted.in_place_of(0) {
+                None => unknown += 1,
+                Some(best) => {
+                    assert_eq!(best, in_place_of(0, &paid(&deals, order), deals.len() as i32), "in {game:?}");
+                    known += 1;
+                }
+            }
+        });
+        assert!(known > 100 && unknown > 20, "{known} times known, {unknown} times not");
+    }
+
+    #[test]
+    fn the_odds_of_each_card_add_up_to_one_and_only_the_differences_count() {
+        let hands: Vec<f32> = (0..96).map(|at| (at * 7 % 13) as f32 / 3.0 - 2.0).collect();
+        let shifted: Vec<f32> = hands.iter().enumerate().map(|(at, number)| number + (at % 32) as f32).collect();
+        assert!([&hands[1..], &[f32::NAN; 96], &[f32::INFINITY; 96]].iter().all(|wrong| odds(wrong).is_none()));
+        let odds = [odds(&hands).unwrap(), odds(&shifted).unwrap()];
+        for card in 0..32 {
+            let sum: f32 = (0..3).map(|step| odds[0][step * 32 + card].exp()).sum();
+            assert!((sum - 1.0).abs() < 1e-6, "{sum} for card {card}");
+            for step in 0..3 {
+                let [one, other] = [0, 1].map(|at| odds[at][step * 32 + card]);
+                assert!((one - other).abs() < 1e-5 && (one - odds[0][card] - hands[step * 32 + card] + hands[card]).abs() < 1e-5);
+            }
+        }
+    }
 
     /// With the effort of the table it chooses the card of the table.
     #[test]
@@ -145,20 +451,7 @@ mod tests {
             assert_eq!(card, crate::endgame::counted(game, order), "in {game:?}");
             *if card == order[0] { &mut first } else { &mut other } += 1;
         });
-        assert!(first > 4_000 && other > 400, "{first} times the first card, {other} times another");
-    }
-
-    /// Of the three numbers for a card only the distances count, and as odds they add up to one.
-    #[test]
-    fn the_odds_of_a_card_add_up_to_one() {
-        let hands: Vec<f32> = (0..96).map(|at| ((at * 37) % 23) as f32 / 3.0 - 2.0).collect();
-        let odds = odds(&hands).unwrap();
-        for card in 0..32 {
-            let all: f32 = (0..3).map(|other| odds[other * 32 + card].exp()).sum();
-            assert!((all - 1.0).abs() < 1e-5);
-            assert!((odds[card] - odds[32 + card] - hands[card] + hands[32 + card]).abs() < 1e-5);
-        }
-        assert!(super::odds(&hands[1..]).is_none() && super::odds(&[f32::NAN; 96]).is_none());
+        assert!(first > 3_000 && other > 200, "{first} times the first card, {other} times another");
     }
 
     /// Who sees nothing more than its own hand and the table has the same answer however the other cards lie; and with everything known it is right.
@@ -166,10 +459,7 @@ mod tests {
     fn more_effort_and_better_odds_come_closer_to_what_open_cards_pay() {
         let (mut lost, mut looked) = ([0i64; 4], 0);
         late(250, 4, |game, order, _| {
-            let mut table = Table::new(game.contract.unwrap(), 13, u32::MAX);
-            let start = table.lay(game);
-            let paid: Vec<i64> =
-                order.iter().map(|card| table.after(start, *card)).map(|(points, tricks)| game.paid(game.turn, points, tricks).into()).collect();
+            let paid: Vec<i64> = paid(&[(game.clone(), 1)], order).into_iter().map(i64::from).collect();
             let of = |card: Card| paid[order.iter().position(|other| *other == card).unwrap()];
             let most = *paid.iter().max().unwrap();
             // Whoever knows where every card lies draws that deal alone.
@@ -190,7 +480,7 @@ mod tests {
             }
             looked += 1;
         });
-        assert!(looked > 1_500, "{looked}");
+        assert!(looked > 1_200, "{looked}");
         assert!(lost[1] * 2 < lost[0] && lost[2] <= lost[1] + lost[1] / 20, "{lost:?} points lost in {looked} choices");
         assert!(lost[3] * 2 < lost[1], "{lost:?}: for whoever knows where the cards lie, as far as such a deal is drawn");
     }

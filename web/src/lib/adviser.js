@@ -151,15 +151,14 @@ function needless({ choices, view: { phase } }) {
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. With "Ich
- * spiele" the KI is asked too which game that would be. Its second choice comes along unless counting would play another card in its place as well.
+ * spiele" the KI is asked too which game that would be.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, { advise }, how) {
-  const { hands, ...advice } = await advise(seen, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
-  const second = by === 'ki' && other !== undefined && seen.counted([other, first, ...others], hands) === other ? other : null;
+  const { second, ...advice } = await advise(seen, how), { move } = advice;
   if (move < NO) return { advice, facts: seen.facts(move), second };
   const after = move === PLAY ? seen.ifYes() : null;
-  const game = after && await advise({ question: () => after, beforeYes: () => null, counted: ([first]) => first }, how);
+  const game = after && await advise({ question: () => after, beforeYes: () => null, position: () => null, counted: ([first]) => first }, how);
   // With a "Weiter" no game is meant, and your hand is told as it lies there: as in a Rufspiel.
   const named = view.game ? numberOf(view.game) : move === NO ? RUFSPIEL : (game ?? advice).move - NAME;
   return { advice, game, second, hand: seen.strength(named) };

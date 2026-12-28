@@ -1,7 +1,8 @@
-//! The engine in the browser. One object is one deal, and `web/src/lib/types.ts` says what each function takes and gives. Whatever comes from the
-//! page is tested before the engine sees it: the engine asserts, and a panic leaves the module useless.
+//! The engine in the browser. One object is one deal, or the review of one that is over, and `web/src/lib/types.ts` says what each function takes and
+//! gives. Whatever comes from the page is tested before the engine sees it: the engine asserts, and a panic leaves the module useless.
 
 mod deal;
+mod review;
 
 use deal::Agreed;
 use serde::Serialize;
@@ -90,8 +91,51 @@ impl Deal {
         told(self.0.counted(&from_value::<Vec<usize>>(order)?, hands.as_deref()))
     }
 
+    pub fn position(&self) -> Result<JsValue, JsError> {
+        js(&self.0.position())
+    }
+
+    pub fn best(&self, order: JsValue, hands: Option<Vec<f32>>) -> Result<JsValue, JsError> {
+        js(&told(self.0.best(&from_value::<Vec<usize>>(order)?, hands.as_deref()))?)
+    }
+
     pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
         Ok(self.0.corrected(whole(action)?))
+    }
+}
+
+#[wasm_bindgen]
+pub struct Review(review::Review);
+
+#[wasm_bindgen]
+impl Review {
+    pub fn of(rules: JsValue, seat: f64, cards: JsValue, moves: JsValue) -> Result<Review, JsError> {
+        let (cards, moves): (Vec<usize>, Vec<usize>) = (from_value(cards)?, from_value(moves)?);
+        told(review::Review::of(from_value::<Agreed>(rules)?.into(), whole(seat)?, &cards, &moves)).map(Review)
+    }
+
+    pub fn steps(&self) -> Result<JsValue, JsError> {
+        js(&self.0.steps())
+    }
+
+    pub fn at(&self, step: f64) -> Result<Deal, JsError> {
+        told(self.0.at(whole(step)?)).map(Deal)
+    }
+
+    pub fn hands(&self, step: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.hands(whole(step)?))?)
+    }
+
+    pub fn points(&self, step: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.points(whole(step)?))?)
+    }
+
+    pub fn after(&self, step: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.after(whole(step)?))?)
+    }
+
+    pub fn reached(&self, step: f64, most: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.reached(whole(step)?, whole(most)? as u32))?)
     }
 }
 
