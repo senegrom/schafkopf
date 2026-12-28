@@ -206,11 +206,24 @@ def save(net: Combined, path, **notes) -> None:
     torch.save({"shape": asdict(net.shape), "planes": PLANES, "actions": ACTIONS, "net": {k: v.cpu() for k, v in net.state_dict().items()}, **notes}, path)
 
 
+#: The layers that the planes go into. The judge's gets the hidden hands after them.
+READERS = ["mortal.brain.0.weight", "ours.tower.0.weight", "ours.belief.0.weight", "ours.oracle.0.weight"]
+
+
+def widen(numbers: dict[str, torch.Tensor], planes: int) -> None:
+    """Has a network that learned from the first `planes` planes read all that the engine has now. Those that came later weigh nothing at
+    first, so that it plays as it did."""
+    for name in READERS:
+        old = numbers[name]
+        numbers[name] = torch.cat([old[:, :planes], old.new_zeros(len(old), PLANES - planes, old.shape[2]), old[:, planes:]], 1)
+
+
 def read(path) -> dict:
     """What `save` has written, if this engine can play it."""
     saved = torch.load(path, map_location="cpu", weights_only=True)
-    if (saved["planes"], saved["actions"]) != (PLANES, ACTIONS):
+    if saved["planes"] > PLANES or saved["actions"] != ACTIONS:
         raise ValueError(f"{path} reads {saved['planes']} planes and plays {saved['actions']} moves; the engine has {PLANES} and {ACTIONS}")
+    widen(saved["net"], saved["planes"])
     return saved
 
 
