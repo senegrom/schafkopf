@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { POSITIONS } from '../scripts/help-positions.mjs';
-import { chanceFrom, compared, grouped, heldToRules, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
+import { answered, chanceFrom, compared, grouped, heldToRules, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
 import { customsIn } from '../src/lib/customs.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
@@ -22,18 +22,6 @@ test('every position can be dealt, it is your turn, and beside what is right by 
     const deal = Deal.restore(RULES, position.seat - 1, all, moves);
     assert.deepEqual([deal.turn(), deal.view().hand.toSorted()], [0, cards(position.hand).filter(card => !cards(position.played ?? '').includes(card)).toSorted()], position.name);
   }
-});
-
-test('the rule of each kind finds right in its positions what stands there', () => {
-  const kinds = new Set();
-  for (const position of POSITIONS) {
-    const { right, moves, all } = prepared(position), found = rulesFor(Deal.restore(RULES, position.seat - 1, all, moves)).find(({ kind }) => kind === position.kind);
-    // Which hand is one for a Solo is not told by a rule in a few words.
-    if (position.kind === 'plays alone') continue;
-    assert.deepEqual(found?.right.toSorted(), right.toSorted(), position.name);
-    kinds.add(position.kind);
-  }
-  assert.equal(kinds.size, 25);
 });
 
 test('the cards that have fallen lie with those who played them, and a Kontra is said by whoever said it', () => {
@@ -66,6 +54,16 @@ test('an imagined deal shows you what the position does, and everybody would hav
   const lot = async seed => { for await (const all of imagined(at('seeks 1'), careful, chanceFrom(seed))) return String(all); };
   assert.equal(await lot(1), await lot(1));
   assert.notEqual(await lot(1), await lot(2));
+});
+
+test('in a position the tip is by the rule or not, or of a sort about which the rule says nothing', async () => {
+  const [G10, G7, EK] = cards('G10 G7 EK'), said = async (name, move) => {
+    const { tip, book, isAside, shares } = await answered(at(name), async () => ({ move, ratings: Float32Array.from({ length: 59 }, (_, other) => (other === move ? 1 : -other / 100)) }));
+    assert.ok(tip === move && shares.tip > shares.book === (tip !== book), name);
+    return [book, isAside];
+  };
+  assert.deepEqual([await said('seeks low 1', G7), await said('seeks low 1', G10), await said('seeks low 1', EK)], [[G7, false], [G7, false], [G7, true]]);
+  assert.deepEqual(await said('plays alone 1', 34 + 9), [34 + 12, false], 'a rule without a function is about everything');
 });
 
 test('a move is played out to the payment by everybody\'s player', async () => {

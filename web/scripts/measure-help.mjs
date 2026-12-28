@@ -169,12 +169,14 @@ const shareOf = (ratings, open) => {
 };
 const favourite = (ratings, moves) => moves.reduce((one, other) => (ratings[other] > ratings[one] ? other : one));
 
-/** What the tip is in a position, and `book`, what the network would do of all that is right by the rule; each with its share. */
+/** What the tip is in a position, and `book`, what the network would do of all that is right by the rule; each with its share. `isAside`: the rule is not about
+ * that tip, as one that says with which card one seeks has nothing to say of whoever does not seek. */
 export async function answered({ position, moves, open, right, all }, decided) {
-  const deal = Deal.restore(RULES, position.seat - 1, all, moves), { move: tip, ratings } = await decided(deal), share = shareOf(ratings, open);
+  const deal = Deal.restore(RULES, position.seat - 1, all, moves), rule = customsIn(deal.view(), deal.question()).find(({ kind }) => kind === position.kind);
+  const { move: tip, ratings } = await decided(deal), share = shareOf(ratings, open);
   deal.free();
   const book = right.includes(tip) ? tip : favourite(ratings, right);
-  return { tip, book, alone: favourite(ratings, open), shares: { tip: share(tip), book: share(book) } };
+  return { tip, book, isAside: rule !== undefined && !rule.among.includes(tip), alone: favourite(ratings, open), shares: { tip: share(tip), book: share(book) } };
 }
 
 /** One deal that the network plays at all four seats: for each time that a rule had something to say, its `kind`, the `trick`, 0 before the first, how sure the
@@ -311,11 +313,11 @@ async function inPositions(deals, processes, say) {
   for (const [at, position] of POSITIONS.entries()) {
     const answer = await answered(prepared(position), decided);
     positions.push({ ...position, at, ...answer, isSame: answer.tip === answer.book, looks: [] });
-    say(`${position.name}: ${named(answer.tip)} ${percent(answer.shares.tip)}${answer.tip === answer.book ? ', by the rule' : `, by the rule ${named(answer.book)} ${percent(answer.shares.book)}`}`);
+    say(`${position.name}: ${named(answer.tip)} ${percent(answer.shares.tip)}${answer.tip === answer.book ? ', by the rule' : `${answer.isAside ? ', about which the rule says nothing' : ''}, by the rule ${named(answer.book)} ${percent(answer.shares.book)}`}`);
   }
   /** Plays the tips of these kinds that differ out on so many deals which none of them has seen. */
   const look = async (kinds, count) => {
-    const which = positions.filter(({ kind, isSame }) => !isSame && kinds.includes(kind)), lots = Math.ceil(count / LOT);
+    const which = positions.filter(({ kind, isSame, isAside }) => !isSame && !isAside && kinds.includes(kind)), lots = Math.ceil(count / LOT);
     const rows = await allDone(which.flatMap(({ at, tip, book, looks }) => Array.from({ length: lots }, (_, lot) => ({ at, lot: lot + 1000 * looks.length, tip, book }))), processes);
     for (const [index, { looks, name, tip, book }] of which.entries()) {
       const own = rows.slice(index * lots, (index + 1) * lots).flat(), isRare = own.length < LOT;
@@ -324,9 +326,9 @@ async function inPositions(deals, processes, say) {
     }
   };
   const all = [...new Set(positions.map(({ kind }) => kind))], told = () => all.map(kind => {
-    const own = positions.filter(position => position.kind === kind), others = own.filter(({ isSame }) => !isSame), last = others.map(({ looks }) => looks.at(-1)?.better).filter(Boolean);
+    const own = positions.filter(position => position.kind === kind && !position.isAside), others = own.filter(({ isSame }) => !isSame), last = others.map(({ looks }) => looks.at(-1)?.better).filter(Boolean);
     const better = last.length ? together(last) : null, isKnown = !others.length || last.length > 0, looksWorse = errors => [better, ...last].some(one => one && isWorse(one, errors));
-    return { kind, rule: own[0].rule, count: own.length, same: own.length - others.length, better, passes: isKnown ? !looksWorse(2) : null, isDoubtful: looksWorse(1) };
+    return { kind, rule: positions.find(position => position.kind === kind).rule, count: own.length, same: own.length - others.length, better, passes: isKnown ? !looksWorse(2) : null, isDoubtful: looksWorse(1) };
   });
   if (deals) await look(all, deals);
   const doubtful = told().filter(({ isDoubtful }) => isDoubtful).map(({ kind }) => kind);
