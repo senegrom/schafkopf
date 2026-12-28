@@ -1,8 +1,9 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
+import { isCounted } from './measured.js';
 import {
-  again, atLeast, BACK, called, cardDoes, cardName, countedOut, dealing, doubles, givenAway, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, noTip, only, percent,
-  percentSpoken, plays, said, SIE, signed, tag, takes, THIN, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, usually, wants, why, YOUR_GAME, yourHand,
+  again, atLeast, BACK, called, cardDoes, cardName, countedOut, dealing, doubles, givenAway, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, notEnough, noTip, only, PASSED,
+  percent, percentSpoken, plays, said, SIE, signed, smeared, tag, takes, thin, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, usually, wants, wasted, why, YOUR_GAME, yourHand,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').State} State
@@ -16,19 +17,20 @@ import {
  * @typedef {import('./types.ts').Advice} Advice
  * @typedef {import('./types.ts').Picture} Picture
  * What of the settings is about help.
- * @typedef {Pick<import('./types.ts').Settings, 'tips' | 'shares' | 'offered'>} Help */
+ * @typedef {Pick<import('./types.ts').Settings, 'tips' | 'shares' | 'offered' | 'offeredIn'>} Help */
 
 // The engine's moves: 0 to 31 a card, and then these.
 const PASS = 32, PLAY = 33, NAME = 34, KONTRA = 57;
-const ZEHN = 6, SAU = 7;
-/** From this game on there is a Tout, ten numbers higher. */
-const WENZ = 3, ALSO_TOUT = 10;
+const ZEHN = 6, SAU = 7, AUGEN = [0, 0, 0, 2, 3, 4, 10, 11];
+/** From this game on there is a Tout, ten numbers higher. The first of all is a Rufspiel. */
+const WENZ = 3, ALSO_TOUT = 10, RUFSPIEL = 0;
 const isCard = (/** @type {number} */ move) => move < PASS;
+const augen = (/** @type {number} */ card) => AUGEN[card & 7];
 
 /** In so many deals the page offers its help. */
 export const OFFERS = 3;
 /** @type {Help} */
-const NO_HELP = { tips: 'aus', shares: false, offered: OFFERS };
+const NO_HELP = { tips: 'aus', shares: false, offered: OFFERS, offeredIn: null };
 /** The least share that is told, one in a hundred, and how many hundredths behind the first the second is still nearly as good. */
 const LEAST = .01, NEAR = 10;
 
@@ -214,26 +216,27 @@ const button = (id, words, small = '', faint = false) => ({ id, words, small, fa
 /** What help adds: the button for a tip, or the offer of help where that would stand; and once the tip is there, its flag, and what is heard of it.
  * @param {State} state @param {Held} held @param {Help} settings @param {Pick<Picture, 'left' | 'wide'>} buttons
  * @returns {Pick<Picture, 'help' | 'ask' | 'flags' | 'tip'>} */
-function helpOf(state, held, { tips, shares: isWithShares, offered }, { left, wide }) {
-  if (tips === 'aus') return { help: false, ask: offered < OFFERS && left?.id === 'pass' ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
+function helpOf(state, held, { tips, shares, offered, offeredIn }, { left, wide }) {
+  // The deal in which it is offered for the last time has been counted already.
+  const isOffered = left?.id === 'pass' && (offered < OFFERS || offeredIn === state.deal);
+  if (tips === 'aus') return { help: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
   // A tip for another position is none.
   const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide, tips === 'immer');
   if (tip?.state !== 'there' || !tip.advice) return { help: true, ask, flags: {}, tip: '' };
-  const { move, shares, by } = tip.advice, isNaming = state.view.phase === 'name', on = isNaming ? withoutTout(move) : move;
-  /** How much the KI is for what stands on each card or button: a game and its Tout have one together. @type {Map<number, number>} */
+  const { move, by } = tip.advice, isNaming = state.view.phase === 'name', on = isNaming ? withoutTout(move) : move;
+  /** How much the KI is for what stands on each card or button: a game and its Tout have one together. Where the engine has put another move in place of the
+   * KI's own there are no numbers, or the tip would have less than the move that it is better than. @type {Map<number, number>} */
   const parts = new Map();
-  for (const share of shares) {
+  for (const share of shares && by === 'ki' ? tip.advice.shares : []) {
     const at = isNaming ? withoutTout(share.move) : share.move;
     parts.set(at, (parts.get(at) ?? 0) + share.part);
   }
-  /** Its numbers are the network's, so there is none for a move by which the engine has replaced its own. @param {number} at */
-  const sure = at => (isWithShares && by === 'ki' ? parts.get(at) ?? null : null);
   /** @type {Record<number, Flag>} */
-  const flags = { [on]: flagOf(on, sure(on)) };
-  for (const [at, part] of isWithShares ? parts : []) if (at !== on && part >= LEAST) flags[at] = { kind: 'share', words: percent(part), spoken: percentSpoken(part) };
+  const flags = { [on]: flagOf(on, parts.get(on) ?? null) };
+  for (const [at, part] of parts) if (at !== on && part >= LEAST) flags[at] = { kind: 'share', words: percent(part), spoken: percentSpoken(part) };
   // The Tout is meant for its own game alone.
   if (on !== move && (held.picked === null || NAME + held.picked === on)) flags[move] = flagOf(move, null);
-  return { help: true, ask, flags: held.last ? {} : flags, tip: tipHeard(wordsOf(move, state), sure(move)) };
+  return { help: true, ask, flags: held.last ? {} : flags, tip: tipHeard(wordsOf(move, state), parts.get(move) ?? null) };
 }
 
 /** "Tipp" as long as there is none, faint where it would bring nothing, and then "Genauer": above the foot where that has a question, and else in it. Until a
@@ -274,24 +277,43 @@ function wordsOf(move, { view: { phase, yes } }) {
 }
 
 /** What stands behind the tip that is there: what the card does, or what the word brings; why it is not what the KI alone would do, or what else would nearly
- * do; and your hand, where something is said. With the card or the hand stands what is usual, where the tip is something else. The shares of the auction
- * stand on its buttons alone.
+ * do; and your hand, where something is said, with a "Weiter" as in a Rufspiel. With the card or the hand stands what is usual, where the tip is something
+ * else. The shares of the auction stand on its buttons alone, and where the engine has decided there are none.
  * @param {State} state @param {Tip | null} tip @returns {import('./types.ts').More | null} */
 export function moreOf(state, tip) {
   if (!tip?.advice) return null;
-  const { advice, game, hidesSau, facts, hand } = tip, { move, shares, by, alone } = advice, { view } = state;
-  const named = view.game ?? gameIn(game ?? advice), [first, second] = shares, custom = customOf(state, tip), usual = custom ? usually(custom) : '';
-  const words = (/** @type {number} */ other) => wordsOf(other, state), hundredths = (/** @type {number} */ part) => Math.round(part * 100);
-  const isNear = second !== undefined && hundredths(first.part) - hundredths(second.part) <= NEAR, together = (/** @type {string[]} */ ...sentences) => sentences.filter(Boolean).join(' ');
+  const { advice, game, hidesSau, facts, hand } = tip, { move, shares, by } = advice, { view } = state, isPass = !view.game && move === PASS;
+  const named = view.game ?? (isPass ? gameOf(RUFSPIEL) : gameIn(game ?? advice)), usual = usualOf(state, tip), words = (/** @type {number} */ other) => wordsOf(other, state);
+  const together = (/** @type {string[]} */ ...sentences) => sentences.filter(Boolean).join(' ');
   return {
     title: tipFor(words(move)),
     says: [
-      facts ? together(...cardDoes(facts, move), usual) : brings(move, view, game, hidesSau),
-      by === 'thin' ? THIN : by === 'counted' ? (isGivenAway(move, alone, view) ? givenAway : countedOut)(words(alone)) : isNear ? nearly(words(second.move)) : '',
+      facts ? together(...cardDoes(facts, move, view.trick?.best ?? null), usual) : isPass ? view.yes && view.yes.least > 1 && !usual ? notEnough(view.yes.least) : '' : brings(move, view, game, hidesSau),
+      by === 'ki' ? second(state, tip) : reasonOf(state, tip),
       hand && named ? together(yourHand(hand, named), usual) : '',
     ].filter(Boolean),
-    rows: view.game ? shares.filter(share => share.part >= LEAST || share.move === move).map(share => ({ ...share, card: isCard(share.move) ? share.move : null, words: words(share.move), isTip: share.move === move })) : [],
+    rows: view.game && by === 'ki' ? shares.filter(({ part }) => part >= LEAST).map(share => ({ ...share, card: isCard(share.move) ? share.move : null, words: words(share.move), isTip: share.move === move })) : [],
   };
+}
+
+/** What the KI would nearly as soon do, if that could be the tip as well. @param {State} state @param {Tip} tip */
+function second(state, { advice, second }) {
+  const [first, other] = advice?.shares ?? [], hundredths = (/** @type {number} */ part) => Math.round(part * 100);
+  return other && other.move === second && hundredths(first.part) - hundredths(other.part) <= NEAR ? nearly(wordsOf(second, state)) : '';
+}
+
+/** Why it is not what the KI alone would do. For most cards that is counted out. But nothing has to be counted if you are the last to play, know whose trick it
+ * is, and leave it there: then a Sau or a Zehn goes to your own side, and none to the other. Nor if the KI would throw away the higher of two trumps that are
+ * worth as much.
+ * @param {State} state @param {Tip} tip */
+function reasonOf(state, { advice, facts, hand }) {
+  const { move = 0, alone = 0, by } = advice ?? {}, { view } = state, { trick, trumps } = view, other = wordsOf(alone, state);
+  if (by === 'thin') return thin(hand?.trumps ?? 0);
+  if (by === 'passed') return PASSED;
+  const isLast = trick?.cards.filter(lying => lying !== null).length === 3, isRich = (/** @type {number} */ card) => (card & 7) >= ZEHN, isLeft = trick !== null && !isAbove(move, view) && !isAbove(alone, view);
+  if (isLeft && isLast && isRich(move) !== isRich(alone) && facts?.ours === isRich(move)) return (isRich(move) ? smeared : givenAway)(other);
+  if (isLeft && augen(move) === augen(alone) && trumps.indexOf(move) > trumps.indexOf(alone) && trumps.includes(alone)) return wasted(alone);
+  return countedOut(wordsOf(move, state), other);
 }
 
 /** The game that this advice names, or null if it names none. @param {Advice} advice */
@@ -308,12 +330,13 @@ function brings(move, { phase, game, hand }, after, hidesSau) {
   return phase === 'tout' && move >= NAME ? doubles('tout') : '';
 }
 
-/** The custom that the tip breaks, if there is one. Whoever takes a trick from his own side and makes it no safer breaks one also where somebody may still take
- * it from both, unless he adds something to it or has no other card.
+/** What is usual, if the tip breaks a custom; from the fifth trick on nothing is, for then one counts. Whoever takes a trick from his own side and makes it no
+ * safer breaks one also where somebody may still take it from both, unless he adds something to it or has no other card.
  * @param {State} state @param {Tip} tip */
-function customOf({ view, choices }, { facts, breaks }) {
-  const isForNothing = facts?.about === 'robs' && !facts.does.some(({ what }) => what === 'smears');
-  return breaks[0] ?? (isForNothing && choices.some(move => isCard(move) && !isAbove(move, view)) ? 'leaves the trick' : null);
+function usualOf({ view, choices }, { facts, breaks }) {
+  if (isCounted(view)) return '';
+  const isForNothing = facts?.about === 'robs' && !facts.does.some(({ what }) => what === 'smears') && choices.some(move => isCard(move) && !isAbove(move, view));
+  return breaks.map(usually).find(Boolean) ?? (isForNothing ? usually('leaves the trick') : '');
 }
 
 /** Whether this card takes the trick on the table. @param {number} card @param {View} view */
@@ -323,10 +346,4 @@ function isAbove(card, { trick, trumps }) {
   return isTrump(card) ? !isTrump(best) || trumps.indexOf(card) < trumps.indexOf(best) : !isTrump(best) && card >> 3 === best >> 3 && card > best;
 }
 
-/** Whether nothing had to be counted to prefer this card to that one: you are the last to play, either leaves the trick to whoever has it, and only one of them
- * is a Sau or a Zehn.
- * @param {number} card @param {number} other @param {View} view */
-function isGivenAway(card, other, view) {
-  const isLast = view.trick?.cards.filter(lying => lying !== null).length === 3, isRich = (/** @type {number} */ one) => (one & 7) >= ZEHN;
-  return isLast && !isAbove(card, view) && !isAbove(other, view) && isRich(card) !== isRich(other);
-}
+

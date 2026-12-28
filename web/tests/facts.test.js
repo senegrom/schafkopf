@@ -56,7 +56,7 @@ test('what a card does is what the rules say, whoever holds it, and nothing is s
       }
     }
   });
-  const codes = ['null', 'comes', 'safe', 'higher', 'ruffed', 'top', 'takes', 'open', 'misses', 'ours', 'oursOpen', 'robs', 'seeks', 'draws', 'runs', 'smears', 'gives', 'lowest', 'least', 'frees', 'fresh'];
+  const codes = ['null', 'comes', 'safe', 'higher', 'ruffed', 'under', 'top', 'takes', 'open', 'misses', 'ours', 'oursOpen', 'robs', 'seeks', 'draws', 'runs', 'smears', 'gives', 'adds', 'lowest', 'least', 'frees', 'fresh'];
   assert.deepEqual(codes.filter(code => !(seen[code] >= 20)), [], `each of them has come up often enough: ${JSON.stringify(seen)}`);
   assert.equal(Object.keys(seen).length, codes.length);
 });
@@ -94,9 +94,9 @@ test('the engine\'s words for a card are the sentences of the table', () => {
   /** Your card, after so many whole tricks and these cards on the table. */
   const says = (whole, table, name) => {
     const played = [...cards(TRICKS.slice(0, whole).join(' ')), ...cards(table)], questions = whole || table ? [played[0], NO, NO, NO, KONTRA, NO, NO, NO, NO] : [];
-    const deal = Deal.restore(RULES, 3, cards(HANDS), [YES, NO, NO, NO, RUF_GRAS, NO, NO, NO, NO, ...questions, ...played.slice(1)]), facts = deal.facts(card(name));
+    const deal = Deal.restore(RULES, 3, cards(HANDS), [YES, NO, NO, NO, RUF_GRAS, NO, NO, NO, NO, ...questions, ...played.slice(1)]), facts = deal.facts(card(name)), { trick } = deal.view();
     deal.free();
-    return cardDoes(facts, card(name)).join(' ');
+    return cardDoes(facts, card(name), trick?.best ?? null).join(' ').replaceAll('\u00a0', ' ');
   };
   assert.equal(says(1, '', 'G10'), 'Sucht die Gras-Sau, sie muss kommen. Gibt 10 Augen mit.');
   assert.equal(says(1, '', 'H8'), '5 höhere sind noch draußen. Zieht Trumpf.');
@@ -104,7 +104,7 @@ test('the engine\'s words for a card are the sentences of the table', () => {
   assert.equal(says(1, '', 'S9'), 'Macht dich in Schellen frei.');
   assert.equal(says(2, 'HK S10', 'GU'), 'Sticht, Resi kann noch drüber, 16 Augen.');
   assert.equal(says(2, 'HK S10', 'HO'), 'Sticht sicher, 17 Augen.');
-  assert.equal(says(2, 'HK S10', 'H8'), 'Sticht nicht. Gibt am wenigsten her.');
-  assert.equal(says(4, 'EU EA E9', 'H10'), 'Sticht nicht. Gibt ihnen 10 Augen.');
+  assert.equal(says(2, 'HK S10', 'H8'), 'Sticht nicht. Kostet am wenigsten Augen.');
+  assert.equal(says(4, 'EU EA E9', 'H10'), 'Sticht nicht. Gibt Resi 10 Augen.');
   assert.equal(says(6, 'E10 E8 SA', 'H10'), 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.');
 });

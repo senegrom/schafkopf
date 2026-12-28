@@ -2,7 +2,7 @@
  * deals, wherever the cards lie that the player does not see. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { POSITIONS } from '../scripts/help-positions.mjs';
+import { CUSTOMS, POSITIONS } from '../scripts/help-positions.mjs';
 import { prepared } from '../scripts/measure-help.mjs';
 import { brokenBy, customsIn } from '../src/lib/customs.js';
 import { RULES } from '../src/lib/settings.js';
@@ -17,13 +17,12 @@ test('the custom of each kind finds right in its positions what stands there', (
   const kinds = new Set();
   for (const position of POSITIONS) {
     const { right, moves, all } = prepared(position), found = customsOf(Deal.restore(RULES, position.seat - 1, all, moves)).find(({ kind }) => kind === position.kind);
-    // Which hand is one for a Solo is not told by a rule in a few words.
-    if (position.kind === 'plays alone') continue;
+    if (!CUSTOMS.includes(position.kind)) continue;
     assert.deepEqual(found?.right.toSorted(), right.toSorted(), position.name);
     assert.ok(right.every(move => found.among.includes(move)) && found.among.some(move => !right.includes(move)), `${position.name}: there is a choice`);
     kinds.add(position.kind);
   }
-  assert.equal(kinds.size, 28);
+  assert.deepEqual([kinds.size, CUSTOMS.length], [29, 29]);
 });
 
 test('a move breaks the customs that are about it and find it wrong, and no others', () => {
@@ -69,6 +68,10 @@ test('what a custom rests on is so: whose side somebody is on, who still has a t
       if (has('leads a plain suit') || has('leads a plain suit against one alone')) assert.ok(!isMine(declarer), 'against');
       if (has('the partner draws') || has('runs away')) assert.ok(isMine(declarer) && declarer !== 0 && hands[0].includes(sau), 'partner');
       if (has('stops drawing')) assert.ok(declarer === 0 && others.every(place => isMine(place) || !hands[place].some(isTrump)), 'nobody on the other side has a trump');
+      for (const kind of ['the player draws', 'the partner draws', 'draws in a Solo']) if (has(kind)) assert.ok(hands[0].filter(isTrump).length > 1, `${kind}: the last trump is kept`);
+      for (const { right, among } of customs.filter(({ kind }) => kind === 'leads no bare Zehn')) {
+        for (const card of among.filter(card => !right.includes(card))) assert.ok((card & 7) === 6 && !isTrump(card) && card >> 3 !== (sau === null ? null : game.suit) && !fell.includes(card + 1) && hands[0].filter(one => !isTrump(one) && one >> 3 === card >> 3).length === 1, 'a bare Zehn under her Sau');
+      }
       continue;
     }
     const best = trick.cards[trick.best], after = others.filter(place => trick.cards[place] === null), canTake = place => hands[place].some(card => beats(card, best));
@@ -76,7 +79,7 @@ test('what a custom rests on is so: whose side somebody is on, who still has a t
     if (has('gives little')) assert.ok(!isMine(trick.best) && !deal.choices().some(card => beats(card, best)) && after.every(place => !isMine(place) || !canTake(place)), 'a sure trick of the others');
     if (has('takes as the last')) assert.ok(!isMine(trick.best) && !after.length && trick.cards.reduce((sum, card) => sum + (card === null ? 0 : points(card)), 0) >= 10, 'a rich trick of the others');
   }
-  const wanted = ['the player draws', 'the partner draws', 'seeks', 'seeks low', 'leads a plain suit', 'leads a plain suit against one alone', 'runs away', 'draws in a Solo', 'stops drawing', 'leaves the trick', 'leaves a plain trick', 'smears', 'gives little', 'takes as the last', 'takes with the right card'];
+  const wanted = ['the player draws', 'the partner draws', 'seeks', 'seeks low', 'leads a plain suit', 'leads a plain suit against one alone', 'leads no bare Zehn', 'runs away', 'draws in a Solo', 'stops drawing', 'leaves the trick', 'leaves a plain trick', 'smears', 'gives little', 'takes as the last', 'takes with the right card'];
   assert.deepEqual(wanted.filter(kind => !(seen[kind] >= 15)), [], JSON.stringify(seen));
 });
 
@@ -101,6 +104,28 @@ test('to lead from the called suit: with the Zehn alone only if she is alone, an
   assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'G10 HO SU H9 EK E8 SA S9' }), ['seeks', 'seeks with the Zehn alone']);
   assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'GA G10 G8 G7 HK H8 E9 S7' }), ['runs away', 'runs away low']);
   assert.deepEqual(kinds({ seat: 1, plays: 3, game: 'G', hand: 'GA G10 G8 HU HK H8 E9 S7' }), ['the partner draws'], 'three are too few');
+});
+
+test('nobody leads a Zehn alone under her Sau, but to seek, or if the Sau is gone', () => {
+  const NONE = 'leads no bare Zehn', leads = position => saidIn({ seat: 1, plays: 4, game: 'G-Solo', ...position })[NONE];
+  assert.deepEqual(leads({ hand: 'EO H10 E8 E7 G9 SA S9 S8' }), sorted('EO E8 E7 G9 SA S9 S8'));
+  assert.deepEqual([leads({ hand: 'EO H10 H7 E7 G9 SA S9 S8' }), leads({ hand: 'EO H10 HA E7 G9 SA S9 S8' }), leads({ hand: 'EO HK E8 E7 G9 SA S9 S8' })], [undefined, undefined, undefined], 'one of two, beside her Sau, and a König');
+  assert.equal(leads({ game: 'G', plays: 3, hand: 'G10 HO SU H9 EK E8 SA S9' }), undefined, 'whoever seeks');
+  const later = { hand: 'EA H10 E8 E7 G9 S9 S8 S7' };
+  assert.deepEqual([leads({ ...later, played: 'EA E9 HA EK' }), leads({ ...later, played: 'EA E9 HK EK' })], [undefined, sorted('E8 E7 G9 S9 S8 S7')], 'a partner has thrown her on the first trick, or his König');
+});
+
+test('a single trump is kept for the end, by whoever plays and by his partner', () => {
+  const kinds = position => Object.keys(saidIn({ seat: 1, plays: 1, game: 'G', ...position })), DRAWS = ['the player draws', 'the partner draws', 'draws in a Solo'];
+  const draws = position => kinds(position).filter(kind => DRAWS.includes(kind));
+  assert.deepEqual([draws({ hand: 'EO H7 G9 E9 E8 E7 S9 S8' }), draws({ hand: 'EO EA G9 E9 E8 E7 S9 S8' })], [['the player draws'], []]);
+  assert.deepEqual([draws({ plays: 3, hand: 'EO H7 GA E9 E8 E7 S9 S8' }), draws({ plays: 3, hand: 'HA GA G9 E9 E8 E7 S9 S8' })], [['the partner draws'], []]);
+  assert.deepEqual([draws({ game: 'S-Solo', hand: 'EO S7 G9 E9 E8 E7 H9 H8' }), draws({ game: 'S-Solo', hand: 'S7 GA G9 E9 E8 E7 H9 H8' })], [['draws in a Solo'], []]);
+});
+
+test('the last to play takes a rich trick with a König too, if no Sau or Zehn takes it', () => {
+  const right = hand => saidIn({ seat: 4, plays: 1, game: 'E', hand, played: 'SA S7 S10' })['takes with the right card'];
+  assert.deepEqual([right('HK H9 H8 E8 EK GK G9 G7'), right('HK HA H8 E8 EK GK G9 G7'), right('HK SU H8 E8 EK GK G9 G7')], [sorted('HK H8'), sorted('HA'), sorted('HK H8')]);
 });
 
 test('what is said hangs on a high trump more or less', () => {
@@ -132,7 +157,7 @@ test('a hand for a Wenz or a Solo is none to pass with, and nobody goes up to a 
 
 test('a single Unter draws trumps only if it is the highest, and a Zehn that nobody can go over needs no Unter in her place', () => {
   const leads = hand => Object.keys(saidIn({ seat: 1, plays: 1, game: 'Wenz', hand }));
-  assert.deepEqual([leads('EU EA E10 GA G10 SA S10 H9'), leads('GU EA E10 GA G10 SA S10 H9'), leads('HU SU E10 GA G10 SA S10 H9')], [['draws in a Wenz'], [], ['draws in a Wenz']]);
+  assert.deepEqual([leads('EU EA E10 GA G10 SA S10 H9'), leads('GU EA E10 GA G10 SA S10 H9'), leads('HU SU E9 GA G10 SA S10 H9')], [['draws in a Wenz'], [], ['draws in a Wenz']]);
   // You play a Schellen-Solo and may trump an Eichel. Whether somebody after you can still go over the Zehn is seen in the engine's planes.
   const trumps = cards('EO GO HO SO EU GU HU SU SA S10 SK S9 S8 S7'), hand = cards('HU S10 S7 GK'), view = { phase: 'play', game: { kind: 'solo', suit: 3, tout: false }, declarer: 0, partner: null, holder: 0, yes: null, trumps, hand, trick: { cards: [null, null, null, cards('E9')[0]], led: 3, best: 3 }, won: [2, 1, 1, 0] };
   const where = (rest, place = 2) => {
@@ -158,6 +183,13 @@ test('whoever plays draws trumps until none of the others can have one, and stop
   assert.deepEqual(said('GO S10 HU E7 G9 GK GA G7 SO E8 HO SK'), { 'stops drawing': sorted('SA S7') });
 });
 
+test('nobody teaches when to say Re or a late Tout, so either answer is held against the other', () => {
+  const asked = (phase, open) => Object.fromEntries(customsIn({ phase, game: { kind: 'solo', suit: 2, tout: false } }, { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(open.includes(move))) }).map(({ kind, right }) => [kind, right]));
+  const TOUT = 55, re = asked('re', [PASS, KONTRA]), tout = asked('tout', [PASS, TOUT]);
+  assert.deepEqual([re, tout], [{ 'says Re': [KONTRA], 'says no to Re': [PASS] }, { 'says Tout': [TOUT], 'says no to Tout': [PASS] }]);
+  assert.deepEqual(asked('re', [PASS]), {}, 'whoever can only say no');
+});
+
 test('nothing is said where there is nothing to choose, or where no custom is about it', () => {
   // The lead of the first trick by whoever plays, and then the question for a Re and for a Tout.
   const { all, moves } = prepared(POSITIONS.find(({ name }) => name === 'the player draws 1')), first = Deal.restore(RULES, 0, all, moves);
@@ -166,5 +198,5 @@ test('nothing is said where there is nothing to choose, or where no custom is ab
   assert.deepEqual(brokenBy(customsOf(first), cards('EO')[0]), []);
   const asked = Deal.restore(RULES, 0, all, [PLAY, PASS, PASS, PASS, 35, PASS, PASS, PASS, PASS]);
   assert.equal(asked.view().phase, 'play');
-  for (const phase of ['re', 'tout', 'knock', 'over']) assert.deepEqual(customsIn({ ...first.view(), phase }, { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number([PASS, KONTRA].includes(move))) }), []);
+  for (const phase of ['knock', 'over']) assert.deepEqual(customsIn({ ...first.view(), phase }, { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number([PASS, KONTRA].includes(move))) }), []);
 });

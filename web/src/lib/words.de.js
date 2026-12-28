@@ -134,6 +134,7 @@ export const why = ({ reason, suit }, promised) => ({
 /** Why there is no tip. @param {import('./types.ts').NoTip} none */
 export const noTip = ({ missing, part }) => ({
   loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', weak: 'Kein Tipp: da irrt die KI zu oft',
+  broken: 'Kein Tipp: da ging etwas schief',
 })[missing];
 
 // Large over the table.
@@ -211,11 +212,12 @@ export const HELP_OFFER = `${HELP}?`;
 export const TIPS = 'Tipps';
 export const TIPS_WHEN = { aus: 'aus', wunsch: 'auf Wunsch', immer: 'immer' };
 export const SHARES = 'Prozente dazu';
-/** Under that choice until the KI is there. That it is there is only heard. */
+/** Under that choice until the KI is there; `givenUp` is where only another choice in the settings brings it back. That it is there is only heard. */
 export const KI = {
   first: (/** @type {number} */ megabytes) => `Lädt einmal ${megabytes} MB`,
   loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}`,
   failed: () => 'Nicht geladen, darum keine Tipps',
+  givenUp: () => 'Nicht geladen. Gegner neu wählen.',
   ready: () => 'KI geladen',
 };
 
@@ -239,35 +241,42 @@ export const tipFor = move => `${TIP}: ${move}`;
 export const tipHeard = (move, part = null) => `${tipFor(move)}${part === null ? '' : `, ${percentSpoken(part)}`}.`;
 
 // What stands behind a tip.
+/** A number that stays with its word on one line. @param {number} count @param {string} word */
+const some = (count, word) => `${count}\u00a0${word}`;
+/** @param {Facts['who']} who */
+const canBeAbove = who => `${names(who)} ${who.length < 2 ? 'kann' : 'können'} noch drüber`;
 /** How the trick would stand with this card. Your own partner may always go over it, and takes nothing from you.
  * @param {Facts} facts @param {number} suit of the card */
-const stands = ({ about, who, count, there }, suit) => {
-  const isOne = who.length < 2, above = `${names(who)} ${isOne ? 'kann' : 'können'} noch drüber`;
+const stands = ({ about, who, count, over, there }, suit) => {
+  const isOne = who.length < 2, above = canBeAbove(who);
   return about && {
     comes: `Die ${sau(suit)} muss kommen.`,
     safe: 'Kein Gegner kann drüber.',
     higher: count === 1 ? '1 höherer ist noch draußen.' : `${count} höhere sind noch draußen.`,
     ruffed: `${names(who)} ${isOne ? 'hat' : 'haben'} ${['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][suit]} mehr.`,
+    under: `Die ${cardName(over ?? 0)} ist noch draußen.`,
     top: `${['Höchste Eichel', 'Höchstes Gras', 'Höchstes Herz', 'Höchste Schellen'][suit]}, kann gestochen werden.`,
-    takes: `Sticht sicher, ${there} ${POINTS}.`,
-    open: `Sticht, ${above}, ${there} ${POINTS}.`,
+    takes: `Sticht sicher, ${some(there, POINTS)}.`,
+    open: `Sticht, ${above}, ${some(there, POINTS)}.`,
     misses: 'Sticht nicht.',
     ours: 'Gehört euch, sicher.',
     oursOpen: `Gehört euch, ${above}.`,
-    robs: 'Ist schon euer Stich.',
+    robs: who.length ? `Euer Stich, aber ${above}.` : 'Ist schon euer Stich.',
   }[about];
 };
-/** What else it does. @param {Facts['does'][number]} one @param {boolean} seeks */
-const also = ({ what, suit, points }, seeks) => ({
-  seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${points} ${POINTS}.`, gives: seeks ? `Gibt ${points} ${POINTS} mit.` : `Gibt ihnen ${points} ${POINTS}.`,
-  lowest: 'Die kleinste, die sicher reicht.', least: 'Gibt am wenigsten her.', frees: `Macht dich in ${suitName(suit)} frei.`,
+/** What else it does. `holder` is the place that has the trick, if there is one yet.
+ * @param {Facts['does'][number]} one @param {boolean} seeks @param {Facts['who']} who @param {number | null} holder */
+const also = ({ what, suit, points }, seeks, who, holder) => ({
+  seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${some(points, POINTS)}.`, gives: seeks ? `Gibt ${some(points, POINTS)} mit.` : `Gibt ${NAMES[holder ?? 0]} ${some(points, POINTS)}.`,
+  adds: who.length ? `${some(points, POINTS)} dazu, ${canBeAbove(who)}.` : `${some(points, POINTS)} für ${NAMES[holder ?? 0]}.`,
+  lowest: 'Die kleinste, die sicher reicht.', least: `Kostet am wenigsten ${POINTS}.`, frees: `Macht dich in ${suitName(suit)} frei.`,
   fresh: `${suitName(suit)} ${suit === 3 ? 'wurden' : 'wurde'} noch nicht angespielt.`,
 })[what];
 /** What a card does: one sentence for the trick, and at most one for the card. That the called Sau has to come says already that her suit was not led yet.
- * @param {Facts} facts @param {number} card @returns {string[]} */
-export const cardDoes = (facts, card) => {
+ * @param {Facts} facts @param {number} card @param {number | null} holder the place that has the trick before it, if there is one @returns {string[]} */
+export const cardDoes = (facts, card, holder) => {
   const seeks = facts.does.some(({ what }) => what === 'seeks'), other = facts.does.find(({ what }) => what !== 'seeks' && !(what === 'fresh' && facts.about === 'comes'));
-  return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3) ?? '', other ? also(other, seeks) : ''].filter(Boolean);
+  return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3) ?? '', other ? also(other, seeks, facts.who, holder) : ''].filter(Boolean);
 };
 /** The customs, by their kinds (customs.js). */
 const DRAWS = 'Wer spielt, zieht Trumpf', PLAIN = 'Nichtspieler spielen Farbe', SEEKS = 'Nichtspieler suchen die Sau', LEAVES = 'Dem Mitspieler lässt man den Stich';
@@ -276,32 +285,43 @@ const PASSES = 'Mit so einem Blatt sagt man Weiter', PLAYS = 'Mit so einem Blatt
 const CUSTOMS = {
   'the player draws': DRAWS, 'draws in a Wenz': DRAWS, 'draws in a Solo': DRAWS, 'the partner draws': 'Wer mitspielt, zieht auch Trumpf', 'stops drawing': 'Haben die anderen keinen Trumpf mehr, spielt man Farbe',
   seeks: SEEKS, 'seeks with the Zehn alone': SEEKS, 'seeks low': 'Man sucht mit einer kleinen Karte', 'leads a plain suit': PLAIN, 'leads a plain suit against one alone': PLAIN,
-  'leads a Sau against a Wenz': 'Gegen einen Wenz spielt man eine Sau an', 'runs away': 'Mit vier Karten der gerufenen Farbe läuft man davon', 'runs away low': 'Man läuft mit einer kleinen Karte davon',
-  'leaves the trick': LEAVES, 'leaves a plain trick': LEAVES, smears: 'Dem Mitspieler schmiert man eine Sau oder Zehn', 'gives little': 'Den anderen gibt man keine Augen', 'takes as the last': 'Als Letzter nimmt man viele Augen mit',
-  'takes with the right card': 'Als Letzter nimmt man Sau oder Zehn, sonst die kleinste', 'trumps with an Unter': 'Man sticht mit einem Unter', passes: PASSES, 'passes after a player': PASSES, plays: PLAYS, 'plays with four': PLAYS,
+  'leads a Sau against a Wenz': 'Gegen einen Wenz spielt man eine Sau an', 'leads no bare Zehn': 'Eine einzelne Zehn spielt man nicht unter ihre Sau',
+  'runs away': 'Mit vier Karten der gerufenen Farbe läuft man davon', 'runs away low': 'Man läuft mit einer kleinen Karte davon',
+  'leaves the trick': LEAVES, 'leaves a plain trick': LEAVES, smears: 'Dem Mitspieler schmiert man eine Sau oder Zehn', 'gives little': 'Dem Gegner gibt man keine Augen', 'takes as the last': 'Als Letzter nimmt man viele Augen mit',
+  'takes with the right card': 'Als Letzter sticht man mit vielen Augen, sonst klein', 'trumps with an Unter': 'Man sticht mit einem Unter', passes: PASSES, 'passes after a player': PASSES, plays: PLAYS, 'plays with four': PLAYS,
   calls: 'Man ruft die Farbe, von der man am wenigsten hat', 'calls by the higher card': 'Bei gleich vielen ruft man die Farbe mit der höheren Karte', 'says Kontra': 'Mit so einem Blatt sagt man Kontra', 'says no to Kontra': 'Mit so einem Blatt sagt man Nein',
 };
-/** What most would do, where the tip breaks this custom. @param {string} custom */
-export const usually = custom => `Üblich ist: ${CUSTOMS[custom]}.`;
+/** What most would do, where the tip breaks this custom; nothing if it is only measured, and nobody teaches it. @param {string} custom */
+export const usually = custom => (CUSTOMS[custom] ? `Üblich ist: ${CUSTOMS[custom]}.` : '');
 /** The second choice of the KI, if it is nearly as much for it. @param {string} move */
 export const nearly = move => `Fast genauso gern: ${move}.`;
-/** Where the engine has decided: a hand on which nobody calls a Sau; or a card that is better than the KI's own, which is `move`, as counting tells. */
-export const THIN = 'Für ein Rufspiel zu wenig Trumpf.';
-/** @param {string} move */
-export const countedOut = move => `Ausgezählt über mögliche Verteilungen: besser als ${move}.`;
-/** That needs no counting if you play last, leave the trick to whoever has it, and one of the two cards is a Sau or a Zehn. @param {string} move */
-export const givenAway = move => `Als Letzter verschenkt man keine Augen: besser als ${move}.`;
+/** Where the engine has decided: with so many trumps nobody calls a Sau, and with four not without an Ober; and whoever has said yes against the KI's advice
+ * has a game to name all the same. @param {number} trumps */
+export const thin = trumps => (trumps > 3 ? 'Ohne Ober zu schwach für ein Rufspiel.' : 'Für ein Rufspiel zu wenig Trumpf.');
+export const PASSED = 'Die KI hätte Weiter gesagt. So verlierst du wohl am wenigsten.';
+/** A card in place of the KI's own, as counting tells. @param {string} card @param {string} own */
+export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet ist ${card} besser.`;
+/** That needs no counting if you play last, leave the trick to whoever has it, and one of the two cards is a Sau or a Zehn: she is none for the other side,
+ * and one for your own. @param {string} own */
+export const givenAway = own => `Als Letzter verschenkt man keine Augen: besser als ${own}.`;
+/** @param {string} own */
+export const smeared = own => `Als Letzter schmiert man: besser als ${own}.`;
+/** Nor where the KI would throw away the higher of two trumps that are worth as much. @param {number} own */
+export const wasted = own => `${[3, 4, 5].includes(own & 7) ? 'Der' : 'Die'} ${cardName(own)} wäre dafür zu schade.`;
 /** Under the shares. */
-export const SURE = 'So sicher ist sich die KI, keine Gewinnchance.';
+export const SURE = 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.';
 /** Which game it would be, after "Tipp: Ich spiele", and of a Rufspiel perhaps not with which Sau. @param {Game} game */
 export const likes = (game, hidesSau = false) => `Am liebsten ${hidesSau ? 'ein Rufspiel' : played(game)}.`;
-/** "Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, 1 Sau, in Eichel frei.", and for a Wenz "Dein Blatt: 3 Unter, 2 Sauen, in Gras frei."
+/** After "Tipp: Weiter", where only a higher game is open: `least` is the lowest class of these. @param {number} least */
+export const notEnough = least => `Für ${least > 5 ? 'einen Tout' : least > 4 ? 'ein Solo' : 'einen Wenz oder ein Solo'} reicht es nicht.`;
+/** "Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, dazu 1 Sau, in Eichel frei.", and for a Wenz "Dein Blatt: 3 Unter, dazu 2 Sauen, in Gras frei."
  * @param {import('./types.ts').Strength} hand @param {Game} game */
 export const yourHand = ({ trumps, ober, unter, saus, free }, game) => {
-  const isWenz = game.kind === 'wenz', high = [ober ? `${ober} Ober` : '', unter ? `${unter} Unter` : ''].filter(Boolean);
+  const isWenz = game.kind === 'wenz', high = [ober ? some(ober, 'Ober') : '', unter ? some(unter, 'Unter') : ''].filter(Boolean), isAll = ober + unter === trumps;
+  const among = isWenz || !high.length ? '' : trumps === 1 ? `ein ${ober ? 'Ober' : 'Unter'}` : isAll && high.length === 1 ? `alles ${ober ? 'Ober' : 'Unter'}` : `${isAll ? '' : 'davon '}${all(high)}`;
   return `Dein Blatt: ${[
-    `${trumps || 'kein'} ${isWenz ? 'Unter' : trumps > 1 ? 'Trümpfe' : 'Trumpf'}`, !isWenz && high.length ? `davon ${all(high)}` : '',
-    saus ? `${saus} ${saus === 1 ? 'Sau' : 'Sauen'}` : '', free.length ? `in ${all(free.map(suitName))} frei` : '',
+    trumps ? some(trumps, isWenz ? 'Unter' : trumps > 1 ? 'Trümpfe' : 'Trumpf') : `kein ${isWenz ? 'Unter' : 'Trumpf'}`, among,
+    saus ? `dazu ${some(saus, saus === 1 ? 'Sau' : 'Sauen')}` : '', free.length ? `in ${all(free.map(suitName))} frei` : '',
   ].filter(Boolean).join(', ')}.`;
 };
 /** What these three words do. Against a Tout one trick is enough; and whoever has the called Sau, of `suit`, shows it with a Re, unless all know it.
@@ -321,10 +341,13 @@ export const MARKS = [
   { mark: 'veiled', name: 'Dunkle Karte', means: 'Darf jetzt nicht. Antippen sagt, warum.' },
   { mark: 'led', name: '1.', means: 'Damit fing der Stich an.' },
   { mark: 'next', name: 'Goldener Rahmen um einen Namen', means: 'Der ist dran.' },
+  { mark: 'won', name: 'Kartenrücken mit einer Zahl', means: 'So viele Stiche hat er schon.' },
+  { mark: 'time', name: 'Goldene Linie', means: 'Deine Zeit für Kontra oder Re. Danach gilt es als Nein.' },
   { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Tipps sind an.' },
   { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ oder „mittel“ gegen dich spielt. Wo sie zu oft irrt, gibt sie keinen Tipp.' },
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
-  { mark: 'share', name: percent(.57), means: 'So sicher ist sie sich, keine Gewinnchance. Andere Karten müssen nicht schlechter sein.' },
+  { mark: 'clear', name: `Helles Fähnchen, ${percent(.57)}`, means: 'Auch das ist der Tipp, und so klar ist die KI dafür. Ob du gewinnst, sagt das nicht.' },
+  { mark: 'share', name: `Dunkles Fähnchen, ${percent(.35)}`, means: 'Eine andere Karte, und so klar ist die KI für die. Schlechter muss sie nicht sein.' },
   { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },
   { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
   { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer.' },

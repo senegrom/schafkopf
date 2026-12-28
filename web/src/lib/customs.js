@@ -63,7 +63,7 @@ function found(view, open, planes) {
     case 'name': return naming(view, open);
     case 'kontra': return doubling(view);
     // When to say Re, or to make it a Tout, nobody teaches: so either answer is held against the other, and only what was measured tells.
-    case 're': return { 'says Re': [KONTRA], 'says no to Re': [PASS] };
+    case 're': return { 'says Re': open.filter(move => move === KONTRA), 'says no to Re': [PASS] };
     case 'tout': return { 'says Tout': open.filter(move => move >= NAME), 'says no to Tout': [PASS] };
     case 'play': return view.trick ? following(view, view.trick, open, planes) : leading(view, open, planes);
     default: return {};

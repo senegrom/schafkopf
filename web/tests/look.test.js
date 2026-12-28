@@ -5,7 +5,7 @@ import { pictures } from '../gallery/pictures.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { moreOf } from '../src/lib/screen.js';
-import { cardName, COUNTS, HELP_IS, KI, MARKS, needs, OPPONENTS, percent, percentSpoken, STRONG, SURE, TIPS_WHEN, TRUMPS } from '../src/lib/words.de.js';
+import { cardName, COUNTS, HELP_IS, KI, MARKS, needs, OPPONENTS, percent, percentSpoken, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
@@ -147,6 +147,7 @@ test('the sheet for help has one of three choices for the tips, says how it stan
   assert.deepEqual(look('help-first'), { when: WUNSCH, line: KI.first(8), shares: [false, false], twice });
   assert.deepEqual(look('help-loading'), { when: IMMER, line: KI.loading(.41), shares: [false, false], twice });
   assert.deepEqual(look('help-failed'), { when: IMMER, line: KI.failed(), shares: [true, false], twice });
+  assert.deepEqual(look('help-given-up'), { when: IMMER, line: KI.givenUp(), shares: [false, false], twice }, 'where no choice in this sheet brings it back it says which one does');
   // While there are no tips nobody has to know, and a size that is not known is not told.
   const with_ = (settings, network) => /<p class="stands[^>]*>([^<]*)</.exec(sheet(drawn({ ...pictures.help, settings: { ...pictures.help.settings, ...settings }, network })))[1];
   assert.deepEqual([with_({}, { state: 'loading', part: .41, size: 8 }), with_({ tips: 'immer' }, { state: 'loading', part: 0 }), with_({ tips: 'immer' }, { state: 'loading', part: 0, size: 7.2 }), with_({ tips: 'immer' }, { state: 'off', part: 0 })], ['', KI.loading(0), KI.first(8), '']);
@@ -183,6 +184,9 @@ test('every mark is explained beside a sample of it, which is not read out', () 
     assert.ok(plain(entry).includes(name) && plain(entry).endsWith(means), mark);
     assert.equal(isDrawn, !['ki', 'sure', 'prices', 'keys'].includes(mark), mark);
   });
+  // The tip has a light flag, with its share as well, and every other move a dark one.
+  const flag = mark => { const entry = entries[MARKS.findIndex(one => one.mark === mark)], [, classes, words] = /<span class="(flag[^"]*)"><span aria-hidden="true">([^<]*)</.exec(entry); return [classes.includes('share'), words]; };
+  assert.deepEqual(['tip', 'clear', 'share'].map(flag), [[false, TIP], [false, percent(.57)], [true, percent(.35)]]);
   assert.deepEqual(each(html, /<span class="card([^"]*)"/g).map(classes => ['trump', 'veiled'].filter(mark => new RegExp(`\\b${mark}\\b`).test(classes))), [['trump'], [], [], ['veiled']]);
   assert.deepEqual(each(html, /data-ring="(\w+)"/g), ['takes', 'lifted']);
 });

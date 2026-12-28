@@ -23,13 +23,14 @@
     const read = setTimeout(() => { isFirst = false; }, FIRST);
     return () => { clearTimeout(read); isFirst = false; };
   });
-  let stands = $derived(isLoading ? (network.size && (isFirst || network.part < .01) ? KI.first(Math.ceil(network.size)) : KI.loading(network.part)) : isOn && network.state === 'failed' ? KI.failed() : '');
+  const failed = ({ isGivenUp }: NetworkStatus) => (isGivenUp ? KI.givenUp() : KI.failed());
+  let stands = $derived(isLoading ? (network.size && (isFirst || network.part < .01) ? KI.first(Math.ceil(network.size)) : KI.loading(network.part)) : isOn && network.state === 'failed' ? failed(network) : '');
 
   // Only what comes of it is heard, and not every percent on the way.
   let told = $state(''), before = untrack(() => network.state);
   $effect.pre(() => {
     const { state } = network;
-    if (state !== before) told = !isOn ? '' : state === 'ready' ? KI.ready() : state === 'failed' ? KI.failed() : '';
+    if (state !== before) told = !isOn ? '' : state === 'ready' ? KI.ready() : state === 'failed' ? failed(network) : '';
     before = state;
   });
 </script>
