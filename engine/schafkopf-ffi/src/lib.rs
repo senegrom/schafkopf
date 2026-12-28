@@ -177,7 +177,8 @@ pub unsafe extern "C" fn sk_count(
     actions: *mut u8,
     late: *mut u8,
 ) {
-    let (arena, effort) = (&*arena, Effort { from, deals });
+    // As many deals as the training asks for, and no more.
+    let (arena, effort) = (&*arena, Effort { from, deals, sure: false });
     let tables = std::slice::from_raw_parts(tables, n);
     let likes = std::slice::from_raw_parts(likes, n * CARDS);
     let odds = if odds.is_null() { None } else { Some(std::slice::from_raw_parts(odds, n * 3 * CARDS)) };

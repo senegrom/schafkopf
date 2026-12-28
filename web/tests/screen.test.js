@@ -180,7 +180,7 @@ test('7, you play: an outline at your place, and the line says what to do or why
 
 test('7, where there is no tip the line says for a moment why, whatever else it would say', () => {
   const line = (missing, part = 0) => look(stateOf('play', named({ turn: 0, choices: cards('HO GU') })), { lifted: card('HO'), why: { missing, part } }).line;
-  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
+  assert.deepEqual([line('loading', .41), line('failed'), line('off'), line('late', 1)], ['Lädt noch: 41\u00a0%', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange']);
 });
 
 test('7, where one card may go the game has lifted it, and the line says so, or that the called Sau is sought', () => {
@@ -380,10 +380,9 @@ test('behind a tip there is nothing until it is there', () => {
   for (const tip of [null, tipOf(null), tipOf(null, { state: 'asked' })]) assert.equal(moreOf(ASKED.play, tip), null);
 });
 
-test('a second choice is told as nearly as dear to the KI if there is one, and it is at most ten hundredths behind, as they are written', () => {
-  const [GU, SU] = cards('GU SU'), told = (first, other, second = SU) => behind(ASKED.play, tipOf(says([GU, first], [SU, other]), { second })).join(' ');
-  assert.deepEqual([told(.45, .35), told(.454, .346), told(.46, .35), told(.45, .35, null)], ['Fast genauso gern: Schellen-Unter.', 'Fast genauso gern: Schellen-Unter.', '', '']);
-  assert.deepEqual(behind(ASKED.play, tipOf(says([GU, 1]))), [], 'there may be no second at all');
+test('a second choice that comes along with the tip is told as nearly as dear to the KI', () => {
+  const [GU, SU] = cards('GU SU'), told = second => behind(ASKED.play, tipOf(says([GU, .45], [SU, .35]), { second }));
+  assert.deepEqual([told(SU), told(null)], [['Fast genauso gern: Schellen-Unter.'], []]);
 });
 
 test('why the KI does so is a line of its own after what the card does or the word brings, and nothing else of the table or the sheet is another for it', () => {

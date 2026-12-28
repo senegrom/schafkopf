@@ -20,7 +20,7 @@ const OFF = { state: 'off', part: 0 };
 export class Networks {
   small; large;
   #parts;
-  /** The browser has closed the page over the large one, so that it is only loaded again as you choose it: heavy-start.js. */
+  /** The browser has closed the page over the large one, so that it is only loaded again as you choose it, or if that turns out to be not so: heavy-start.js. */
   #isGivenUp;
   /** How the large one goes on once the small one is there or has failed. @type {(() => void) | null} */
   #then = null;
@@ -82,7 +82,7 @@ export class Networks {
    * needs the large one, and so it is tried again even if the page was closed over it. */
   serve(isChosen = false) {
     const needed = this.#needed;
-    if (isChosen) this.#isGivenUp = false;
+    if (isChosen || !wasCutOff(this.#parts.storage)) this.#isGivenUp = false;
     this.#then = null;
     if (needed.includes('network')) this.small.start('network');
     else this.small.stop();
@@ -133,6 +133,14 @@ export class Networks {
   retry() {
     this.small.retry();
     if (!this.#then) this.#afterSmall(() => this.large.retry());
+    // That the large one waits now neither of them says.
+    this.#parts.onChange();
+  }
+
+  /** Another window has written something. If the mark is gone that was there as this one opened, it was that of a page which was only getting ready, and nobody
+   * has closed it. */
+  changed() {
+    if (this.#isGivenUp && !wasCutOff(this.#parts.storage)) this.serve();
   }
 
   /** Lets both go. */
@@ -172,10 +180,11 @@ export class Networks {
     markStart(this.#parts.storage, state === 'loading' && part === 1 && !this.#parts.isHidden());
   }
 
-  /** A new version of the game brings along what you have chosen here. What only a deal needs that you look back at is a download anew then, and yours to say. */
+  /** A new version of the game brings along what you have chosen here, but not what this phone has no room for. What only a deal needs that you look back at is a
+   * download anew then, and yours to say. */
   #note() {
     this.#noted = this.#noted.then(() => {
-      const chosen = this.#chosen;
+      const chosen = this.#chosen.filter(name => name !== 'large' || !this.#isGivenUp);
       return noteUsed(chosen, chosen.filter(name => (name === 'large' ? this.large : this.small).status.state === 'ready'), this.#parts.base);
     });
   }

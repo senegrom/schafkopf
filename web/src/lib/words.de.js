@@ -23,8 +23,12 @@ export const number = n => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/
 export const signed = n => `${n > 0 ? '+' : ''}${number(n)}`;
 /** What the deal is multiplied by: "×2". @param {number} n */
 export const times = n => `×${number(n)}`;
+/** A number that stays with its word on one line. @param {number} count @param {string} word */
+const some = (count, word) => `${count}\u00a0${word}`;
 /** How much of a file has come: "41 %". @param {number} part */
-const loaded = part => `${Math.floor(part * 100)} %`;
+const loaded = part => some(Math.floor(part * 100), '%');
+/** How large it is: "55 MB". @param {number} bytes */
+const megabytes = bytes => some(Math.round(bytes / 1e6), 'MB');
 
 // The cards. A card is suit x 8 + rank.
 export const SUITS = ['Eichel', 'Gras', 'Herz', 'Schellen'];
@@ -131,9 +135,10 @@ export const why = ({ reason, suit }, promised) => ({
   less: `Mindestens ${CLASSES[promised]}`,
   tout: 'Tout nur bei Wenz und Solo',
 })[reason];
-/** Why there is no tip. @param {import('./types.ts').NoTip} none */
+/** Why there is no tip. Once all of the files have come the network still gets ready, and the tip that was asked for comes after that by itself.
+ * @param {import('./types.ts').NoTip} none */
 export const noTip = ({ missing, part }) => ({
-  loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', passed: 'Kein Tipp: Die KI hätte gepasst',
+  loading: part < 1 ? `Lädt noch: ${loaded(part)}` : 'Tipp kommt gleich', failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', passed: 'Kein Tipp: Die KI sagt hier Weiter',
   broken: 'Kein Tipp: da ging etwas schief',
 })[missing];
 
@@ -182,12 +187,13 @@ export const TWICE = 'Karte zweimal antippen';
 export const OPPONENT = 'Gegner';
 /** The large network, the small one, and the engine's own player. */
 export const OPPONENTS = { gross: 'stark', klein: 'mittel', einfach: 'einfach' };
-/** Under that choice, where the chosen ones do not play yet, or not now; `part` of what they need has come. Nobody has to know that it is a network. Else
- * what the strong ones would cost, so long as they are not chosen. */
+/** Under that choice, where the chosen ones do not play yet, or not now; `part` of what they need has come. Nobody has to know that it is a network. `givenUp`
+ * is where only the same choice, made once more, brings the strong ones back. Else what these would cost, so long as they are not chosen. */
 export const STRONG = {
   loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}, bis dahin einfach`,
   failed: () => 'Nicht geladen, es spielen die einfachen',
-  costs: (/** @type {number} */ bytes) => `${OPPONENTS.gross} braucht ${Math.round(bytes / 1e6)} MB`,
+  givenUp: () => `Nicht geladen. „${OPPONENTS.gross}“ neu wählen.`,
+  costs: (/** @type {number} */ bytes) => `${OPPONENTS.gross} braucht ${megabytes(bytes)}`,
 };
 /** Over the sets of cards, whose own names stand in cards/sets.js. */
 export const CARDS = 'Karten';
@@ -215,7 +221,7 @@ export const SHARES = 'Prozente dazu';
 /** Under that choice: what tips cost, as long as there are none; and then how it is with the KI until it is there. `givenUp` is where only the same choice,
  * made once more, brings it back. That it is there is only heard. */
 export const KI = {
-  costs: (/** @type {number} */ bytes) => `Tipps brauchen einmal ${Math.round(bytes / 1e6)} MB`,
+  costs: (/** @type {number} */ bytes) => `Tipps brauchen ${megabytes(bytes)}`,
   loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}`,
   failed: () => 'Nicht geladen, darum keine Tipps',
   givenUp: () => 'Nicht geladen. Tipps neu wählen.',
@@ -242,12 +248,12 @@ export const tipFor = move => `${TIP}: ${move}`;
 export const tipHeard = (move, part = null) => `${tipFor(move)}${part === null ? '' : `, ${percentSpoken(part)}`}.`;
 
 // What stands behind a tip.
-/** A number that stays with its word on one line. @param {number} count @param {string} word */
-const some = (count, word) => `${count}\u00a0${word}`;
 /** Of a suit that somebody has no more. @param {Facts['who']} who @param {number} suit */
 const lack = (who, suit) => `${names(who)} ${who.length < 2 ? 'hat' : 'haben'} ${['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][suit]}`;
-/** @param {Facts['who']} who */
-const canBeAbove = who => `${names(who)} ${who.length < 2 ? 'kann' : 'können'} noch drüber`;
+/** @param {Facts['who']} who @param {string} what */
+const can = (who, what) => `${names(who)} ${who.length < 2 ? 'kann' : 'können'} ${what}`;
+/** Said of those alone who would take a trick from you. @param {Facts['who']} who */
+const canBeAbove = who => can(who, 'noch drüber');
 /** How the trick would stand with this card. Your own partner may always go over it, and takes nothing from you.
  * @param {Facts} facts @param {number} suit of the card */
 const stands = ({ about, who, count, over, there }, suit) => {
@@ -271,7 +277,7 @@ const stands = ({ about, who, count, over, there }, suit) => {
  * @param {Facts['does'][number]} one @param {boolean} seeks @param {Facts['who']} who @param {number | null} holder */
 const also = ({ what, suit, points }, seeks, who, holder) => ({
   seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${some(points, POINTS)}.`, gives: seeks ? `Gibt ${some(points, POINTS)} mit.` : `Gibt ${NAMES[holder ?? 0]} ${some(points, POINTS)}.`,
-  adds: who.length ? `${some(points, POINTS)} dazu, ${canBeAbove(who)}.` : `${some(points, POINTS)} für ${NAMES[holder ?? 0]}.`,
+  adds: who.length ? `${some(points, POINTS)} dazu, ${can(who, 'den Stich noch holen')}.` : `${some(points, POINTS)} für ${NAMES[holder ?? 0]}.`,
   lowest: 'Die kleinste, die sicher reicht.', least: `Kostet am wenigsten ${POINTS}.`, frees: `Macht dich in ${suitName(suit)} frei.`,
   fresh: `${suitName(suit)} ${suit === 3 ? 'wurden' : 'wurde'} noch nicht angespielt.`,
 })[what];
@@ -318,7 +324,7 @@ export const yourHand = ({ trumps, ober, unter, saus, free }, game) => {
 /** What these three words do. Against a Tout one trick is enough; and whoever has the called Sau, of `suit`, shows it with a Re, unless all know it.
  * @param {'kontra' | 're' | 'tout'} word @param {{ tout?: boolean, suit?: number | null }} more */
 export const doubles = (word, { tout = false, suit = null } = {}) => ({
-  kontra: `Verdoppelt alles. ${tout ? 'Euch reicht weiter ein Stich.' : 'Euch reichen weiter 60 Augen.'}`,
+  kontra: `Verdoppelt alles. ${tout ? 'Euch reicht weiter ein Stich.' : `Euch reichen weiter ${some(60, POINTS)}.`}`,
   re: `Verdoppelt noch einmal.${suit === null ? '' : ` Damit wissen alle, dass du die ${sau(suit)} hast.`}`,
   tout: 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.',
 })[word];
@@ -434,7 +440,7 @@ export const OPENING = 'Mit offenen Karten …';
 export const WITHOUT_KI = 'Ohne KI: nur die offenen Karten';
 export const TRY_AGAIN = 'Nochmal versuchen';
 /** On the button where the KI is not on the device, and nobody has wanted it yet: what it costs, once. @param {number} bytes */
-export const loadKi = bytes => `KI laden, ${some(Math.round(bytes / 1e6), 'MB')}`;
+export const loadKi = bytes => `KI laden, ${megabytes(bytes)}`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
 /** Its marks, for the list of all of them. */

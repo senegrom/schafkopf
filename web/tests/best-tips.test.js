@@ -16,6 +16,8 @@ import { assertSo } from './fixtures/so.js';
 
 const DEALS = Number(process.env.DEALS ?? 200), PASS = 32, PLAY = 33, KONTRA = 57;
 const openIn = mask => [...mask.keys()].filter(move => mask[move]), best = (numbers, open) => open.reduce((best, move) => (numbers[move] > numbers[best] ? move : best));
+/** How much it was for a yes as it was asked for that. */
+const forYes = ({ ratings }) => 1 / (1 + Math.exp(ratings[PASS] - ratings[PLAY]));
 
 test(`in ${DEALS} deals a tip is the open move that the large network rates highest, from the fourth trick on what counting makes of it by what the network says of the other hands, and the strong opponent does the same in your place; the reason for it is so, and changes nothing`, async t => {
   const { answer: asks } = await networkInNode('large'), said = new Map(), random = chance(21), { signal } = new AbortController();
@@ -37,7 +39,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
       adviser.look({ at: ++at, choices: deal.choices(), view: deal.view(), window: null }, { peek: read => read(asHelpSeesIt(deal)), hold() {}, tipped() {} });
     });
   }
-  const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0 }, reasons = {};
+  const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0, against: 0 }, reasons = {};
   for (let number = 0; number < DEALS; number += 1) {
     const deal = Deal.fresh(RULES, number % 4, number, 78), isBold = number % 10 === 0;
     for (let turn = deal.turn(); turn >= 0; turn = deal.turn()) {
@@ -45,8 +47,10 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
       if (turn > 0 || open.length < 2) { deal.play(turn > 0 ? deal.plain(random()) : open[0]); continue; }
       const { ratings: numbers, hands } = await answer(asked), first = best(numbers, open), before = deal.beforeYes(), where = `deal ${number}, ${phase} after ${won}`;
       const tip = await tipFor(deal), tricks = won.reduce((sum, tricks) => sum + tricks, 0);
-      // Whoever has said yes against it is told that it would have passed, and has nothing from the strong opponent either.
-      if (before && best((await answer(before)).ratings, openIn(before.mask)) === PASS) {
+      // Whoever has said yes where it all but surely says "Weiter" is told so, and has nothing from the strong opponent either.
+      const yes = before ? forYes(await answer(before)) : 1;
+      seen.against += Number(yes < .5 && yes >= .01);
+      if (yes < .01) {
         assert.deepEqual([tip.state, tip.missing, tip.advice], ['none', 'passed', null], where);
         await assert.rejects(opponent(deal, signal), { missing: 'passed' });
         seen.passed += 1;
@@ -73,6 +77,6 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
   const all = Object.values(reasons).reduce((sum, count) => sum + count, 0);
   t.diagnostic(`${said.size} questions: ${JSON.stringify(seen)}; ${all} reasons: ${JSON.stringify(reasons)}`);
   if (DEALS < 200) return;
-  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 300 && seen.late > 400 && seen.counted > 20 && seen.passed > 3, JSON.stringify(seen));
+  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 300 && seen.late > 400 && seen.counted > 20 && seen.passed > 3 && seen.against > 0, JSON.stringify(seen));
   assert.ok(all > 300 && Object.keys(reasons).length > 12, JSON.stringify(reasons));
 });

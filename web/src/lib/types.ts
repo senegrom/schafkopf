@@ -83,13 +83,13 @@ export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 
 export interface Question { planes: Uint8Array; mask: Uint8Array }
 
 /** How the trick would stand with a card of yours, as far as you can know it. You lead: a called Sau that is not yours has to come; nobody who may be
- * against you can be above; higher trumps are out; somebody has shown that he has none of its suit, and may trump it; it is worth something, and a higher
- * one of its suit is out; it is only the top of its suit. You do not lead: it takes the trick for certain, or somebody can still be above; it does not take
+ * against you can be above; higher trumps are out; somebody surely has none of its suit, and may trump it; a higher one of its suit is out, and it is worth
+ * something or there is nothing else to say; it is only the top of its suit. You do not lead: it takes the trick for certain, or somebody can still be above; it does not take
  * it; your side has the trick already, for certain, or somebody can still be above; it takes it from your own side for nothing. */
 export type About = 'comes' | 'safe' | 'higher' | 'ruffed' | 'under' | 'top' | 'takes' | 'open' | 'misses' | 'ours' | 'oursOpen' | 'robs';
 /** What else the card does: it seeks the called Sau of the other side, draws trumps, or runs away from your own Sau; it gives Augen to your side, or to the
- * others, or adds them to a trick that may still be yours; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go; it is
- * your last of a plain suit, or the first of one that anybody leads. */
+ * others, or adds them to a trick that may still be yours; it is the lowest that surely takes the trick, or has the fewest Augen of all that may go, where
+ * they could be lost; it is your last of a plain suit, or the first of one that anybody leads. */
 export type Does = 'seeks' | 'draws' | 'runs' | 'smears' | 'gives' | 'adds' | 'lowest' | 'least' | 'frees' | 'fresh';
 /** `who` are the places that `about` speaks of, else none: who can be above, or still take a trick that the card does not. `count` is how many higher trumps
  * are out if it speaks of them, else 0, and `over` the highest card of its suit that is. `ours`: whether your side has the trick before this card, null if
@@ -138,8 +138,8 @@ export declare class Deal {
   strength(game: number): Strength;
   /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card if counting finds that
    * it is paid more, and of several the one that comes first. It counts from the fifth trick on, over any deals that fit; or from the fourth on, over those that
-   * are likely by `hands`, what a network says of the other hands: for each of the three from the next to play on, a number for each card, the larger, the
-   * likelier. */
+   * are likely by `hands`, and then only if it is paid more by more than chance. That is what a network says of the other hands: for each of the three from the
+   * next to play on, a number for each card, the larger, the likelier. */
   counted(order: number[], hands?: Float32Array | null): number;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
    * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
@@ -192,8 +192,8 @@ export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; 
 
 /** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
 export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
-/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; you have to name a game with a hand on which the KI would have
- * passed, which it has never learned; or something is wrong with the page itself. */
+/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; you have to name a game with a hand on which the KI hardly ever
+ * says yes, which it has not learned; or something is wrong with the page itself. */
 export type Without = Missing | 'single' | 'turn' | 'passed' | 'broken';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
@@ -237,8 +237,8 @@ export interface Reason { rule: Rule; who?: Place; card?: number; count?: number
 export type Advise = (seen: Asks, how: How) => Promise<Advice & { hands: Float32Array | null }>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
- * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice, unless counting would play another card in its
- * place, and `reason` the rule of thumb by which the tip can be explained, if there is one. */
+ * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice if it is nearly as much for that, unless counting
+ * would play another card in its place, and `reason` the rule of thumb by which the tip can be explained, if there is one. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
   advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null; reason: Reason | null;

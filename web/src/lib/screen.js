@@ -29,8 +29,8 @@ const isCard = (/** @type {number} */ move) => move < PASS;
 export const OFFERS = 3;
 /** @type {Help} */
 const NO_HELP = { tips: 'aus', shares: false, offered: OFFERS, offeredIn: null };
-/** The least share that is told, one in a hundred, and how many hundredths behind the first the second is still nearly as good. */
-const LEAST = .01, NEAR = 10;
+/** The least share that is told, one in a hundred. */
+const LEAST = .01;
 
 /** Without its settings there is no help, and none is offered.
  * @param {State} state @param {Held} held @param {Help} settings @returns {Picture} */
@@ -289,17 +289,11 @@ export function moreOf(state, tip) {
     says: [
       facts ? cardDoes(facts, move, view.trick?.best ?? null).join(' ') : isPass && view.yes && view.yes.least > 1 ? onlyHigher(view.yes.least) : brings(move, view, game),
       reason ? because(reason) : '',
-      by === 'counted' ? countedOut(words(move), words(alone)) : second !== null && isNear(shares) ? nearly(words(second)) : '',
+      by === 'counted' ? countedOut(words(move), words(alone)) : second !== null ? nearly(words(second)) : '',
       hand && named ? yourHand(hand, named) : '',
     ].filter(Boolean),
     rows: view.game && by === 'ki' ? shares.filter(({ part }) => part >= LEAST).map(share => ({ ...share, card: isCard(share.move) ? share.move : null, words: words(share.move), isTip: share.move === move })) : [],
   };
-}
-
-/** Whether the KI is nearly as much for its second choice as for the first, as they are written. @param {Advice['shares']} shares */
-function isNear([first, second]) {
-  const hundredths = (/** @type {number} */ part) => Math.round(part * 100);
-  return hundredths(first.part) - hundredths(second.part) <= NEAR;
 }
 
 /** The game that this advice names, or null if it names none. @param {Advice} advice */

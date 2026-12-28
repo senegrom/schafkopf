@@ -83,12 +83,12 @@ test('the settings say who plays against you, how it stands with them while they
     return [Object.keys(OPPONENTS)[each(choice, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true')], plain(line.slice(0, line.indexOf('</p>')))];
   };
   const costs = STRONG.costs(FILES.large.bytes), [, room] = /<p class="stands[^>]* data-room="([^"]*)"/.exec(drawn(pictures.settings));
-  for (const words of [STRONG.loading(1), STRONG.failed(), costs]) assert.ok(words.length <= room.length, `there is room for "${words}", and nothing moves as it comes`);
+  for (const words of [STRONG.loading(1), STRONG.failed(), STRONG.givenUp(), costs]) assert.ok(words.length <= room.length, `there is room for "${words}", and nothing moves as it comes`);
   assert.deepEqual(chosen('settings'), ['klein', costs]);
   assert.deepEqual(chosen('settings-simple'), ['einfach', costs]);
   assert.deepEqual(chosen('settings-large'), ['gross', '']);
   assert.deepEqual(chosen('settings-loading'), ['gross', STRONG.loading(0.4)]);
-  assert.deepEqual(chosen('settings-failed'), ['klein', STRONG.failed()]);
+  assert.deepEqual([chosen('settings-failed'), chosen('settings-given-up')], [['klein', STRONG.failed()], ['gross', STRONG.givenUp()]], 'what comes back by itself, and what does not');
   // Whoever has tips has what the strong ones need already.
   for (const tips of ['wunsch', 'immer']) assert.deepEqual([chosen('settings', { tips }), chosen('settings-simple', { tips }), chosen('settings-failed', { tips })], [['klein', ''], ['einfach', ''], ['klein', STRONG.failed()]]);
 });
