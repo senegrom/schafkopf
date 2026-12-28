@@ -81,8 +81,9 @@
 <style>
   :global(dialog):has(.price) { --over: 4px; --between: 10px; }
   :global(.content):has(> .price) { padding-bottom: var(--between); }
-  .price { --size-button: min(.9375rem, 4.4vw); --button-inner: 2px; display: grid; gap: var(--between); }
-  .head { --size-button: min(.9375rem, 4.6vw); --button-high: 44px; --button-inner: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  /* Four buttons beside each other fill the sheet, which does not get wider than 520. */
+  .price { --size-button: min(.9375rem, 4.4vw, 22px); --button-inner: 2px; display: grid; gap: var(--between); }
+  .head { --size-button: min(.9375rem, 4.6vw, 22px); --button-high: 44px; --button-inner: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h2 { font-size: min(1.25em, 6.2vw); font-weight: 700; }
   .question, .all { display: grid; gap: var(--over) 6px; }
   p { line-height: 1.2; }
@@ -99,15 +100,15 @@
   div.result { flex: 1 0 100%; container-type: inline-size; padding-top: 6px; border-top: 1px solid var(--edge); }
   .says { min-height: 1.3em; font-size: min(1.0625em, 5.9cqw); font-weight: 700; line-height: 1.3; }
   .note { color: var(--gold-words); }
-  .sum { min-height: 1.2em; font-size: min(.875em, 4.4vw); font-variant-numeric: tabular-nums; }
+  .sum { min-height: 1.2em; font-size: min(.875em, 5cqw); font-variant-numeric: tabular-nums; }
   /* Five columns of the longest numbers fill the sheet, as in the bill of the game. */
   ul { display: grid; grid-template-columns: auto repeat(4, 1fr); column-gap: .3em; text-align: center; font-size: min(1em, 4.8cqw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.35; }
   .heading { align-content: end; }
   strong { min-height: 1.2em; font-size: 1.125em; line-height: 1.2; }
   .plus { color: var(--gold-words); }
-  /* High enough for two lines of words, so that nothing moves as the second one comes and goes. */
-  div.pair { flex: 1.42 1 0; display: flex; gap: 6px; min-width: 0; min-height: calc(2.1 * var(--size-button) + 11px); }
+  /* The way out takes what a finger needs, and the other two share the rest. They are high enough for two lines of words, so that nothing moves as the second one comes and goes. */
+  div.pair { flex: 1 1 44px; display: flex; gap: 6px; min-width: 0; min-height: calc(2.1 * var(--size-button) + 11px); }
   .pair > :global(.button) { flex: 1; min-width: 0; }
   .close { flex: none; display: grid; place-items: center; width: 44px; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); box-shadow: 0 1px 2px #0003; }
   .close:active { filter: brightness(.88); }
@@ -123,7 +124,7 @@
     :global(.content):has(> .price) { padding-top: 8px; }
     :global(.buttons):has(> .result) { padding-bottom: 8px; }
     .says { min-height: 1.2em; line-height: 1.2; }
-    .sum { font-size: min(.8125em, 4.4vw); }
+    .sum { font-size: min(.8125em, 5cqw); }
     ul { font-size: min(.875em, 4.8cqw); }
   }
   /* The words are smaller on a narrow phone, and leave a little more. */
@@ -136,16 +137,16 @@
     .price { font-size: min(1em, 2.7vw); }
     .anew { position: absolute; z-index: 1; top: 8px; right: calc(8px + env(safe-area-inset-right, 0px)); width: var(--buttons); }
     .question { grid-template-columns: 5.4em minmax(0, 1fr); align-items: center; }
-    :global(.buttons):has(> .result) { flex-wrap: nowrap; gap: 6px; padding-top: 56px; }
+    :global(.buttons):has(> .result) { flex-wrap: nowrap; gap: 6px; padding-top: calc(8px + var(--button-high) + var(--between)); }
     /* The edge between the two sides may lie on a broken point, where the covers would not reach all of a shadow as wide as they are. */
     :global(.content):has(> .price) { background-size: 100% 28px, 100% 28px, calc(100% - 4px) 12px, calc(100% - 4px) 12px; background-position-x: 0, 0, 50%, 50%; }
     div.result { flex: none; margin-bottom: auto; padding-top: 0; border: 0; }
     div.pair { flex: none; }
     .close { order: 1; }
     /* The longest sentences take two lines here. A short one stands on the second, and the numbers under it stay where they are. */
-    .says { display: grid; align-content: end; min-height: 2.3em; font-size: min(.875rem, 2.4vw, 4.9vh); line-height: 1.15; }
-    .sum { font-size: min(.8125rem, 2.2vw, 4.2vh); }
-    ul { grid-template-columns: none; font-size: min(.8125rem, 2.25vw, 4.7vh); }
+    .says { display: grid; align-content: end; min-height: 2.3em; font-size: min(1rem, 9cqw, 4.9vh); line-height: 1.15; text-wrap: balance; }
+    .sum { font-size: min(.875rem, 8.5cqw, 4.2vh); }
+    ul { grid-template-columns: none; font-size: min(.9375rem, 8.4cqw, 4.7vh); }
     li { grid-template-columns: 1fr 1.1fr 1.1fr; column-gap: 4px; align-items: baseline; text-align: right; line-height: 1.15; }
     li > span:first-child { text-align: left; }
     .heading > span:first-child { grid-column: 3; text-align: right; }
