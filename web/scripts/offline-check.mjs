@@ -187,7 +187,8 @@ try {
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves, await cold.evaluate(() => window.counted.length)], [[], [], [], 0]);
     const deal = dealOf(asked);
     while (deal.turn() !== 0 || !deal.position()) deal.play(deal.plain(.5));
-    const { moves } = deal.record(), advise = adviceFrom({ network: await networkInNode('large'), reckoner: reckonerInNode }), wanted = await advise(deal, { rank: 1, signal: new AbortController().signal });
+    const { moves } = deal.record(), wanted = [], reckoner = { ...reckonerInNode, best: async (...asked) => { const counted = await reckonerInNode.best(...asked); wanted.push(counted); return counted; } };
+    await adviceFrom({ network: await networkInNode('large'), reckoner })(deal, { rank: 1, signal: new AbortController().signal });
     deal.free();
     await cold.evaluate(evening => localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening)), { ...asked, moves });
     await cold.reload({ waitUntil: 'domcontentloaded' });
@@ -197,7 +198,7 @@ try {
     await ownPress();
     await cold.click('.ask button');
     await until(cold, more => document.querySelector('.flag') && document.querySelector('.ask button').textContent.trim() === more, MORE, 20000);
-    assert.deepEqual(await cold.evaluate(() => window.counted), [{ card: wanted.move, second: wanted.second }], 'as in Node');
+    assert.deepEqual(await cold.evaluate(() => window.counted), wanted, 'as in Node');
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves], [[], [], moves]);
   });
   // Only Chrome's driver can switch the browser's own cache.
