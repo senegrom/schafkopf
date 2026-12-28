@@ -246,7 +246,10 @@ mod tests {
             by_chance += i32::from(best(game, &order, Effort { sure: false, ..AT_THE_TABLE }, Some(&odds)) != first);
             sure += i32::from(best(game, &order, AT_THE_TABLE, Some(&odds)) != first);
         });
-        assert!(looked > 500 && by_chance > 20 && 3 * sure < by_chance, "{by_chance} of {looked} fell by chance, and {sure} where one had to be sure");
+        assert!(
+            looked > 500 && by_chance > 20 && 3 * sure < by_chance,
+            "{by_chance} of {looked} fell by chance, and {sure} where one had to be sure"
+        );
     }
 
     /// How much more a card is paid in how many of ten deals.
