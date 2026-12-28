@@ -111,7 +111,7 @@
   ul { display: grid; grid-template-columns: auto repeat(4, 1fr); column-gap: .3em; text-align: center; font-size: min(1em, 4.8cqw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.35; }
   .heading { align-content: end; }
-  .heading > span { grid-area: 1 / 1; }
+  .heading > span { grid-area: 1 / 1; text-align: left; }
   strong { min-height: 1.2em; font-size: 1.125em; line-height: 1.2; }
   .plus { color: var(--gold-words); }
   /* The way out takes what a finger needs, and the other two share the rest. They are high enough for two lines of words, so that nothing moves as the second one comes and goes. */
@@ -125,8 +125,8 @@
   @media (max-width: 359.98px) and (orientation: portrait) { .price { font-size: .9375em; } }
   /* Nor has a phone that is held upright for much larger words. Two rows would go out of sight, and with them what else counts: so in large text too all of it
      grows only as far as it can be seen at once. */
-  @media (max-width: 760.98px) and (orientation: portrait) { :global(dialog):has(.price) { font-size: min(1rem, 16px); } }
-  @media (min-width: 360px) and (max-width: 760.98px) and (orientation: portrait) { :global(dialog):has(.price) { font-size: min(1.0625rem, max(17px, min(4.5vw, 2.7vh, 20px))); } }
+  @media (max-width: 760.98px) and (orientation: portrait) { :global(dialog):has(.price) { --size-price: min(1rem, max(16px, 4.5vw)); font-size: var(--size-price); } }
+  @media (min-width: 360px) and (max-width: 760.98px) and (orientation: portrait) { :global(dialog):has(.price) { --size-price: min(1.0625rem, max(17px, min(4.5vw, 2.7vh, 20px))); } }
 
   /* Seven rows of targets and four of words have room on a small phone, and in the window of a laptop, only so close together. */
   @media (max-height: 655px) and (orientation: portrait), (min-width: 761px) and (max-height: 760px) { :global(dialog):has(.price) { --button-high: 48px; --between: 8px; } }
@@ -160,7 +160,7 @@
     ul { grid-template-columns: none; font-size: min(.9375rem, 8.4cqw, 4.7vh); }
     li { grid-template-columns: 1fr 1.1fr 1.1fr; column-gap: 4px; align-items: baseline; text-align: right; line-height: 1.15; }
     li:not(.heading) > span:first-child { text-align: left; }
-    .heading > span { grid-area: 1 / 3; }
+    .heading > span { grid-area: 1 / 3; text-align: right; }
     strong { min-height: 0; font-size: 1em; line-height: inherit; }
   }
   /* On a low phone every line counts. A screen reader has the name of the sheet all the same. */
