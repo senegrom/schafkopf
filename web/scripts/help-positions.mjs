@@ -33,11 +33,12 @@ const KINDS = [
     { seat: 1, plays: 3, game: 'S', hand: 'S10 HO H9 H7 EK E8 GK G9', right: 'S10' },
     { seat: 3, plays: 2, game: 'E', hand: 'E10 EU H8 GA G8 SA S9 S7', played: 'S8 SK SA S10', right: 'E10' },
   ] },
-  { kind: 'seeks low', rule: 'He seeks with a small card and keeps the Zehn.', positions: [
+  { kind: 'seeks low', rule: 'He seeks with a small card, and keeps the Zehn if he has none.', positions: [
     { seat: 1, plays: 3, game: 'G', hand: 'G10 G7 SU H9 EK E8 SA S9', right: 'G7' },
     { seat: 1, plays: 2, game: 'E', hand: 'E10 E9 E8 HU H7 GK G8 S7', right: 'E9 E8' },
     { seat: 1, plays: 4, game: 'S', hand: 'S10 S8 HO H10 H7 EK E9 G9', right: 'S8' },
     { seat: 2, plays: 3, game: 'G', hand: 'SA G10 G9 EU H8 E10 E8 S9', played: 'S7 SA S8 SK', right: 'G9' },
+    { seat: 1, plays: 2, game: 'S', hand: 'S10 SK GU H9 H7 EA E8 G7', right: 'SK' },
   ] },
   { kind: 'leads a plain suit', rule: 'Whoever is against the player and has none of the called suit leads another plain one, and no trump.', right: 'plain', positions: [
     { seat: 1, plays: 3, game: 'G', hand: 'HO EU H10 H8 EK E8 S9 SA' },
@@ -61,7 +62,7 @@ const KINDS = [
     { seat: 4, plays: 1, game: 'H-Solo', hand: 'E10 EK E7 GA G9 G8 SA S8', played: 'SO GO HK', right: 'E10 GA SA' },
     { seat: 3, plays: 2, game: 'E-Solo', hand: 'G10 G7 EU HK H8 S10 S9 SK', played: 'GA G8', right: 'G10' },
   ] },
-  { kind: 'leaves the trick', rule: 'Nobody takes a trick from his own side, unless he adds a Sau or a Zehn to it.', positions: [
+  { kind: 'leaves the trick', rule: 'Nobody takes a trick from his own side, unless he adds Augen to it.', positions: [
     { seat: 4, plays: 1, game: 'G', hand: 'EO HU H9 GA G7 EK S10 S8', played: 'GO H8 H7', right: 'HU H9' },
     { seat: 4, plays: 3, game: 'S', hand: 'HO SU H8 SA S7 E9 EK G8', played: 'H9 HK EU', right: 'SU H8' },
     { seat: 4, plays: 1, game: 'S', hand: 'GO EU HK SA S8 E9 E7 G8', played: 'HO H9 HU', right: 'EU HK' },

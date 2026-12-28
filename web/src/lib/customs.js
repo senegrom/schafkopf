@@ -15,7 +15,9 @@ const PASS = 32, PLAY = 33, NAME = 34, KONTRA = 57;
 const SAU = 7, ZEHN = 6, OBER = 4, UNTER = 3, HERZ = 2;
 const suitOf = (/** @type {number} */ card) => card >> 3, rankOf = (/** @type {number} */ card) => card & 7;
 const points = (/** @type {number} */ card) => [0, 0, 0, 2, 3, 4, 10, 11][rankOf(card)];
-const fat = (/** @type {number[]} */ cards) => cards.filter(card => points(card) >= 10), empty = (/** @type {number[]} */ cards) => cards.filter(card => !points(card));
+const fat = (/** @type {number[]} */ cards, least = 10) => cards.filter(card => points(card) >= least), empty = (/** @type {number[]} */ cards) => cards.filter(card => !points(card));
+/** From so many Augen on the engine too says of a card that it smears. */
+const WORTH = 4;
 const ALL = Array.from({ length: 32 }, (_, card) => card);
 
 /** Of the planes that the engine draws for whoever has the turn (engine/schafkopf-core/src/observe.rs): added to a place that with what it may still hold; the
@@ -58,7 +60,7 @@ function playing({ game, declarer, trick, hand, trumps: all }, open, planes) {
       'the partner draws': isPartner && !isOut && !runs.length && trumps,
       seeks: seeks && suit,
       'seeks with the Zehn alone': seeks && suit.length === 1 && suit.filter(isZehn),
-      'seeks low': seeks && suit.some(isZehn) && { right: suit.filter(card => !isZehn(card)), among: suit },
+      'seeks low': seeks && { right: empty(suit).length ? empty(suit) : suit.filter(card => !isZehn(card)), among: suit },
       'leads a plain suit': isRuf && isAgainst && !seeks && plain,
       'leads a plain suit against one alone': !isRuf && isAgainst && plain,
       'runs away': runs,
@@ -73,8 +75,8 @@ function playing({ game, declarer, trick, hand, trumps: all }, open, planes) {
   // Sure is a trick if nobody who still plays can take it, or would.
   const isSure = after.every(place => side(place) === isOurs || !mayHave(place, card => beats(card, best))), isOurSure = isOurs === true && isSure;
   const over = open.filter(card => beats(card, best)), under = open.filter(card => !over.includes(card)), lies = trick.cards.reduce((/** @type {number} */ sum, card) => sum + (card === null ? 0 : points(card)), 0);
-  // Whoever goes over his own side with a Sau or a Zehn adds to its trick.
-  const leaves = [...under, ...fat(over)], unter = over.filter(card => isTrump(card) && rankOf(card) === UNTER), isLast = isOurs === false && !after.length && lies >= 10;
+  // Whoever goes over his own side with a card that is worth something adds to its trick.
+  const leaves = [...under, ...fat(over, WORTH)], unter = over.filter(card => isTrump(card) && rankOf(card) === UNTER), isLast = isOurs === false && !after.length && lies >= 10;
   return {
     'leaves the trick': isOurSure && leaves,
     'leaves a plain trick': isOurSure && !isTrump(best) && over.some(isTrump) && leaves,
