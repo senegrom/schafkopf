@@ -1,4 +1,4 @@
-//! A deal with real cards in the shapes of `web/src/lib/types.ts`: the person has the phone, and enters what everybody says and plays. Whatever they ask for
+//! A deal with real cards in the shapes of `web/src/lib/types.ts`: the person has the phone, and enters what everybody says and plays. What they ask for
 //! their own place is asked of a `Deal` like any other, in which the cards that they have not seen lie as they may.
 
 use schafkopf_core::real as engine;
@@ -48,7 +48,7 @@ pub struct Real {
 }
 
 impl Real {
-    /// `hand` are the person's own cards, the first four of them those that come first.
+    /// `hand` are the person's own eight cards, first the four that come first.
     pub fn begin(rules: Rules, seat: usize, hand: &[usize]) -> Result<Real, String> {
         if seat > 3 {
             return Err(format!("there is no seat {seat}"));
@@ -404,7 +404,13 @@ mod tests {
             let whole = recorded(seed);
             let seat = seed as usize % 4;
             let mut steps: Vec<(Vec<Entry>, String)> = vec![];
-            enter_all(&whole, seat, |_, real| steps.push((real.entries(), format!("{:?} {:?} {:?}", real.deal().view(), real.open(), real.may()))));
+            enter_all(&whole, seat, |deal, real| {
+                let open = real.open();
+                // The first entry tells whose turn it is, or that it is a question to all four.
+                let is_round = matches!(deal.game.phase, Phase::Kontra | Phase::Re);
+                assert_eq!(open.first().map(|entry| entry.place), deal.turn().map(|turn| (!is_round).then_some(turn)));
+                steps.push((real.entries(), format!("{:?} {open:?} {:?}", real.deal().view(), real.may())));
+            });
             let hand = &whole.record().cards[8 * seat..8 * seat + 8];
             for (entries, told) in steps {
                 let again = Real::restore(whole.game.rules, seat, hand, &entries).unwrap();
