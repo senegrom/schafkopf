@@ -36,7 +36,7 @@ const pressed = async (source, first = false) => {
 };
 const menu = async () => { await page.tap('header button[aria-label^="Einstellungen"]').catch(() => {}); await wait(900); };
 const isOver = async () => /N.chstes Spiel/.test(await words());
-const hasTurn = async () => /Du bist dran|Spielst du|Was spielst du|Kontra\?|Re\?/.test(await words());
+const hasTurn = async () => /Du bist dran|Du kommst raus|Spielst du|Was spielst du|Kontra\?|Re\?/.test(await words()) || await flag();
 const flag = () => page.evaluate(() => [...document.querySelectorAll('main *')].some(one => !one.children.length && /^(Tipp( \d+.%)?|\d+.%)$/.test(one.textContent.trim())));
 
 await menu();
