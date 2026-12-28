@@ -52,8 +52,10 @@ theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without t
 Neither of them counts, so in the page the engine does: it draws 16 deals that fit what the player knows, plays each to its end with all hands open, and
 takes another card where that is paid better. For the small one it begins with the fifth trick, and any deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the fourth, and
-draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. Nothing
-else ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
+draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. There
+another card has to be paid more by one and a half times what chance alone makes of so few deals, and as long as that is open more are drawn, up to 64: so of
+the cards that take the place of the network's one in forty-five is worse than it, where it was one in nine, and what they win in all is the same. Nothing else
+ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
 give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
@@ -77,29 +79,17 @@ The page can say what the strong opponents would do in your place, from the firs
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
 A tip is the move that the large network rates highest, whoever your opponents are, and from the fourth trick on what counting makes of it. The strong ones move
-by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip or holds it back.
-It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
-the network would have passed, has to name a game with a hand for which it has never learned to.
+by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
+on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays,
+with a hand on which the network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand.
 
-Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 55 MB, and
-is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
+Against the strong opponents tips and table have one and the same network. Against the others the large one, 55 MB, is loaded beside that of the table, and is
+there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come. Your own time for Kontra waits for a tip.
 
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
 is. Beside that stands how much the network is for each move, and where a card was counted out.
-
-Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
-network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
-from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals:
-
-- in words: it passes after somebody who plays, unless its hand is one for a Wenz or a Solo, 100 %, says no Kontra without a sure trick in trumps 100 %, plays with
-  six trumps, or with five if two are high and a Sau is beside them, 90 %, calls the Sau of its shortest suit 89 %;
-- as it leads: a plain suit against one who plays alone 99 %, trumps in its own Solo 98 %, the Unter first in its own Wenz 89 %;
-- as it follows: it takes a rich trick as the last 97 %, puts no trump on a plain trick of its own side except to add Augen 93 %, lays no Augen on a sure trick of the
-  other side 92 %, goes over no sure trick of its own side except to add Augen 88 %, and smears on it 88 %;
-- but it passes with a weak hand, of three trumps or fewer or of four and hardly a high one, only 75 %, seeks the called Sau 42 %, and has run away with her in 2 of
-  9 cases.
 
 ## An evening with real cards
 

@@ -6,7 +6,7 @@
   import { Token } from './faces.js';
   import { DONE, percent, percentSpoken, SURE } from './words.de.js';
 
-  // What stands behind a tip: what is said of it, and why, and a bar for each move that shows how sure the KI is of it, light for the one it advises as its flag is.
+  // What stands behind a tip: what is said of it, and a bar for each move that shows how sure the KI is of it, light for the one it advises as its flag is.
   let { more, onclose }: { more: More; onclose: () => void } = $props();
 </script>
 
@@ -41,5 +41,5 @@
   .part { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .tip .part { font-weight: 700; }
   /* In a low window eight cards and all that is said of the first have room only so close together. */
-  @media (max-height: 600px) { h2, p { margin-bottom: 6px; } ul { gap: 1px; margin-block: 8px; } li { min-height: 1.4em; } }
+  @media (max-height: 600px) { ul { gap: 1px; margin-block: 8px; } }
 </style>
