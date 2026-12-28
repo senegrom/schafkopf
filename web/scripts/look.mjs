@@ -88,8 +88,8 @@ export async function lookAtPictures(shot) {
   const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/jpeg') ? 12 : 3;
   photograph.drawImage(image, 0, 0);
   for (const canvas of over.querySelectorAll('.card canvas')) {
-    const { left, top, right, bottom } = canvas.getBoundingClientRect(), frame = canvas.closest('.list, .content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-    if (right - left < 4 || left < frame.left || right > frame.right || top < frame.top || bottom > frame.bottom) continue;
+    const { left, top, right, bottom } = canvas.getBoundingClientRect(), frames = ['.list', '.content', '.aside'].flatMap(frame => canvas.closest(frame)?.getBoundingClientRect() ?? []);
+    if (right - left < 4 || [...frames, { left: 0, top: 0, right: innerWidth, bottom: innerHeight }].some(frame => left < frame.left || right > frame.right || top < frame.top || bottom > frame.bottom)) continue;
     const { width, height } = canvas, copy = surface(width, height), veil = canvas.closest('.veiled') ? VEILED : 0, called = canvas.closest('[aria-label]')?.getAttribute('aria-label') ?? `the card at ${left.toFixed()} ${top.toFixed()}`;
     copy.drawImage(canvas, 0, 0);
     const drawn = copy.getImageData(0, 0, width, height).data, luma = (data, at) => .299 * data[at] + .587 * data[at + 1] + .114 * data[at + 2], veiled = luma(VEIL, 0) * veil;

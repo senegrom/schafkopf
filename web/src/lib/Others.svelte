@@ -25,7 +25,7 @@
 {/each}
 
 <style>
-  /* How wide the names and the cards are says the review, which has to find room for everything. */
+  /* How large the names and the cards are says the review, which has to find room for everything. */
   .other { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: calc(var(--small) * 1.8 + 4px); }
   p { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; padding-right: 5px; line-height: 1.25; white-space: nowrap; }
   strong { font-size: .9375em; font-weight: 700; }

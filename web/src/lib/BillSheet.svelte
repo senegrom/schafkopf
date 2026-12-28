@@ -51,14 +51,14 @@
   </div>
   {#snippet buttons()}
     {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
-    {#if decided}<div class="review"><Button words={REVIEW} opens onpress={onreview} /></div>{/if}
+    {#if decided}<Button words={REVIEW} opens onpress={onreview} />{/if}
     <Button words={NEXT_DEAL} main onpress={onnext} />
   {/snippet}
 </Sheet>
 
 <style>
   /* Three buttons side by side need all their room for the words. */
-  :global(.buttons):has(> .review) { --button-inner: 2px; }
+  :global(dialog):has(.price) { --button-inner: 2px; }
   h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; font-size: 1.5em; font-weight: 700; line-height: 1.3; }
   h2 span + span { font-size: 1.17em; }
   .plus { color: var(--gold-words); }
@@ -82,6 +82,13 @@
   li { display: grid; line-height: 1.4; }
   .heading { align-content: end; }
   strong { font-size: 1.125em; }
+  /* In a low window four lines, one of them open, have room only so close together. */
+  @media (max-height: 600px) and (orientation: portrait) {
+    .scale { margin-block: 6px 8px; }
+    .means p { padding-bottom: 4px; }
+    .sum { margin-top: 2px; padding-top: 4px; }
+    ul { margin-top: 8px; }
+  }
   /* On its side the price and the four who pay it stand beside each other, unless large words leave no room for that. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }

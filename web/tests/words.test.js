@@ -219,7 +219,7 @@ test('the review says what the KI would have done, where the engine has decided,
     ['Die KI hätte „Ich spiele“ gesagt.', 'Die KI war klar für „Weiter“.', 'Die KI hätte „Weiter“ gesagt. Für ein Rufspiel zu wenig Trumpf.']);
   for (const by of BYS) for (const isCard of [true, false]) assert.equal(words.kiSays('weak', by, 'Herz-Acht', isCard), 'Da irrt die KI zu oft.');
   assert.ok(words.noTip({ missing: 'weak', part: 1 }).endsWith('da irrt die KI zu oft'), 'in the words of the tip');
-  assert.deepEqual([words.noTip({ missing: 'loading', part: .419 }), words.WITHOUT_KI, words.TRY_AGAIN, words.loadKi(8)], ['Lädt noch: 41 %', 'Ohne KI: nur die offenen Karten', 'Nochmal versuchen', 'KI laden, 8 MB']);
+  assert.deepEqual([words.noTip({ missing: 'loading', part: .419 }), words.WITHOUT_KI, words.TRY_AGAIN, words.loadKi(8)], ['Lädt noch: 41 %', 'Ohne KI: nur die offenen Karten', 'Nochmal versuchen', 'KI laden, 8\u00a0MB'], 'and no line ends between a number and its unit');
 });
 
 test('with open cards the review says what your card came to, beside the KI\'s or the best, and how the game would have ended', () => {

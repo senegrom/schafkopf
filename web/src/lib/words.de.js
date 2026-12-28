@@ -423,7 +423,7 @@ export const OPENING = 'Mit offenen Karten …';
 export const WITHOUT_KI = 'Ohne KI: nur die offenen Karten';
 export const TRY_AGAIN = 'Nochmal versuchen';
 /** On the button where the KI is not on the device, and nobody has wanted it yet. @param {number} megabytes */
-export const loadKi = megabytes => `KI laden, ${megabytes} MB`;
+export const loadKi = megabytes => `KI laden, ${megabytes}\u00a0MB`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
 /** Its marks, for the list of all of them. */

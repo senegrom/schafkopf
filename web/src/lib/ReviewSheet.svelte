@@ -46,6 +46,7 @@
 
 <Sheet title={past.title} whole {onclose}>
   <div class="past">
+    <p class="visually-hidden" role="status">{told}</p>
     <h2>{past.played}{#if past.stake}{' '}<strong>{past.stake}</strong>{/if}</h2>
     <p class="count">{past.count}</p>
     <div class="steps">{#if past.columns.length}<Strip columns={past.columns} at={past.at} spoken={past.spoken} {onlook} />{/if}</div>
@@ -73,7 +74,6 @@
       </ul>
     {/if}
     {#each past.says as { about, words, known }, nth (nth)}<p class="says" class:waits={!known}>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} /></p>{/each}
-    <p class="visually-hidden" role="status">{told}</p>
   {/snippet}
   {#snippet buttons()}
     <div class="back"><Button words={BACK} onpress={onclose} /></div>
@@ -84,17 +84,19 @@
 </Sheet>
 
 <style>
-  /* The rows of the others are as high as the window lets them be, with all that can be said still under them, and their cards as wide as eight have room for. */
-  .past { --inner: calc(min(100vw, var(--across)) - 16px); --row: clamp(50px, (var(--high) - 452px) / 3, 66px); --names: 3.9em; --small: min((var(--row) - 4px) / 1.8, (var(--inner) - var(--names) - 24px) / 8);
-    --mine: min(var(--card), (var(--inner) - 7 * var(--gap) - var(--group)) / 8); }
-  h2 { padding-top: 4px; overflow: hidden; font-size: var(--size-bar); font-weight: 700; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+  /* The cards of the others are as large as the height lets them be with all that can be said still under them (`--row`), and no wider than eight of them have
+     room beside a name. They have whole points, where the browser can round: on a broken one the veil is narrower than the card. */
+  .past { --inner: calc(min(100vw, var(--across)) - 16px); --size-names: min(1rem, 5.2vw); --names: calc(4.1 * var(--size-names)); --row: clamp(50px, (var(--high) - 415px) / 3, 66px);
+    --fits: min((var(--row) - 4px) / 1.8, (var(--inner) - var(--names) - 24px) / 8); --small: var(--fits); --mine: min(var(--card), (var(--inner) - 7 * var(--gap) - var(--group)) / 8); --lift: 10px; }
+  @supports (width: round(down, 1px, 1px)) { .past { --small: round(down, var(--fits), 1px); } }
+  h2 { padding-top: 3px; overflow: hidden; font-size: var(--size-bar); font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   h2 strong { color: var(--gold-words); }
-  .count { font-size: var(--size-small); line-height: 1.35; }
-  .steps { min-height: 44px; margin-block: 2px; }
-  .had { display: flex; justify-content: space-between; gap: 8px; min-height: 1.5em; font-size: min(.9375em, 4.3vw); line-height: 1.5; white-space: nowrap; }
-  .others { min-height: calc(3 * (var(--small) * 1.8 + 4px)); }
+  .count { font-size: var(--size-small); line-height: 1.3; }
+  .steps { min-height: 44px; }
+  .had { display: flex; justify-content: space-between; gap: 8px; min-height: 1.4em; font-size: min(.9375em, 4.3vw); line-height: 1.4; white-space: nowrap; }
+  .others { min-height: calc(3 * (var(--small) * 1.8 + 4px)); font-size: var(--size-names); }
   /* Yours are as large as at the table, with room above them for a flag over the lifted one. */
-  .yours { display: flex; justify-content: center; height: calc(var(--flag) + var(--lift) + 3px + var(--mine) * 1.8 + 4px); margin-inline: calc(var(--side) - var(--gap) / 2 - 8px); padding-top: calc(var(--flag) + var(--lift) + 3px); }
+  .yours { display: flex; justify-content: center; height: calc(var(--flag) + var(--lift) + 3px + var(--mine) * 1.8 + 3px); margin-inline: calc(var(--side) - var(--gap) / 2 - 8px); padding-top: calc(var(--flag) + var(--lift) + 3px); }
   button { flex: 0 1 calc(var(--mine) * 1.4); min-width: 0; height: calc(var(--mine) * 1.8); cursor: default; }
   button[aria-pressed] { cursor: pointer; }
   button:focus-visible { outline: none; }
@@ -105,40 +107,56 @@
   .split { margin-left: var(--group); }
 
   /* An answer is no button, for nothing comes of a press on it. Yours has the ring of the card that you played. */
-  ul { --under-flag: calc(var(--flag) / 2 + 2px); display: flex; justify-content: center; gap: 8px; margin: var(--under-flag) 3px 8px; font-size: min(.9375em, 4.4vw); }
-  li { position: relative; flex: 0 1 auto; min-width: 4.5em; padding: var(--under-flag) 10px 6px; border-radius: 9px; background: var(--felt-deep); font-weight: 700; line-height: 1.2; text-align: center; }
+  ul { display: flex; justify-content: center; gap: 8px; margin: calc(var(--flag) / 2 + 2.5px) 3px 8px; font-size: min(.9375em, 4.4vw); }
+  li { position: relative; flex: 0 1 auto; min-width: 4.5em; padding: calc(var(--flag) / 2 + 2px) 10px 6px; border-radius: 9px; background: var(--felt-deep); font-weight: 700; line-height: 1.2; text-align: center; }
   .chosen { box-shadow: 0 0 0 3px var(--blue); }
   .answer { display: flex; align-items: center; justify-content: center; gap: .35em; }
   i { flex: none; width: 1.4em; height: 1.4em; }
-  .says { padding-bottom: 2px; line-height: 1.3; }
+  .says { padding-bottom: 3px; font-size: min(.9375rem, 1em); line-height: 1.3; }
   .waits { color: var(--faint); }
 
-  div.back { flex: 0 0 96px; }
+  /* These three stay where they are, whether the KI has to be brought or not. */
+  div.back { flex: 0 0 80px; }
   div.loads { --size-button: min(.9375rem, 4.6vw); --button-inner: 3px; flex: 1 1 0; min-width: 0; }
-  div.step { flex: 0 0 64px; }
+  div.step { flex: 0 0 52px; }
   div.first { margin-left: auto; }
-  @media (max-width: 359.98px) {
-    div.back { flex-basis: 80px; }
-    div.step { flex-basis: 52px; }
+  @media (min-width: 360px) {
+    div.back { flex-basis: 96px; }
+    div.step { flex-basis: 64px; }
   }
-  /* In a low window the cards are those of the smallest phone. */
-  @media (max-height: 599.98px) and (orientation: portrait) { .past { --mine: min(var(--card), 36.6px); } }
+  @media (max-width: 319.98px) { div.loads { flex: 1 0 100%; order: -1; } }
+  @media (min-width: 360px) and (min-height: 600px) {
+    .past { --size-names: min(1.0625rem, 4.9vw); --row: clamp(50px, (var(--high) - 454px) / 3, 66px); }
+    .says { font-size: 1em; }
+  }
+  /* In a low window everything is as on the smallest phone, however wide it is. */
+  @media (max-height: 599.98px) and (orientation: portrait) {
+    .past { --mine: min(var(--card), 36.6px); }
+    .says { padding-bottom: 1px; line-height: 1.28; }
+    div { --button-high: 48px; }
+  }
   @media (min-width: 761px) and (min-height: 501px) {
-    .past { --row: clamp(50px, (var(--high) - 500px) / 3, 100px); }
+    .past { --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 500px) / 3, 100px); --lift: 12px; }
     button { flex-basis: calc(var(--mine) + var(--gap)); }
+    .says { font-size: 1em; }
+    div.loads { --size-button: min(1.125rem, max(16px, 2.6vh)); }
   }
-  /* On its side, where the sentences stand beside the cards, the height alone is scarce: all four rows are as high as each other. */
+  /* On its side, where the sentences stand beside the cards, the height alone is scarce. All four rows are as high as each other and begin at one line, and the
+     flags, which need more than such a card is wide, go a little beyond it. */
   @media (max-height: 600px) and (orientation: landscape) {
-    .past { --inner: calc(var(--across) - 16px); --small: min((var(--high) - 156px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); --mine: var(--small); }
-    .steps { margin-block: 0; }
+    .past, ul { --flag: calc(1.2 * var(--size-flag)); }
+    .past { --inner: calc(var(--across) - 16px); --size-names: min(1rem, 2.8vw, max(.875rem, 5.2vh)); --fits: min((var(--high) - 148px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); --mine: var(--small); --lift: 8px; }
+    .yours { justify-content: start; margin-inline: 0; padding-left: calc(var(--names) - .2 * var(--mine)); }
+    button { flex-basis: calc(var(--mine) * 1.4); }
+    .own > :global(.over) { inset-inline: -4px; }
+    .says { font-size: 1em; }
     div.back, div.step { flex: 1 1 0; }
     div.loads { flex: 1 0 100%; order: -1; }
   }
   @media (max-height: 300px) and (orientation: landscape) {
-    .past { --lift: 6px; --small: min((var(--high) - 98px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); }
+    .past { --lift: 6px; --fits: min((var(--high) - 99px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); }
     h2 { padding-top: 2px; }
     .steps { min-height: 40px; }
-    .yours { height: calc(var(--flag) + var(--lift) + 2px + var(--mine) * 1.8 + 2px); padding-top: calc(var(--flag) + var(--lift) + 2px); }
     .count, .had { display: none; }
   }
 </style>

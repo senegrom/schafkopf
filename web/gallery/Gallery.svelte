@@ -13,10 +13,10 @@
   const nothing = () => {};
   const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next', 'load'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
-  // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, and a review whose steps are all known.
+  // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, a review whose steps are all known, and the way to another sheet.
   let held = $state.raw(shown?.held);
   const change = part => { held = { ...held, ...part }; }, look = on => change({ asked: null, review: { ...held.review, on } });
-  Object.assign(on, { look, price: price => change({ price }), ask: asked => change({ asked }), go: by => { const { on: from, steps } = held.review; if (steps[from + by]) look(from + by); } });
+  Object.assign(on, { look, sheet: sheet => change({ sheet }), price: price => change({ price }), ask: asked => change({ asked }), go: by => { const { on: from, steps } = held.review; if (steps[from + by]) look(from + by); } });
 </script>
 
 {#if name === 'cards'}

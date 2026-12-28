@@ -4,8 +4,9 @@ import { render } from 'svelte/server';
 import { pictures } from '../gallery/pictures.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
+import { pastOf } from '../src/lib/past.js';
 import { moreOf } from '../src/lib/screen.js';
-import { cardName, COUNTS, HELP_IS, KI, MARKS, needs, OPPONENTS, percent, percentSpoken, STRONG, SURE, TIPS_WHEN, TRUMPS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, HELP_IS, KI, LAY, MARKS, needs, NEXT_DEAL, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, STEPS, STRONG, SURE, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
@@ -185,4 +186,96 @@ test('every mark is explained beside a sample of it, which is not read out', () 
   });
   assert.deepEqual(each(html, /<span class="card([^"]*)"/g).map(classes => ['trump', 'veiled'].filter(mark => new RegExp(`\\b${mark}\\b`).test(classes))), [['trump'], [], [], ['veiled'], ['veiled']]);
   assert.deepEqual(each(html, /data-ring="(\w+)"/g), ['takes', 'lifted']);
+});
+
+// ---- After a deal.
+
+/** Every review in the gallery, with what is drawn of it and the sheet. */
+const reviews = Object.entries(pictures).filter(([, { held }]) => held.sheet === 'review').map(([name, shown]) => [name, pastOf(shown.held.review, shown.held.asked, shown.network), sheet(drawn(shown))]);
+const reviewOf = name => reviews.find(([other]) => other === name).slice(1), buttonsOf = html => each(html.slice(html.indexOf('class="buttons')), /(<button[^>]*>(?:(?!<\/button>).)*)/gs);
+const labelsOf = html => each(html, /aria-label="([^"]*)"/g);
+
+test('a line of the bill is a button that says whether it is open, and what stands in one that is', () => {
+  for (const [name, shown] of Object.entries(pictures).filter(([, { held }]) => held.sheet === 'bill')) {
+    const { state: { bill, view }, held: { price } } = shown, html = sheet(drawn(shown)), lines = each(html, /(<button[^>]*aria-expanded="(?:(?!<\/button>).)*)/gs);
+    assert.deepEqual(lines.map(line => plain(line).replace(/\s+/g, ' ').trim()), bill.parts.map(entry => `${part(entry, view.game)} ${amount(entry)}`), name);
+    assert.deepEqual(lines.map(line => /aria-expanded="(\w+)"/.exec(line)[1]), bill.parts.map((_, line) => String(line === price)), name);
+    for (const [line, { what, count }] of bill.parts.entries()) {
+      const means = /<div class="means[^>]*>((?:(?!<\/div>).)*)/s.exec(html.slice(html.indexOf(`id="line-${line}"`) - 40))[1], isCards = line === price && what === 'laufende', cards = view.trumps.slice(0, count);
+      assert.equal(plain(means).trim(), line === price ? `${partMeans(what, bill)}${isCards ? ` ${cardNames(cards)}` : ''}` : '', name);
+      assert.deepEqual(each(means, /data-card="(\d+)"/g).map(Number), isCards ? cards : [], `${name}: the cards themselves`);
+    }
+  }
+});
+
+test('from the bill one looks back at the deal, but not after a Sie, and between the two buttons that were there before', () => {
+  const words = name => buttonsOf(sheet(drawn(pictures[name]))).map(button => plain(button).trim());
+  assert.deepEqual([words('bill'), words('bill-sie')], [[ALL_TRICKS, REVIEW, NEXT_DEAL], [NEXT_DEAL]]);
+  // A deal that was thrown in has no bill, so the button stands beside you.
+  const foot = held => { const html = drawn({ ...pictures.thrown, held: { ...pictures.thrown.held, ...held }, picture: { ...pictures.thrown.picture, ...(held.decided ? {} : { right: null }) } }); return html.slice(html.indexOf('<footer')); };
+  assert.match(foot({ decided: true }), new RegExp(`<div class="right[^>]*><button class="(?![^"]*costs)[^>]*aria-haspopup="dialog"[^>]*><span[^>]*><!--.*?-->?.*${REVIEW}`, 's'));
+  assert.ok(!plain(foot({ decided: false })).includes(REVIEW));
+});
+
+test('the review says what was played, how it stood and what became of it, and every sentence', () => {
+  assert.equal(reviews.length, 27);
+  for (const [name, { title, played, stake, count, had, took, says, loads }, html] of reviews) {
+    const inOneLine = words => words.replace(/\s+/g, ' ').trim(), text = inOneLine(plain(html));
+    assert.equal(labelsOf(html)[0], title, name);
+    for (const words of [`${played} ${stake}`, count, had, took, loads, ...says.map(({ about, words }) => `${about} ${words}`)]) assert.ok(text.includes(inOneLine(words)), `${name}: ${words}`);
+    assert.deepEqual(each(html, /<p class="says([^"]*)"/g).map(classes => !/waits/.test(classes)), says.map(({ known }) => known), `${name}: what is still to come is fainter`);
+  }
+});
+
+test('the strip is one control that says where it stands, with a column for each decision and a line under the cards', () => {
+  for (const [name, { columns, at, spoken }, html] of reviews) {
+    const strip = /<div class="strip[^>]*>/.exec(html)?.[0], all = html.split('<div class="column').slice(1);
+    if (at < 0) { assert.equal(strip, undefined, name); continue; }
+    assert.deepEqual(['role', 'tabindex', 'aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map(what => new RegExp(` ${what}="([^"]*)"`).exec(strip)[1]), ['slider', '0', String(at + 1), String(columns.length), spoken], name);
+    assert.equal(all.length, columns.length, name);
+    all.forEach((column, nth) => {
+      const { words, mark, won } = columns[nth], end = column.indexOf('<div'), own = end < 0 ? column : column.slice(0, end);
+      assert.deepEqual([/^[^"]*\bchosen\b/.test(own), plain(own.split('<ul')[0]).includes(words), /<path|<circle/.test(own.slice(own.indexOf('viewBox="0 0 16 16" aria-hidden')))], [nth === at, true, mark !== null], `${name}, ${nth}`);
+      assert.deepEqual(each(own, /<i class="([^"]*)"/g).map(classes => (/\bwon\b/.test(classes) ? true : /\blost\b/.test(classes) ? false : null)), won ?? [], `${name}, ${nth}`);
+    });
+  }
+});
+
+test('all hands lie open, each as a list with its name, and the card of the trick says what it was', () => {
+  for (const [name, { others, trumps }, html] of reviews) for (const { place, lies, led, takes, later, hand, tag } of others) {
+    const row = html.slice(html.indexOf(`aria-label="${cardsOf(place)}"`)).split('</ul>')[0], cards = lies === null ? hand : [lies, ...hand], [who] = html.split(`aria-label="${cardsOf(place)}"`)[0].split('<div class="other').slice(-1);
+    assert.deepEqual(labelsOf(row).slice(1), cards.map(card => [cardName(card, trumps.includes(card)), card === lies && led ? LAY.led : '', card === lies && later ? LAY.later : ''].filter(Boolean).join(', ')), name);
+    assert.deepEqual([/<b[^>]*>1\.<\/b>/.test(who), plain(who).includes(tag)], [led, true], name);
+    assert.deepEqual([each(row, /class="card([^"]*)"/g).map(classes => /veiled/.test(classes)), each(row, /data-ring="(\w+)"/g)], [cards.map(card => card === lies && later), takes ? ['takes'] : []], name);
+  }
+});
+
+test('of your cards the one that you played is lifted, the one that is spoken of has the ring, and only one that might have gone can be pressed', () => {
+  for (const [name, { hand, trumps }, html] of reviews) {
+    const row = html.slice(html.indexOf(`aria-label="${YOUR_CARDS}"`)).split('class="aside')[0], cards = each(row, /(<button(?:(?!<\/button>).)*)/gs);
+    assert.deepEqual(cards.map(button => labelsOf(button)[0]), hand.map(({ card, played, flag }) => [cardName(card, trumps.includes(card)), played ? LAY.yours : '', flag?.spoken].filter(Boolean).join(', ')), name);
+    assert.deepEqual(cards.map(button => [/class="[^"]*\bplayed\b/.test(button), /data-ring="lifted"/.test(button), /aria-disabled="true"/.test(button), /aria-pressed="true"/.test(button), /\bveiled\b/.test(button), plain(button).includes('%') || /class="flag/.test(button)]),
+      hand.map(({ open, closed, played, asked, flag }) => [played, asked, !open, asked, closed, flag !== null]), name);
+  }
+  const [{ hand }] = reviewOf('review-card');
+  assert.ok(hand.some(({ played, asked }) => played && !asked) && hand.some(({ played, asked }) => asked && !played), 'also where these are two');
+});
+
+test('the answers to a question stand below, with yours marked and the KI\'s flag, and are no buttons', () => {
+  let count = 0;
+  for (const [name, { answers }, html] of reviews) {
+    const aside = html.slice(html.indexOf('class="aside')).split('class="buttons')[0], all = each(aside, /(<li(?:(?!<\/li>).)*)/gs);
+    count += all.length;
+    assert.ok(!aside.includes('<button'), name);
+    assert.deepEqual(all.map(one => [/<span class="visually-hidden[^>]*>([^<]*)</.exec(one)[1], /^<li class="[^"]*\bchosen\b/.test(one), plain(one).trim().split(', ').slice(-1)[0].endsWith('Prozent')]),
+      answers.map(({ words, said, flag }) => [`${words}${said ? `, ${LAY.said}` : ''}`, said, Boolean(flag?.spoken.endsWith('Prozent'))]), name);
+  }
+  assert.ok(count > 10, `${count} answers`);
+});
+
+test('back, the button that brings the KI, and a step to either side, faint where there is none', () => {
+  const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim()}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`);
+  assert.deepEqual(['review', 'review-say', 'review-off', 'review-failed', 'review-loading'].map(buttons), [
+    ['Zurück', STEPS.back, `${STEPS.on} (faint)`], ['Zurück', `${STEPS.back} (faint)`, STEPS.on], ['Zurück', 'KI laden, 8\u00a0MB', STEPS.back, `${STEPS.on} (faint)`], ['Zurück', 'Nochmal versuchen', STEPS.back, `${STEPS.on} (faint)`],
+    ['Zurück', STEPS.back, `${STEPS.on} (faint)`]]);
 });

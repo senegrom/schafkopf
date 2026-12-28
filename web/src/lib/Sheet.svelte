@@ -43,9 +43,10 @@
   .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain; }
   .lists { display: flex; flex-direction: column; }
   .lists > :global(*) { flex: none; }
+  .lists > :global(.list) { flex: 0 1 auto; }
   /* Where the list goes on beyond its edge a shadow lies there: under covers that move with the list, so that they are over it at either end. It keeps a
      point away from the edge, as a list may be a part of one longer than its box. */
-  .lists > :global(.list) { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
+  .lists > :global(.list), .aside { overflow: auto; overscroll-behavior: contain; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
     linear-gradient(#000b, transparent) 0 1px / 100% 12px, linear-gradient(transparent, #000b) 0 calc(100% - 1px) / 100% 12px; background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
   .buttons { flex: none; display: flex; gap: 10px; padding: 8px 16px 14px; }
   .buttons > :global(*) { flex: 1; }
@@ -72,7 +73,7 @@
   .whole .sheet { height: var(--high); max-height: none; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); border: 0; border-radius: 0; box-shadow: none; }
   .whole .sheet > * { width: min(100%, var(--across)); margin-inline: auto; }
   .whole .content { flex: 0 1 auto; padding: 0 8px; }
-  .aside { flex: 1 0 5.2em; min-height: 0; padding: 4px 8px 0; overflow: auto; overscroll-behavior: contain; }
+  .aside { flex: 1 0 4.4em; min-height: 0; padding: 3px 8px 0; }
   .whole .buttons { gap: 8px; padding: 6px 8px 8px; }
   @media (min-width: 761px) and (min-height: 501px) { .whole { font-size: 1.125rem; } }
   @media (max-height: 600px) and (orientation: landscape) {
