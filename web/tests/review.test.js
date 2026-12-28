@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as reviews from '../gallery/reviews.js';
+import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from '../gallery/reviews.js';
 import { advise } from '../src/lib/advise.js';
 import { Deals } from '../src/lib/deals.js';
 import { worseIn } from '../src/lib/measured.js';
@@ -18,7 +18,7 @@ import { browser } from './fixtures/storage.js';
 
 const [WEITER, SPIELE, KONTRA] = [32, 33, 57], RUF_GRAS = 35, RUF_SCHELLEN = 36, WENZ = 37, HERZ_SOLO = 45;
 // The deals of the gallery. In the twelfth your decisions are "Weiter", which goes without saying, Kontra, and a card in each of the first seven tricks.
-const { TWELVE, THROWN, THIN, ERRS, LOST } = reviews, REACHED = TWELVE.steps.map(({ reached }) => reached), CARDS_OF_TWELVE = [2, 3, 4, 5, 6, 7, 8];
+const REACHED = TWELVE.steps.map(({ reached }) => reached), CARDS_OF_TWELVE = [2, 3, 4, 5, 6, 7, 8];
 const SMALL = '258473ab7f41', LARGE = '904600c3960f';
 
 /** A page that looks back at deals that are over. `now` is what it was told last, `asked` are the steps that the KI was asked about, and `counted` those that the
@@ -92,7 +92,7 @@ const ERRED = { ERRS: { 1: { [RUF_GRAS]: .888, [RUF_SCHELLEN]: .112 }, 4: { [car
 const inFull = ({ steps, ...review }) => ({ ...review, steps: steps.map((step, nth) => ({ ...step, hidesSau: review.kept === ERRS.kept && nth === 0 })) });
 
 test('the review shows of every deal in the gallery what stands there, and all of it at once when it is opened again', async t => {
-  for (const [name, gallery] of Object.entries(reviews)) {
+  for (const [name, gallery] of Object.entries({ ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE })) {
     const page = lookBack(t, { worse: worseIn('network') }), { deals, reviewer, network } = page, wanted = inFull(gallery), { kept } = wanted;
     deals.add(kept);
     reviewer.open(kept);
@@ -550,7 +550,7 @@ test('a "Weiter" or "Nein" is none of the strip if the KI was sure of it to 99 i
     page.reviewer.close();
   }
   // In the lost Solo with a Kontra there are three such words.
-  const page = openAt(t, reviews.LONG);
+  const page = openAt(t, LONG);
   await agree(page, { 2: { [KONTRA]: 1 }, 4: { [WEITER]: .5, [KONTRA]: .5 } });
   assert.deepEqual(marks(page).slice(0, 5), ['same', 'same', 'far', '-same', 'same'], 'said against the KI, for a Tout, and with half a heart');
   page.reviewer.close();
@@ -562,7 +562,7 @@ test('where nothing but such words was to be decided they all stand there', asyn
     const review = Review.of(...deal), ask = what => step => review[what](step + 3);
     return { steps: () => review.steps().slice(3, 5), at: ask('at'), hands: ask('hands'), points: ask('points'), after: ask('after'), free: () => review.free() };
   } };
-  const page = openAt(t, reviews.LONG, { Engine: Words });
+  const page = openAt(t, LONG, { Engine: Words });
   await agree(page);
   assert.deepEqual([marks(page), page.now.on], [['same', 'same'], 0]);
   page.reviewer.close();
