@@ -5,7 +5,7 @@ import { deadline } from './awake.js';
 
 /** @typedef {{ state: 'off' | 'loading' | 'ready' | 'failed', part: number }} NetworkStatus `part` is how much of its files has come.
  * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one.
- * @typedef {import('./types.ts').Said} Said */
+ * @typedef {import('./types.ts').Answer} Answer */
 
 /** Who waits for longer than this gets the careful player's move. A phone needs a second or so for a large network. */
 const PATIENCE = 5000;
@@ -26,7 +26,7 @@ export class NetworkPlayer {
   #name = 'network';
   /** @type {NetworkStatus} */
   #status = { state: 'off', part: 0 };
-  /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (said: Said) => void, fail: (error: Error) => void } | null} */
+  /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (said: Answer) => void, fail: (error: Error) => void } | null} */
   #asked = null;
   #questions = 0;
   /** How many of its answers in a row failed or came too late. One that was let go for them has a single chance when it is tried again. */
@@ -91,7 +91,7 @@ export class NetworkPlayer {
   }
 
   /** What the network says for the player whose turn it is, or null at once while it has nothing to say.
-   * @param {Pick<import('./types.ts').Deal, 'question'>} deal @param {AbortSignal} signal @returns {Promise<Said> | null} */
+   * @param {Pick<import('./types.ts').Deal, 'question'>} deal @param {AbortSignal} signal @returns {Promise<Answer> | null} */
   says = (deal, signal) => {
     if (this.#failedAt !== null && Date.now() - this.#failedAt > Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST)) this.#begin();
     if (this.#status.state !== 'ready' || !this.#worker) return null;

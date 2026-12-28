@@ -67,7 +67,7 @@ export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 
 export interface Question { planes: Uint8Array; mask: Uint8Array }
 /** What it says: its move; all open ones, in the order in which it likes them; and if it learned to say so who it thinks holds each card, three numbers a card,
  * for the others from the next to play on, of which only the distances count. */
-export interface Said { move: number; order: number[]; hands?: Float32Array }
+export interface Answer { move: number; order: number[]; hands?: Float32Array }
 
 /** One deal. Moves: 0 to 31 a card, suit x 8 + rank (Eichel, Gras, Herz, Schellen; 7 8 9 U O K 10 A); 32 "Weiter" or "Nein"; 33 "Ich spiele"; 34 + n
  * the game n; 57 Kontra or Re; 58 Klopfen. Games n: 0 to 2 Rufspiel (Eichel, Gras, Schellen), 3 Wenz, 4 Geier, 5 to 8 Farbwenz, 9 to 12 Solo, n + 10 the

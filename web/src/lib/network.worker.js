@@ -34,7 +34,7 @@ async function load({ files, name, base, loader, isAlone }) {
 
 /** The open moves, the one that the network rates highest first; and from a network that says so who it thinks holds each card, three numbers a card, for the
  * others from the next to play on.
- * @param {Uint8Array} planes @param {Uint8Array} mask @returns {Promise<import('./types.ts').Said>} */
+ * @param {Uint8Array} planes @param {Uint8Array} mask @returns {Promise<import('./types.ts').Answer>} */
 async function says(planes, mask) {
   const seen = new ort.Tensor('uint8', planes.subarray(0, known * CARDS), [1, known, CARDS]), legal = new ort.Tensor('uint8', mask, [1, mask.length]);
   const said = await session.run({ planes: seen, legal });
