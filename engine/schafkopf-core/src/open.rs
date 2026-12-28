@@ -381,8 +381,8 @@ impl Table {
 
     /// Before a trick: who holds the highest trumps, down to the first that somebody else has, and which cards those are. Each of them takes a trick,
     /// whatever anybody does. If he leads, and draws the last trump of the other side with them, so does each highest card of a plain suit, and these
-    /// are added. His partner may have to trump one of them, but only with nothing left but trumps, or the called Sau beside them, and then he takes
-    /// all the rest.
+    /// are added: the called Sau too, before the others of her suit. His partner may have to trump one of them, but only with nothing left but
+    /// trumps, or that Sau beside them, and then he takes all the rest.
     fn sure(&self, left: u32, leader: usize) -> (usize, u32) {
         let trumps = left & self.trumps;
         let highest = trumps.isolate_lowest_one();
@@ -395,8 +395,7 @@ impl Table {
         };
         let mut sure = top(trumps);
         let draws = |seat: usize| self.ours[seat] == self.ours[holder] || (self.hands[seat] & trumps).count_ones() <= sure.count_ones();
-        // Whoever holds the called Sau may not lead what he likes.
-        if holder == leader && hand & self.sau == 0 && (0..4).all(draws) {
+        if holder == leader && (0..4).all(draws) {
             let mut plain = hand & !self.trumps;
             while plain != 0 {
                 let suit = self.kind[plain.trailing_zeros() as usize];
