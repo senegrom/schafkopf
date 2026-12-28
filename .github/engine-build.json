@@ -1,1 +1,1 @@
-{"in": ".", "run": ["cargo", "test", "--release", "-p", "schafkopf-core", "experiment", "--", "--nocapture"]}
+{"in": ".", "run": ["cargo", "test", "--locked", "-p", "schafkopf-core", "count"]}
