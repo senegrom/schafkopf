@@ -1,6 +1,6 @@
 //! The rules of Schafkopf with the long deck, for the app and for training: one deal from the cards to the payment (`game`), what a seat
-//! knows of it as input for a network (`observe`), players by rules of thumb (`bot`), the last tricks counted out (`endgame`), and what
-//! a card does as far as its player can know (`facts`).
+//! knows of it as input for a network (`observe`), players by rules of thumb (`bot`), the last tricks counted out (`endgame`), what
+//! a card does as far as its player can know (`facts`), and what a game with real cards costs (`price`).
 
 pub mod bot;
 pub mod cards;
@@ -8,6 +8,7 @@ pub mod endgame;
 pub mod facts;
 pub mod game;
 pub mod observe;
+pub mod price;
 pub mod rules;
 
 pub use cards::*;

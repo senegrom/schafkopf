@@ -122,6 +122,12 @@ pub struct Item {
     times: i32,
 }
 
+impl From<engine::Item> for Item {
+    fn from(engine::Item { what, count, value, times }: engine::Item) -> Item {
+        Item { what: code(what), count, value, times }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 pub struct Counted {
     #[serde(flatten)]
@@ -515,7 +521,7 @@ impl Deal {
     pub fn bill(&self) -> Option<Bill> {
         let engine::Bill { won, points, tricks, parts, value, paid } = self.game.bill()?;
         let side = [self.game.declarer, self.game.partner].into_iter().flatten().map(|seat| self.place(seat)).collect();
-        let parts = parts.into_iter().map(|part| Item { what: code(part.what), count: part.count, value: part.value, times: part.times }).collect();
+        let parts = parts.into_iter().map(Item::from).collect();
         let worth = |trick: &engine::Trick| trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
         let all = self.game.tricks.iter().zip(&self.takers).map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) });
         Some(Bill { side, won, points, tricks, parts, value, paid: self.by_place(paid), all: all.collect() })
@@ -531,7 +537,7 @@ fn asked(game: &Game) -> Question {
 }
 
 /// The page's codes are the engine's names with a small first letter.
-fn code(name: impl Debug) -> String {
+pub fn code(name: impl Debug) -> String {
     let mut code = format!("{name:?}");
     if let Some(first) = code.get_mut(..1) {
         first.make_ascii_lowercase();
