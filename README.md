@@ -36,10 +36,12 @@ npm run verify      # all that GitHub checks of the page before main is publishe
 
 The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.3 million,
 `stark`, whose 53 MB are loaded only by those who choose it. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
-layers that weigh what both say of every move. It sees what its player knows, 205 planes made by `engine/schafkopf-core/src/observe.rs`, and plays the
-open move it rates highest: in the bidding, for Kontra and Re, and for every card. Both learned from nothing, by playing at all four seats, the small one
-820,000 deals and the large one 3.7 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat
-of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
+layers that weigh what both say of every move. It sees what its player knows, planes made by `engine/schafkopf-core/src/observe.rs`, and plays the open
+move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 228 of them by now; the last 23 add up the points and the tricks of
+both sides, what is missing to 61 and to Schneider, and what is still out. They came later, and the two networks in the page learned from the first 205.
+Both learned from nothing, by playing at all four seats, the small one 820,000 deals and the large one 3.7 million so far, with a judge beside them that
+saw every hand and said what each move was worth. This is what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without
+the engine's help that they have in the page:
 
 | | small | large | give or take |
 |---|---|---|---|
@@ -49,10 +51,10 @@ of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it withou
 
 In the page the engine stands at its side (`web/src/lib/advise.js`), for what a network that learns from payments alone does badly. It does not count, so
 from the fifth trick on the engine does (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the player knows, plays each to its end
-with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep
-one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it nothing
-and spares its partner. With all this the small one wins 7.5 points a deal against three of the careful player, and 3.3 against three of itself without
-it, give or take 0.5 and 0.4. The large one has not been measured with it yet.
+with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or
+keep one from his own, he does not. And with three trumps or fewer, or with four and no Ober, the network calls no Sau but says "Weiter", which costs it
+nothing and spares its partner. With all this the small one wins 3.3 points a deal against three of itself without it, 8.3 against three of the careful
+player, and the large one 8.7; and the large one wins 2.0 against three of the small one, give or take 0.4 each.
 
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
