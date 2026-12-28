@@ -451,9 +451,18 @@ mod tests {
         cards(game.legal() as u32).map(after).collect()
     }
 
+    /// The same position as if all tricks so far had gone to the declarers, or all to the others.
+    fn all_taken(game: &Game, by_declarers: bool) -> Game {
+        let taker = (0..4).find(|seat| game.declares(*seat) == by_declarers).expect("each side has a seat");
+        let mut deal = game.clone();
+        (deal.taken, deal.won) = ([0; 4], [0; 4]);
+        (deal.taken[taker], deal.won[taker]) = (game.taken.iter().sum(), game.won.iter().sum());
+        deal
+    }
+
     /// In the last three tricks of many deals and in the last two of many more, both ways: all cards of one deal, as for whoever looks back, and one
-    /// card after another in several deals of the same cards, as at the table. The table of the positions has room for no more than four, so that
-    /// they are taken for one another as soon as anything is wrong with telling them apart.
+    /// card after another in several deals of the same cards, as at the table; also where one side has no trick yet. The table of the positions has
+    /// room for no more than four, so that they are taken for one another as soon as anything is wrong with telling them apart.
     #[test]
     fn a_deal_is_counted_out_as_by_playing_every_line() {
         let (mut counted, mut without, mut whole, mut ran, mut others) = (0, 0, 0, 0, 0);
@@ -464,7 +473,9 @@ mod tests {
                 let mut all = table.each(game).unwrap();
                 all.sort_by_key(|reached| reached.card);
                 assert_eq!(all.iter().map(|reached| (reached.card, (reached.points, reached.tricks))).collect::<Vec<_>>(), expected, "{game:?}");
-                for deal in [Some(game.clone()), dealt_anew(game, rng), dealt_anew(game, rng)].into_iter().flatten() {
+                let same_cards =
+                    [Some(game.clone()), Some(all_taken(game, true)), Some(all_taken(game, false)), dealt_anew(game, rng), dealt_anew(game, rng)];
+                for deal in same_cards.into_iter().flatten() {
                     let start = table.lay(&deal);
                     for (card, reached) in all_by_playing(&deal) {
                         assert_eq!(table.after(start, card), reached, "card {card} in {deal:?}");
