@@ -41,5 +41,5 @@
   .part { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .tip .part { font-weight: 700; }
   /* In a low window eight cards and all that is said of the first have room only so close together. */
-  @media (max-height: 600px) { ul { gap: 1px; margin-block: 8px; } }
+  @media (max-height: 600px) { ul { gap: 1px; margin-block: 6px; } li { min-height: 1.4em; } }
 </style>

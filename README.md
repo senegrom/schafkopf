@@ -83,7 +83,7 @@ two errors, the page gives no tip against the custom, up to the fourth trick; fr
 another one measures it as well:
 
 ```sh
-git push origin HEAD:measure        # GitHub's machines take some hours; what comes out worse has to be entered in web/src/lib/measured.js
+gh workflow run measure --ref the-branch     # GitHub's machines take some hours; what comes out worse has to be entered in web/src/lib/measured.js
 ```
 
 ## Licence

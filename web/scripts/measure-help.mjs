@@ -13,8 +13,8 @@
  *
  *     node scripts/measure-help.mjs [--network large] [--deals 512] [--played 20000] [--processes 4] [--native]
  *
- * Each way takes an hour or two on a machine of GitHub's, where a push to the branch "measure" starts them (.github/workflows/measure.yml), and as long with
- * the large network for a fraction of the deals. `--native` takes the processor's own runtime, which is several times as fast (npm install --no-save
+ * Each way takes an hour or two on a machine of GitHub's (.github/workflows/measure.yml: gh workflow run measure --ref the-branch), and as long with the
+ * large network for a fraction of the deals. `--native` takes the processor's own runtime, which is several times as fast (npm install --no-save
  * onnxruntime-node). With 0 deals the positions are only asked for their tips, and with 0 played nothing is. It is written to
  * test-results/help-measured.json and, to be read, to help-measured.md. The engine has to be built (npm run wasm). What comes out worse has to be entered
  * in src/lib/measured.js, and then the page gives no tip against that rule. */

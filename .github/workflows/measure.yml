@@ -1,11 +1,13 @@
 name: measure
 
 # What the help in the app rests on is measured before it is shown
-# (web/scripts/measure-help.mjs). That takes an hour or two, so it is no part
-# of the build: a push to the branch "measure" starts it.
+# (web/scripts/measure-help.mjs), for every network that the page is given.
+# That takes some hours, so it is no part of the build: it is started by hand,
+# or by a push to the branch "measure".
 on:
   push:
     branches: [measure]
+  workflow_dispatch:
 
 permissions:
   contents: read
