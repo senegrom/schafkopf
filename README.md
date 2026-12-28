@@ -88,14 +88,13 @@ is. Beside that stands how much the network is for each move, and where a card w
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
 network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
-from playing against itself alone, and has found most of them by itself, so that in 5,000 whole deals its own choice kept to them so often:
+from playing against itself alone, and has found most of them by itself, so that in whole deals its own first choice keeps to them about so often:
 
-- in words: it passes after somebody who plays 100 %, says no Kontra without a sure trick 100 %, passes with three small trumps 95 %, calls the Sau of its shortest
-  suit 86 %, plays with six trumps 85 %;
+- in words: it passes after somebody who plays 100 %, says no Kontra without a sure trick 100 %, calls the Sau of its shortest suit 86 %, plays with six trumps 85 %;
 - as it leads: a plain suit against one who plays alone 96 %, trumps in its own Solo 94 %, the Unter first in its own Wenz 92 %;
 - as it follows: no trump on a plain trick of its own side 95 %, it takes a rich trick as the last 94 %, lays no Augen on a trick of the other side 93 %, leaves its
   own side's trick 88 %, smears 87 %;
-- but it seeks the called Sau only 44 %, and runs away with her 20 %.
+- but it passes with three small trumps only 73 %, seeks the called Sau 44 %, and runs away with her 20 %.
 
 ## Licence
 
