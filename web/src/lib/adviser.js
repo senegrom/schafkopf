@@ -106,7 +106,7 @@ export class Adviser {
       this.#tell(tipOf(state, tip));
       if (position === this.#position && !position.isWanted) session.hold('tip', false);
     };
-    const answer = session.peek(seen => found(seen, state, this.#parts.advise, { rank: 1, signal }));
+    const answer = session.peek(seen => found(seen, state, this.#parts, { rank: 1, signal }));
     if (answer) answer.then(all => come({ state: 'there', ...all }), error => {
       // Nobody is told but the checks. After another move the deal is another, and what fails then fails for nobody.
       if (!error?.missing && position === this.#position) console.error(error);
@@ -152,9 +152,9 @@ const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing 
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. With "Ich
  * spiele" the KI is asked too which game that would be. Its second choice comes along unless counting would play another card in its place as well.
- * @param {import('./types.ts').Seen} seen @param {State} state @param {Parts['advise']} advise @param {import('./types.ts').How} how
+ * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
-async function found(seen, { view }, advise, how) {
+async function found(seen, { view }, { advise }, how) {
   const advice = await advise(seen, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
   const second = by === 'ki' && other !== undefined && seen.counted([other, first, ...others]) === other ? other : null;
   if (move < NO) return { advice, facts: seen.facts(move), second };
