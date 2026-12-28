@@ -278,7 +278,7 @@ test('the buttons make the engine\'s moves, and the games have the engine\'s num
 
 // Help. Every tip is for the position with the number 7.
 const says = (...parts) => ({ move: parts[0][0], shares: parts.map(([move, part]) => ({ move, part })), by: 'ki', alone: parts[0][0] });
-const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, ...more });
+const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, reason: null, ...more });
 const at7 = (stage, more) => ({ ...stateOf(stage, more), at: 7 });
 const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', shares: false, offered: 0, offeredIn: null, ...settings });
 /** What the engine says of a card. */
@@ -379,6 +379,22 @@ test('behind a tip there is nothing until it is there', () => {
 test('a second choice that comes along with the tip is told as nearly as dear to the KI', () => {
   const [GU, SU] = cards('GU SU'), told = second => behind(ASKED.play, tipOf(says([GU, .45], [SU, .35]), { second }));
   assert.deepEqual([told(SU), told(null)], [['Fast genauso gern: Schellen-Unter.'], []]);
+});
+
+test('why the KI does so is a line of its own after what the card does or the word brings, and nothing else of the table or the sheet is another for it', () => {
+  const [GU, SU] = cards('GU SU'), TRICK = { rule: 'takes', count: 14 }, HAND = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [] };
+  const said = [
+    [ASKED.play, says([GU, .5], [SU, .45], [card('HO'), .05]), { facts: factsOf('takes'), second: SU }, TRICK, 'Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 1],
+    [ASKED.play, says([GU, 1]), {}, TRICK, 'Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 0],
+    [ASKED.kontra, says([KONTRA, .97], [PASS, .03]), { hand: HAND }, { rule: 'kontra', who: 1 }, 'Warum: Deine hohen Trümpfe fehlen Resi.', 1],
+    [ASKED.say, says([PLAY, 1]), { game: says([45, 1]), hand: HAND }, { rule: 'strong', class: 5 }, 'Warum: Das ist Trumpf genug für ein Solo.', 1],
+    [ASKED.say, says([PASS, 1]), { hand: HAND }, { rule: 'higher', class: 4 }, 'Warum: Für einen Wenz fehlen dir Unter, für ein Solo Trümpfe.', 1],
+  ];
+  for (const [state, advice, more, reason, words, at] of said) {
+    const without = tipOf(advice, more), withIt = tipOf(advice, { ...more, reason }), sheet = moreOf(state, without);
+    assert.deepEqual(moreOf(state, withIt), { ...sheet, says: sheet.says.toSpliced(at, 0, words.replace(/(\d) /, '$1\u00a0')) });
+    for (const settings of [{}, { shares: true }, { tips: 'immer' }]) assert.deepEqual(helped(state, withIt, settings), helped(state, without, settings));
+  }
 });
 
 test('nothing is said of what one usually does, whatever the tip is: not of the last to play, nor of trumps thrown away, a trick taken from one\'s own side, or a thin hand', () => {

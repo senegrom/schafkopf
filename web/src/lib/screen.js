@@ -1,7 +1,7 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
 import {
-  again, atLeast, BACK, called, cardDoes, cardName, countedOut, dealing, doubles, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, noTip, only, onlyHigher,
+  again, atLeast, BACK, because, called, cardDoes, cardName, countedOut, dealing, doubles, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, noTip, only, onlyHigher,
   percent, percentSpoken, plays, said, SIE, signed, tag, takes, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, wants, why, YOUR_GAME, yourHand,
 } from './words.de.js';
 
@@ -274,18 +274,19 @@ function wordsOf(move, { view: { phase, yes } }) {
   }
 }
 
-/** What stands behind the tip that is there, and all of it is so by the rules and by the cards that you know: what the card does, or what the word brings; that
- * the card was counted out, or what the KI would do nearly as gladly; and your hand, where something is said, with a "Weiter" as in a Rufspiel. The shares of
- * the auction stand on its buttons alone, and where the engine has counted there are none.
+/** What stands behind the tip that is there, and all of it is so by the rules and by the cards that you know: what the card does, or what the word brings; why the
+ * KI does so, if a rule of thumb says it; that the card was counted out, or what the KI would do nearly as gladly; and your hand, where something is said, with a
+ * "Weiter" as in a Rufspiel. The shares of the auction stand on its buttons alone, and where the engine has counted there are none.
  * @param {State} state @param {Tip | null} tip @returns {import('./types.ts').More | null} */
 export function moreOf(state, tip) {
   if (!tip?.advice) return null;
-  const { advice, game, facts, hand, second } = tip, { move, shares, by, alone } = advice, { view } = state, isPass = !view.game && move === PASS;
+  const { advice, game, facts, hand, second, reason } = tip, { move, shares, by, alone } = advice, { view } = state, isPass = !view.game && move === PASS;
   const named = view.game ?? (isPass ? gameOf(RUFSPIEL) : gameIn(game ?? advice)), words = (/** @type {number} */ other) => wordsOf(other, state);
   return {
     title: tipFor(words(move)),
     says: [
       facts ? cardDoes(facts, move, view.trick?.best ?? null).join(' ') : isPass && view.yes && view.yes.least > 1 ? onlyHigher(view.yes.least) : brings(move, view, game),
+      reason ? because(reason) : '',
       by === 'counted' ? countedOut(words(move), words(alone)) : second !== null ? nearly(words(second)) : '',
       hand && named ? yourHand(hand, named) : '',
     ].filter(Boolean),

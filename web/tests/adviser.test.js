@@ -3,10 +3,12 @@ import test from 'node:test';
 import { advise } from '../src/lib/advise.js';
 import { Adviser } from '../src/lib/adviser.js';
 import { gameOf } from '../src/lib/screen.js';
+import { cards } from './fixtures/cards.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { CARDS, chance, doubles, plain, playOut, record, sitDown } from './fixtures/evening.js';
 import { MadeUpDeal } from './fixtures/made-up-deal.js';
 import { MadeUpNetwork } from './fixtures/made-up-network.js';
+import { dealAt } from './fixtures/position.js';
 import { browser } from './fixtures/storage.js';
 
 const [WEITER, SPIELE, KONTRA] = [32, 33, 57], NEIN = WEITER, RUF_EICHEL = 34, RUF_GRAS = 35, RUF_SCHELLEN = 36, WENZ = 37, HERZ_TOUT = 55;
@@ -60,7 +62,7 @@ test('on request nothing is asked before you ask, then the network once, and wha
   assert.deepEqual(page.network.asked.map(({ rank, open }) => [rank, open]), [[1, choices.toSorted((a, b) => a - b)]], 'a tip after the table');
   await answer(page, { [second]: .57, [first]: .35, [third]: .08 });
   const { advice, ...tip } = page.tip, there = { about: 'safe', who: [], count: 0, over: null, ours: null, there: [0, 0, 0, 2, 3, 4, 10, 11][second & 7], does: [] };
-  assert.deepEqual(tip, { at, state: 'there', missing: null, game: null, facts: there, hand: null, second: null });
+  assert.deepEqual(tip, { at, state: 'there', missing: null, game: null, facts: there, hand: null, second: null, reason: null });
   assert.deepEqual([advice.move, advice.alone, advice.by, advice.shares.length], [second, second, 'ki', choices.length]);
   assert.deepEqual(advice.shares.slice(0, 3).map(({ move, part }) => [move, Math.round(part * 100)]), [[second, 57], [first, 35], [third, 8]]);
   page.adviser.want();
@@ -176,6 +178,27 @@ function alone() {
   page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.answer(asked, how), seen), status: () => network.status, when: () => 'immer', onChange: tip => { page.tip = tip; } });
   return page;
 }
+
+test('why the KI does so comes with the tip where a rule of thumb says it, and the tip and all else of it are the same without', async t => {
+  const clock = clockFor(t);
+  /** What is told in this position as the KI is so much for these moves, one question after another. */
+  async function tipFor(position, ...says) {
+    const page = alone(), deal = dealAt(position);
+    page.adviser.look({ at: 1, choices: deal.choices(), window: null, view: deal.view() }, { peek: read => read(deal), hold() {}, tipped() {} });
+    await answer(page, ...says);
+    const { tip } = page;
+    page.adviser.drop();
+    deal.free();
+    return tip;
+  }
+  const [H7, SU, E9] = cards('H7 SU E9'), youPlay = { seat: 2, plays: 2, game: 'E', hand: 'GO HO EU SU H10 H7 SA E9', played: 'S8 SA S7 SK' }, asked = { seat: 1, asks: 'say', hand: 'EO HO EU SU HA H8 G9 S7' };
+  const [clear, open] = [await tipFor(youPlay, { [H7]: .6, [SU]: .36, [E9]: .04 }), await tipFor(youPlay, { [H7]: .6, [SU]: .22, [E9]: .18 })];
+  assert.deepEqual([clear.reason, open.reason, clear.advice.move], [{ rule: 'draws' }, null, H7]);
+  assert.deepEqual({ ...clear, advice: null, reason: null }, { ...open, advice: null });
+  // Which game it would be tells whether the trumps are enough for it.
+  assert.deepEqual([(await tipFor(asked, { [SPIELE]: 1 }, { [RUF_GRAS]: 1 })).reason, (await tipFor(asked, { [SPIELE]: 1 }, { [WENZ]: 1 })).reason, (await tipFor({ ...asked, hand: 'EU H9 H7 EA E8 GK S10 S9' }, { [WEITER]: 1 })).reason], [{ rule: 'strong', class: 1 }, null, { rule: 'weak', count: 3 }]);
+  assert.equal(clock.timers, 0);
+});
 
 test('with everything that is said comes your hand in the game that is named, or that you would name', async t => {
   const clock = clockFor(t), hands = [];
