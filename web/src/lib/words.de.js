@@ -192,7 +192,7 @@ export const OPPONENTS = { gross: 'stark', klein: 'mittel', einfach: 'einfach' }
 export const STRONG = {
   loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}, bis dahin einfach`,
   failed: () => 'Nicht geladen, es spielen die einfachen',
-  givenUp: () => `Nicht geladen. ${OPPONENTS.gross} neu wählen.`,
+  givenUp: () => `Nicht geladen. „${OPPONENTS.gross}“ neu wählen.`,
   costs: (/** @type {number} */ bytes) => `${OPPONENTS.gross} braucht ${megabytes(bytes)}`,
 };
 /** Over the sets of cards, whose own names stand in cards/sets.js. */

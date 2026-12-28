@@ -138,8 +138,8 @@ export declare class Deal {
   strength(game: number): Strength;
   /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card if counting finds that
    * it is paid more, and of several the one that comes first. It counts from the fifth trick on, over any deals that fit; or from the fourth on, over those that
-   * are likely by `hands`, what a network says of the other hands: for each of the three from the next to play on, a number for each card, the larger, the
-   * likelier. */
+   * are likely by `hands`, and then only if it is paid more by more than chance. That is what a network says of the other hands: for each of the three from the
+   * next to play on, a number for each card, the larger, the likelier. */
   counted(order: number[], hands?: Float32Array | null): number;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
    * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */

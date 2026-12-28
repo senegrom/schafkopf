@@ -91,7 +91,7 @@ test('the sentences are those of the table', () => {
   assert.deepEqual([words.called(gras), words.called(herz), words.names([1, 2, 3]), words.names([0, 3])], ['Mit der Gras-Sau', 'Herz-Solo-Tout', 'Resi, Sepp und Toni', 'Du und Toni']);
   assert.deepEqual([words.TRICKS(1), words.TRICKS(3), words.STAKE('×2')], ['1 Stich', '3 Stiche', 'Einsatz ×2']);
   assert.deepEqual([words.STRONG.costs(53012345), words.STRONG.costs(52499999)], ['stark braucht 53\u00a0MB', 'stark braucht 52\u00a0MB'], 'a number stays with its word');
-  assert.deepEqual([words.STRONG.loading(.419), words.STRONG.failed(), words.STRONG.givenUp()], ['Lädt: 41\u00a0%, bis dahin einfach', 'Nicht geladen, es spielen die einfachen', 'Nicht geladen. stark neu wählen.']);
+  assert.deepEqual([words.STRONG.loading(.419), words.STRONG.failed(), words.STRONG.givenUp()], ['Lädt: 41\u00a0%, bis dahin einfach', 'Nicht geladen, es spielen die einfachen', 'Nicht geladen. „stark“ neu wählen.']);
   assert.deepEqual([words.said({ word: 'haette', class: 5 }), words.said({ word: 'haette', class: 8 })], ['Ich hätte ein Solo', 'Ich hätte einen Wenz-Tout']);
   // A Tout and a Sie are lines of their own, so the game before them is named without.
   assert.deepEqual([['game', 1], ['laufende', 3], ['tout', 1]].map(([what, count]) => words.part({ what, count }, herz)), ['Herz-Solo', '3 Laufende', 'Tout']);

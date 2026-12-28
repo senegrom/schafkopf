@@ -508,7 +508,7 @@ impl Deal {
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
     /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
-    /// deals that are counted out are the likely ones, and one trick more is counted.
+    /// deals that are counted out are the likely ones, one trick more is counted, and what a card is paid more has to be more than chance.
     pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
         let first = *order.first().ok_or("there is no move")?;
         let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
