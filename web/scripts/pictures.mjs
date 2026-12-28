@@ -32,7 +32,7 @@ const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
  * and the rows of the bill for real cards, whatever is told of the game. */
 const STILL = [
   { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], parts: ':is(button, a, label)' },
-  { names: Object.keys(REAL), parts: ':is(.anew, .four, .all, .stepper, .result, .pair)' },
+  { names: Object.keys(REAL), parts: ':is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;

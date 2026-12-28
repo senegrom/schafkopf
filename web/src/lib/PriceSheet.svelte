@@ -95,7 +95,7 @@
   .gone { visibility: hidden; }
 
   /* What it comes to stands with the buttons, which stay in sight whatever the rest needs. */
-  :global(.buttons):has(> .result) { --button-inner: 2px; flex-wrap: wrap; gap: 8px; padding-top: 0; }
+  :global(.buttons):has(> .result) { --button-inner: 2px; flex-wrap: wrap; gap: 8px 6px; padding-top: 0; }
   div.result { flex: 1 0 100%; container-type: inline-size; padding-top: 6px; border-top: 1px solid var(--edge); }
   .says { min-height: 1.3em; font-size: min(1.0625em, 5.9cqw); font-weight: 700; line-height: 1.3; }
   .note { color: var(--gold-words); }
@@ -106,7 +106,8 @@
   .heading { align-content: end; }
   strong { min-height: 1.2em; font-size: 1.125em; line-height: 1.2; }
   .plus { color: var(--gold-words); }
-  div.pair { flex: 1.42 1 0; display: flex; gap: 8px; min-width: 0; }
+  /* High enough for two lines of words, so that nothing moves as the second one comes and goes. */
+  div.pair { flex: 1.42 1 0; display: flex; gap: 6px; min-width: 0; min-height: calc(2.1 * var(--size-button) + 11px); }
   .pair > :global(.button) { flex: 1; min-width: 0; }
   .close { flex: none; display: grid; place-items: center; width: 44px; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); box-shadow: 0 1px 2px #0003; }
   .close:active { filter: brightness(.88); }
@@ -120,8 +121,7 @@
   @media (max-height: 615px) and (orientation: portrait), (min-width: 761px) and (min-height: 501px) and (max-height: 640px) {
     :global(dialog):has(.price) { --button-high: 44px; }
     :global(.content):has(> .price) { padding-top: 8px; }
-    /* High enough for two lines of words, so that nothing moves as they come and go. */
-    :global(.buttons):has(> .result) { --button-high: 48px; padding-bottom: 8px; }
+    :global(.buttons):has(> .result) { padding-bottom: 8px; }
     .says { min-height: 1.2em; line-height: 1.2; }
     .sum { font-size: min(.8125em, 4.4vw); }
     ul { font-size: min(.875em, 4.8cqw); }
@@ -149,7 +149,7 @@
     li { grid-template-columns: 1fr 1.1fr 1.1fr; column-gap: 4px; align-items: baseline; text-align: right; line-height: 1.15; }
     li > span:first-child { text-align: left; }
     .heading > span:first-child { grid-column: 3; text-align: right; }
-    strong { min-height: 0; font-size: 1em; }
+    strong { min-height: 0; font-size: 1em; line-height: inherit; }
   }
   /* On a low phone every line counts. A screen reader has the name of the sheet all the same. */
   @media (max-height: 330px) and (orientation: landscape) {
