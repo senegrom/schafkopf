@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { adviceFrom } from '../src/lib/advise.js';
 import { Adviser } from '../src/lib/adviser.js';
+import { strong } from '../src/lib/players.js';
+import { Reckoner } from '../src/lib/reckoner.js';
 import { gameOf } from '../src/lib/screen.js';
 import { cards } from './fixtures/cards.js';
 import { clockFor, settled } from './fixtures/clock.js';
@@ -250,6 +252,33 @@ test('a card is counted out for the tip after the table, the button says that yo
   await settled();
   assert.deepEqual([question.signal.aborted, reckoner.left.length, page.tips.some(({ tip }) => tip.at === at && tip.state === 'there'), page.saved.tipped], [true, 0, false, undefined]);
   page.close();
+});
+
+test('whoever plays while his tip is being counted out keeps the next opponent waiting for his network and his own counting alone, as another worker starts beside these', async t => {
+  // As on a slow phone: a worker takes so long to start, the network to answer, and the opponent's card to be counted out.
+  const START = 450, NETWORK = 520, COUNTS = 100, FOR_LONG = 3000, clock = clockFor(t), born = [];
+  class Slow {
+    from = clock.now + START; hasEnded = false;
+    constructor() { born.push(this); }
+    postMessage({ id, order: [card] }) {
+      setTimeout(() => { if (!this.hasEnded) this.onmessage({ data: { id, answer: { card, second: null } } }); }, Math.max(0, this.from - clock.now) + (born.length > 1 ? COUNTS : FOR_LONG));
+    }
+    terminate() { this.hasEnded = true; }
+  }
+  const network = new MadeUpNetwork('ready'), reckoner = new Reckoner(() => new Slow()), opponent = strong(adviceFrom({ network, reckoner }));
+  const page = await open(clock, { ...SECOND_TRICK, moves: [...SECOND_TRICK.moves, 1, 9, 17, 25] }, { tips: 'immer', pace: 'flott', network, reckoner, players: [null, opponent, opponent, opponent] }), [card] = page.state.choices;
+  await answer(page, { [card]: 1 });
+  clock.pass(1000);
+  assert.deepEqual([born.length, page.tip.state], [1, 'asked']);
+  const { length } = page.saved.moves, since = clock.now;
+  page.session.choose(card);
+  await settled();
+  clock.pass(NETWORK);
+  await answer(page, { [network.left[0].open[0]]: 1 });
+  while (page.saved.moves.length < length + 2 && clock.now - since < 5000) { clock.pass(10); await settled(); }
+  assert.deepEqual([clock.now - since, born.map(({ hasEnded }) => hasEnded)], [NETWORK + COUNTS, [true, false]]);
+  page.close();
+  reckoner.stop();
 });
 
 test('where nobody counts for the tip in time the engine on the page does it, and you hear nothing of that', async t => {
