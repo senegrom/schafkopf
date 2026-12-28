@@ -71,8 +71,9 @@ test('every choice you had is a step, and there the deal says what it said when 
 test('what the cards of the gallery\'s deals come to is what the engine counts', () => {
   const byCard = (a, b) => a.card - b.card;
   let counted = 0;
-  for (const [name, { kept: { seat, cards, moves }, steps }] of Object.entries(gallery)) {
-    const review = Review.of(RULES, seat, cards, moves);
+  // Beside the deals it hands out what makes them.
+  for (const [name, { kept, steps }] of Object.entries(gallery).filter(([, { kept }]) => kept)) {
+    const review = Review.of(RULES, kept.seat, kept.cards, kept.moves);
     for (const [step, { reached }] of steps.entries()) {
       assert.deepEqual(review.reached(step, MOST)?.toSorted(byCard) ?? null, reached?.toSorted(byCard) ?? null, `${name}, step ${step}`);
       counted += reached?.length ?? 0;
