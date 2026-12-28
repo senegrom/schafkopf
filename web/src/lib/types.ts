@@ -170,6 +170,42 @@ export declare class Review {
   free(): void;
 }
 
+/** What is entered at a real table: who it was, and his move by the numbers of `Deal`, or 59 for a Sie that he lays open. Kontra and Re are asked of all four at
+ * once: that is one entry, the 57 of whoever says it, or the 32 of nobody. */
+export interface Entry { place: Place | null; move: number }
+/** Which entry cannot have been, by its number from 0 on and by its place, and why. `turn`: somebody else has the turn, or something else is asked. `yours`: you have
+ * that card yourself, and `theirs`: you are to have played it, and it is none of yours. `fallen`: it has been played already. `shown`: he had nothing of `suit`, or no
+ * trump if that is null, when it was led. `kept`: he did not bring the called Sau when she was sought. The reasons of `Why`: what one knows of his cards closes it to
+ * him. `never`: with all that was said and played before it cannot have been. */
+export interface Refused {
+  at: number; place: Place | null; reason: Why['reason'] | 'turn' | 'yours' | 'theirs' | 'fallen' | 'shown' | 'kept' | 'never'; suit: number | null;
+}
+/** A deal with real cards. You have the phone: it knows your eight cards, and what everybody says and plays you enter. What a `Deal` offers for your own place is there
+ * too and gives the same answers. While somebody else has the turn there is no `question`, and nothing is `counted`: that is an Error, since it would hang on his cards.
+ * As soon as Kontra or Re is asked for, the question stands before you, whoever says it in the end. */
+export declare class Real {
+  private constructor();
+  /** `seat` is as in `Deal.fresh`. With Klopfen the four cards that you see before it come first in your hand. */
+  static begin(rules: Rules, seat: number, hand: number[]): Real;
+  /** Begun anew with as many of the entries as you like, from the first one on. If one of them cannot have been, that is thrown as an Error. */
+  static restore(rules: Rules, seat: number, hand: number[], entries: Entry[]): Real;
+  entries(): Entry[];
+  /** All that can come next for what you can know, and each of them is taken: first what can be said, then the cards, trumps first. If it is a single one, nobody has
+   * to be asked. [] at the end. */
+  open(): Entry[];
+  /** Enters it; or says why it cannot have been, and then nothing has changed. */
+  play(entry: Entry): Refused | null;
+  /** Puts this entry in the place of number `at`. If its card has been entered elsewhere too, the two change places. All the rest stays if it can still have been
+   * so; if not, nothing changes, and you are told the first entry that cannot. */
+  exchange(at: number, entry: Entry): Refused | null;
+  /** By place the cards that he can still have, trumps first. */
+  may(): number[][];
+  /** The whole deal, as `Deal.restore` takes it, once all 32 cards have been seen or can be concluded; else null. */
+  record(): { cards: number[]; moves: number[] } | null;
+  free(): void;
+}
+export interface Real extends Pick<Deal, 'view' | 'choices' | 'why' | 'sorted' | 'bill' | 'best' | keyof Seen> {}
+
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
  * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
