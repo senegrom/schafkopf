@@ -102,8 +102,16 @@ async function open(browser, { deal = null, opponent = 'klein', tips = 'aus', is
   await page.waitForSelector('main .hand button', { timeout: 60000 });
   return page;
 }
-/** Until it stands so with the network of the opponents, and with the one that gives the tips. */
-const stands = (page, state, tips = null) => page.waitForSelector(`main[data-network="${state}"]${tips ? `[data-ki="${tips}"]` : ''}`, { timeout: 60000 });
+/** Until it stands so with the network of the opponents, and with the one that gives the tips. Where it does not come to that this says what there is to be seen: which files are
+ * being loaded, and which wait for that, and how many pieces are kept, if the browser's cache still answers. */
+const stands = (page, state, tips = null) => page.waitForSelector(`main[data-network="${state}"]${tips ? `[data-ki="${tips}"]` : ''}`, { timeout: 60000 }).catch(async error => {
+  const seen = await page.evaluate(async name => {
+    const { held, pending } = await navigator.locks.query(), files = locks => locks.map(lock => lock.name.split('/').at(-1).slice(0, 12));
+    const pieces = await Promise.race([caches.open(name).then(cache => cache.keys()).then(({ length }) => length), new Promise(done => { setTimeout(done, 2000, 'no answer'); })]);
+    return { ...document.querySelector('main').dataset, held: files(held), pending: files(pending), pieces };
+  }, `schafkopf-network-v1:${cacheOf}`);
+  throw new Error(`a minute later there is ${JSON.stringify(seen)}`, { cause: error });
+});
 const comeBack = page => page.evaluate(() => window.comeBack());
 const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
 
@@ -157,6 +165,13 @@ const pick = async (page, opponent) => {
 
 const cacheOf = '/schafkopf/', keyOf = file => new URL(`__network__/${file.sha256}`, site.url).href;
 const isKept = (page, file) => page.evaluate(async (cache, key) => Boolean(await (await caches.open(`schafkopf-network-v1:${cache}`)).match(key)), cacheOf, keyOf(file));
+/** Until every piece of this file is kept. */
+const isWhole = (page, file) => page.waitForFunction(async (name, key, bytes) => {
+  const cache = await caches.open(name);
+  let from = 0;
+  for (let piece; from < bytes && (piece = await (await cache.match(from ? `${key}/${from}` : key))?.blob()); from += piece.size);
+  return from === bytes;
+}, { timeout: 60000, polling: 100 }, `schafkopf-network-v1:${cacheOf}`, keyOf(file), file.bytes);
 /** Until these networks are noted, by their names in network/files.js, as those that a new version brings. */
 const isNoted = (page, name) => page.waitForFunction(async (cache, name) => await (await (await caches.open(`schafkopf-network-v1:${cache}`)).match(new URL('__network__/played', location.href)))?.text() === name,
   { timeout: 10000, polling: 100 }, cacheOf, name);
@@ -450,6 +465,8 @@ try {
   for (const needs of [{ opponent: 'gross' }, { opponent: 'einfach', tips: 'wunsch' }]) await check(`where the browser closes the page as the large network gets ready, it is only loaded again as it is chosen again: ${JSON.stringify(needs)}`, async () => {
     const isForTips = Boolean(needs.tips), browser = await launch(), page = await open(browser, { ...needs, isStuck: true }), gone = new Promise(done => { page.once('error', done); });
     await page.waitForFunction(() => localStorage.getItem('schafkopf.starting.v1'), { timeout: 60000 });
+    // What gets ready is kept by then, all of it. A page that goes while the last piece is being written may leave Chrome's cache waiting for good.
+    await isWhole(page, FILES.large);
     // As on a phone without memory: no page hears that it goes.
     (await page.createCDPSession()).send('Page.crash').catch(() => {});
     await gone;
