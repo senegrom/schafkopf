@@ -144,8 +144,8 @@ test('what the KI says is the tip also with a hand that is too thin for a Rufspi
   page.close();
 });
 
-test('whoever has to name a game with a hand on which the KI would have passed has no tip and hears why, it is asked no second time, and nothing is written down', async t => {
-  const clock = clockFor(t), named = { seat: 0, moves: [SPIELE, WEITER, WEITER, WEITER] }, PASSES = { [SPIELE]: .2, [WEITER]: .8 }, YES = { [SPIELE]: .8, [WEITER]: .2 };
+test('whoever has to name a game with a hand on which the KI all but surely passes has no tip and hears why, it is asked no second time, and nothing is written down', async t => {
+  const clock = clockFor(t), named = { seat: 0, moves: [SPIELE, WEITER, WEITER, WEITER] }, PASSES = { [SPIELE]: .005, [WEITER]: .995 }, YES = { [SPIELE]: .2, [WEITER]: .8 };
   for (const tips of ['wunsch', 'immer']) {
     const page = await open(clock, named, { tips }), { network } = page;
     assert.equal(page.state.view.phase, 'name');

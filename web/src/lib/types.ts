@@ -146,8 +146,8 @@ export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; 
 
 /** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
 export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
-/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; you have to name a game with a hand on which the KI would have
- * passed, which it has never learned; or something is wrong with the page itself. */
+/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; you have to name a game with a hand on which the KI hardly ever
+ * says yes, which it has not learned; or something is wrong with the page itself. */
 export type Without = Missing | 'single' | 'turn' | 'passed' | 'broken';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }

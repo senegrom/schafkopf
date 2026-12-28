@@ -80,11 +80,11 @@ you like, with how much the network is for each move. All of that is off until y
 
 A tip is the move that the large network rates highest, whoever your opponents are, and from the fourth trick on what counting makes of it. The strong ones move
 by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
-on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
-the network would have passed, has to name a game with a hand for which it has never learned to.
+on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays,
+with a hand on which the network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand.
 
-Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 55 MB, and
-is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
+Against the strong opponents tips and table have one and the same network. Against the others the large one, 55 MB, is loaded beside that of the table, and is
+there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come. Your own time for Kontra waits for a tip.
 
