@@ -183,11 +183,12 @@ class Mean:
             tensor.copy_(other)
 
 
-def rates(args: argparse.Namespace, generation: int) -> tuple[float, float, float]:
-    """The rate of learning, what is paid for playing by chance, and the share of the deals the plain player bids in. All stand until the
-    run has settled; from then on they fall, by the root of the time, with the time, and with the time."""
+def rates(args: argparse.Namespace, generation: int) -> tuple[float, float, float, float]:
+    """The rate of learning, what is paid for chance in the play of the cards and in all that is said, and the share of the deals the plain
+    player bids in. All stand until the run has settled; from then on they fall: by the root of the time, with the time, by the root of the
+    time, and with the time. What is said is asked for seldom and decides a whole deal, and was settled long before the play."""
     past = max(generation / args.settled, 1.0)
-    return args.lr / past**0.5, max(args.entropy / past, args.entropy_least), max(args.led / past, args.led_least)
+    return args.lr / past**0.5, max(args.entropy / past, args.entropy_least), args.said_entropy / past**0.5, max(args.led / past, args.led_least)
 
 
 def two_parts(net: Combined) -> tuple[list[nn.Parameter], list[nn.Parameter]]:
@@ -199,13 +200,13 @@ def two_parts(net: Combined) -> tuple[list[nn.Parameter], list[nn.Parameter]]:
 
 
 #: What a lesson tells of itself, in this order.
-FIGURES = ("entropy", "judged", "public", "guessed", "clipped", "kl")
+FIGURES = ("entropy", "said", "judged", "public", "guessed", "clipped", "kl")
 
 
 def lesson(net: Combined, args: argparse.Namespace):
     """The lesson from one part of a batch, to be recorded: it adds to the gradients and returns the `FIGURES`, both weighed by `share`."""
 
-    def run(planes, hidden, legal, action, logp, worth, target, spread, entropy_weight, share) -> torch.Tensor:
+    def run(planes, hidden, legal, action, logp, worth, target, spread, entropy_weights, share) -> torch.Tensor:
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             logits, judge, value, hands = net.everything(planes, legal, hidden)
         logps = logits.log_softmax(-1)
@@ -215,16 +216,20 @@ def lesson(net: Combined, args: argparse.Namespace):
         # Against what the policy would get here as it is now, by the judge's word when the deal was played.
         gain = (target[:, 0] - (chances.detach() * worth).sum(-1)) / spread
         surrogate = torch.min(ratio * gain, ratio.clamp(1 - args.clip, 1 + args.clip) * gain).mean()
-        entropy = -(chances * logps.masked_fill(legal == 0, 0.0)).sum(-1).mean()
+        entropy = -(chances * logps.masked_fill(legal == 0, 0.0)).sum(-1)
+        # Where no card is open, something is to be said: in the bidding, for the name of the game, Kontra and Re.
+        said = (legal[:, :CARDS].amax(-1) == 0).float()
+        by_chance = (entropy * torch.lerp(entropy_weights[0], entropy_weights[1], said)).mean()
         judged = F.mse_loss(judge.gather(2, action[:, None, None].expand(-1, 4, 1)).squeeze(2), target)
         public = F.mse_loss(value, target[:, 0])
         # Which of the other three holds a card, asked of the cards that one of them holds.
         holder = hidden > 0
         guessed = -(hands.log_softmax(1) * holder).sum() / holder.sum().clamp(min=1)
-        loss = -surrogate - entropy_weight * entropy + args.value_weight * (judged + public) + args.belief_weight * guessed
+        loss = -surrogate - by_chance + args.value_weight * (judged + public) + args.belief_weight * guessed
         (loss * share).backward()
         clipped = ((ratio - 1).abs() > args.clip).float().mean()
-        return torch.stack([entropy, judged, public, guessed, clipped, (ratio - 1 - moved).mean()]).detach() * share
+        figures = entropy.mean(), (entropy * said).sum() / said.sum().clamp(min=1), judged, public, guessed, clipped, (ratio - 1 - moved).mean()
+        return torch.stack(figures).detach() * share
 
     return run
 
@@ -239,13 +244,13 @@ def blank_lesson(size: int) -> list[torch.Tensor]:
     """What a lesson is given, in shape and kind."""
     planes, legal, hidden = blank_question(size)
     action, one = torch.zeros(size, dtype=torch.long, device="cuda"), torch.ones(size, device="cuda")
-    return [planes, hidden, legal, action, one, one[:, None].expand(-1, ACTIONS).half(), one[:, None].expand(-1, 4), *(one[0] for _ in range(3))]
+    return [planes, hidden, legal, action, one, one[:, None].expand(-1, ACTIONS).half(), one[:, None].expand(-1, 4), one[0], one[:2], one[0]]
 
 
-def learn(teach: Recorded, optimiser: torch.optim.Optimizer, rollout: Rollout, args: argparse.Namespace, entropy_weight: float, guard: Guard) -> dict[str, float]:
+def learn(teach: Recorded, optimiser: torch.optim.Optimizer, rollout: Rollout, args: argparse.Namespace, entropy_weights: list[float], guard: Guard) -> dict[str, float]:
     """Learns from what was played; asked to give way, from as much of it as was possible until then."""
     plays, beside = (group["params"] for group in optimiser.param_groups)
-    spread, weight, share = (torch.tensor(number, device="cuda") for number in (rollout.spread, entropy_weight, args.part / args.batch))
+    spread, weight, share = (torch.tensor(number, device="cuda") for number in (rollout.spread, entropy_weights, args.part / args.batch))
     columns = rollout.planes, rollout.hidden, rollout.legal, rollout.action, rollout.logp, rollout.worth, rollout.target
     figures, norms = [], []
     for epoch in range(args.epochs):
@@ -269,7 +274,7 @@ def learn(teach: Recorded, optimiser: torch.optim.Optimizer, rollout: Rollout, a
         raise GiveWay
     out = dict(zip(FIGURES, torch.stack(figures).mean(0).tolist()))
     return {
-        "entropy": out["entropy"], "kl": kl, "clipped": out["clipped"], "grad": float(torch.stack(norms).mean()), "epochs": epoch + 1, "updates": len(figures),
+        "entropy": out["entropy"], "entropy_said": out["said"], "kl": kl, "clipped": out["clipped"], "grad": float(torch.stack(norms).mean()), "epochs": epoch + 1, "updates": len(figures),
         # How much of what a deal pays the judge foresees, with every hand open, and how much the player.
         "foreseen_open": 1 - out["judged"] / float(rollout.target.var()), "foreseen": 1 - out["public"] / float(rollout.target[:, 0].var()),
         "belief": out["guessed"], "spread": rollout.spread,
@@ -317,6 +322,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--entropy", type=float, default=0.02, help="how much is paid for playing by chance, at the start")
     parser.add_argument("--entropy-least", type=float, default=0.001)
+    parser.add_argument("--said-entropy", type=float, default=0.02, help="the same for all that is said: the bidding, the game's name, Kontra and Re")
     parser.add_argument("--led", type=float, default=0.5, help="share of the deals the plain player bids in, at the start")
     parser.add_argument("--led-least", type=float, default=0.05)
     parser.add_argument("--settled", type=float, default=100, help="the generation from which the rates fall")
@@ -465,7 +471,7 @@ def main() -> None:
             measure(begin)
         for generation in range(begin, args.generations):
             began = time.perf_counter()
-            lr, entropy, led = rates(args, generation)
+            lr, *entropy, led = rates(args, generation)
             for group in optimiser.param_groups:
                 group["lr"] = lr
             # Seeds of deals: a stretch of its own for every generation, and for every run.

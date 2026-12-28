@@ -226,10 +226,11 @@ export const isWorse = ({ mean, error }) => mean < -2 * error;
 
 /** The page's network on the processor's own runtime. */
 async function nativeNetwork() {
-  const { InferenceSession, Tensor } = await import('onnxruntime-node'), packed = readFileSync(new URL(`../${FILES[NETWORK].url}`, import.meta.url));
+  const { InferenceSession, Tensor } = await import('onnxruntime-node'), { url, planes: known } = FILES[NETWORK], packed = readFileSync(new URL(`../${url}`, import.meta.url));
   const session = await InferenceSession.create(unpack(new Uint8Array(packed)), { intraOpNumThreads: 1, interOpNumThreads: 1 });
   return { async ratings({ planes, mask }) {
-    const { moves } = await session.run({ planes: new Tensor('uint8', planes, [1, planes.length / 32, 32]), legal: new Tensor('uint8', mask, [1, mask.length]) });
+    // The engine draws more planes than this network has learned from, always at the end.
+    const { moves } = await session.run({ planes: new Tensor('uint8', planes.subarray(0, known * 32), [1, known, 32]), legal: new Tensor('uint8', mask, [1, mask.length]) });
     return moves.data;
   } };
 }
