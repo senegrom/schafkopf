@@ -10,11 +10,9 @@ import { RULES } from '../src/lib/settings.js';
 import { Review } from './fixtures/engine.js';
 import { networkInNode } from './fixtures/network-in-node.js';
 
-// The parts of the review together, all but the page itself: the small network and the engine's counting are asked about the deals of the gallery, and what the
+// The parts of the review together, all but the page itself: the large network and the engine's counting are asked about the deals of the gallery, and what the
 // screen draws of their answers has to be what the gallery shows of these deals. Only how sure the KI is of the words in LONG is made up there.
-// Which customs the KI breaks to its harm is another list with every measurement (measured.js): here it is the one that the gallery has in mind.
-const TO_ITS_HARM = ['calls', 'leaves the trick'];
-const network = await networkInNode(), READY = { state: 'ready', part: 1 }, { LONG: _madeUp, ...DEALS } = reviews;
+const network = await networkInNode('large'), READY = { state: 'ready', part: 1 }, { LONG: _madeUp, ...DEALS } = reviews;
 /** What the reckoner's worker does, without the worker. */
 const reckoner = {
   async reached({ seat, cards, moves }, step) {
@@ -28,7 +26,7 @@ async function lookedBack(kept) {
   let now = null, hasAll = () => {};
   const all = new Promise(done => { hasAll = done; }), ratings = asked => network.ratings(asked);
   const reviewer = new Reviewer({
-    advise: (seen, how) => advise(asked => ratings(asked, how), seen), status: () => READY, net: () => FILES.network.sha256.slice(0, 12), worse: () => TO_ITS_HARM, reckoner, deals: new Deals(null),
+    advise: (seen, how) => advise(asked => ratings(asked, how), seen), status: () => READY, net: FILES.large.sha256.slice(0, 12), reckoner, deals: new Deals(null),
     onChange(reviewed) { now = reviewed; if (reviewed?.steps.every(({ asking, counting }) => !asking && !counting)) hasAll(); },
   }, Review);
   reviewer.open(kept);

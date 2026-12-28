@@ -1,7 +1,7 @@
 /** The built site with its real service worker: it is stored by itself, starts
  * in flight mode after the browser was closed, and a new version waits for the
- * player and brings along the network that was played with last. The server
- * counts every request and can refuse, drop or replace any.
+ * player and brings along the networks that were used last. The server counts
+ * every request and can refuse, drop or replace any.
  * ENGINE=webkit asks for Safari's engine, as far as its driver can do this. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -78,8 +78,9 @@ const check = (name, body) => run(name, async () => {
 });
 async function open(browser, { offline = false, browserCache = false, opponent = 'einfach', tips = 'aus' } = {}) {
   const page = await browser.newPage();
-  page.errors = [];
+  page.errors = []; page.said = [];
   page.on('pageerror', error => page.errors.push(error.message));
+  page.on('console', message => page.said.push(message.text()));
   // In Safari's engine only the server, which refuses everything, makes the flight mode.
   if (!WEBKIT) {
     await page.setViewport({ width: 390, height: 664, hasTouch: true, isMobile: true });
@@ -94,13 +95,24 @@ async function open(browser, { offline = false, browserCache = false, opponent =
   return page;
 }
 const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
-const plays = page => page.waitForSelector('main[data-network="ready"]', { timeout: 60000 });
+/** Until the network of the opponents is there, or the one that gives the tips. Where it does not come this says what there is to be seen of it. */
+const isThere = (page, which) => page.waitForSelector(`main[data-${which}="ready"]`, { timeout: 60000 }).catch(async error => {
+  const seen = await page.evaluate(async () => {
+    const { network, ki } = document.querySelector('main').dataset, held = await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys();
+    document.querySelector('.ask button')?.click();
+    await new Promise(done => setTimeout(done, 200));
+    return { network, ki, line: document.querySelector('main > .line').textContent, pieces: held.length, controlled: Boolean(navigator.serviceWorker?.controller) };
+  });
+  throw new Error(`after a minute ${JSON.stringify(seen)}, the server was asked ${JSON.stringify([...count].filter(([name]) => name.startsWith('network/')))}, and the page has said ${JSON.stringify(page.said)}`, { cause: error });
+});
+const plays = page => isThere(page, 'network'), advises = page => isThere(page, 'ki');
 /** Until a new version waits, which the page is told to look for. */
 async function looksForNext(page) {
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
   await page.waitForSelector(NEXT_WAITS, { timeout: 60000 });
 }
-const NEXT_WAITS = `header button[aria-label="${MENU(true)}"]`, LOAD = 'dialog[open] .buttons button:first-child';
+// Whoever has help on is told so there too.
+const NEXT_WAITS = `header :is(${[false, true].map(help => `button[aria-label="${MENU(true, help)}"]`)})`, LOAD = 'dialog[open] .buttons button:first-child';
 /** Your cards as they are read out, and all that is kept of the evening. */
 const evening = page => page.evaluate(() => ({ cards: [...document.querySelectorAll('.hand button')].map(card => card.ariaLabel), record: JSON.parse(localStorage.getItem('schafkopf.table.v1')) }));
 /** Waits until the whole game is on the device. */
@@ -138,13 +150,13 @@ try {
     // You speak first, and have a hand to play with.
     const asked = { format: 1, rules: RULES, deal: 12, seat: 0, totals: [0, 0, 0, 0], cards: cards('HK H10 HA S8 EU EO GA SO G8 H9 SK S10 E8 EA H7 SU E7 E9 EK S7 E10 G10 H8 HO G9 GU GO SA G7 GK HU S9'), moves: [] };
     const folder = await profile(), first = await launch(folder), page = await open(first, { tips: 'wunsch' });
-    await plays(page);
+    await advises(page);
     await stored(page);
     await page.evaluate(evening => localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening)), asked);
     await close(first);
     away = true; count.clear();
     const cold = await open(await launch(folder), { offline: true });
-    await plays(cold);
+    await advises(cold);
     await until(cold, () => document.querySelector('.ask button:not([aria-disabled])'));
     await ownPress();
     await cold.click('.ask button');
@@ -206,30 +218,34 @@ try {
     await page.waitForSelector(`header button[aria-label="${MENU(false)}"]`);
     assert.deepEqual([page.errors, other.errors], [[], []]);
   });
-  // Whom somebody has played with, one after another, and what the page has kept of it. Before there were two networks it noted nothing.
-  for (const [played, isNoted] of [[['network'], false], [['large'], true], [['large', 'network'], true]]) await check(`a new version with other networks brings only the one that was played with last, and plays with it though its first start is in flight mode: ${played.join(', then ')}${isNoted ? '' : ', without a note'}`, async () => {
-    const opponents = { network: 'klein', large: 'gross' }, last = played.at(-1), other = last === 'large' ? 'network' : 'large';
-    const page = await open(await launch(await profile()), { opponent: opponents[played[0]] }), old = await page.title(), next = { network: await anotherNetwork('network'), large: await anotherNetwork('large') };
+  // What somebody has used, one after another, and what the page has noted of it: nothing before there were two networks, and one name before two could be used at once.
+  const SMALL = { opponent: 'klein' }, LARGE = { opponent: 'gross' }, BOTH = { opponent: 'klein', tips: 'wunsch' }, USES = new Map([[SMALL, ['network']], [LARGE, ['large']], [BOTH, ['network', 'large']]]);
+  for (const [used, note] of [[[SMALL], null], [[LARGE], 'large'], [[LARGE, SMALL], 'network'], [[BOTH], 'network large']]) await check(`a new version with other networks brings only those that were used last, and has them though its first start is in flight mode: ${used.map(one => USES.get(one).join(' and ')).join(', then ')}${note ? '' : ', without a note'}`, async () => {
+    const last = USES.get(used.at(-1)), others = ['network', 'large'].filter(name => !last.includes(name)), ready = async (page, one) => { await plays(page); if (one.tips) await advises(page); };
+    const page = await open(await launch(await profile()), used[0]), old = await page.title(), next = { network: await anotherNetwork('network'), large: await anotherNetwork('large') };
     /** Which files of a network are kept, in one piece or in many, and whether there is a note. */
     const held = async () => new Set(await page.evaluate(async () => (await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys()).map(({ url }) => url.split('/__network__/')[1].split('/')[0])));
-    const { runtime } = PLAYED, before = [runtime, ...played.map(name => PLAYED[name])].map(({ sha256 }) => sha256);
-    await plays(page);
-    for (const name of played.slice(1)) {
-      await page.evaluate(opponent => localStorage.setItem('schafkopf.settings.v1', JSON.stringify({ opponent })), opponents[name]);
+    const { runtime } = PLAYED, before = [runtime, ...used.flatMap(one => USES.get(one)).map(name => PLAYED[name])].map(({ sha256 }) => sha256);
+    await ready(page, used[0]);
+    for (const one of used.slice(1)) {
+      await page.evaluate(settings => localStorage.setItem('schafkopf.settings.v1', JSON.stringify(settings)), one);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await started(page);
-      await plays(page);
+      await ready(page, one);
     }
     await stored(page);
     assert.deepEqual(await held(), new Set([...before, 'played']));
-    if (!isNoted) await page.evaluate(async () => { await (await caches.open('schafkopf-network-v1:/schafkopf/')).delete(new URL('__network__/played', location.href).href); });
+    const noted = () => page.evaluate(async () => (await (await caches.open('schafkopf-network-v1:/schafkopf/')).match(new URL('__network__/played', location.href))).text());
+    assert.equal(await noted(), last.join(' '));
+    if (!note) await page.evaluate(async () => { await (await caches.open('schafkopf-network-v1:/schafkopf/')).delete(new URL('__network__/played', location.href).href); });
     await publishNext(next);
     await looksForNext(page);
     // Until the new version takes over, the old one plays with its own, also when it is loaded again, and leaves the new one alone.
     await page.reload({ waitUntil: 'domcontentloaded' });
     await started(page);
-    await plays(page);
-    assert.deepEqual(await held(), new Set([...before, next[last].sha256, 'played']));
+    await ready(page, used.at(-1));
+    const come = last.map(name => next[name]);
+    assert.deepEqual(await held(), new Set([...before, ...come.map(({ sha256 }) => sha256), 'played']));
     away = true;
     if (!WEBKIT) await page.setOfflineMode(true);
     await (await page.waitForSelector(NEXT_WAITS, { timeout: 60000 })).click();
@@ -237,9 +253,9 @@ try {
     await ownPress();
     await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 60000 }), page.click(LOAD)]);
     await started(page);
-    await plays(page);
-    assert.deepEqual([await page.title(), await held()], [`${old} 2`, new Set([runtime.sha256, next[last].sha256, 'played'])]);
-    assert.deepEqual([count.get(next[last].url), count.get(next[other].url), askedInVain(), page.errors], [1, undefined, [], []]);
+    await ready(page, used.at(-1));
+    assert.deepEqual([await page.title(), await held()], [`${old} 2`, new Set([runtime.sha256, ...come.map(({ sha256 }) => sha256), 'played'])]);
+    assert.deepEqual([come.map(({ url }) => count.get(url)), others.map(name => count.get(next[name].url)), askedInVain(), page.errors], [come.map(() => 1), others.map(() => undefined), [], []]);
   });
 } finally {
   for (const browser of [...browsers]) await close(browser);

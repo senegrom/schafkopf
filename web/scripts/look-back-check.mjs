@@ -36,10 +36,10 @@ const middle = (page, selector, nth = 0) => page.$$eval(selector, (all, nth) => 
 const tap = async (page, selector, nth) => { await page.touchscreen.tap(...await middle(page, selector, nth)); await wait(60); };
 /** What stands there: where the strip is, and all that is said of it. */
 const shown = page => page.evaluate(() => [document.querySelector('.strip').getAttribute('aria-valuetext'), ...[...document.querySelectorAll('.says')].map(one => one.innerText.trim())]);
-const { held: { review }, network } = pictures.review, columns = pastOf(review, null, network).columns;
+const { held: { review }, ki } = pictures.review, columns = pastOf(review, null, ki).columns;
 /** The same of this column, and of a card that is asked about there, as the page has to draw it. */
 function of(nth, asked = null) {
-  const { spoken, says } = pastOf({ ...review, on: columns[nth].step }, asked, network);
+  const { spoken, says } = pastOf({ ...review, on: columns[nth].step }, asked, ki);
   return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim())];
 }
 

@@ -11,7 +11,7 @@ declare const storage: Storage | null, advise: Advise, status: NetworkStatus, ru
 declare let held: Held;
 
 const deals = new AllDeals(storage), reckoner = new Counting(), reviewer = new Reviewing({
-  advise, status: () => status, net: () => '258473ab7f41', worse: () => null, reckoner, deals, onChange: review => { held = { ...held, review }; },
+  advise, status: () => status, net: '904600c3960f', reckoner, deals, onChange: review => { held = { ...held, review }; },
 });
 deals.add(kept);
 if (reviewer.has(kept)) reviewer.open(kept);
@@ -40,6 +40,6 @@ const said = ({ over, bill, steps, on }: Reviewed): string[] => {
 void [known, counted, said, drawn];
 
 // @ts-expect-error What a review has found has to be kept somewhere.
-new Reviewing({ advise, status: () => status, net: () => '', worse: () => null, reckoner, deals: { all: () => [] }, onChange() {} });
+new Reviewing({ advise, status: () => status, net: '', reckoner, deals: { all: () => [] }, onChange() {} });
 // @ts-expect-error Only a deal that is kept can be looked at, and so one that is over.
 reviewer.open({ seat: 0, cards: [], moves: [] });

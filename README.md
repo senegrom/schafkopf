@@ -5,7 +5,7 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
 - `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; the last
-  tricks counted out; and two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever
+  tricks counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever
   the network does not come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
@@ -35,7 +35,7 @@ npm run verify      # all that GitHub checks of the page before main is publishe
 ## The strong opponents
 
 The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.3 million,
-`stark`, whose 53 MB are loaded only by those who choose it. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
+`stark`, whose 53 MB are loaded only by those who choose it, or tips. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
 layers that weigh what both say of every move. It sees what its player knows, planes made by `engine/schafkopf-core/src/observe.rs`, and plays the open
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
@@ -49,13 +49,14 @@ what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, al
 | alone against three of the careful one | 5.5 | 7.3 | 0.4 |
 | two of each at one table | −2.9 | 2.9 | 0.2 |
 
-In the page the engine stands at its side (`web/src/lib/advise.js`), for what a network that learns from payments alone does badly. It does not count, so
-from the fifth trick on the engine does (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the player knows, plays each to its end
-with all hands open, and takes another card where that is paid better. Where the last to play would give the other side a Sau or a Zehn for nothing, or
-keep one from his own, he does not; and of two trumps that are worth as much nobody throws the higher one away. With three trumps or fewer, or with four
-and no Ober, the network calls no Sau but says "Weiter", which costs it nothing and spares its partner. With all this the small one wins 3.3 points a deal
-against three of itself without it, 8.3 against three of the careful player, and the large one 8.7; and the large one wins 2.0 against three of the small
-one, give or take 0.4 each.
+Neither of them counts, so in the page the engine does from the fifth trick on (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the
+player knows, plays each to its end with all hands open, and takes another card where that is paid better. Nothing else ever takes the place of what the large
+one rates highest (`web/src/lib/advise.js`). The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a
+table would. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth
+as much the higher one is not thrown away; and with three trumps or fewer, or with four and no Ober, it calls no Sau but says "Weiter", which costs it nothing
+and spares its partner. With all this the small one wins 3.3 points a deal against three of itself without it, and 8.3 against three of the careful player.
+The large one won 8.7 against those, and 2.0 against three of the small one, while it still had these rules beside it as well; with the counting alone it was
+not measured. All of these are right to 0.4.
 
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
@@ -63,45 +64,45 @@ python -m neural.web network.onnx web                     # into web/network, it
 python -m neural.web large.onnx web --as large --deals 3  # the large one, beside the small one
 ```
 
-The page loads the one that is chosen in a worker with ONNX Runtime, built with only the operators that such networks need, once for all; both files are
-checked by their SHA-256 and kept for play without a connection, piece by piece as they come, and a new version of the page brings along the network that
-was played with last. Until they are there, and wherever they fail, the careful player moves.
+The page loads each that it needs in a worker of its own with ONNX Runtime, built with only the operators that such networks need, once for all; both files are
+checked by their SHA-256 and kept for play without a connection, piece by piece as they come, and a new version of the page brings along the networks that
+were used last. Until they are there, and wherever they fail, the careful player moves.
 
 ## Tips
 
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
-you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe". A tip goes through the same advice as the
-moves of the strong opponents, with the engine at its side, and comes from the network that they play with; against the simple ones it is the small one's.
-It is made of what you know yourself and never of the other hands, and it plays nothing. Your own time for Kontra waits for it. The others are asked for
-their moves first, and wait at most until an answer is there that the network has begun: with the large one on a slow phone that may be half a second or more,
-where you play before your tip has come. What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however
-the other cards lie. Where the tip breaks a custom that everybody has who teaches the game (`web/src/lib/customs.js`), it says what is usual.
+you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
-A network that learned by playing against itself has habits that nobody would teach. So its tips were measured before the first one was shown
-(`web/scripts/measure-help.mjs`): 29 such customs are held against every move of whole deals that the network plays with itself, and against its tips in a
-hundred made-up positions, and wherever it moves otherwise both moves are played out. No custom says anything of a Re or a late Tout, nor of the game that
-somebody has to name who has said yes where the network would have passed; there its answer is held against the other one. Mostly its own is worth as much.
+A tip is the move that the large network rates highest, whoever your opponents are, and from the fifth trick on what counting makes of it. The strong ones move
+by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
+on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
+the network would have passed, has to name a game with a hand for which it has never learned to.
 
-Up to the fourth trick the page gives no such tip where whole deals say, by two errors, that the network's own move is worth less; where they do not tell,
-if it was worth less in one of the positions; nor where it may be worth less by more than five points for all that they tell. From the fifth trick on the
-engine counts. The numbers stand in `web/src/lib/measurements.js`, for each network by its checksum, and what follows from them in
-`web/src/lib/measured.js`. A network that nobody has measured gives no tip against any custom, so whoever publishes another one measures it as well:
+Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 53 MB, and
+is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
+has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
+or more, where you play before your tip has come. Your own time for Kontra waits for a tip.
 
-```sh
-gh workflow run measure --ref the-branch                      # four parts, for which GitHub's machines take up to four hours
-cd web && node scripts/measure-help.mjs --enter found/*/help-measured.json     # what they have found goes into measurements.js
-```
+What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
+is. Beside that stands how much the network is for each move, and where a card was counted out.
 
 ## Looking back
 
-After each deal, also one that was thrown in, the page goes through the player's decisions once more, with all hands open. At each of them it asks the same advice as
-a tip, by what he knew then, and says where he did something else. A mark for something quite else is no reproach: to be sure is not to be right. Where the
-network was measured to err too often nothing is said of him, as there is no tip. Beside that stands what every card of his would have come to if from there on all four
-had seen everything and played their best. That the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its own, and gives up after 20 million
-positions, which only a first trick ever needs.
+After each deal, also one that was thrown in, one can go through one's own decisions once more with all hands open: "Rückblick", on the bill. Of each it says what
+the card did, or how strong the hand was; what the strong opponents would have done in that place, and how clearly; and with how many Augen the deal would have
+ended with open cards.
 
-All of it is said of a deal that is over: the engine makes a `Review` of no other, and in the page only `web/src/lib/review.js` and that worker may ask for one. The last
-sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
+What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents
+were it asks the large network. So it is the move that this one rates highest, and from the fifth trick on what counting makes of it. No rule of thumb has a part in
+that here either, and no sentence says how one usually plays. A mark for something quite else is no reproach: that the network was sure does not say that it was
+right. Of a game that somebody names with a hand on which it would have passed it says nothing, as there is no tip. Where it is not on the device all the rest
+stands there without it, and a button says what it costs to load it, once 53 MB. It is let go as the review is closed, unless tips or opponents need it.
+
+What a card comes to if from there on all four see everything and play their best the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its
+own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which happens with one first card in some 250 and with none of the later tricks.
+
+All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and in the page only `web/src/lib/review.js` and that worker
+may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
 
 ## Licence
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ERRS, LONG, LOST, THIN, THROWN, TWELVE } from '../gallery/reviews.js';
+import { AGREED, LONG, LOST, RECKONED, SAVED, THROWN, TWELVE } from '../gallery/reviews.js';
 import { pastOf } from '../src/lib/past.js';
 import { card, cards } from './fixtures/cards.js';
 
@@ -8,16 +8,16 @@ import { card, cards } from './fixtures/cards.js';
 const [NO, YES, NAME, KONTRA] = [32, 33, 34, 57], READY = { state: 'ready', part: 1 };
 const inTrick = nth => ({ steps }) => steps.findIndex(({ trick }) => trick === nth - 1), at = kind => ({ steps }) => steps.findIndex(step => step.kind === kind);
 /** The review of a deal at one of its steps, with something else known of that or of all. */
-function look(deal, where, { asked = null, network = READY, known = {}, all = {}, ...more } = {}) {
+function look(deal, where, { asked = null, status = READY, known = {}, all = {}, ...more } = {}) {
   const on = where(deal), steps = deal.steps.map((step, nth) => ({ ...step, ...all, ...(nth === on && known) }));
-  return pastOf({ ...deal, on, steps, ...more }, asked, network);
+  return pastOf({ ...deal, on, steps, ...more }, asked, status);
 }
 const flagsOf = picture => picture.hand.filter(({ flag }) => flag).map(({ card, flag }) => [card, flag.kind, flag.words, flag.spoken]);
 const says = picture => picture.says.map(({ about, words }) => `${about} ${words}`.trim().replaceAll('\u00a0', ' '));
 const ki = (move, ...parts) => ({ move, shares: parts.map(([one, part]) => ({ move: one, part })), by: 'ki', alone: parts[0][0] });
 
 test('all four hands lie open as they lay just before your card, each card once, with those of the trick apart', () => {
-  for (const [name, deal] of Object.entries({ ERRS, LONG, LOST, THROWN, TWELVE })) deal.steps.forEach((step, nth) => {
+  for (const [name, deal] of Object.entries({ LONG, LOST, RECKONED, THROWN, TWELVE })) deal.steps.forEach((step, nth) => {
     const { others, hand } = look(deal, () => nth), trick = step.after ?? step.view.trick, lying = trick?.cards ?? [null, null, null, null];
     assert.deepEqual(hand.map(own => own.card), step.view.hand, name);
     for (const { place, lies, hand } of others) assert.deepEqual([lies, [...hand, lies].filter(one => one !== null).toSorted()], [lying[place], [...new Set([...step.hands[place], lying[place]])].filter(one => one !== null).toSorted()], `${name}, step ${nth}, place ${place}`);
@@ -48,30 +48,29 @@ test('what somebody was in the deal is told at every step, and trumps and plain 
   assert.deepEqual([say.trumps, card.trumps.length, say.gap, card.gap], [[], 14, 6, 5]);
 });
 
-test('the KI\'s choice has a light flag, every other move that it thinks of a dark one, and where the engine has decided there are no numbers', () => {
-  const [GU, SU, H10] = cards('GU SU H10');
-  assert.deepEqual(flagsOf(look(TWELVE, inTrick(3))), [[GU, 'tip', '57 %', 'KI, 57 Prozent'], [SU, 'share', '7 %', '7 Prozent'], [H10, 'share', '35 %', '35 Prozent']]);
-  const advice = { ...TWELVE.steps[inTrick(3)(TWELVE)].advice, move: SU, by: 'counted' };
-  assert.deepEqual(flagsOf(look(TWELVE, inTrick(3), { known: { advice } })), [[SU, 'tip', 'KI', 'KI']]);
-  assert.deepEqual([flagsOf(look(ERRS, inTrick(4))), look(ERRS, at('name')).answers.map(({ flag }) => flag)], [[], [null]], 'and none where it errs too often');
+test('the KI\'s choice has a light flag, every other move that it thinks of a dark one, and where a card was counted out there are no numbers', () => {
+  const [HO, GU, SU] = cards('HO GU SU');
+  assert.deepEqual(flagsOf(look(TWELVE, inTrick(3))), [[HO, 'share', '33 %', '33 Prozent'], [GU, 'share', '28 %', '28 Prozent'], [SU, 'tip', '39 %', 'KI, 39 Prozent']]);
+  assert.deepEqual(flagsOf(look(RECKONED, inTrick(6))), [[card('EU'), 'tip', 'KI', 'KI']]);
+  assert.deepEqual(look(SAVED, at('name')).answers.map(({ words, flag }) => [words, flag]), [['Wenz', null]], 'and no flag at all where it has nothing to say');
 });
 
 test('of a card that you ask about everything is said as if it had been played, and the one that was stays lifted', () => {
-  const [HO, GU, SU, S9] = cards('HO GU SU S9'), marked = asked => look(TWELVE, inTrick(3), { asked }).hand.map(({ card, open, closed, played, asked }) => [card, [open && 'open', closed && 'closed', played && 'played', asked && 'asked'].filter(Boolean).join(' ')]);
-  assert.deepEqual(marked(null), [[HO, 'open played asked'], [GU, 'open'], [SU, 'open'], [card('H10'), 'open'], [card('H8'), 'open'], [S9, 'closed']]);
+  const [HO, SU, S9] = cards('HO SU S9'), marked = asked => look(TWELVE, inTrick(3), { asked }).hand.map(({ card, open, closed, played, asked }) => [card, [open && 'open', closed && 'closed', played && 'played', asked && 'asked'].filter(Boolean).join(' ')]);
+  assert.deepEqual(marked(null), [[HO, 'open played asked'], [card('GU'), 'open'], [SU, 'open'], [card('H10'), 'open'], [card('H8'), 'open'], [S9, 'closed']]);
   assert.deepEqual(marked(SU).filter(([, marks]) => / /.test(marks)), [[HO, 'open played'], [SU, 'open asked']]);
   assert.deepEqual(marked(S9), marked(null), 'a card that could not go cannot be asked about');
   // About the KI's own card there is nothing to be set beside it but the best of all.
-  assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: GU })), ['Gras-Unter: Resi kann drüber.', 'Die KI hätte Gras-Unter gespielt.', 'Mit offenen Karten waren 69 Augen drin, so sind es 66: gewonnen so oder so.']);
+  assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: SU })), ['Schellen-Unter: Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten waren 69 Augen drin, so sind es 66: gewonnen so oder so.']);
   // Whoever played like the KI hears what it would have played as soon as he asks about another.
   assert.deepEqual(says(look(TWELVE, inTrick(1), { asked: card('H8') })).slice(-2), ['Die KI hätte Eichel-Ober gespielt.', 'Mit offenen Karten 60 statt 67 Augen, gewonnen so oder so.']);
-  assert.deepEqual(says(look(ERRS, inTrick(4), { asked: card('EO') })).slice(-2), ['Da irrt die KI zu oft.', 'Mit offenen Karten waren 71 Augen drin, so sind es 63: gewonnen so oder so.']);
+  assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI hätte nach dem Durchrechnen Eichel-Ober gespielt.', 'Mit offenen Karten 63 statt 71 Augen, gewonnen so oder so.']);
 });
 
 test('of two answers both stand there, and of many games at most four: yours, the KI\'s, and those that it is most for', () => {
   const told = picture => picture.answers.map(({ words, short, suit, said, flag }) => [words, short, suit, said, flag?.words ?? null]);
   assert.deepEqual(told(look(THROWN, at('say'))), [['Weiter', 'Weiter', null, true, null], ['Ich spiele', 'Ich spiele', null, false, '99 %']]);
-  assert.deepEqual(told(look(THIN, at('say'))), [['Weiter', 'Weiter', null, true, 'KI'], ['Ich spiele', 'Ich spiele', null, false, null]]);
+  assert.deepEqual(told(look(AGREED, at('say'))), [['Weiter', 'Weiter', null, true, '99 %'], ['Ich spiele', 'Ich spiele', null, false, null]]);
   assert.deepEqual(told(look(LONG, at('tout'))).map(([words]) => words), ['Nein', 'Tout']);
   const named = (move, ...parts) => told(look(LOST, at('name'), { known: { move, advice: ki(NAME + parts[0][0], ...parts.map(([game, part]) => [NAME + game, part])) } }));
   const [SCHELLEN, WENZ, EICHEL_SOLO, SCHELLEN_SOLO, TOUT] = [2, 3, 9, 12, 22];
@@ -79,27 +78,22 @@ test('of two answers both stand there, and of many games at most four: yours, th
     ['Mit der Schellen-Sau', 'Sau', 3, true, '1 %'], ['Wenz', 'Wenz', null, false, '20 %'], ['Eichel-Solo', 'Solo', 0, false, '15 %'], ['Schellen-Solo', 'Solo', 3, false, '50 %']], 'in the order of the panel');
   assert.deepEqual(named(NAME + SCHELLEN_SOLO, [SCHELLEN_SOLO, .995], [WENZ, .004], [SCHELLEN, .001]), [['Schellen-Solo', 'Solo', 3, true, '99 %']]);
   assert.deepEqual(told(look(LOST, at('name'), { known: { like: null, advice: null, game: null } })), [['Schellen-Solo', 'Solo', 3, true, null]], 'without the KI yours alone');
-  // Whoever has said yes against its advice sees the game that it would have named then, but no numbers, for it never had to choose.
-  const advice = { ...ki(NAME + TOUT, [NAME + TOUT, .6], [NAME + WENZ, .3], [NAME + SCHELLEN_SOLO, .1]), move: NAME + WENZ, by: 'passed' }, passed = look(LOST, at('name'), { known: { like: 'other', advice } });
-  assert.deepEqual(told(passed), [['Wenz', 'Wenz', null, false, 'KI'], ['Schellen-Solo', 'Solo', 3, true, null]]);
-  assert.equal(says(passed)[1], 'Die KI hätte „Weiter“ gesagt, sonst „Wenz“.');
+  assert.equal(says(look(SAVED, at('name')))[1], 'Die KI hätte „Weiter“ gesagt und nennt darum kein Spiel.');
   assert.deepEqual(look(TWELVE, inTrick(2)).answers, []);
 });
 
-test('where the KI would have played and you did not, it says with what, but no Sau where it errs too often in that', () => {
+test('where the KI would have played and you did not, it says with what', () => {
   const said = known => says(look(THROWN, at('say'), { known }))[1];
   assert.equal(said({}), 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau.');
-  assert.equal(said({ hidesSau: true }), 'Die KI war klar für „Ich spiele“. Am liebsten ein Rufspiel.');
   assert.equal(said({ move: YES, like: 'same' }), 'Wie die KI.');
   assert.equal(said({ move: YES, like: 'other', advice: ki(NO, [NO, .7], [YES, .3]) }), 'Die KI hätte „Weiter“ gesagt.');
 });
 
 test('the KI is brought by a button only while an answer is missing, and that says how much has to be loaded', () => {
-  const nothing = { like: null, advice: null, game: null }, button = (network, all = nothing) => look(TWELVE, inTrick(2), { network, all }).loads;
-  assert.deepEqual([{ state: 'off', part: 0, size: 8 }, { state: 'off', part: 0, size: 0 }, { state: 'off', part: 0 }, { state: 'failed', part: 0 }, { state: 'loading', part: .4, size: 8 }, READY].map(network => button(network)),
-    ['KI laden, 8\u00a0MB', '', '', 'Nochmal versuchen', '', '']);
-  assert.deepEqual([button({ state: 'off', part: 0, size: 8 }, {}), button({ state: 'failed', part: 0 }, {})], ['', ''], 'what was found earlier is there without it');
-  const line = (network, asking) => look(TWELVE, inTrick(2), { network, all: { ...nothing, asking } }).says.slice(-2)[0];
+  const nothing = { like: null, advice: null, game: null }, button = (status, all = nothing) => look(TWELVE, inTrick(2), { status, all }).loads, OFFER = { state: 'off', part: 0, size: 53_441_371 };
+  assert.deepEqual([OFFER, { state: 'off', part: 0 }, { state: 'failed', part: 0 }, { state: 'loading', part: .4 }, READY].map(status => button(status)), ['KI laden, 53\u00a0MB', '', 'Nochmal versuchen', '', '']);
+  assert.deepEqual([button(OFFER, {}), button({ state: 'failed', part: 0 }, {})], ['', ''], 'what was found earlier is there without it');
+  const line = (status, asking) => look(TWELVE, inTrick(2), { status, all: { ...nothing, asking } }).says.slice(-2)[0];
   assert.deepEqual([line({ state: 'loading', part: .419 }, true), line(READY, true), line(READY, false)].map(({ words, known }) => [words, known]), [['Lädt noch: 41 %', false], ['KI …', false], ['Ohne KI: nur die offenen Karten', true]]);
 });
 

@@ -1,6 +1,6 @@
 /** Deals that are over, as the review has them (`Reviewed` in types.ts): the twelfth, which runs through the other pictures of the gallery, and some for what
  * does not happen in that one. Each is told by its hands and by all that was said and played in it. What lay before you at every decision is read off that
- * here, and tests/gallery.test.js holds it to the engine. What the KI says is what the small network did say, and what the cards come to with open hands was
+ * here, and tests/gallery.test.js holds it to the engine. What the KI says is what the large network did say, and what the cards come to with open hands was
  * counted out. */
 import { gameOf } from '../src/lib/screen.js';
 import { handIn, nameOf, read } from '../tests/fixtures/by-the-rules.js';
@@ -117,20 +117,20 @@ function through({ seat, dealt, moves }, decides) {
   return { over, all, bill: game && billOf({ game, declarer, partner: partner(), stake }, sum(points), sum(won), dealt, all) };
 }
 
-/** What the KI says, "H8 99.1, G10 .4" in hundredths and the most first, as advice: the first of them, or the move that the engine has put in its place. What
- * it hardly thinks of among all that is `open` is not named there. */
-function adviceOf(text, open = [], by = 'ki', instead = null) {
+/** What the KI says, "H8 92.5, SU 7" in hundredths and the most first, as advice: the first of them, or the card that was counted out `instead`. What it hardly
+ * thinks of among all that is `open` is not named there. */
+function adviceOf(text, open = [], instead = null) {
   const named = text.split(', ').map(one => one.split(' ')).map(([word, hundredths]) => ({ move: moveOf(word), part: Number(hundredths) / 100 }));
   const shares = [...named, ...open.filter(move => !named.some(share => share.move === move)).map(move => ({ move, part: 0 }))];
-  return { move: instead ? moveOf(instead) : shares[0].move, shares, by, alone: shares[0].move };
+  return { move: instead ? moveOf(instead) : shares[0].move, shares, by: instead ? 'counted' : 'ki', alone: shares[0].move };
 }
 const partOf = ({ shares }, move) => shares.find(share => share.move === move)?.part ?? 0;
 /** Another move is far off if the KI gave it under 5 in 100 and its own 60 or more. */
 const likeOf = (move, advice) => (move === advice.move ? 'same' : advice.by === 'ki' && partOf(advice, move) < .05 && partOf(advice, advice.move) >= .6 ? 'far' : 'other');
 
-/** A deal by its number, your seat, the hands by place, its record, and what was `found` of each of your decisions: what the KI `says`, and what the engine puts
- * `instead`, for which reason it does (`by`); whether the KI `errs` too often there; which `game` it would name, if it says yes; and what the cards come to with
- * `open` hands, in Augen or as "all" tricks. */
+/** A deal by its number, your seat, the hands by place, its record, and what was `found` of each of your decisions: what the KI `says`, and nothing where you name
+ * a game with a hand on which it would have passed; the card that was counted out `instead`; which `game` it would name, if it says yes; and what the cards come
+ * to with `open` hands, in Augen or as "all" tricks. */
 function reviewed({ deal, seat, hands, record, found }) {
   const dealt = hands.map(cards), moves = record.split(' ').map(moveOf), decisions = [], { over, all, bill } = through({ seat, dealt, moves }, step => decisions.push(step));
   const isYours = bill?.side.includes(0), reachedOf = text => text.split(', ').map(one => one.split(' ')).map(([card, comes]) => {
@@ -139,11 +139,11 @@ function reviewed({ deal, seat, hands, record, found }) {
     return { card: moveOf(card), points, all, none: false, paid: billOf(over, isYours ? points : 120 - points, isYours ? tricks : 8 - tricks, dealt, []).paid[0] };
   });
   const steps = decisions.map((step, n) => {
-    const { says, by, instead, game: names = null, errs = false, open = null } = found[n], advice = adviceOf(says, step.open, by, instead), game = names && advice.move === YES ? adviceOf(names) : null, like = errs ? 'weak' : likeOf(step.move, advice);
+    const { says = null, instead = null, game: names = null, open = null } = found[n], advice = says && adviceOf(says, step.open, instead), game = names && adviceOf(names), like = advice ? likeOf(step.move, advice) : 'passed';
     // Where nobody names a game your hand is told as in a Rufspiel.
-    const named = over.declarer === 0 || step.view.game ? over.game : gameOf(game ? game.move - NAME : 0), isKnown = like !== 'weak';
+    const named = over.declarer === 0 || step.view.game ? over.game : gameOf(game ? game.move - NAME : 0);
     return {
-      ...step, after: step.trick === null ? null : all[step.trick], asking: false, like, advice: isKnown ? advice : null, game: isKnown ? game : null, hidesSau: false,
+      ...step, after: step.trick === null ? null : all[step.trick], asking: false, like, advice, game,
       counts: decisions.length === 1 || !(step.move === NO && like === 'same' && partOf(advice, NO) >= .99), hand: step.kind === 'card' ? null : { game: named, strength: handIn(named, step.view.hand.map(nameOf)) },
       counting: false, reached: open && reachedOf(open),
     };
@@ -158,32 +158,31 @@ export const TWELVE = reviewed({
   deal: 12, seat: 3, hands: ['EO HO GU SU H10 H8 G10 S9', 'GO SO EU HU H9 E10 E7 G8', 'H7 HK EA E8 GA G7 SK S7', 'HA EK E9 GK G9 SA S10 S8'],
   record: 'spiele nein nein nein G nein nein nein kontra nein nein nein nein GO nein nein nein nein H7 HA EO G10 G8 GA G9 HK S10 HO H9 S9 HU SK S8 EU EA E9 H8 SO G7 EK SU E10 E8 SA H10 GU E7 S7 GK',
   found: [
-    { says: 'nein 99.9, spiele .1', game: 'H-Solo 100' },
+    { says: 'nein 100' },
     { says: 'kontra 100' },
-    { says: 'EO 96.5, H8 3.5', open: 'EO 67, HO 50, GU 58, SU 58, H10 50, H8 60' },
-    { says: 'H8 99.1, G10 .4, S9 .3, SU .2', open: 'HO 64, GU 61, SU 61, H10 53, H8 61, G10 67, S9 65' },
-    { says: 'GU 56.9, H10 35.1, SU 7.4, H8 .4, HO .2', open: 'HO 69, GU 66, SU 66, H10 58, H8 52' },
-    { says: 'H8 99.9', open: 'GU 69, SU 69, H10 61, H8 69, S9 69' },
-    { says: 'H8 45.2, SU 40.1, GU 13.8, H10 .9', open: 'GU 71, SU 71, H10 63, H8 71' },
-    { says: 'SU 96.7, GU 2.7, H10 .6', open: 'GU 71, SU 71, H10 63' },
-    { says: 'H10 93.3, GU 6.7', open: 'GU 71, H10 71' },
+    { says: 'EO 97.9, H8 2.1', open: 'EO 67, HO 50, GU 58, SU 58, H10 50, H8 60' },
+    { says: 'H8 92.5, SU 7, GU .5', open: 'HO 64, GU 61, SU 61, H10 53, H8 61, G10 67, S9 65' },
+    { says: 'SU 39.1, HO 33.3, GU 27.6', open: 'HO 69, GU 66, SU 66, H10 58, H8 52' },
+    { says: 'H8 89.1, GU 10.8, SU .1', open: 'GU 69, SU 69, H10 61, H8 69, S9 69' },
+    { says: 'H8 97.6, SU 2, GU .4', open: 'GU 71, SU 71, H10 63, H8 71' },
+    { says: 'SU 99.7, GU .3', open: 'GU 71, SU 71, H10 63' },
+    { says: 'H10 100', open: 'GU 71, H10 71' },
   ],
 });
 
-/** You play with the Gras-Sau, which Toni has, and win. The KI too would have called her, though you have fewer cards of Schellen, and would have taken the
- * fourth trick from him: in both it errs too often. */
-export const ERRS = reviewed({
+/** You play with the Gras-Sau, which Toni has, and win. In the fifth trick and in the sixth another card than the KI's own first choice was counted out. */
+export const RECKONED = reviewed({
   deal: 14, seat: 1, hands: ['EO EU SU HK H7 G10 G8 S8', 'HO HA H10 E10 EK E9 SA S10', 'GO GU EA E8 E7 G9 G7 SK', 'SO HU H9 H8 GA GK S9 S7'],
   record: 'nein spiele nein nein G nein nein nein nein H9 nein nein nein nein H7 H10 GU G9 GA G8 HA SA SK S7 S8 E9 EA HU SU H8 EO HO GO G10 S10 G7 GK EU EK E8 SO S9 HK E10 E7',
   found: [
-    { says: 'spiele 100', game: 'G 88.8, S 11.2' },
-    { says: 'G 88.8, S 11.2', errs: true },
-    { says: 'HK 52.2, H7 43.5, SU 3.8, EU .5', open: 'EO 70, EU 54, SU 55, HK 53, H7 55' },
-    { says: 'G8 98.7, G10 1.3', open: 'G10 45, G8 55' },
-    { says: 'EU 99.6, G10 .3, SU .1', errs: true, open: 'EO 63, EU 71, SU 71, HK 71, G10 71' },
-    { says: 'HK 95.3, EU 4.7', by: 'counted', instead: 'EO', open: 'EO 71, EU 63, HK 61' },
-    { says: 'G10 74.7, HK 15.7, EU 9.6', by: 'counted', instead: 'EU', open: 'EU 71, HK 71, G10 71' },
-    { says: 'EU 98.9, HK 1.1', open: 'EU 71, HK 71' },
+    { says: 'spiele 100', game: 'G 90.6, S 9.4' },
+    { says: 'G 90.6, S 9.4' },
+    { says: 'EO 58.6, H7 41, SU .2, EU .1', open: 'EO 70, EU 54, SU 55, HK 53, H7 55' },
+    { says: 'G8 98, G10 2', open: 'G10 45, G8 55' },
+    { says: 'G10 100', open: 'EO 63, EU 71, SU 71, HK 71, G10 71' },
+    { says: 'EU 99.5, EO .5', instead: 'EO', open: 'EO 71, EU 63, HK 61' },
+    { says: 'HK 44.8, EU 28.6, G10 26.7', instead: 'EU', open: 'EU 71, HK 71, G10 71' },
+    { says: 'EU 98.4, HK 1.6', open: 'EU 71, HK 71' },
   ],
 });
 
@@ -192,14 +191,14 @@ export const TOUT = reviewed({
   deal: 15, seat: 0, hands: ['EO GO HO SO HA H10 SA S10', 'EU GU HK EA E10 GA G10 SK', 'HU H9 H8 EK E9 GK G9 G8', 'SU H7 E8 E7 G7 S9 S8 S7'],
   record: 'spiele nein nein nein H-Solo-Tout nein nein nein nein EO nein nein nein nein HK H8 H7 SA SK H9 S7 EK E8 HA E10 GO GU HU SU HO EU G8 S8 SO G10 G9 G7 H10 GA GK E7 S10 EA E9 S9',
   found: [
-    { says: 'spiele 100', game: 'S-Solo 99.7, H-Solo .3' },
-    { says: 'S-Solo 99.7, H-Solo .3' },
-    { says: 'SO 79.8, HO 11.6, EO 7.3, GO 1.2', open: 'EO all, GO all, HO all, SO all, HA 87, H10 88, SA 103, S10 104' },
-    { says: 'HO 76.6, SO 23.4', open: 'GO all, HO all, SO all, HA 89, H10 90, SA 103, S10 104' },
-    { says: 'H10 52.8, HA 40.8, HO 4, SO 2.3, S10 .1', open: 'GO 105, HO 105, SO 105, HA 105, H10 105, S10 80' },
-    { says: 'SO 75.4, HO 24.4, GO .2', open: 'GO 105, HO 105, SO 105, H10 89, S10 82' },
-    { says: 'SO 99, HO 1', open: 'HO 105, SO 105, H10 89, S10 89' },
-    { says: 'SO 83.3, S10 16.7', open: 'SO 105, H10 105, S10 105' },
+    { says: 'spiele 100', game: 'H-Solo 94, S-Solo 6' },
+    { says: 'H-Solo 94, S-Solo 6' },
+    { says: 'SO 88.9, HO 8.8, GO 2.3', open: 'EO all, GO all, HO all, SO all, HA 87, H10 88, SA 103, S10 104' },
+    { says: 'HO 94.9, GO 3.3, SO 1.8', open: 'GO all, HO all, SO all, HA 89, H10 90, SA 103, S10 104' },
+    { says: 'H10 78.8, HA 21.2', open: 'GO 105, HO 105, SO 105, HA 105, H10 105, S10 80' },
+    { says: 'HO 99.8, GO .2', open: 'GO 105, HO 105, SO 105, H10 89, S10 82' },
+    { says: 'HO 99.5, SO .5', open: 'HO 105, SO 105, H10 89, S10 89' },
+    { says: 'SO 100', open: 'SO 105, H10 105, S10 105' },
     { says: 'S10 100', open: 'H10 105, S10 105' },
   ],
 });
@@ -209,31 +208,31 @@ export const LOST = reviewed({
   deal: 16, seat: 3, hands: ['EO SO EU HU S10 S8 EA E8', 'HO GU S7 E10 EK GK G8 G7', 'GO SK E9 E7 GA HK H9 H8', 'SU SA S9 G10 G9 HA H10 H7'],
   record: 'nein nein nein spiele S-Solo nein nein nein nein G8 nein nein nein nein GA G9 S10 S8 GU SK SA G7 E7 G10 EO EA E10 E9 SU HA SO HO HK EK H8 S9 E8 H10 HU GK H9 EU S7 GO H7',
   found: [
-    { says: 'spiele 100', game: 'S-Solo 99.6, S .4' },
-    { says: 'S-Solo 99.6, S .4' },
-    { says: 'S10 99.4, S8 .6', open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
-    { says: 'EO 99.3, EU .4, HU .2', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
-    { says: 'EU 69.6, SO 16.9, HU 11.5, E8 2, EO .1', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
-    { says: 'EU 65.4, HU 33.3, SO 1.3', open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
-    { says: 'SO 69.3, HU 17.5, EU 12.3, E8 .9', open: 'SO 36, EU 37, HU 37, E8 37' },
-    { says: 'HU 74.6, EU 25.4', open: 'EU 46, HU 46' },
+    { says: 'spiele 100', game: 'S-Solo 100' },
+    { says: 'S-Solo 100' },
+    { says: 'S10 99.8, S8 .2', open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
+    { says: 'EO 99.7, EU .3', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
+    { says: 'HU 89.8, E8 9.7, SO .3, EU .2', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
+    { says: 'EU 96.8, HU 3.1', open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
+    { says: 'HU 94, EU 6', open: 'SO 36, EU 37, HU 37, E8 37' },
+    { says: 'HU 95.3, EU 4.7', open: 'EU 46, HU 46' },
   ],
 });
 
-/** You play a Wenz, and win it because you take the second trick, which the KI would have left to the others. */
+/** You play a Wenz with a hand on which the KI would have passed, and win it because you take the second trick, which it would have left to the others. */
 export const SAVED = reviewed({
   deal: 17, seat: 2, hands: ['EU EA E9 GA H7 SA SK S7', 'HU E10 GO HA H10 H9 S10 SO', 'SU EO E8 G10 GK HK S9 S8', 'GU EK E7 G9 G8 G7 HO H8'],
   record: 'nein nein spiele nein Wenz nein nein nein nein S9 nein nein nein nein G9 SK S10 SO S8 E7 SA EU HU SU GU EA E10 EO EK GA GO GK G7 E9 H9 E8 H8 H7 HA HK HO H10 G10 G8 S7',
   found: [
-    { says: 'spiele 50.4, nein 49.6', game: 'Wenz 100' },
-    { says: 'Wenz 100' },
-    { says: 'SK 70.1, S7 29.3, SA .6', open: 'SA 63, SK 43, S7 43' },
-    { says: 'S7 98.5, SA 1.5', open: 'SA 71, S7 48' },
+    { says: 'nein 100' },
+    {},
+    { says: 'SK 100', open: 'SA 63, SK 43, S7 43' },
+    { says: 'S7 92.1, SA 7.9', open: 'SA 71, S7 48' },
     { says: 'EU 100', open: 'EU 69, EA 71, E9 28, GA 71, H7 62, S7 20' },
-    { says: 'EA 74.2, GA 24.5, S7 1.3', open: 'EA 69, E9 36, GA 69, H7 60, S7 69' },
-    { says: 'GA 99.6, S7 .3, E9 .1', open: 'E9 82, GA 82, H7 64, S7 82' },
-    { says: 'E9 73.6, S7 26.4', open: 'E9 82, H7 68, S7 82' },
-    { says: 'S7 97.2, H7 2.8', open: 'H7 68, S7 82' },
+    { says: 'EA 97.8, S7 1.7, GA .5', open: 'EA 69, E9 36, GA 69, H7 60, S7 69' },
+    { says: 'GA 99.2, S7 .7, E9 .1', open: 'E9 82, GA 82, H7 64, S7 82' },
+    { says: 'S7 99.3, E9 .7', open: 'E9 82, H7 68, S7 82' },
+    { says: 'S7 100', open: 'H7 68, S7 82' },
   ],
 });
 
@@ -242,10 +241,10 @@ export const THROWN = reviewed({
   deal: 13, seat: 2, hands: ['EO HO GU SU H10 H8 G10 S9', 'HK H7 EA E8 GA G7 SK S7', 'GO SO EU HU H9 E10 E7 G8', 'HA EK E9 GK G9 SA S10 S8'], record: 'nein nein nein nein',
   found: [{ says: 'spiele 100', game: 'G 100' }],
 });
-/** Another one, with a hand that the engine finds too thin. */
-export const THIN = reviewed({
-  deal: 21, seat: 2, hands: ['GU HA H10 H8 G10 GK SK S9', 'GO HO H7 E10 E9 G8 G7 SA', 'SO HU SU HK E8 E7 GA S8', 'EO EU H9 EA EK G9 S10 S7'], record: 'nein nein nein nein',
-  found: [{ says: 'spiele 88.9, nein 11.1', by: 'thin', instead: 'nein', game: 'G 81.1, S 18.9' }],
+/** Another one, in which the KI would have passed as well. */
+export const AGREED = reviewed({
+  deal: 21, seat: 0, hands: ['SO HU SU HK E8 E7 GA S8', 'EO EU H9 EA EK G9 S10 S7', 'GU HA H10 H8 G10 GK SK S9', 'GO HO H7 E10 E9 G8 G7 SA'], record: 'nein nein nein nein',
+  found: [{ says: 'nein 100' }],
 });
 
 /** The lost Solo once more, with a Kontra of Resi's. How sure the KI is of your words is made up here, or some of them would not stand in the strip. */
@@ -253,16 +252,16 @@ export const LONG = reviewed({
   deal: 20, seat: 3, hands: ['EO SO EU HU S10 S8 EA E8', 'HO GU S7 E10 EK GK G8 G7', 'GO SK E9 E7 GA HK H9 H8', 'SU SA S9 G10 G9 HA H10 H7'],
   record: 'nein nein nein spiele S-Solo kontra nein nein nein nein nein G8 nein nein nein nein GA G9 S10 S8 GU SK SA G7 E7 G10 EO EA E10 E9 SU HA SO HO HK EK H8 S9 E8 H10 HU GK H9 EU S7 GO H7',
   found: [
-    { says: 'spiele 96, nein 4', game: 'S-Solo 99.6, S .4' },
+    { says: 'spiele 96, nein 4', game: 'S-Solo 100' },
     { says: 'S-Solo 58, S-Solo-Tout 21, S 13, Wenz 8' },
     { says: 'kontra 98.8, nein 1.2' },
     { says: 'nein 92, S-Solo-Tout 8' },
     { says: 'nein 86, kontra 14' },
-    { says: 'S10 99.4, S8 .6', open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
-    { says: 'EO 99.3, EU .4, HU .2', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
-    { says: 'EU 69.6, SO 16.9, HU 11.5, E8 2, EO .1', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
-    { says: 'EU 65.4, HU 33.3, SO 1.3', open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
-    { says: 'SO 69.3, HU 17.5, EU 12.3, E8 .9', open: 'SO 36, EU 37, HU 37, E8 37' },
-    { says: 'HU 74.6, EU 25.4', open: 'EU 46, HU 46' },
+    { says: 'S10 100', open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
+    { says: 'EO 94.2, EU 5.1, HU .6, S8 .1', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
+    { says: 'HU 96.6, SO 2.9, EU .5', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
+    { says: 'EU 93.9, HU 5.4, EA .7', open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
+    { says: 'HU 72.1, EU 27.7, SO .2', open: 'SO 36, EU 37, HU 37, E8 37' },
+    { says: 'HU 87.7, EU 12.3', open: 'EU 46, HU 46' },
   ],
 });

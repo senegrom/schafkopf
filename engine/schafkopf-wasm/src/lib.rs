@@ -69,6 +69,11 @@ impl Deal {
         js(&self.0.if_yes())
     }
 
+    #[wasm_bindgen(js_name = isThin)]
+    pub fn is_thin(&self) -> bool {
+        self.0.is_thin()
+    }
+
     #[wasm_bindgen(js_name = beforeYes)]
     pub fn before_yes(&self) -> Result<JsValue, JsError> {
         js(&self.0.before_yes())
@@ -82,8 +87,12 @@ impl Deal {
         js(&told(self.0.strength(whole(game)?))?)
     }
 
-    pub fn counted(&self, action: f64) -> Result<usize, JsError> {
-        Ok(self.0.counted(whole(action)?))
+    pub fn counted(&self, order: JsValue) -> Result<usize, JsError> {
+        told(self.0.counted(&from_value::<Vec<usize>>(order)?))
+    }
+
+    pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
+        Ok(self.0.corrected(whole(action)?))
     }
 }
 

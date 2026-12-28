@@ -95,7 +95,8 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
     for (let move = 0; move <= 58; move++) if (deal.why(move)) keep('Why', deal.why(move));
     for (let card = 0; card < 32; card++) if (deal.facts(card)) keep('Facts', deal.facts(card));
     const yes = deal.ifYes();
-    if (yes) assert.deepEqual(Object.entries(yes).map(([key, value]) => [key, value.constructor.name]), [['planes', 'Uint8Array'], ['mask', 'Uint8Array'], ['thin', 'Boolean']]);
+    if (yes) assert.deepEqual(Object.entries(yes).map(([key, value]) => [key, value.constructor.name]), [['planes', 'Uint8Array'], ['mask', 'Uint8Array']]);
+    assert.equal(typeof deal.isThin(), 'boolean');
   };
   for (let seat = 0; seat < 8; seat++) {
     const rules = seat < 4 ? RULES : { ...RULES, klopfen: true, farbwenz: true, geier: true };
@@ -136,7 +137,7 @@ test('what cannot be is an Error, and the engine plays on', () => {
     () => Deal.restore(RULES, 0, cards.slice(1), []), () => Deal.restore(RULES, 0, [...cards.slice(1), 32], []), () => Deal.restore(RULES, 0, null, []),
     () => Deal.restore(RULES, 0, cards, [99]), () => Deal.restore(RULES, 0, cards, [null]), () => Deal.restore(RULES, 0, cards, [YES, 1.5]),
     () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23), () => deal.strength(23), () => deal.strength(undefined),
-    () => deal.facts(undefined), () => deal.facts(-1),
+    () => deal.facts(undefined), () => deal.facts(-1), () => deal.counted([]), () => deal.counted(undefined), () => deal.counted([-1]), () => deal.corrected(undefined),
   ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
   assert.deepEqual(deal.view(), before);
   deal.play(YES);
@@ -156,20 +157,28 @@ test('the network is asked with the cards and the open moves of whoever is next'
 test('whoever could say that he plays is asked ahead for his game, and told where his hand is too thin; and in the last tricks the engine counts', () => {
   // The first to speak has H9 H8 H7 and nothing beside them, the second EO GO HO GU HA H10 HK and could play anything.
   const hands = cards('H9 H8 H7 E8 GK G8 S10 S7 EO GO HO GU HA H10 HK E7 EU HU SU SO EA GA SA E9 E10 EK G10 G9 G7 SK S9 S8');
-  const deal = Deal.restore(RULES, 2, hands, []), { planes, mask, thin } = deal.ifYes();
+  const deal = Deal.restore(RULES, 2, hands, []), { planes, mask } = deal.ifYes();
   assert.deepEqual([[...planes.keys()].filter(at => at < 32 && planes[at]), [...mask.keys()].filter(move => mask[move])],
     [hands.slice(0, 8).toSorted((a, b) => a - b), [34, 35, 36, 37, 43, 44, 45, 46, 47, 53, 54, 55, 56]]);
-  assert.equal(thin, true);
+  assert.equal(deal.isThin(), true);
   deal.play(NO);
-  assert.equal(deal.ifYes().thin, false, 'a good hand');
+  assert.equal(deal.isThin(), false, 'a good hand');
   deal.play(NO); deal.play(NO);
-  assert.equal(deal.ifYes().thin, true, 'the last one has no trump at all');
+  assert.equal(deal.isThin(), true, 'the last one has no trump at all');
   deal.play(YES);
-  assert.equal(deal.ifYes(), null, 'he has said it');
+  assert.deepEqual([deal.ifYes(), deal.isThin()], [null, false], 'he has said it');
   deal.free();
   // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out: a network leads the G10 and loses it.
   const wenz = 'GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7', first = [NO, YES, NO, NO, 37, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO];
   const lost = Deal.restore(RULES, 0, cards(wenz), [...first, ...cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8')]);
-  assert.deepEqual([...cards('G10 G7 EU'), NO, YES, 99].map(move => lost.counted(move)), [...cards('EU EU EU'), NO, YES, 99]);
+  const [ten, seven, unter] = cards('G10 G7 EU');
+  assert.deepEqual([ten, seven, unter, NO, YES, 99].map(move => lost.corrected(move)), [unter, unter, unter, NO, YES, 99]);
+  assert.deepEqual([[ten, seven, unter], [seven, unter, ten], [unter, ten, seven], [NO, ten], [YES], [99, unter]].map(order => lost.counted(order)), [unter, unter, unter, NO, YES, 99]);
   lost.free();
+  // The first trick goes to whoever plays, and the last one could give him the Zehn: where nothing is counted yet the first of the order stands, and only the
+  // rules of thumb would have it otherwise.
+  const seed = 9_000_000_000_170, early = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), [zehn, koenig] = cards('S10 SK');
+  for (const move of [YES, NO, NO, NO, 34, NO, KONTRA, NO, NO, NO, NO, ...cards('SA'), NO, NO, NO, NO, ...cards('S7 E7')]) early.play(move);
+  assert.deepEqual([early.counted([zehn, koenig]), early.corrected(zehn)], [zehn, koenig]);
+  early.free();
 });

@@ -22,7 +22,7 @@ const LEAST = .01, LISTED = 4;
 /** `asked` is the card that you ask about in place of the one you played.
  * @param {Reviewed} review @param {number | null} asked @param {NetworkStatus} network @returns {Past} */
 export function pastOf({ kept, over, bill, steps, on, earlier, later }, asked, network) {
-  const step = on === null ? null : steps[on], judged = steps.filter(({ counts, like }) => counts && like !== null && like !== 'weak');
+  const step = on === null ? null : steps[on], judged = steps.filter(({ counts, like }) => counts && like !== null && like !== 'passed');
   const whole = {
     title: reviewOf(kept.deal), played: over.game && over.declarer !== null ? plays(over.declarer, over.game) : THROWN, stake: over.stake > 1 ? times(over.stake) : '',
     count: asTheKi(kept.deal, judged.filter(({ like }) => like === 'same').length, judged.length), earlier, later, loads: steps.some(({ like }) => like === null) ? loads(network) : '',
@@ -33,7 +33,7 @@ export function pastOf({ kept, over, bill, steps, on, earlier, later }, asked, n
   const { view, open, move, facts } = step, card = isCard && asked !== null && facts[asked] ? asked : move, [before, after] = wonIn(step) ?? [null, null], [had, took] = hadBy(step, bill, isTout);
   return {
     ...whole,
-    columns: shown.map(one => ({ step: steps.indexOf(one), words: column(one), mark: one.asking ? 'asked' : one.like === 'weak' ? null : one.like, won: wonIn(one) })), at,
+    columns: shown.map(one => ({ step: steps.indexOf(one), words: column(one), mark: one.asking ? 'asked' : one.like === 'passed' ? null : one.like, won: wonIn(one) })), at,
     spoken: stepSpoken({ ...step, move: wordsOf(move, step), before, after, nth: at + 1, steps: shown.length }),
     trumps: view.trumps, had, took, others: othersOf(step, over),
     hand: view.hand.map(one => ({ card: one, open: isCard && open.includes(one), closed: isCard && !open.includes(one), played: one === move, asked: isCard && one === card, flag: flags[one] ?? null })), gap: view.gap,
@@ -41,9 +41,9 @@ export function pastOf({ kept, over, bill, steps, on, earlier, later }, asked, n
   };
 }
 
-/** What is on the button that brings the KI: it did not come, or nobody has wanted it yet, and then so much has to be loaded.
+/** What is on the button that brings the KI: it did not come, or it is on offer for what it costs.
  * @param {NetworkStatus} network */
-const loads = ({ state, size }) => (state === 'failed' ? TRY_AGAIN : state === 'off' && size ? loadKi(size) : '');
+const loads = ({ state, size }) => (state === 'failed' ? TRY_AGAIN : size ? loadKi(size) : '');
 
 /** Whether your side would have won with open cards, from before your card on and from after it; null for a word, of which that is not known.
  * @param {Judged} step @returns {import('./types.ts').Column['won']} */
@@ -75,7 +75,7 @@ function othersOf({ view, hands, after }, over) {
   });
 }
 
-/** What the KI thinks of each move, as at the table but always with its numbers. Where the engine has decided for it there are none.
+/** What the KI thinks of each move, as at the table but always with its numbers. Where a card was counted out there are none.
  * @param {Judged} step @returns {Record<number, Flag>} */
 function flagsOf({ advice }) {
   /** @type {Record<number, Flag>} */
@@ -110,7 +110,7 @@ function saidOf(step, card, network, isTout) {
   const known = (/** @type {string} */ words) => ({ about: '', words, known: true }), waits = (/** @type {string} */ words) => ({ about: '', words, known: false });
   const own = isCard ? cardsDo({ card, facts: facts[card] }, other === null ? null : { card: other, facts: facts[other] }, view.trick?.best ?? null) : hand ? [yourHand(hand.strength, hand.game)] : [];
   const says = own.map(words => { const end = words.indexOf(': ') + 1; return { about: words.slice(0, end), words: words.slice(end).trim(), known: true }; });
-  if (like) says.push(known([kiSays(card !== move && like !== 'weak' ? 'other' : like, advice?.by ?? 'ki', wordsOf(advice?.move ?? move, step), isCard, hand?.strength.trumps), likedBy(step)].filter(Boolean).join(' ')));
+  if (like) says.push(known([kiSays(card === move ? like : 'other', advice?.by ?? 'ki', wordsOf(advice?.move ?? move, step), isCard), likedBy(step)].filter(Boolean).join(' ')));
   else if (network.state === 'loading') says.push(waits(noTip({ missing: 'loading', part: network.part })));
   else says.push(asking ? waits(KI_ASKED) : known(WITHOUT_KI));
   if (reached) says.push(known(opened(reached, card, other, { isTout, isPlayed: card === move })));
@@ -119,8 +119,8 @@ function saidOf(step, card, network, isTout) {
 }
 
 /** Which game it would have been, where the KI would have played and you did not. @param {Judged} step */
-function likedBy({ move, advice, game, hidesSau }) {
-  return advice?.move === PLAY && move !== PLAY && game ? likes(gameOf(game.move - NAME), hidesSau) : '';
+function likedBy({ move, advice, game }) {
+  return advice?.move === PLAY && move !== PLAY && game ? likes(gameOf(game.move - NAME)) : '';
 }
 
 /** @param {NonNullable<Judged['reached']>} reached @param {number} card @param {number | null} other @param {{ isTout: boolean, isPlayed: boolean }} how */

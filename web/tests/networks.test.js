@@ -1,0 +1,290 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { wasCutOff } from '../src/lib/heavy-start.js';
+import { Networks } from '../src/lib/networks.js';
+import { helped, opponents, strong } from '../src/lib/players.js';
+import { cacheStorage } from './fixtures/cache-storage.js';
+import { clockFor, settled } from './fixtures/clock.js';
+import { Deal } from './fixtures/engine.js';
+import { chance, sitDown } from './fixtures/evening.js';
+import { MadeUpWorker } from './fixtures/made-up-worker.js';
+import { browser } from './fixtures/storage.js';
+
+const base = 'https://test.invalid/schafkopf/', CACHE = 'schafkopf-network-v1:/schafkopf/', NOTE = `${base}__network__/played`;
+globalThis.document ??= { baseURI: base };
+const ON_ITS_WAY = { loads: [{ loading: .5 }] }, GETS_READY = { loads: [{ loading: 1 }] }, DOES_NOT_COME = { loads: [{ failed: 'it was not loaded' }] };
+
+/** The networks of a page with these settings, in the browser that `site` is. `plans` says for each network how its workers are, one after another: at first ready at once. */
+function page(t, { opponent = 'klein', tips = 'aus', plans = {}, site = browser(), clock = clockFor(t), onChange = () => {} } = {}) {
+  t.mock.method(console, 'warn', () => {});
+  const settings = { opponent, tips }, made = [], left = { network: [...plans.network ?? []], large: [...plans.large ?? []] };
+  class Worker extends MadeUpWorker {
+    /** Whose worker it is it hears with its files. */
+    postMessage(message, transfer) {
+      if (message.files) Object.assign(this, left[message.name].shift());
+      super.postMessage(message, transfer);
+    }
+  }
+  const it = {
+    clock, site, settings, made, isHidden: false,
+    networks: new Networks({ storage: site.window(), base, settings: () => settings, isHidden: () => it.isHidden, onChange: () => onChange(), create: () => { made.push(new Worker()); return made.at(-1); } }),
+    /** The workers that there are, by the names of their networks. */
+    get alive() { return made.filter(({ hasEnded }) => !hasEnded).map(({ name }) => name).toSorted(); },
+    worker: name => made.findLast(worker => worker.name === name),
+    /** How it stands with the network of the opponents, and with that of the tips. */
+    get stands() { return [it.networks.table, it.networks.tips].map(({ state, isGivenUp }) => (isGivenUp ? 'given up' : state)); },
+    async choose(part) {
+      Object.assign(settings, part);
+      it.networks.serve(part.opponent === 'gross' || 'tips' in part && part.tips !== 'aus');
+      await settled();
+    },
+  };
+  return it;
+}
+async function open(t, how) {
+  const it = page(t, how);
+  it.networks.serve();
+  await settled();
+  return it;
+}
+
+test('the opponents have their own network, tips the large one and no other, and there is none that nobody needs', async t => {
+  const it = await open(t);
+  for (const [part, alive, stands, made] of [
+    [{}, ['network'], ['ready', 'off'], 1],
+    [{ tips: 'wunsch' }, ['large', 'network'], ['ready', 'ready'], 2],
+    [{ tips: 'immer' }, ['large', 'network'], ['ready', 'ready'], 2],
+    [{ opponent: 'einfach' }, ['large'], ['off', 'ready'], 2],
+    // Against the strong ones table and tips have one and the same, which is there already.
+    [{ opponent: 'gross' }, ['large'], ['ready', 'ready'], 2],
+    [{ tips: 'aus' }, ['large'], ['ready', 'off'], 2],
+    [{ tips: 'wunsch' }, ['large'], ['ready', 'ready'], 2],
+    [{ opponent: 'klein' }, ['large', 'network'], ['ready', 'ready'], 3],
+    [{ tips: 'aus' }, ['network'], ['ready', 'off'], 3],
+    [{ opponent: 'einfach' }, [], ['off', 'off'], 3],
+    [{ tips: 'immer' }, ['large'], ['off', 'ready'], 4],
+  ]) {
+    await it.choose(part);
+    assert.deepEqual([it.alive, it.stands, it.made.length], [alive, stands, made], JSON.stringify(it.settings));
+  }
+  it.networks.stop();
+  assert.deepEqual([it.alive, it.clock.timers], [[], 0]);
+});
+
+test('the table goes first: the large network begins once the small one is there or does not come, and until then it is on its way for the tips', async t => {
+  for (const [ends, table] of [[{ ready: true }, 'ready'], [{ failed: 'it was not loaded' }, 'failed']]) {
+    const it = await open(t, { tips: 'immer', plans: { network: [ON_ITS_WAY], large: [ON_ITS_WAY] } });
+    assert.deepEqual([it.made.map(({ name }) => name), it.stands, it.networks.tips.part], [['network'], ['loading', 'loading'], 0]);
+    it.worker('network').say(ends);
+    await settled();
+    assert.deepEqual([it.made.map(({ name }) => name), it.stands, it.networks.tips.part], [['network', 'large'], [table, 'loading'], .5]);
+    it.networks.stop();
+    t.mock.restoreAll();
+  }
+  // Whoever wants no tips any more before that has none loaded, and one that is on its way does not wait for a small one that comes later.
+  const it = await open(t, { tips: 'wunsch', plans: { network: [ON_ITS_WAY, ON_ITS_WAY], large: [ON_ITS_WAY] } });
+  await it.choose({ tips: 'aus' });
+  it.worker('network').say({ ready: true });
+  await settled();
+  assert.deepEqual([it.alive, it.stands], [['network'], ['ready', 'off']]);
+  await it.choose({ opponent: 'einfach' });
+  await it.choose({ tips: 'wunsch' });
+  await it.choose({ opponent: 'klein' });
+  assert.deepEqual([it.alive, it.stands, it.networks.tips.part, it.made.length], [['large', 'network'], ['loading', 'loading'], .5, 3]);
+  it.networks.stop();
+});
+
+test('what becomes of one network is nothing to the other: it fails, stands still, or is let go of', async t => {
+  const it = await open(t, { tips: 'immer', plans: { network: [{}, {}], large: [DOES_NOT_COME, ON_ITS_WAY, {}] } });
+  assert.deepEqual(it.stands, ['ready', 'failed']);
+  const small = it.worker('network');
+  // The connection comes back, and then nothing more is heard.
+  it.networks.retry();
+  await settled();
+  assert.deepEqual(it.stands, ['ready', 'loading']);
+  it.clock.pass(91000);
+  assert.deepEqual([it.stands, small.hasEnded], [['ready', 'failed'], false]);
+  it.networks.retry();
+  await settled();
+  assert.deepEqual([it.stands, it.worker('network') === small], [['ready', 'ready'], true]);
+  const large = it.worker('large');
+  small.onerror({ message: 'the script is gone' });
+  assert.deepEqual([it.stands, large.hasEnded], [['failed', 'ready'], false]);
+  it.networks.retry();
+  await settled();
+  assert.deepEqual([it.stands, it.worker('large') === large], [['ready', 'ready'], true]);
+  // As both have failed the table's is tried first again.
+  for (const worker of [it.worker('network'), large]) worker.onerror({ message: 'the script is gone' });
+  it.networks.retry();
+  assert.deepEqual(it.stands, ['loading', 'loading']);
+  assert.equal(it.alive.length, 1);
+  await settled();
+  assert.deepEqual([it.alive, it.stands], [['large', 'network'], ['ready', 'ready']]);
+  it.networks.stop();
+});
+
+test('as the large network gets ready that is marked, for the opponents or for tips; a page that was closed over it does not load it again by itself, and whoever chooses one of them does', async t => {
+  for (const needs of [{ opponent: 'gross' }, { tips: 'wunsch' }, { opponent: 'einfach', tips: 'immer' }]) for (const again of [{ opponent: 'gross' }, { tips: 'immer' }]) {
+    const site = browser(), plans = { large: [GETS_READY] }, first = await open(t, { ...needs, site, plans }), how = JSON.stringify([needs, again]);
+    assert.equal(wasCutOff(site.window()), true, how);
+    // The page is closed here without a word, and opened again; and once more after that, though somebody has been away meanwhile.
+    for (const worker of first.made) worker.terminate();
+    for (let start = 0; start < 2; start++) {
+      const next = await open(t, { ...needs, site });
+      next.isHidden = true; next.networks.seen();
+      next.isHidden = false; next.networks.seen(); next.networks.retry();
+      await settled();
+      assert.deepEqual([next.alive, next.stands[1]], [needs.opponent ? [] : ['network'], needs.tips ? 'given up' : 'off'], `${how}: the table has its own all the same`);
+      assert.deepEqual([wasCutOff(site.window()), next.networks.table.isGivenUp], [true, needs.opponent === 'gross' ? true : undefined]);
+      // What has nothing to do with it does not bring it back.
+      if (needs.opponent !== 'gross') { await next.choose({ opponent: 'klein' }); assert.deepEqual([next.stands, next.alive], [['ready', 'given up'], ['network']]); }
+      next.networks.stop();
+    }
+    const last = await open(t, { ...needs, site });
+    await last.choose(again);
+    assert.deepEqual([last.alive.includes('large'), last.stands.includes('given up'), last.networks.large.status.state, wasCutOff(site.window())], [true, false, 'ready', false], how);
+    last.networks.stop();
+    t.mock.restoreAll();
+  }
+});
+
+test('nothing is marked on a page that nobody sees, nor for the small network, nor once the large one is there, has failed or is let go of', async t => {
+  for (const [name, end, isMarked = false] of [
+    ['it is there', it => it.worker('large').say({ ready: true })], ['it fails', it => it.worker('large').say({ failed: 'no memory' })], ['the page is left', it => it.networks.stop()],
+    ['nobody needs it', it => it.choose({ tips: 'aus' })], ['nobody sees the page', it => { it.isHidden = true; it.networks.seen(); }], ['the small one breaks', it => it.worker('network').onerror({}), true],
+  ]) {
+    const it = await open(t, { tips: 'wunsch', plans: { large: [GETS_READY] } }), marked = () => wasCutOff(it.site.window());
+    assert.equal(marked(), true, name);
+    await end(it);
+    assert.equal(marked(), isMarked, name);
+    if (name === 'nobody sees the page') { it.isHidden = false; it.networks.seen(); assert.equal(marked(), true); }
+    it.networks.stop();
+    t.mock.restoreAll();
+  }
+  const small = await open(t, { plans: { network: [GETS_READY] } });
+  assert.equal(wasCutOff(small.site.window()), false);
+  small.networks.stop();
+});
+
+test('every network that is used here is noted for the service worker, once it is there, and what the version before has noted is understood', async t => {
+  const kept = globalThis.caches = cacheStorage();
+  t.after(() => { delete globalThis.caches; });
+  const noted = async () => { await settled(); return (await (await kept.open(CACHE)).match(NOTE))?.text(); };
+  const it = await open(t, { plans: { network: [ON_ITS_WAY], large: [ON_ITS_WAY, DOES_NOT_COME] } });
+  assert.equal(await noted(), 'network', 'without any the small one is brought along, as ever');
+  it.worker('network').say({ ready: true });
+  await it.choose({ tips: 'wunsch' });
+  assert.equal(await noted(), 'network', 'the large one is on its way');
+  it.worker('large').say({ ready: true });
+  assert.equal(await noted(), 'network large');
+  it.networks.stop();
+  assert.equal(await noted(), 'network large', 'a page that is left needs the same the next time');
+  t.mock.restoreAll();
+  // At the next start one of them does not come. It is as much used as before.
+  const next = await open(t, { tips: 'wunsch', plans: { large: [DOES_NOT_COME] } });
+  assert.deepEqual([next.stands, await noted()], [['ready', 'failed'], 'network large']);
+  for (const [part, wanted] of [[{ opponent: 'einfach' }, 'large'], [{ tips: 'aus' }, 'network'], [{ opponent: 'gross' }, 'large'], [{ tips: 'immer' }, 'large'], [{ opponent: 'klein' }, 'network large'], [{ tips: 'aus' }, 'network']]) {
+    await next.choose(part);
+    assert.equal(await noted(), wanted, JSON.stringify(next.settings));
+  }
+  next.networks.stop();
+  t.mock.restoreAll();
+  // One name alone is what the version before this one has noted.
+  await (await kept.open(CACHE)).put(NOTE, new Response('large'));
+  const old = await open(t, { tips: 'wunsch', plans: { network: [ON_ITS_WAY], large: [ON_ITS_WAY] } });
+  assert.equal(await noted(), 'large');
+  old.worker('network').say({ ready: true });
+  assert.equal(await noted(), 'network large');
+  old.networks.stop();
+});
+
+/** The first open move, where the small network is for the last: so one sees whose word a tip is. */
+const first = open => open.indexOf(1);
+/** An evening against these opponents, in which you say no or play your first card as soon as you may; every move with its time, and every tip. */
+async function evening(t, { opponent, tips, large = {}, during = () => {} }) {
+  t.mock.method(Math, 'random', chance(5));
+  const seen = [], moves = [], gives = { onStatus() {} }, it = page(t, { opponent, tips, plans: { network: [{ ms: 60 }], large: [{ ms: 60, rate: first, ...large }, { rate: first }, { rate: first }] }, onChange: () => gives.onStatus() });
+  Object.defineProperty(gives, 'status', { get: () => it.networks.tips });
+  gives.ratings = (asked, how) => it.networks.large.ratings(asked, how);
+  it.networks.serve();
+  await settled();
+  const player = opponents(() => it.settings.opponent, { gross: strong(it.networks.large), klein: helped(it.networks.small) });
+  const table = await sitDown(it.clock, { players: [null, player, player, player], network: gives, tips, pace: 'flott', random: chance(3), Deal, onTip: tip => { if (tip) seen.push(tip); } });
+  let known = '';
+  for (let ms = 0; ms < 120_000; ms += 20) {
+    const { choices, stage } = table.state;
+    if (stage === 'bill') table.session.next();
+    // You take a second at most for your own, and once a good while, but not over a Kontra: your time for that waits for a tip.
+    const isLost = ms > 2000 && ms < 16_000 && table.state.window === null;
+    if (choices.length && ms % 1000 === 0 && !isLost) table.session.choose(choices.includes(32) ? 32 : choices[0]);
+    during(it, ms);
+    it.clock.pass(20);
+    await settled();
+    const { deal, moves: all } = table.saved, text = JSON.stringify([deal, all]);
+    if (text !== known) moves.push({ at: ms, deal, move: all.at(-1), count: all.length });
+    known = text;
+  }
+  const asked = name => it.made.filter(worker => worker.name === name).flatMap(({ questions }) => questions);
+  table.close();
+  it.networks.stop();
+  // A made-up worker brings its last answer to its end, for nobody.
+  it.clock.pass(6000);
+  assert.equal(it.clock.timers, 0);
+  t.mock.restoreAll();
+  return { moves, seen, small: asked('network').length, large: asked('large') };
+}
+
+for (const opponent of ['klein', 'einfach']) test(`with tips the table plays the same moves at the same times as without, whatever becomes of the large network, and every tip is that one's: ${opponent}`, async t => {
+  const without = await evening(t, { opponent, tips: 'aus' }), states = new Set();
+  assert.ok(without.moves.length > 60 && without.large.length === 0 && (opponent === 'klein' ? without.small > 40 : without.small === 0), `${without.moves.length} moves`);
+  const isAt = at => (it, ms) => { if (ms === at) it.worker('large').onerror({ message: 'the script is gone' }); };
+  for (const [name, large, during, least] of [
+    ['quick', {}, undefined, 20], ['slow', { ms: 600 }, undefined, 5], ['too late', { ms: 5300 }, undefined, 0], ['silent', { rate: () => null }, undefined, 0], ['with errors', { rate: () => new Error('no memory') }, undefined, 0],
+    ['on its way', ON_ITS_WAY, undefined, 0], ['not there', DOES_NOT_COME, undefined, 0], ['gone in the middle', {}, isAt(20_000), 5],
+    ['let go of and brought back', {}, (it, ms) => { if (ms === 20_000 || ms === 30_000) { it.settings.tips = ms === 20_000 ? 'aus' : 'immer'; it.networks.serve(ms === 30_000); } }, 10],
+  ]) {
+    const { moves, seen, small } = await evening(t, { opponent, tips: 'immer', large, during });
+    assert.deepEqual([moves, small], [without.moves, without.small], name);
+    const there = seen.filter(({ state }) => state === 'there');
+    for (const { state, missing } of seen) states.add(`${state} ${missing}`);
+    assert.ok(there.length >= least, `${name}: ${there.length} tips`);
+    // It is for the first open move, and the small one for the last.
+    for (const { advice } of there) assert.equal(advice.alone, Math.min(...advice.shares.map(({ move }) => move)), name);
+  }
+  for (const state of ['there null', 'none loading', 'none failed', 'none late']) assert.ok(states.has(state), `${state} has come up: ${[...states]}`);
+});
+
+test('against the strong opponents one worker has the questions of both, and a tip is what they would do', async t => {
+  const { seen, small, large } = await evening(t, { opponent: 'gross', tips: 'immer' }), there = seen.filter(({ state }) => state === 'there');
+  assert.ok(there.length > 20 && large.length > 60 && small === 0, `${there.length} tips, ${large.length} questions`);
+  for (const { advice } of there) assert.equal(advice.alone, Math.min(...advice.shares.map(({ move }) => move)));
+});
+
+test('in whatever order you choose, networks come, fail and are gone, there is each at most once, none that nobody needs, and no tip without the large one', async t => {
+  const seen = new Set();
+  for (let round = 1; round <= 200; round++) {
+    const random = chance(round), pick = list => list[Math.floor(random() * list.length)], plan = () => Array.from({ length: 12 }, () => pick([{}, ON_ITS_WAY, GETS_READY, DOES_NOT_COME]));
+    const it = await open(t, { opponent: pick(['gross', 'klein', 'einfach']), tips: pick(['aus', 'wunsch', 'immer']), plans: { network: plan(), large: plan() } });
+    for (let step = 0; step < 25; step++) {
+      await pick([
+        () => it.choose({ opponent: pick(['gross', 'klein', 'einfach']) }), () => it.choose({ tips: pick(['aus', 'wunsch', 'immer']) }), () => it.networks.retry(), () => it.clock.pass(pick([1000, 40_000, 100_000])),
+        () => { it.isHidden = !it.isHidden; it.networks.seen(); }, () => it.worker(pick(['network', 'large']))?.say(pick([{ loading: 1 }, { ready: true }, { failed: 'no memory' }])),
+      ])();
+      await settled();
+      const { settings: { opponent, tips }, networks: { small, large } } = it, needed = [...opponent === 'gross' || tips !== 'aus' ? ['large'] : [], ...opponent === 'klein' ? ['network'] : []], how = `round ${round}, step ${step}, ${opponent}, ${tips}`;
+      assert.ok(new Set(it.alive).size === it.alive.length && it.alive.every(name => needed.includes(name)), `${how}: ${it.alive}`);
+      // What is needed is there, on its way or known to have failed; the large one may wait for the small one alone.
+      if (needed.includes('network')) assert.notEqual(small.status.state, 'off', how);
+      if (needed.includes('large') && large.status.state === 'off') assert.ok(small.status.state === 'loading' && [it.networks.table, it.networks.tips].some(({ state }) => state === 'loading'), how);
+      assert.equal(it.networks.tips.state === 'off', tips === 'aus', how);
+      assert.equal(it.networks.tips.state === 'ready', tips !== 'aus' && large.status.state === 'ready', how);
+      if (opponent === 'gross' && tips !== 'aus') assert.equal(it.networks.table.state, it.networks.tips.state, how);
+      assert.equal(wasCutOff(it.site.window()) && !it.isHidden, large.status.state === 'loading' && large.status.part === 1 && !it.isHidden, how);
+      seen.add(it.stands.join());
+    }
+    it.networks.stop();
+    assert.equal(it.clock.timers, 0);
+    t.mock.restoreAll();
+  }
+  assert.ok(seen.size > 12, [...seen].join(' '));
+});

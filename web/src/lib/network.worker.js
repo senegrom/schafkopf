@@ -2,7 +2,7 @@
  * turn it is knows, and which moves are open to him. What comes back is what the network says of all moves, a number each, and minus infinity for a closed
  * one. */
 import * as ort from 'onnxruntime-web/wasm';
-import { keptFiles, notePlayed } from './kept-files.js';
+import { keptFiles } from './kept-files.js';
 import { unpack } from './network-pack.js';
 
 // More threads would need headers that the page's host does not send.
@@ -23,15 +23,13 @@ let last = Promise.resolve();
  * @param {{ files: { network: Network, large: Network, runtime: KeptFile }, name: 'network' | 'large', base: string, loader: string, isAlone?: boolean }} said */
 async function load({ files, name, base, loader, isAlone }) {
   const network = files[name];
-  const [wasm, packed] = await keptFiles([files.runtime, network], base, part => self.postMessage({ loading: part }), isAlone ? Object.values(files) : null,
-    bytes => self.postMessage({ loading: 0, size: Math.ceil(bytes / 1e6) }));
+  const [wasm, packed] = await keptFiles([files.runtime, network], base, part => self.postMessage({ loading: part }), isAlone ? Object.values(files) : null);
   ort.env.wasm.wasmPaths = { mjs: loader };
   ort.env.wasm.wasmBinary = wasm;
   session = await ort.InferenceSession.create(unpack(packed), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   known = network.planes;
   // The first run takes by far the longest, and nobody at the table should wait for it.
   await rate(new Uint8Array(known * CARDS), new Uint8Array(network.moves).fill(1));
-  await notePlayed(name, base);
 }
 
 /** @param {Uint8Array} planes @param {Uint8Array} mask */

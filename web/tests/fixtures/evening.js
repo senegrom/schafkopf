@@ -31,10 +31,11 @@ export function chance(seed) {
 }
 
 /** Opens the page in one window, which may be hidden behind others. `shown` holds every picture and when it came, and `records` what was saved then,
- * which has to be that picture. Session, adviser, reviewer and network are put together as the page does it, and `tips` holds every tip and when it was told;
- * `worse` are the customs that the network breaks to its harm. `review` is what the page was told last of the deal that it looks back at, and `asks` are the
- * questions about it: to `whom`, about which deal, and before which of its moves, or about which step, each with what the page had been told by then. */
-export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', worse = [], network = new MadeUpNetwork(), random = chance(7), onChange = () => {}, onTip = () => {}, onReview = () => {}, rules = RULES, Deal = MadeUpDeal, Review = reviewOf(Deal), isHidden = false } = {}) {
+ * which has to be that picture. Session, adviser, reviewer and network are put together as the page does it: `network` is the one that gives the tips and says of a
+ * deal that is over what it would have done, and `tips` holds every tip and when it was told. `review` is what the page was told last of the deal that it looks back
+ * at, and `asks` are the questions about it: to `whom`, about which deal, and before which of its moves, or about which step, each with what the page had been told by
+ * then. */
+export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', network = new MadeUpNetwork(), random = chance(7), onChange = () => {}, onTip = () => {}, onReview = () => {}, rules = RULES, Deal = MadeUpDeal, Review = reviewOf(Deal), isHidden = false } = {}) {
   const storage = site.window(), shown = [], records = [], told = [], tips = [];
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
@@ -62,7 +63,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     /** Nobody plays here any more. */
     close() { page.session?.dispose(); page.adviser.drop(); page.reviewer.close(); },
   };
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => page.settings.tips, worse: () => worse, onChange(tip) {
+  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
     page.tip = tip;
     tips.push({ at: clock.now, tip });
     onTip(tip, page);
@@ -75,7 +76,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
       return advise(asked => network.ratings(asked, how), seen);
     },
     reckoner: { reached(kept, step, signal) { ask('reckoner', { cards: kept.cards, step }); return page.reckoner.reached(kept, step, signal); } },
-    status: () => network.status, net: () => (page.settings.opponent === 'gross' ? 'large' : 'small'), worse: () => worse, deals: page.deals,
+    status: () => network.status, net: 'large', deals: page.deals,
     onChange(review) { page.review = review; onReview(review, page); },
   }, Review);
   network.onStatus = () => { if (page.session) page.look(); };

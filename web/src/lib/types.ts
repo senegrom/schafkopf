@@ -110,18 +110,22 @@ export declare class Deal {
   bill(): Bill | null;
   /** What that place knows, for the network, which divides by 255 itself. */
   question(): Question;
-  /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. `thin`: nobody holds the
-   * game yet, and the hand is too thin for a Rufspiel. */
-  ifYes(): (Question & { thin: boolean }) | null;
+  /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. */
+  ifYes(): Question | null;
+  /** Whether that place is asked for a yes, nobody holds the game yet, and its hand is too thin for a Rufspiel. */
+  isThin(): boolean;
   /** The question to which whoever names his game now has last said yes, as it was asked; null where no game is being named. */
   beforeYes(): Question | null;
   /** What an open card of yours would do, null for any other. */
   facts(card: number): Facts | null;
   /** Your hand in game n. */
   strength(game: number): Strength;
-  /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, as the last to play
-   * one that gives the other side less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
-  counted(move: number): number;
+  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: in the last tricks another card if
+   * counting finds that it is paid more, and of several the one that comes first. */
+  counted(order: number[]): number;
+  /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
+   * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
+  corrected(move: number): number;
   free(): void;
 }
 
@@ -164,15 +168,15 @@ export interface Settings {
 }
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
-/** How it stands with the network that is chosen: `part` of its files has come. `size`: the megabytes that have to come over the line for it, 0 where all of it is on the
- * device, and missing until that is known. `isGivenUp`: it is only tried again once somebody chooses it anew (heavy-start.js). */
-export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; size?: number; isGivenUp?: boolean }
+/** How it stands with a network: `part` of its files has come. `isGivenUp`: it is only tried again once somebody chooses it anew (heavy-start.js). `size`: its bytes,
+ * where it is not on the device and is only on offer (networks.js). */
+export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; isGivenUp?: boolean; size?: number }
 
 /** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
 export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
-/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; the KI errs too often where it moves like this (measured.js); or
- * something is wrong with the page itself. */
-export type Without = Missing | 'single' | 'turn' | 'weak' | 'broken';
+/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; you have to name a game with a hand on which the KI would have
+ * passed, which it has never learned; or something is wrong with the page itself. */
+export type Without = Missing | 'single' | 'turn' | 'passed' | 'broken';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
 /** The network's worker, which answers one question after another (network-client.js). */
@@ -190,27 +194,28 @@ export declare class NetworkClient {
   ratings(asked: Question, how: How): Promise<Float32Array>;
 }
 
-/** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see. */
+/** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
 export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'counted' | 'facts' | 'strength'>;
+/** What of that the KI is asked by, and has counted. */
+export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'counted'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
 export interface Share { move: number; part: number }
-/** What to do, and `by` whom: the network; or the engine, where a hand is too thin for a Rufspiel, where `counted` has given another card, or where somebody
- * names a game with a hand with which the network would have `passed`. `alone` is what the network would do without the engine. */
-export interface Advice { move: number; shares: Share[]; by: 'ki' | 'thin' | 'counted' | 'passed'; alone: number }
-/** One function for the opponents and for your tip, so that no tip names a card which the strong opponent himself would not play. */
-export type Advise = (seen: Seen, how: How) => Promise<Advice>;
+/** What to do, and `by` what: the large network's own first choice, which is always `alone`; or another card, that was `counted` out. */
+export interface Advice { move: number; shares: Share[]; by: 'ki' | 'counted'; alone: number }
+/** One function for the strong opponents, for your tip and for the review, so that neither names a card which they would not play themselves. */
+export type Advise = (seen: Asks, how: How) => Promise<Advice>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
- * As you are asked whether you play, `game` is the advice which game it would be, and `hidesSau` says that the KI errs too often in which Sau it would call.
- * With a card come its `facts`, and with everything that is said your `hand` in the game that is named, or would be, and with a "Weiter" as in a Rufspiel.
- * `breaks` are the customs that the tip does not follow, by their kinds (customs.js). `second` is the KI's second choice, if it could be a tip as well. */
+ * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
+ * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice, unless counting would play another card in its
+ * place. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
-  advice: Advice | null; game: Advice | null; hidesSau: boolean; facts: Facts | null; hand: Strength | null; breaks: string[]; second: number | null;
+  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null;
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {
-  /** `worse` are the customs that the network breaks to its harm, and where it does so there is no tip; null if that was not measured yet. */
-  constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; worse: () => string[] | null; onChange(tip: Tip | null): void });
+  /** `status` is that of the large network. */
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; onChange(tip: Tip | null): void });
   /** To be called with every picture of the session, and when a setting or the network has changed. What was asked for another position is dropped, and the
    * same one is asked again only if there is no tip for it and none on its way. Of the session it reads what is yours to know, null while nothing is asked
    * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one. */
@@ -224,15 +229,14 @@ export declare class Adviser {
 /** A deal that is over, as it is kept: its number and your place as in `Saved`, the cards as they were dealt, which tell one deal from another, and every move;
  * what it paid you; whether a tip was shown in it; and what a review has found. */
 export interface Kept { deal: number; seat: number; cards: number[]; moves: number[]; paid: number; tipped: boolean; found: Found | null }
-/** What a review has found, so that it is there at once when the deal is opened again. `net` is the network that was asked, by the beginning of its checksum
- * and by how many customs it was known to break to its harm (measured.js): what another one says is asked anew, while what was counted stands. Of each step, in
- * their order: the mark; what the KI would have done and by whom, and which game it would have been, with its shares in thousandths by move; and what each
- * open card comes to, `tricks` being 8 for all of them, 0 for none and else 4. `reached` is null as long as it was not counted, and empty where that takes too
- * long. Only review.js reads it. */
+/** What a review has found, so that it is there at once when the deal is opened again. `net` is the network that was asked, by the beginning of its checksum: what
+ * another one says is asked anew, while what was counted with open cards stands. Of each step, in their order: the mark; what the KI would have done and by what,
+ * and which game it would have been, with its shares in thousandths by move; and what each open card comes to, `tricks` being 8 for all of them, 0 for none and
+ * else 4. `reached` is null as long as it was not counted, and empty where that takes too long. Only review.js reads it. */
 export interface Found {
   net: string;
   steps: {
-    like: Like | null; move: number | null; by: Advice['by'] | null; shares: [move: number, thousandths: number][]; game: [move: number, thousandths: number][]; hidesSau: boolean;
+    like: Like | null; move: number | null; by: Advice['by'] | null; shares: [move: number, thousandths: number][]; game: [move: number, thousandths: number][];
     reached: [card: number, points: number, paid: number, tricks: number][] | null;
   }[];
 }
@@ -255,14 +259,14 @@ export declare class Reckoner {
   stop(): void;
 }
 
-/** Your move beside the KI's: the same; another one; another one that the KI gave under 5 in 100 while it gave its own 60 or more, which is never said where
- * the engine has decided; or the KI errs too often where it moves like this, as with a tip (measured.js), and then nothing is said of yours. */
-export type Like = 'same' | 'other' | 'far' | 'weak';
+/** Your move beside the KI's: the same; another one; or another one that the KI gave under 5 in 100 while it gave its own 60 or more, which is never said where a card
+ * was counted out. With a hand on which it would have `passed` the KI has never learned to name a game, so of the one that you have named it says nothing. */
+export type Like = 'same' | 'other' | 'far' | 'passed';
 /** One of your decisions, as far as the review has come with it. There from the start: the deal as you had it (`view`); every move that was an answer to the
  * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `points` and `after` as in `Review`.
  *
- * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice`, `game` and `hidesSau` are those of a tip, and
- * null, null and false as long as `like` is null, and where it is 'weak'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
+ * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice` and `game` are those of a tip,
+ * and null as long as `like` is null, and where it is 'passed'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
  * the same and was sure to 99 in 100, unless you had nothing else to decide, or it has been on show by then, and so the step on show always does. `hand` is what
  * you held, for a word: in the game that is named; in the auction in the one that you have named in the end, else in the one that the KI would name, and where
  * that is not known in a Rufspiel.
@@ -270,7 +274,7 @@ export type Like = 'same' | 'other' | 'far' | 'weak';
  * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
 export interface Judged extends Step {
   view: View; open: number[]; facts: Record<number, Facts>; hands: number[][]; points: number[]; after: (Trick & { points: number }) | null;
-  asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; hidesSau: boolean; counts: boolean; hand: { game: Game; strength: Strength } | null;
+  asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; counts: boolean; hand: { game: Game; strength: Strength } | null;
   counting: boolean; reached: Reached[] | null;
 }
 /** What the review shows (review.js): a deal that is over, how it stood in the end, with its bill or null if it was thrown in, and all your decisions in the
@@ -280,9 +284,8 @@ export interface Reviewed { kept: Kept; over: View; bill: Bill | null; steps: Ju
 /** Goes through a deal that is over (review.js): asks the KI about every decision and has every card counted out, the step on show first, and tells of each
  * change; null once it is closed. */
 export declare class Reviewer {
-  /** `net` is the network that is asked, as in `Found`, and `worse` are the customs that it breaks to its harm, as for the tips. `Engine` is another one than
-   * that of the page, for the tests. */
-  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: () => string; worse: () => string[] | null; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
+  /** `status` is that of the large network, and `net` its name as in `Found`. `Engine` is another one than that of the page, for the tests. */
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
     onChange(reviewed: Reviewed | null): void }, Engine?: typeof Review);
   /** Whether you had anything to decide in this deal. */
   has(kept: Kept): boolean;
@@ -292,7 +295,7 @@ export declare class Reviewer {
   show(step: number): void;
   /** To the step before or after, of those that count, and from the first or the last on into the deal before or after. */
   go(by: -1 | 1): void;
-  /** To be called when the network has changed. */
+  /** To be called when it stands otherwise with the network. */
   look(): void;
   /** Nothing more is asked or counted, and what was found is kept. */
   close(): void;
@@ -358,7 +361,7 @@ export interface More { title: string; says: string[]; rows: { move: number; car
 /** A column of the strip, for the decision at this place in `Reviewed.steps`. `words` stand over it, and where there are none a bubble does. `mark` is 'asked' while the KI's
  * answer is still to come, and null where there is none. `won`: with open cards your side would have won from before your card on, and from after it, null where that is
  * not known; for a word there is no such line at all. */
-export interface Column { step: number; words: string; mark: Exclude<Like, 'weak'> | 'asked' | null; won: [boolean | null, boolean | null] | null }
+export interface Column { step: number; words: string; mark: Exclude<Like, 'passed'> | 'asked' | null; won: [boolean | null, boolean | null] | null }
 /** One of the other three just before your move: who he is and what he was in this deal, and his hand, `gap` of it before the gap. `lies` is his card in the trick,
  * which may have led it, have taken it in the end, or have come only after yours (`later`). */
 export interface Other { place: Place; name: string; tag: string; lies: number | null; led: boolean; takes: boolean; later: boolean; hand: number[]; gap: number }

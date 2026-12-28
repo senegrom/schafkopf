@@ -78,7 +78,7 @@ test('a hand is counted by its game, and the question after a yes is the one tha
     assert.deepEqual([after.view().phase, after.turn()], ['name', seat]);
     // Nobody calls a Sau with three trumps, nor with four and no Ober, and while nobody has the game "Ich spiele" would mean just that.
     const { trumps, ober } = deals[seat].strength(0), isThin = holder === null && (trumps < 4 || trumps === 4 && ober === 0);
-    assert.deepEqual(ahead, { ...after.question(), thin: isThin });
+    assert.deepEqual([ahead, deal.isThin()], [after.question(), isThin]);
     after.free();
     yes++;
     thin += Number(isThin);

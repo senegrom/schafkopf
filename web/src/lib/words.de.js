@@ -131,11 +131,9 @@ export const why = ({ reason, suit }, promised) => ({
   less: `Mindestens ${CLASSES[promised]}`,
   tout: 'Tout nur bei Wenz und Solo',
 })[reason];
-/** Where the KI was measured to move like this to its harm, as a tip and as the review say it. */
-const ERRS = 'da irrt die KI zu oft';
 /** Why there is no tip. @param {import('./types.ts').NoTip} none */
 export const noTip = ({ missing, part }) => ({
-  loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', weak: `Kein Tipp: ${ERRS}`,
+  loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', passed: 'Kein Tipp: Die KI hätte gepasst',
   broken: 'Kein Tipp: da ging etwas schief',
 })[missing];
 
@@ -214,12 +212,13 @@ export const HELP_OFFER = `${HELP}?`;
 export const TIPS = 'Tipps';
 export const TIPS_WHEN = { aus: 'aus', wunsch: 'auf Wunsch', immer: 'immer' };
 export const SHARES = 'Prozente dazu';
-/** Under that choice until the KI is there; `givenUp` is where only another choice in the settings brings it back. That it is there is only heard. */
+/** Under that choice: what tips cost, as long as there are none; and then how it is with the KI until it is there. `givenUp` is where only the same choice,
+ * made once more, brings it back. That it is there is only heard. */
 export const KI = {
-  first: (/** @type {number} */ megabytes) => `Lädt einmal ${megabytes} MB`,
+  costs: (/** @type {number} */ bytes) => `Tipps brauchen einmal ${Math.round(bytes / 1e6)} MB`,
   loading: (/** @type {number} */ part) => `Lädt: ${loaded(part)}`,
   failed: () => 'Nicht geladen, darum keine Tipps',
-  givenUp: () => 'Nicht geladen. Gegner neu wählen.',
+  givenUp: () => 'Nicht geladen. Tipps neu wählen.',
   ready: () => 'KI geladen',
 };
 
@@ -280,42 +279,16 @@ export const cardDoes = (facts, card, holder) => {
   const seeks = facts.does.some(({ what }) => what === 'seeks'), other = facts.does.find(({ what }) => what !== 'seeks' && !(what === 'fresh' && facts.about === 'comes'));
   return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3) ?? '', other ? also(other, seeks, facts.who, holder) : ''].filter(Boolean);
 };
-/** The customs, by their kinds (customs.js). */
-const DRAWS = 'Wer spielt, zieht Trumpf', PLAIN = 'Nichtspieler spielen Farbe', SEEKS = 'Nichtspieler suchen die Sau', LEAVES = 'Dem Mitspieler lässt man den Stich';
-const PASSES = 'Mit so einem Blatt sagt man Weiter', PLAYS = 'Mit so einem Blatt spielt man';
-/** @type {Record<string, string>} */
-const CUSTOMS = {
-  'the player draws': DRAWS, 'draws in a Wenz': DRAWS, 'draws in a Solo': DRAWS, 'the partner draws': 'Wer mitspielt, zieht auch Trumpf', 'stops drawing': 'Haben die anderen keinen Trumpf mehr, spielt man Farbe',
-  seeks: SEEKS, 'seeks with the Zehn alone': SEEKS, 'seeks low': 'Man sucht mit einer kleinen Karte', 'leads a plain suit': PLAIN, 'leads a plain suit against one alone': PLAIN,
-  'leads a Sau against a Wenz': 'Gegen einen Wenz spielt man eine Sau an', 'leads no bare Zehn': 'Eine einzelne Zehn spielt man nicht unter ihre Sau',
-  'runs away': 'Mit vier Karten der gerufenen Farbe läuft man davon', 'runs away low': 'Man läuft mit einer kleinen Karte davon',
-  'leaves the trick': LEAVES, 'leaves a plain trick': LEAVES, smears: 'Dem Mitspieler schmiert man eine Sau oder Zehn', 'gives little': 'Dem Gegner gibt man keine Augen', 'takes as the last': 'Als Letzter nimmt man viele Augen mit',
-  'takes with the right card': 'Als Letzter sticht man mit vielen Augen, sonst klein', 'trumps with an Unter': 'Man sticht mit einem Unter', passes: PASSES, 'passes after a player': PASSES, plays: PLAYS, 'plays with four': PLAYS,
-  calls: 'Man ruft die Farbe, von der man am wenigsten hat', 'calls by the higher card': 'Bei gleich vielen ruft man die Farbe mit der höheren Karte', 'says Kontra': 'Mit so einem Blatt sagt man Kontra', 'says no to Kontra': 'Mit so einem Blatt sagt man Nein',
-};
-/** What most would do, where the tip breaks this custom; nothing if it is only measured, and nobody teaches it. @param {string} custom */
-export const usually = custom => (CUSTOMS[custom] ? `Üblich ist: ${CUSTOMS[custom]}.` : '');
 /** The second choice of the KI, if it is nearly as much for it. @param {string} move */
 export const nearly = move => `Fast genauso gern: ${move}.`;
-/** Where the engine has decided: with so many trumps nobody calls a Sau, and with four not without an Ober; and whoever has said yes against the KI's advice
- * has a game to name all the same. @param {number} trumps */
-export const thin = trumps => (trumps > 3 ? 'Ohne Ober zu schwach für ein Rufspiel.' : 'Für ein Rufspiel zu wenig Trumpf.');
-export const PASSED = 'Die KI hätte Weiter gesagt. So verlierst du wohl am wenigsten.';
-/** A card in place of the KI's own, as counting tells. @param {string} card @param {string} own */
-export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet ist ${card} besser.`;
-/** That needs no counting if you play last, leave the trick to whoever has it, and one of the two cards is a Sau or a Zehn: she is none for the other side,
- * and one for your own. @param {string} own */
-export const givenAway = own => `Als Letzter verschenkt man keine Augen: besser als ${own}.`;
-/** @param {string} own */
-export const smeared = own => `Als Letzter schmiert man: besser als ${own}.`;
-/** Nor where the KI would throw away the higher of two trumps that are worth as much. @param {number} own */
-export const wasted = own => `${[3, 4, 5].includes(own & 7) ? 'Der' : 'Die'} ${cardName(own)} wäre dafür zu schade.`;
+/** Another card than the KI's own first choice: that is what counting has found. @param {string} card @param {string} own */
+export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet bringt ${card} mehr.`;
 /** Under the shares. */
 export const SURE = 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.';
-/** Which game it would be, after "Tipp: Ich spiele", and of a Rufspiel perhaps not with which Sau. @param {Game} game */
-export const likes = (game, hidesSau = false) => `Am liebsten ${hidesSau ? 'ein Rufspiel' : played(game)}.`;
-/** After "Tipp: Weiter", where only a higher game is open: `least` is the lowest class of these. @param {number} least */
-export const notEnough = least => `Für ${least > 5 ? 'einen Tout' : least > 4 ? 'ein Solo' : 'einen Wenz oder ein Solo'} reicht es nicht.`;
+/** Which game it would be, after "Tipp: Ich spiele". @param {Game} game */
+export const likes = game => `Am liebsten ${played(game)}.`;
+/** After "Tipp: Weiter", where you could name none but a higher game: `least` is the lowest class of these. @param {number} least */
+export const onlyHigher = least => `Möglich wäre nur ${least > 5 ? 'ein Tout' : least > 4 ? 'ein Solo' : 'ein Wenz oder ein Solo'}.`;
 /** "Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, dazu 1 Sau, in Eichel frei.", and for a Wenz "Dein Blatt: 3 Unter, dazu 2 Sauen, in Gras frei."
  * @param {import('./types.ts').Strength} hand @param {Game} game */
 export const yourHand = ({ trumps, ober, unter, saus, free }, game) => {
@@ -359,7 +332,7 @@ export const asTheKi = (deal, same = 0, counted = 0) => `Spiel ${number(deal)}${
 /** Over a column of the strip: "2." for a trick, and what a Kontra or a Re makes of the deal. For any other word a bubble is drawn there.
  * @param {Pick<import('./types.ts').Step, 'kind' | 'trick'>} step */
 export const column = ({ kind, trick }) => (trick !== null ? `${trick + 1}.` : kind === 'kontra' ? times(2) : kind === 're' ? times(4) : '');
-/** What stands below it, and nothing where the KI errs too often. @type {Partial<Record<import('./types.ts').Like, string>>} */
+/** What stands below it, and nothing where the KI has nothing to say. @type {Partial<Record<import('./types.ts').Like, string>>} */
 export const LIKES = { same: '✓', other: '·', far: '≠' };
 /** The strip is one control, and says where it stands: "2. Stich, Gras-Zehn, die KI klar anders, zu gewinnen vorher und nachher, 3 von 8". `move` is in the
  * words of its card or button; `before` and `after`: with open cards your side would win from there on, null where that is not known; and it is the
@@ -367,7 +340,7 @@ export const LIKES = { same: '✓', other: '·', far: '≠' };
  * @param {Pick<import('./types.ts').Step, 'kind' | 'trick'> & { move: string, like: import('./types.ts').Like | null, before: boolean | null, after: boolean | null, nth: number, steps: number }} stands */
 export const stepSpoken = ({ kind, trick, move, like, before, after, nth, steps }) => [
   ...(kind === 'card' ? [`${Number(trick) + 1}. Stich`, move] : [`${{ say: LINE.speak, name: LINE.name, kontra: LINE.kontra, re: LINE.re, tout: LINE.tout }[kind]} ${move}`]),
-  like ? { same: 'wie die KI', other: 'die KI anders', far: 'die KI klar anders', weak: ERRS }[like] : '',
+  like ? { same: 'wie die KI', other: 'die KI anders', far: 'die KI klar anders', passed: 'die KI hätte gepasst' }[like] : '',
   before === null ? '' : !before ? 'nicht zu gewinnen' : after ? 'zu gewinnen vorher und nachher' : 'zu gewinnen vorher, nachher nicht mehr',
   `${nth} von ${steps}`,
 ].filter(Boolean).join(', ');
@@ -397,12 +370,12 @@ export const inShort = ({ about, who, count, over, does }, holder = null) => {
   const isOne = who.length < 2, open = isOne ? `${names(who)} kann drüber` : 'noch nicht sicher';
   /** @type {Record<import('./types.ts').About, string>} */
   const stand = {
-    comes: 'sucht die Sau', safe: 'kein Gegner kann drüber', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`, ruffed: `${names(who)} ${isOne ? 'kann' : 'können'} stechen`,
+    comes: 'die Sau muss kommen', safe: 'kein Gegner kann drüber', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`, ruffed: `${names(who)} ${isOne ? 'kann' : 'können'} stechen`,
     under: `${cardName(over ?? 0)} noch draußen`, top: 'noch nicht sicher', takes: 'Stich sicher', open, misses: 'sticht nicht', ours: 'gehört euch', oursOpen: open, robs: who.length ? `euer Stich, ${open}` : 'schon euer Stich',
   };
   const short = other ? also(other, seeks, who, holder).slice(0, -1) : '';
   // Of these sentences one begins with a suit, which has its capital anywhere.
-  return [seeks ? stand.comes : about ? stand[about] : '', other?.what === 'fresh' ? short : short.charAt(0).toLowerCase() + short.slice(1)].filter(Boolean);
+  return [seeks ? 'sucht die Sau' : about ? stand[about] : '', other?.what === 'fresh' ? short : short.charAt(0).toLowerCase() + short.slice(1)].filter(Boolean);
 };
 /** What your card does and what the KI's does, each only what the other does not; and where that is nothing, what both do. There is no `other` where the KI
  * would have played the same, or says nothing.
@@ -413,31 +386,29 @@ export const cardsDo = (own, other = null, holder = null) => {
   const says = (/** @type {number} */ card, /** @type {string[]} */ what) => (what.length ? [`${cardName(card)}: ${what.join(', ')}.`] : []);
   return [...says(own.card, mine.filter(what => !its.includes(what))), ...(other ? says(other.card, its.filter(what => !mine.includes(what))) : [])];
 };
-/** What the KI would have done, in the words of its card or button. Where the engine has decided it says so, and where the KI errs too often nothing else. Whoever
- * said yes against its advice hears which game it would have named then. `trumps` are those of your hand.
+/** What the KI would have done, in the words of its card or button, and whether it was sure of that or has counted it out. Whoever names a game with a hand on which it
+ * would have passed hears that instead: it has no game for such a hand.
  * @param {import('./types.ts').Like} like @param {import('./types.ts').Advice['by']} by @param {string} move */
-export const kiSays = (like, by, move, isCard = true, trumps = 0) => {
-  if (like === 'weak') return `D${ERRS.slice(1)}.`;
+export const kiSays = (like, by, move, isCard = true) => {
   const what = isCard ? move : `„${move}“`;
-  if (by === 'passed') return `Die KI hätte „Weiter“ gesagt, sonst ${what}.`;
+  if (like === 'passed') return 'Die KI hätte „Weiter“ gesagt und nennt darum kein Spiel.';
   if (like === 'same') return 'Wie die KI.';
-  if (by === 'counted') return `Ausgezählt: ${what}.`;
   if (like === 'far') return `Die KI war klar für ${what}.`;
-  return `Die KI hätte ${what} ${isCard ? 'gespielt' : 'gesagt'}.${by === 'thin' ? ` ${thin(trumps)}` : ''}`;
+  return `Die KI hätte ${by === 'counted' ? 'nach dem Durchrechnen ' : ''}${what} ${isCard ? 'gespielt' : 'gesagt'}.`;
 };
-/** What a card comes to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all. `isPlayed`: it
- * is the one that you played, and not another that you ask about. In a Tout no Augen are counted.
+/** What a card would have come to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all.
+ * `isPlayed`: it is the one that you played, and not another that you ask about. In a Tout no Augen are counted.
  * @param {import('./types.ts').Reached} own @param {import('./types.ts').Reached | null} other @param {import('./types.ts').Reached} best */
 export const openCards = (own, other, best, { isTout = false, isPlayed = true } = {}) => {
   const beside = other ?? best, isWon = own.paid > 0, ended = isWon ? 'gewonnen' : 'verloren', isEqual = isTout || own.points === beside.points;
   const says = (/** @type {string} */ what) => `Mit offenen Karten ${what}.`, mine = some(own.points, POINTS), counts = `${own.points} statt ${some(beside.points, POINTS)}`;
   if (isWon !== beside.paid > 0) {
-    const turned = isWon ? `${isPlayed ? 'hat' : 'hätte'} das das Spiel gerettet` : isPlayed ? 'war das das Spiel' : 'wäre das das Spiel gewesen';
+    const turned = `hätte ${isPlayed ? 'deine' : 'diese'} Karte das Spiel ${isWon ? 'gerettet' : 'gekostet'}`;
     return says(isTout ? turned : `${turned}: ${counts}`);
   }
-  if (other) return says(isTout ? `gleich: ${ended}` : isEqual ? `gleich: ${mine}, ${ended}` : `${counts}, ${ended} so oder so`);
+  if (other) return says(isTout ? `beide gleich: ${ended}` : isEqual ? `beide gleich: ${mine}, ${ended}` : `${counts}, ${ended} so oder so`);
   if (isTout) return says(ended);
-  return says(isEqual ? `die beste: ${mine}, ${ended}` : `waren ${some(best.points, POINTS)} drin, so sind es ${own.points}: ${ended} so oder so`);
+  return says(isEqual ? `war nicht mehr drin: ${mine}, ${ended}` : `waren ${some(best.points, POINTS)} drin, so sind es ${own.points}: ${ended} so oder so`);
 };
 /** As long as the KI has not answered yet, and as nothing is counted out yet. */
 export const KI_ASKED = `${KI_FLAG} …`;
@@ -445,13 +416,13 @@ export const OPENING = 'Mit offenen Karten …';
 /** In place of what the KI says as long as it does not. That it is on its way says `noTip`. */
 export const WITHOUT_KI = 'Ohne KI: nur die offenen Karten';
 export const TRY_AGAIN = 'Nochmal versuchen';
-/** On the button where the KI is not on the device, and nobody has wanted it yet. @param {number} megabytes */
-export const loadKi = megabytes => `KI laden, ${megabytes}\u00a0MB`;
+/** On the button where the KI is not on the device, and nobody has wanted it yet: what it costs, once. @param {number} bytes */
+export const loadKi = bytes => `KI laden, ${some(Math.round(bytes / 1e6), 'MB')}`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
 /** Its marks, for the list of all of them. */
 const REVIEW_MARKS = [
-  { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: Da irrt die KI zu oft.' },
+  { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: Dazu sagt die KI nichts.' },
   { mark: 'opened', name: 'Mit offenen Karten', means: 'So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.' },
   { mark: 'halves', name: 'Goldene und rote Linie', means: 'Mit offenen Karten von hier an gewonnen oder verloren.' },
   { mark: 'later', name: 'Dunkle Karte im Rückblick', means: 'Im Rückblick: Kam erst nach deiner.' },
@@ -469,7 +440,7 @@ export const MARKS = [
   { mark: 'won', name: 'Kartenrücken mit einer Zahl', means: 'So viele Stiche hat er schon.' },
   { mark: 'time', name: 'Goldene Linie', means: 'Deine Zeit für Kontra oder Re. Danach gilt es als Nein.' },
   { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Tipps sind an.' },
-  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ oder „mittel“ gegen dich spielt. Wo sie zu oft irrt, gibt sie keinen Tipp.' },
+  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ gegen dich spielt.' },
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'clear', name: `Helles Fähnchen, ${percent(.57)}`, means: 'Auch das ist der Tipp, und so klar ist die KI dafür. Ob du gewinnst, sagt das nicht.' },
   { mark: 'share', name: `Dunkles Fähnchen, ${percent(.35)}`, means: 'Eine andere Karte, und so klar ist die KI für die. Schlechter muss sie nicht sein.' },

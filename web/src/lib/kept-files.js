@@ -1,10 +1,10 @@
 /** Large files that not every player needs: the networks and their runtime. They are fetched once, checked by their SHA-256, and kept in a cache of their
  * own, from which they come without a connection too. A file is kept piece by piece as it comes, so that a connection that breaks costs what has come no
  * second time. The service worker stores the rest of the game. These it brings only with a new version, where there are some already, and of the networks
- * only the one that was played with last; and it lets the old ones go once that version takes over (offline/service-worker.js). */
+ * only those that were used last; and it lets the old ones go once that version takes over (offline/service-worker.js). */
 import { deadline } from './awake.js';
 
-/** @typedef {{ url: string, bytes: number, travels?: number, sha256: string }} KeptFile `travels` are the bytes that the server sends for it, compressed. */
+/** @typedef {{ url: string, bytes: number, sha256: string }} KeptFile */
 
 // The projects of GitHub Pages share an origin, and so their caches.
 /** @param {string} base */
@@ -23,56 +23,62 @@ const ROOM = 8 * PIECE;
 const SILENCE = 60000;
 
 /** The contents of these files, in their order. `onProgress` hears which part of all their bytes is there. `current` are all files of this version, where no
- * service worker lets go of what an earlier one has kept, so that it has to be done here. `toCome` hears once, before anything is fetched, how many bytes
- * have to come over the line.
+ * service worker lets go of what an earlier one has kept, so that it has to be done here.
  * @param {KeptFile[]} files @param {string} base the folder of the page @param {(part: number) => void} onProgress @param {KeptFile[] | null} current
- * @param {(bytes: number) => void} toCome @returns {Promise<Uint8Array[]>} */
-export async function keptFiles(files, base, onProgress, current = null, toCome = () => {}) {
-  let hasBegun = false;
-  const load = () => { hasBegun = true; return loadAll(files, base, onProgress, current, toCome); };
-  try {
-    // Another window of the game may be loading the same files: it goes first, and this one finds them kept.
-    if (globalThis.navigator?.locks) return await navigator.locks.request(cacheOf(base), load);
-  } catch (error) {
-    // A browser that may store nothing for the page refuses the lock as well. The files come all the same.
-    if (hasBegun) throw error;
-  }
-  return load();
-}
-
-/** How many megabytes of these files still have to come over the line, 0 where all of them are on the device. Nothing is fetched for that.
- * @param {KeptFile[]} files @param {string} base */
-export async function stillToCome(files, base) {
-  const cache = await open(base);
-  let bytes = 0;
-  for (const file of files) bytes += left(file, await restored(cache, keyOf(file, base), new Uint8Array(file.bytes)));
-  return Math.ceil(bytes / 1e6);
-}
-
-/** Notes beside the files which network has played here last, by its name in network/files.js. The service worker reads it.
- * @param {string} name @param {string} base */
-export async function notePlayed(name, base) {
-  const cache = await open(base);
-  await cache?.put(new URL('__network__/played', base).href, new Response(name)).catch(() => {});
-}
-
-/** @param {KeptFile[]} files @param {string} base @param {(part: number) => void} onProgress @param {KeptFile[] | null} current @param {(bytes: number) => void} toCome */
-async function loadAll(files, base, onProgress, current, toCome) {
-  const cache = await open(base), keys = files.map(file => keyOf(file, base)), all = files.reduce((sum, { bytes }) => sum + bytes, 0);
-  const contents = files.map(({ bytes }) => new Uint8Array(bytes)), kept = [];
-  for (const [index, bytes] of contents.entries()) kept.push(await restored(cache, keys[index], bytes));
-  toCome(files.reduce((sum, file, index) => sum + left(file, kept[index]), 0));
+ * @returns {Promise<Uint8Array[]>} */
+export async function keptFiles(files, base, onProgress, current = null) {
+  const cache = await open(base), all = files.reduce((sum, { bytes }) => sum + bytes, 0), contents = files.map(({ bytes }) => new Uint8Array(bytes));
   let before = 0;
   for (const [index, file] of files.entries()) {
-    await complete(contents[index], kept[index], file, base, cache, keys[index], at => onProgress((before + at) / all));
+    const key = keyOf(file, base);
+    await alone(key, async () => complete(contents[index], await restored(cache, key, contents[index]), file, base, cache, key, at => onProgress((before + at) / all)));
     before += file.bytes;
   }
   if (current) await forget(cache, url => !current.some(file => url.startsWith(keyOf(file, base))));
   return contents;
 }
 
-/** How many bytes the server sends for a file of which so many are kept. @param {KeptFile} file @param {number} kept */
-const left = ({ bytes, travels = bytes }, kept) => travels * (1 - kept / bytes);
+/** Whether all of these files are on the device. Nothing is fetched for that, nor looked at but how long the pieces are.
+ * @param {KeptFile[]} files @param {string} base */
+export async function areKept(files, base) {
+  const cache = await open(base);
+  for (const file of files) {
+    const key = keyOf(file, base);
+    let from = 0;
+    while (from < file.bytes) {
+      const piece = await cache?.match(pieceOf(key, from)).then(response => response?.blob()).catch(() => undefined);
+      if (!piece?.size) return false;
+      from += piece.size;
+    }
+  }
+  return true;
+}
+
+/** Loads a file while nobody else here does: another window of the game, or the worker of another network, which needs the same runtime. Whoever comes second
+ * finds it kept. Each file has a lock of its own, so that a small network never waits until a large one has come.
+ * @template T @param {string} name @param {() => Promise<T>} load @returns {Promise<T>} */
+async function alone(name, load) {
+  let hasBegun = false;
+  const begin = () => { hasBegun = true; return load(); };
+  try {
+    if (globalThis.navigator?.locks) return await navigator.locks.request(name, begin);
+  } catch (error) {
+    // A browser that may store nothing for the page refuses the lock as well. The files come all the same.
+    if (hasBegun) throw error;
+  }
+  return begin();
+}
+
+/** Notes beside the files which networks are used here, by their names in network/files.js, for the service worker to read: of those that are `needed` the ones
+ * that are `there`, and the ones that were noted before and are still on their way. Where that leaves none it is the small one. Before two could be used at
+ * once the note was a single name.
+ * @param {string[]} needed @param {string[]} there @param {string} base */
+export async function noteUsed(needed, there, base) {
+  const cache = await open(base), address = new URL('__network__/played', base).href;
+  const before = await cache?.match(address).then(note => note?.text()).catch(() => undefined) ?? '', known = before.split(' ');
+  const now = needed.filter(name => there.includes(name) || known.includes(name)).join(' ') || 'network';
+  if (now !== before) await cache?.put(address, new Response(now)).catch(() => {});
+}
 
 /** @param {string} base @returns {Promise<Cache | null>} null where the browser keeps nothing, as in a private window or over http */
 async function open(base) {
@@ -91,7 +97,7 @@ async function forget(cache, isMeant) {
 }
 
 /** A file of which so many bytes were kept: the rest comes from the server. `arrived` hears how many of its bytes are there.
- * @param {Uint8Array} bytes @param {number} kept @param {KeptFile} file @param {string} base @param {Cache | null} cache @param {string} key @param {(bytes: number) => void} arrived */
+ * @param {Uint8Array<ArrayBuffer>} bytes @param {number} kept @param {KeptFile} file @param {string} base @param {Cache | null} cache @param {string} key @param {(bytes: number) => void} arrived */
 async function complete(bytes, kept, file, base, cache, key, arrived) {
   const url = new URL(file.url, base);
   try {
@@ -170,7 +176,7 @@ async function fetched(url, cache, key, bytes, from, arrived) {
 }
 
 /** Whether these are the bytes of the file. Over http, as while the page is worked on, the browser cannot compute the SHA-256.
- * @param {Uint8Array} bytes @param {KeptFile} file */
+ * @param {Uint8Array<ArrayBuffer>} bytes @param {KeptFile} file */
 async function isRight(bytes, file) {
   if (!globalThis.crypto?.subtle) return true;
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));

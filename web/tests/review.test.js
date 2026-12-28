@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from '../gallery/reviews.js';
+import { AGREED, LONG, LOST, RECKONED, SAVED, THROWN, TOUT, TWELVE } from '../gallery/reviews.js';
 import { advise } from '../src/lib/advise.js';
 import { Deals } from '../src/lib/deals.js';
 import { NetworkClient } from '../src/lib/network-client.js';
@@ -16,30 +16,28 @@ import { reviewOf } from './fixtures/made-up-review.js';
 import { MadeUpWorker } from './fixtures/made-up-worker.js';
 import { browser } from './fixtures/storage.js';
 
-const [WEITER, SPIELE, KONTRA] = [32, 33, 57], RUF_GRAS = 35, RUF_SCHELLEN = 36, WENZ = 37, HERZ_SOLO = 45;
+const [WEITER, SPIELE, KONTRA] = [32, 33, 57], RUF_GRAS = 35, WENZ = 37, HERZ_SOLO = 45;
 // The deals of the gallery. In the twelfth your decisions are "Weiter", which goes without saying, Kontra, and a card in each of the first seven tricks.
 const REACHED = TWELVE.steps.map(({ reached }) => reached), CARDS_OF_TWELVE = [2, 3, 4, 5, 6, 7, 8];
-/** The customs that the KI breaks to its harm are others with every measurement (measured.js). These are the ones that the gallery has in mind. */
-const TO_ITS_HARM = ['calls', 'leaves the trick'];
-const SMALL = '258473ab7f41', LARGE = '904600c3960f';
+/** The large network, and one that a later version of the game may have. */
+const LARGE = '904600c3960f', NEXT = '0123456789ab';
 
 /** A page that looks back at deals that are over. `now` is what it was told last, `asked` are the steps that the KI was asked about, and `counted` those that the
  * reckoner was given. */
-function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), worse = [], Engine = Review, onChange = () => {} } = {}) {
+function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), net = LARGE, Engine = Review, onChange = () => {} } = {}) {
   const clock = clockFor(t), ats = [], page = {
-    clock, deals, network, worse, net: SMALL, reckoner: new MadeUpReckoner(), told: [], reviewer: null,
+    clock, deals, network, reckoner: new MadeUpReckoner(), told: [], reviewer: null,
     get now() { return page.told.at(-1) ?? null; },
     get asked() { return ats.map(at => page.now.steps.findIndex(step => step.at === at)); },
     get counted() { return page.reckoner.asked.map(({ step }) => step); },
     /** The questions so far, to either of them. */
     get questions() { return [network.asked.length, page.reckoner.asked.length]; },
-    /** Another network, or the same once more is known of it. */
     stand(...how) { network.stand(...how); },
   };
   page.reviewer = new Reviewer({
     // Asked for the game that it would be, the KI is not given the deal itself.
     advise(seen, how) { if (seen.record) ats.push(seen.record().moves.length); return advise(asked => network.ratings(asked, how), seen); },
-    status: () => network.status, net: () => page.net, worse: () => page.worse, reckoner: page.reckoner, deals, onChange(reviewed) { page.told.push(reviewed); onChange(reviewed, page); },
+    status: () => network.status, net, reckoner: page.reckoner, deals, onChange(reviewed) { page.told.push(reviewed); onChange(reviewed, page); },
   }, Engine);
   network.onStatus = () => page.reviewer.look();
   return page;
@@ -57,19 +55,15 @@ const partsOf = advice => Object.fromEntries(advice.shares.map(({ move, part }) 
 async function say(page, parts) { page.network.left[0].say(parts); await settled(); }
 async function fail(page, missing) { page.network.left[0].fail(missing); await settled(); }
 async function count(page, reached = REACHED[page.counted.at(-1)]) { page.reckoner.left[0].say(reached); await settled(); }
-/** Which game it would name with the hand that the engine finds too thin for a Rufspiel. */
-const TOO_THIN = { [RUF_GRAS]: .811, [RUF_SCHELLEN]: .189 };
-/** The KI says of the step that it is asked about what it does in the gallery. `erred` is what the gallery does not tell. Before a game is named it is asked once
- * more whether it would have played. */
-async function sayAsIn(wanted, page, erred = {}) {
+/** The KI says of the step that it is asked about what it does in the gallery. Before a game is named it is asked once more whether it would have played. */
+async function sayAsIn(wanted, page) {
   const nth = page.asked.at(-1), { kind, advice, game } = wanted.steps[nth], isWord = page.network.left[0].open.includes(SPIELE);
-  if (kind === 'name' && isWord) return say(page, partsOf(wanted.steps[nth - 1].advice));
-  await say(page, kind === 'say' && !isWord ? (game ? partsOf(game) : TOO_THIN) : erred[nth] ?? partsOf(advice));
+  await say(page, partsOf(isWord ? (kind === 'name' ? wanted.steps[nth - 1].advice : advice) : kind === 'say' ? game : advice));
 }
-async function answerAll(page, wanted, erred) {
+async function answerAll(page, wanted) {
   while (page.network.left.length || page.reckoner.left.length) {
     if (page.reckoner.left.length) await count(page, wanted.steps[page.counted.at(-1)].reached);
-    if (page.network.left.length) await sayAsIn(wanted, page, erred);
+    if (page.network.left.length) await sayAsIn(wanted, page);
   }
 }
 /** The KI would have done all that you did, but for these steps; and it would play a Wenz. */
@@ -93,17 +87,13 @@ function assertAlike(got, wanted, what) {
   }
 }
 
-/** What the KI said there where it errs too often. That goes for the Sau, too, that it would call as you are asked whether you play. */
-const ERRED = { ERRS: { 1: { [RUF_GRAS]: .888, [RUF_SCHELLEN]: .112 }, 4: { [card('EU')]: .996, [card('G10')]: .003, [card('SU')]: .001 } } };
-const inFull = ({ steps, ...review }) => ({ ...review, steps: steps.map((step, nth) => ({ ...step, hidesSau: review.kept === ERRS.kept && nth === 0 })) });
-
 test('the review shows of every deal in the gallery what stands there, and all of it at once when it is opened again', async t => {
-  for (const [name, gallery] of Object.entries({ ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE })) {
-    const page = lookBack(t, { worse: TO_ITS_HARM }), { deals, reviewer, network } = page, wanted = inFull(gallery), { kept } = wanted;
+  for (const [name, wanted] of Object.entries({ AGREED, LONG, LOST, RECKONED, SAVED, THROWN, TOUT, TWELVE })) {
+    const page = lookBack(t), { deals, reviewer, network } = page, { kept } = wanted;
     deals.add(kept);
     reviewer.open(kept);
     assert.deepEqual(page.now.steps.map(({ asking, counting, like, advice, reached }) => [asking, counting, like, advice, reached]), wanted.steps.map(({ kind }) => [true, kind === 'card', null, null, null]), 'nothing is said before it was found');
-    await answerAll(page, wanted, ERRED[name]);
+    await answerAll(page, wanted);
     assertAlike(page.now, wanted, name);
     assert.ok(network.asked.every(({ rank }) => rank === 2), 'whoever plays and whoever wants a tip goes first');
     const { questions, told } = page;
@@ -212,7 +202,7 @@ test('if that takes more than a second it begins at the first step of all, and f
 });
 
 test('a single decision is on show at once, and stands in the strip whatever the KI says of it', async t => {
-  for (const [wanted, says] of [[THROWN, { [WEITER]: 1 }], [THIN, { [WEITER]: 1 }], [THROWN, { [SPIELE]: 1 }]]) {
+  for (const [wanted, says] of [[THROWN, { [WEITER]: 1 }], [AGREED, { [WEITER]: 1 }], [THROWN, { [SPIELE]: 1 }]]) {
     const page = openAt(t, wanted);
     assert.deepEqual([page.now.on, page.now.steps.length, page.now.steps[0].asking, page.now.bill, page.clock.timers], [0, 1, true, null, 0]);
     await agree(page, { 0: says });
@@ -253,7 +243,7 @@ test('without the KI everything else is there at once; while it is on its way th
   short.reviewer.close();
 });
 
-test('where it has no answer to a step it goes on with the next, and is asked again as that step is looked at or the network has changed, but in no circle', async t => {
+test('where it has no answer to a step it goes on with the next, and is asked again as that step is looked at or it stands otherwise with the network, but in no circle', async t => {
   const page = openAt(t, TWELVE), { reviewer } = page;
   await fail(page, 'late');
   assert.deepEqual([page.asked, page.now.steps[0].asking, page.now.steps[0].like], [[0, 1], false, null]);
@@ -288,43 +278,27 @@ test('where it has no answer to a step it goes on with the next, and is asked ag
   reviewer.close();
 });
 
-test('what another network has said is asked anew, and what was counted stands; as long as the other one has said nothing, the answers of the first are not lost', async t => {
-  const page = openAt(t, TWELVE), { reviewer, deals } = page, said = () => page.now.steps.map(({ like }) => like), is = (wanted, what) => assert.deepEqual(said(), wanted, what);
-  await answerAll(page, TWELVE);
-  const first = said(), none = first.map(() => null), questions = page.questions;
-  reviewer.close();
-  page.net = LARGE;
-  reviewer.open(TWELVE.kept);
-  is(none);
-  assert.deepEqual([page.now.steps.map(({ reached }) => reached), page.reckoner.asked.length], [REACHED, questions[1]]);
-  assert.deepEqual([page.asked.at(-1), page.now.steps[0].hand.game.kind], [0, 'ruf'], 'nor is the game that the first one would name of any use');
-  reviewer.close();
-  page.net = SMALL;
-  reviewer.open(TWELVE.kept);
-  is(first, 'it is there again');
-  // The opponents change while the deal is open.
-  page.net = LARGE;
-  page.stand('loading', 0);
-  is(none);
-  page.stand('ready');
-  assert.deepEqual([page.asked.at(-1), page.now.on], [3, 3], 'the step on show goes first');
-  await say(page, { [card('G10')]: 1 });
-  is(first.map((_, nth) => (nth === 3 ? 'same' : null)));
-  page.net = SMALL;
-  page.stand('loading', 0);
-  page.stand('ready');
-  is(none, 'the word of the other one counts now');
-  reviewer.close();
-  assert.deepEqual(deals.all()[0].found.steps.map(({ like }) => like), first.map((_, nth) => (nth === 3 ? 'same' : null)));
-  // Of the same network more is known by now than there was then.
-  page.net = LARGE;
-  page.worse = null;
-  reviewer.open(TWELVE.kept);
-  is(none);
-  reviewer.close();
+test('what another network has said is asked anew, and what was counted stands; as long as the new one has said nothing, the answers of the first are not lost', async t => {
+  const site = browser(), version = net => openAt(t, TWELVE, { net, deals: new Deals(site.window()) }), likes = ({ now }) => now.steps.map(({ like }) => like), first = version(LARGE), none = TWELVE.steps.map(() => null);
+  await answerAll(first, TWELVE);
+  const said = likes(first);
+  first.reviewer.close();
+  // A new version of the game brings another one.
+  for (const answers of [0, 1]) {
+    const next = version(NEXT);
+    assert.deepEqual([likes(next), next.now.steps.map(({ reached }) => reached), next.questions], [none, REACHED, [1, 0]]);
+    assert.deepEqual([next.asked, next.now.steps[0].hand.game.kind], [[0], 'ruf']);
+    for (let answer = 0; answer < answers; answer += 1) await say(next, { [WEITER]: 1 });
+    next.reviewer.close();
+    assert.deepEqual(new Deals(site.window()).all()[0].found.steps.map(({ like }) => like), answers ? ['same', ...none.slice(1)] : said, `after ${answers} answers`);
+  }
+  // Whoever still has the first version finds nothing of his own any more.
+  const old = version(LARGE);
+  assert.deepEqual([likes(old), old.questions], [none, [1, 0]]);
+  old.reviewer.close();
 });
 
-test('with the client of the page: whoever plays and whoever wants a tip goes first, another network is waited for, and nothing of a deal that is closed reaches the worker', async t => {
+test('with the client of the page: whoever plays and whoever wants a tip goes first, a network that is gone for a while is asked only for the rest, and nothing of a deal that is closed reaches the worker', async t => {
   globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
   const made = [], network = new NetworkClient(() => page.reviewer.look(), () => { made.push(new MadeUpWorker({ ms: 100 })); return made.at(-1); }), page = lookBack(t, { network }), { reviewer, clock } = page;
   const pass = async ms => { for (let left = ms; left > 0; left -= 50) { clock.pass(50); await settled(); } }, played = { planes: new Uint8Array(1), mask: Uint8Array.of(1, 1, 1) };
@@ -333,7 +307,7 @@ test('with the client of the page: whoever plays and whoever wants a tip goes fi
   const open = TWELVE.steps.map(step => step.open.length);
   reviewer.open(TWELVE.kept);
   assert.deepEqual([page.now.on, page.now.steps[0].asking, made.length], [0, false, 0], 'nobody has wanted the KI yet');
-  network.start('network');
+  network.start('large');
   await settled();
   assert.deepEqual([page.now.steps[0].asking, heard()], [true, [open[0]]]);
   for (const rank of [1, 0]) network.ratings(played, { rank, signal: new AbortController().signal });
@@ -343,13 +317,15 @@ test('with the client of the page: whoever plays and whoever wants a tip goes fi
   assert.deepEqual([heard().slice(0, 3), heard().length], [[open[0], 3, 3], 4], 'the tip, and then which game it would have been');
   await pass(200);
   assert.deepEqual([heard().slice(4), page.now.steps.filter(({ like }) => like).length], [[open[1], open[2]], 2]);
-  // In the middle of a question the opponents become others.
-  page.net = LARGE;
+  // In the middle of a question it is let go, and comes back.
+  network.stop();
+  await settled();
+  assert.ok(page.now.steps.every(({ asking }) => !asking));
   network.start('large');
   await settled();
-  assert.deepEqual([made.length, page.now.steps.filter(({ like }) => like).length, heard()], [2, 0, [open[0]]], 'all is asked anew');
+  assert.deepEqual([made.length, page.now.steps.filter(({ like }) => like).length, heard()], [2, 2, [open[2]]]);
   await pass(2000);
-  assert.deepEqual([heard().length, page.now.steps.every(({ like, asking }) => like && !asking)], [open.length + 1, true]);
+  assert.deepEqual([heard().length, page.now.steps.every(({ like, asking }) => like && !asking)], [open.length - 2, true]);
   reviewer.open(LOST.kept);
   await pass(100);
   reviewer.close();
@@ -461,14 +437,12 @@ test('a deal has a review if you had something to decide in it and it is over; a
   reviewer.open(SIE);
   assert.deepEqual([page.told.length, page.now.kept.deal], [length, 12], 'the one that is open stays');
   reviewer.close();
-  // An engine from before there was any review.
-  assert.equal(new Reviewer({}, undefined).has(SIE), false);
-  assert.equal(lookBack(t, { Engine: class {} }).reviewer.has(kept), false);
+  assert.equal(lookBack(t, { Engine: class {} }).reviewer.has(kept), false, 'nor with an engine that has none');
 });
 
 test('‹ and › go through the steps of the strip, and beyond them into the deals before and after, but for those that have none', async t => {
   const page = lookBack(t, { network: new MadeUpNetwork('failed') }), { reviewer, deals } = page, where = () => [page.now.kept.deal, page.now.on, page.now.earlier, page.now.later];
-  for (const one of [THROWN.kept, SIE, TWELVE.kept, { ...ERRS.kept, moves: [1, 2, 3] }, LOST.kept]) deals.add(one);
+  for (const one of [THROWN.kept, SIE, TWELVE.kept, { ...RECKONED.kept, moves: [1, 2, 3] }, LOST.kept]) deals.add(one);
   reviewer.open(TWELVE.kept);
   assert.deepEqual(where(), [12, 0, true, true]);
   reviewer.go(-1);
@@ -529,7 +503,7 @@ test('with the KI, too, they go into the next deal at its first step, wherever i
 
 // ---- The marks.
 
-test('another move is far off if the KI gave it less than 5 in 100 and its own at least 60, unless the engine decided', async t => {
+test('another move is far off if the KI gave it less than 5 in 100 and its own at least 60, unless a card was counted out', async t => {
   const [own, its, rest] = [card('G10'), card('H8'), card('S9')];
   for (const [parts, wanted] of [[[.0499, .6001], 'far'], [[.0501, .6001], 'other'], [[.0499, .5999], 'other'], [[.0001, .9], 'far'], [[.4, .5999], 'other'], [[.6, .39], 'same']]) {
     const page = openAt(t, TWELVE), [part, clear] = parts;
@@ -540,7 +514,7 @@ test('another move is far off if the KI gave it less than 5 in 100 and its own a
     page.reviewer.close();
   }
   // In the sixth trick the engine counts: of the Herz-König it knows that the Eichel-Unter is better, and you have played the Gras-Zehn.
-  const page = openAt(t, ERRS);
+  const page = openAt(t, RECKONED);
   await agree(page, { 6: { [card('HK')]: .99, [card('G10')]: .005, [card('EU')]: .005 } });
   const { like, advice } = page.now.steps[6];
   assert.deepEqual([like, advice.move, advice.by, advice.alone], ['other', card('EU'), 'counted', card('HK')]);
@@ -576,22 +550,26 @@ test('where nothing but such words was to be decided they all stand there', asyn
   page.reviewer.close();
 });
 
-test('where the KI errs too often nothing of what it says is told, also where you did the same, and not from the fifth trick on', async t => {
-  const page = openAt(t, ERRS, { worse: TO_ITS_HARM });
-  await agree(page, { 1: { [RUF_GRAS]: 1 } });
-  const { like, advice, game, hidesSau, counts, asking, hand } = page.now.steps[1];
-  assert.deepEqual([like, advice, game, hidesSau, counts, asking, hand.game], ['weak', null, null, false, true, false, ERRS.over.game]);
-  assert.equal(page.network.asked.length, 10, 'and it is asked no second time');
-  page.reviewer.close();
-  assert.deepEqual(Object.values(page.deals.all()[0].found.steps[1]), ['weak', null, null, [], [], false, null], 'nor is it kept');
-  // With every custom held against it: in the auction it would play with a Sau that is not to be called.
-  const other = openAt(t, THROWN, { worse: null });
+test('of a game that you name with a hand on which it would have passed the KI says nothing, and is not asked which one it would be', async t => {
+  const page = openAt(t, SAVED), { reviewer, network, deals } = page;
+  await sayAsIn(SAVED, page);
+  assert.deepEqual([page.asked, page.now.steps[0].like, network.left[0].open], [[0, 1], 'far', [WEITER, SPIELE]], 'before you named it you said yes');
+  await sayAsIn(SAVED, page);
+  const { like, advice, game, counts, asking, hand } = page.now.steps[1];
+  assert.deepEqual([like, advice, game, counts, asking, hand.game], ['passed', null, null, true, false, SAVED.over.game]);
+  assert.deepEqual([page.asked, network.asked.length], [[0, 1, 2], 3], 'and it is on with the next');
+  reviewer.close();
+  assert.deepEqual(Object.values(deals.all()[0].found.steps[1]), ['passed', null, null, [], [], null]);
+  reviewer.open(SAVED.kept);
+  assert.deepEqual([page.now.steps[1].like, page.asked.at(-1)], ['passed', 2], 'nor is it asked again');
+  reviewer.close();
+  // The same game, once it says yes to the hand: then it has one of its own.
+  const other = openAt(t, SAVED);
   await say(other, { [SPIELE]: 1 });
-  await say(other, { [RUF_SCHELLEN]: 1 });
-  assert.deepEqual([other.now.steps[0].like, other.now.steps[0].hidesSau, other.now.steps[0].game.move], ['far', true, RUF_SCHELLEN]);
-  other.reviewer.close();
-  other.reviewer.open(THROWN.kept);
-  assert.equal(other.now.steps[0].hidesSau, true);
+  await say(other, { [WENZ]: 1 });
+  await say(other, { [SPIELE]: 1 });
+  await say(other, { [HERZ_SOLO]: 1 });
+  assert.deepEqual([other.now.steps[1].like, other.now.steps[1].advice.move], ['far', HERZ_SOLO]);
   other.reviewer.close();
 });
 
@@ -628,7 +606,7 @@ test('whatever stands in the storage in place of what was found is found anew, a
     assert.deepEqual([asks, counts, now.steps.some(({ like, reached }) => like || reached)], [1, 1, false], JSON.stringify(wrong)?.slice(0, 40));
   }
   const EA = card('EA'), [first, ...others] = entry.shares, [one, ...rest] = entry.reached;
-  const says = [null, { like: null }, { like: 'worse' }, { move: null }, { move: EA }, { by: 'somebody' }, { shares: null }, { shares: [] }, { shares: [7] }, { shares: [[EA, 1], ...others] }, { shares: [[first[0], 1001], ...others] }, { shares: [[first[0], -1]] }, { shares: [[first[0], 'x']] }];
+  const says = [null, { like: null }, { like: 'weak' }, { move: null }, { move: EA }, { by: 'somebody' }, { shares: null }, { shares: [] }, { shares: [7] }, { shares: [[EA, 1], ...others] }, { shares: [[first[0], 1001], ...others] }, { shares: [[first[0], -1]] }, { shares: [[first[0], 'x']] }];
   for (const wrong of says) assert.deepEqual([open(damaged(wrong)).asks, page.now, open(damaged(wrong)).now.steps.map(({ like }) => like !== null)], [1, null, TWELVE.steps.map((_, nth) => nth !== step)], JSON.stringify(wrong));
   for (const wrong of [null, { reached: 'x' }, { reached: [one] }, { reached: [...rest, one, one] }, { reached: [...rest, [EA, 1, 2, 4]] }, { reached: [...rest, one.slice(1)] }, { reached: [...rest, [one[0], '66', 40, 4]] }, { reached: [...rest, null] }]) {
     const { now, counts } = open(damaged(wrong));
