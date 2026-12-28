@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { POSITIONS } from '../scripts/help-positions.mjs';
-import { rulesFor } from '../scripts/help-rules.mjs';
 import { chanceFrom, compared, grouped, heldToRules, imagined, isWorse, playedOut, prepared, summary, together } from '../scripts/measure-help.mjs';
+import { customsIn } from '../src/lib/customs.js';
 import { RULES } from '../src/lib/settings.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
@@ -11,7 +11,7 @@ import { cards } from './fixtures/cards.js';
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 /** The engine's careful player in place of the network. */
 const careful = async deal => deal.plain(.5);
-const at = name => prepared(POSITIONS.find(position => position.name === name));
+const at = name => prepared(POSITIONS.find(position => position.name === name)), rulesFor = deal => customsIn(deal.view(), deal.question());
 
 test('every position can be dealt, it is your turn, and beside what is right by its rule something else is open', () => {
   assert.ok(POSITIONS.length > 50 && new Set(POSITIONS.map(({ hand, played }) => `${hand} ${played}`)).size > 50);
@@ -33,19 +33,19 @@ test('the rule of each kind finds right in its positions what stands there', () 
     assert.deepEqual(found?.right.toSorted(), right.toSorted(), position.name);
     kinds.add(position.kind);
   }
-  assert.equal(kinds.size, 21);
+  assert.equal(kinds.size, 25);
 });
 
 test('the cards that have fallen lie with those who played them, and a Kontra is said by whoever said it', () => {
   // The fifth of its kind: four tricks are over but for your card, and the third seat is the partner.
   const { position, moves, all } = at('smears 5'), deal = Deal.restore(RULES, position.seat - 1, all, moves), { declarer, partner, trick, won, stake } = deal.view();
   assert.deepEqual([declarer, partner, trick.cards, trick.led, won, stake], [1, 3, [null, null, ...cards('EO H9')], 2, [1, 0, 2, 0], 1]);
-  const doubled = at('seeks 6'), after = Deal.restore(RULES, 3, doubled.all, doubled.moves);
+  const doubled = at('seeks with the Zehn alone 2'), after = Deal.restore(RULES, 3, doubled.all, doubled.moves);
   assert.deepEqual([after.view().stake, after.view().won], [2, [1, 0, 0, 0]]);
 });
 
 test('an imagined deal shows you what the position does, and everybody would have said what he has said', async () => {
-  for (const name of ['seeks 1', 'smears 5', 'gives little 3', 'passes after a player 2', 'leaves the trick 3']) {
+  for (const name of ['seeks 1', 'smears 5', 'gives little 3', 'passes after a player 2', 'leaves a plain trick 1']) {
     const position = at(name), { position: { seat }, moves } = position, first = Deal.restore(RULES, seat - 1, position.all, moves).question(), hands = new Set();
     for await (const all of imagined(position, careful, chanceFrom(5))) {
       const deal = Deal.restore(RULES, seat - 1, all, []);

@@ -7,22 +7,24 @@
  * that you see where they are. The others are shuffled until everybody could have played as he did, and until the network would have said in the place of
  * each of the others what he has said. Where that is too rare a position says nothing.
  *
- * **In play.** The same rules, as help-rules.mjs has them, are held against every move of whole deals that the network plays against itself. Where it goes
- * another way, the deal is played once more from there, by the rule. Here no other cards have to be imagined: everybody has played as he always does, so
- * that the cards lie as often in any way as he could have thought. Up to the fourth trick the network decides alone; from the fifth on the engine counts.
+ * **In play.** The same rules, as src/lib/customs.js has them, are held against every move of whole deals that the network plays against itself. Where it
+ * goes another way, the deal is played once more from there, by the rule. Here no other cards have to be imagined: everybody has played as he always does,
+ * so that the cards lie as often in any way as he could have thought. Up to the fourth trick the network decides alone; from the fifth on the engine counts.
  *
  *     node scripts/measure-help.mjs [--network large] [--deals 512] [--played 20000] [--processes 4] [--native]
  *
  * Each way takes an hour or two on a machine of GitHub's, where a push to the branch "measure" starts them (.github/workflows/measure.yml), and as long with
  * the large network for a fraction of the deals. `--native` takes the processor's own runtime, which is several times as fast (npm install --no-save
  * onnxruntime-node). With 0 deals the positions are only asked for their tips, and with 0 played nothing is. It is written to
- * test-results/help-measured.json and, to be read, to help-measured.md. The engine has to be built (npm run wasm). */
+ * test-results/help-measured.json and, to be read, to help-measured.md. The engine has to be built (npm run wasm). What comes out worse has to be entered
+ * in src/lib/measured.js, and then the page gives no tip against that rule. */
 import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
+import { customsIn } from '../src/lib/customs.js';
 import { unpack } from '../src/lib/network-pack.js';
 import { strong as strongBy } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
@@ -30,7 +32,6 @@ import init, { Deal } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { POSITIONS } from './help-positions.mjs';
-import { rulesFor } from './help-rules.mjs';
 
 const self = fileURLToPath(import.meta.url), results = fileURLToPath(new URL('../test-results/', import.meta.url));
 
@@ -184,7 +185,7 @@ export async function heldToRules(seed, decided, only = null) {
   while (deal.turn() >= 0) {
     const open = openOf(deal), seat = deal.turn(), { moves } = deal.record();
     if (open.length < 2) { deal.play(open[0]); continue; }
-    const own = Deal.restore(RULES, seat, all, moves), view = own.view(), rules = rulesFor(own), { move, ratings } = await decided(deal), share = shareOf(ratings, open)(move);
+    const own = Deal.restore(RULES, seat, all, moves), view = own.view(), rules = customsIn(view, own.question()), { move, ratings } = await decided(deal), share = shareOf(ratings, open)(move);
     own.free();
     for (const { kind, right, among } of rules) {
       if (!among.includes(move) || only && !only.includes(kind)) continue;

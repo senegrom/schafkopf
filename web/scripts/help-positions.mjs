@@ -1,5 +1,6 @@
 /** Positions to which whoever teaches the game has a clear answer, for the question whether a tip is good Schafkopf (measure-help.mjs). Each kind has the rule
- * that it is about, and `right` are the moves by that rule: every open trump, every open card that is none, or those that are named.
+ * that it is about, which src/lib/customs.js has as a function, and `right` are the moves by that rule: every open trump, every open card that is none, or
+ * those that are named.
  *
  * Cards are written as in RULES.md. `seat` is yours: 1 speaks and leads first, 4 deals. `hand` are your eight cards, `plays` is the seat that plays, and
  * `game` what: E, G or S for the Sau that is called, Wenz, or a Solo. `played` are the cards that have fallen since, in their order, and `kontra` the seat
@@ -20,13 +21,17 @@ const KINDS = [
     { seat: 2, plays: 4, game: 'G', hand: 'GA SU H10 H7 EK E8 S9 SK', played: 'G9 GA G8 G10' },
     { seat: 3, plays: 2, game: 'E', hand: 'EA HO GU H9 GA G8 S10 S7', played: 'G7 G10 GA GK' },
   ] },
-  { kind: 'seeks', rule: 'Whoever is against the player leads the called suit at the first chance, if need be with the Zehn alone.', positions: [
+  { kind: 'seeks', rule: 'Whoever is against the player leads the called suit at the first chance.', positions: [
     { seat: 1, plays: 2, game: 'G', hand: 'GK G8 H10 H7 EK E9 S9 S7', right: 'GK G8' },
-    { seat: 1, plays: 4, game: 'E', hand: 'E10 HU H9 GK G9 S8 SK S7', right: 'E10' },
     { seat: 1, plays: 3, game: 'S', hand: 'S9 GO SU H8 EA E7 G10 G7', right: 'S9' },
     { seat: 3, plays: 1, game: 'E', hand: 'EU H7 E9 E8 GK G7 SA S10', played: 'H9 H8 EU HK', right: 'E9 E8' },
     { seat: 4, plays: 2, game: 'G', hand: 'EA HO H9 H7 G9 GK S8 SK', played: 'E9 E7 EK EA', right: 'G9 GK' },
+  ] },
+  { kind: 'seeks with the Zehn alone', rule: 'If need be he seeks with the Zehn, if she is all he has of the called suit.', positions: [
+    { seat: 1, plays: 4, game: 'E', hand: 'E10 HU H9 GK G9 S8 SK S7', right: 'E10' },
     { seat: 4, plays: 1, game: 'G', hand: 'EO HO GU SU H10 H8 G10 S9', kontra: 4, played: 'GO H7 HA EO', right: 'G10' },
+    { seat: 1, plays: 3, game: 'S', hand: 'S10 HO H9 H7 EK E8 GK G9', right: 'S10' },
+    { seat: 3, plays: 2, game: 'E', hand: 'E10 EU H8 GA G8 SA S9 S7', played: 'S8 SK SA S10', right: 'E10' },
   ] },
   { kind: 'seeks low', rule: 'He seeks with a small card and keeps the Zehn.', positions: [
     { seat: 1, plays: 3, game: 'G', hand: 'G10 G7 SU H9 EK E8 SA S9', right: 'G7' },
@@ -41,6 +46,12 @@ const KINDS = [
     { seat: 1, plays: 2, game: 'G', hand: 'EU SU HA H8 H7 E10 SK S9' },
     { seat: 4, plays: 1, game: 'S', hand: 'GO GU HA H7 E9 EK G8 G7', played: 'SO H8 HU GO' },
   ] },
+  { kind: 'leads a plain suit against one alone', rule: 'Whoever is against a Solo or a Wenz leads a plain suit, and no trump.', right: 'plain', positions: [
+    { seat: 1, plays: 2, game: 'H-Solo', hand: 'HO SU EA E9 GK G8 S10 S7' },
+    { seat: 1, plays: 4, game: 'E-Solo', hand: 'GO EU E8 HA H9 GA SK S8' },
+    { seat: 1, plays: 3, game: 'Wenz', hand: 'HU SA S10 S8 EK E7 GO H9' },
+    { seat: 3, plays: 2, game: 'S-Solo', hand: 'EO HU S7 GA G9 EK E8 H10', played: 'G8 GK GA G7' },
+  ] },
   { kind: 'smears', rule: 'On a trick that is surely his own side\'s everybody lays a Sau or a Zehn.', positions: [
     { seat: 3, plays: 1, game: 'G', hand: 'EO HA H9 GA G8 E10 E7 S9', played: 'GO H8', right: 'HA' },
     { seat: 3, plays: 1, game: 'G', hand: 'HA SU H8 GA GK E9 E8 S10', played: 'EO H7', right: 'HA' },
@@ -53,8 +64,14 @@ const KINDS = [
   { kind: 'leaves the trick', rule: 'Nobody takes a trick from his own side.', positions: [
     { seat: 4, plays: 1, game: 'G', hand: 'EO HU H9 GA G7 EK S10 S8', played: 'GO H8 H7', right: 'HU H9' },
     { seat: 4, plays: 3, game: 'S', hand: 'HO SU H8 SA S7 E9 EK G8', played: 'H9 HK EU', right: 'SU H8' },
+    { seat: 4, plays: 1, game: 'S', hand: 'GO EU HK SA S8 E9 E7 G8', played: 'HO H9 HU', right: 'EU HK' },
+    { seat: 4, plays: 1, game: 'H-Solo', hand: 'EO GU H9 GK G8 E10 E7 S9', played: 'SO HO H7', right: 'GU H9' },
+  ] },
+  { kind: 'leaves a plain trick', rule: 'Nobody trumps a plain card that has the trick for his own side.', positions: [
     { seat: 4, plays: 2, game: 'G', hand: 'G10 GK HU EU H8 E10 E9 E7', played: 'G9 G8 GA G10 H9 HU HO H7 SA S8 SK', right: 'E10 GK E9 E7' },
     { seat: 4, plays: 2, game: 'H-Solo', hand: 'SO HU H9 G10 G7 S10 SK S8', played: 'E8 EK EA', right: 'G10 S10 SK G7 S8' },
+    { seat: 4, plays: 1, game: 'G', hand: 'HU H9 GA G8 E10 E9 E7 EK', played: 'SA S9 S7', right: 'E10 E9 E7 EK G8' },
+    { seat: 4, plays: 3, game: 'Wenz', hand: 'HU EA E9 GK G8 H10 H7 HO', played: 'SA S8 SK', right: 'EA E9 GK G8 H10 H7 HO' },
   ] },
   { kind: 'runs away', rule: 'Whoever holds the called Sau and three more of her suit leads a small one of them.', positions: [
     { seat: 1, plays: 3, game: 'G', hand: 'GA G10 G8 G7 HK H8 E9 S7', right: 'G8 G7' },
@@ -74,12 +91,17 @@ const KINDS = [
     { seat: 3, said: 'weiter spiele', hand: 'GO HO SU H10 H8 GA G7 E9' },
     { seat: 4, said: 'spiele weiter weiter', hand: 'SO EU H10 H9 H8 GK G9 S7' },
   ] },
-  { kind: 'plays', rule: 'With six trumps one plays, with five if two are high and a Sau is beside them, and with four if they are high and two Sauen are.', asks: 'say', right: 'spiele', positions: [
+  { kind: 'plays', rule: 'With six trumps one plays, and with five if two are high and a Sau is beside them.', asks: 'say', right: 'spiele', positions: [
     { seat: 1, hand: 'EO HO EU SU HA H8 G9 S7' },
     { seat: 2, said: 'weiter', hand: 'GO SO GU HK H7 EA G8 G10' },
     { seat: 4, said: 'weiter weiter weiter', hand: 'HO GU HU H10 H9 EA E7 S9' },
-    { seat: 3, said: 'weiter weiter', hand: 'EO GO SU H9 EA SA S8 G7' },
     { seat: 2, said: 'spiele', hand: 'EO GO HO EU SA S10 SK S8' },
+  ] },
+  { kind: 'plays with four', rule: 'With four trumps one plays if there are high ones among them and two Sauen beside them.', asks: 'say', right: 'spiele', positions: [
+    { seat: 3, said: 'weiter weiter', hand: 'EO GO SU H9 EA SA S8 G7' },
+    { seat: 1, hand: 'EO HO HU H10 EA GA S9 G8' },
+    { seat: 2, said: 'weiter', hand: 'GO SO EU HK GA SA E9 S7' },
+    { seat: 4, said: 'weiter weiter weiter', hand: 'EO EU GU HA SA EA G9 E8' },
   ] },
   { kind: 'calls', rule: 'One calls the Sau of the suit that one has least of, and of two such suits the one whose Zehn one has.', asks: 'name', positions: [
     { seat: 1, hand: 'EO HO GU HA H8 G10 S9 S7', right: 'G' },
