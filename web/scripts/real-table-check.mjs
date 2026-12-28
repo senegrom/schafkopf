@@ -85,7 +85,8 @@ async function open({ context = null, device = PHONE, evening = WAITS, realTips 
   Object.assign(page, { wrong: [], device, count: 0, table: sitDownAt(storageOf().window()) });
   page.on('pageerror', error => page.wrong.push(error.message));
   page.on('console', message => { if (message.type() === 'error') page.wrong.push(message.text()); });
-  if (!WEBKIT) { await page.setViewport(device); await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]); }
+  // All that moves does so here, or a card that flies over what the next finger wants would not be found.
+  if (!WEBKIT) await page.setViewport(device);
   await beforeLoad(page, prepare, { evening, settings: { realTips }, record, refuses, isFull, keys: ['schafkopf.table.v1', 'schafkopf.settings.v1', TABLE_KEY] });
   await page.goto(site.url + hash);
   await page.waitForSelector('main');

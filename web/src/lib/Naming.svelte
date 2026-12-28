@@ -81,7 +81,7 @@
   /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. A flag lies within its button there, in place of
      the sign, for which there is no room beside it. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --under-flag: 2px; --size-name: min(var(--size-small), 3.7cqw); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
+    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --under-flag: 2px; --size-name: min(var(--size-small), 3.4cqw); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
     button:has(:global(.flag)) { padding-top: calc(var(--flags) + 2px); }
     button:has(:global(.flag)) i { display: none; }
     h2 { display: none; }

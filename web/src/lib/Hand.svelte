@@ -13,9 +13,9 @@
   // Your cards. What a touch, a click or a key on them means is press.js's to say; here is only where the finger is and which card is under it.
   // `open` holds the cards that may be played now, none while it is not your turn; `turn` changes with every turn and every card, so that a
   // touch from before it plays nothing; `played` is your card on the table, whose place stays empty. `deal` counts the deals, and `dealt` says
-  // that this one has just been dealt. `asleep` while a sheet lies over the cards. `flags` are what the KI thinks of them, by card.
-  let { cards, gap, trumps, open, lifted, played = null, flags = {}, twice = true, turn = 0, deal = 0, dealt = false, asleep = false, onlift, onplay, onclosed }:
-    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; flags?: Record<number, Mark>; twice?: boolean; turn?: number; deal?: number; dealt?: boolean; asleep?: boolean;
+  // that this one has just been dealt. `asleep` while a sheet lies over the cards, and `still` where none may fly in over what a finger is about to press. `flags` are what the KI thinks of them, by card.
+  let { cards, gap, trumps, open, lifted, played = null, flags = {}, twice = true, turn = 0, deal = 0, dealt = false, asleep = false, still = false, onlift, onplay, onclosed }:
+    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; flags?: Record<number, Mark>; twice?: boolean; turn?: number; deal?: number; dealt?: boolean; asleep?: boolean; still?: boolean;
       onlift: (card: number | null) => void; onplay: (card: number) => void; onclosed: (card: number) => void } = $props();
 
   type Touch = { type: 'down' | 'move' | 'up' | 'cancel' | 'key'; card?: number; x: number; y: number; mouse: boolean; key?: string };
@@ -94,7 +94,7 @@
       {#if cards.includes(card)}
         {@const closed = open.length > 0 && !open.includes(card)}
         <button tabindex={card === stop ? 0 : -1} style:--raised={card === marked ? `${raised}px` : null} data-lifted={card === marked || undefined} aria-disabled={closed || undefined} aria-label={[cardName(card, trumps.includes(card)), flags[card]?.spoken].filter(Boolean).join(', ')}
-          onclick={clicked(card)} in:fly|global={{ y: -90, duration: prefersReducedMotion.current ? 0 : 200, delay: index < 4 || prefersReducedMotion.current ? 0 : 140 }}>
+          onclick={clicked(card)} in:fly|global={{ y: -90, duration: still || prefersReducedMotion.current ? 0 : 200, delay: index < 4 || still || prefersReducedMotion.current ? 0 : 140 }}>
           <Card number={card} trump={trumps.includes(card)} veiled={closed} ring={card === marked ? 'lifted' : null} />
           {#if flags[card]}<Flag flag={flags[card]} place="card" />{/if}
         </button>

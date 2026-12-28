@@ -35,7 +35,7 @@
   .opens { flex: none; width: 10px; height: 10px; margin-right: -4px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }
   .help i { top: 2px; }
-  @media (max-width: 307.98px) { .leaves .said { font-size: min(1.0625rem, 4.1vw); } }
+  @media (max-width: 359.98px) { .leaves .said { font-size: min(1.0625rem, 4.1vw); } }
   @media (min-width: 360px) { .said { padding-left: 12px; } }
   @media (min-width: 761px) and (min-height: 501px) {
     header { height: calc(max(48px, var(--size-bar) * 2.4) + env(safe-area-inset-top, 0px)); }

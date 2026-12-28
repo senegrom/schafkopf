@@ -29,13 +29,13 @@
 </ul>
 
 <style>
-  ul { --size-name: min(.9375rem, 4.2vw); --size-tag: min(.8125rem, 3.75vw); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, var(--wide)); margin-inline: auto; padding: 4px 4px 0; }
+  ul { --size-name: min(.9375rem, 3.75vw); --size-tag: min(.8125rem, 3.5vw); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, var(--wide)); margin-inline: auto; padding: 4px 4px 0; }
   li { min-width: 0; }
   .seat { display: grid; grid-template: auto minmax(1.15em, auto) 28px / minmax(0, 1fr) auto; align-content: space-between; width: 100%; min-height: 64px; padding: 2px 4px 3px; border: 1px solid var(--edge-quiet); border-radius: 8px; background: var(--felt-deep); text-align: left; white-space: nowrap;
     line-height: 1.15; transition: border-color .15s, box-shadow .15s; }
   .next .seat { border-color: var(--gold-words); box-shadow: 0 0 0 1.5px var(--gold-words); }
   strong { font-size: var(--size-name); font-weight: 700; }
-  .seat > :global(.tricks) { --size-tag: min(.75rem, 3.4vw); align-self: center; }
+  .seat > :global(.tricks) { --size-tag: min(.75rem, 3.2vw); align-self: center; }
   .tag { grid-column: 1 / -1; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
   /* The place of the card is there before it comes. */
   .laid { grid-column: 1 / -1; display: flex; align-items: end; justify-content: center; gap: 4px; }
@@ -59,7 +59,7 @@
   @media (max-width: 307.98px) { .seat { padding-inline: 5px; } .seat > :global(.tricks i) { display: none; } }
   /* On its side they stand below each other at the left, each with his card at the right of his name. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    ul { --size-name: min(1rem, max(14px, 2.3vw)); --size-tag: min(.875rem, max(11.5px, 1.9vw)); grid-template: repeat(4, minmax(0, 1fr)) / minmax(0, 1fr); gap: 3px; height: 100%; padding: 4px 0 4px 4px; }
+    ul { --size-name: min(1rem, max(14px, 2.3vw)); --size-tag: min(.875rem, max(10.5px, 1.75vw)); grid-template: repeat(4, minmax(0, 1fr)) / minmax(0, 1fr); gap: 3px; height: 100%; padding: 4px 0 4px 4px; }
     .seat { grid-template: 1fr 1fr / minmax(0, 1fr) auto; column-gap: 4px; height: 100%; min-height: 44px; }
     .seat > :global(.tricks) { grid-area: 2 / 1; justify-self: start; }
     .tag { grid-area: 2 / 1; }

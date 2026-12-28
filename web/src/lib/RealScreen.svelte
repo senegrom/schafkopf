@@ -121,7 +121,7 @@
     {/if}
   </section>
   <div class="mine" class:aside={picture.zone === 'keys' || picture.zone === 'games' && now.asks?.place !== 0}>
-    <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || !isYours} onlift={on.lift} onplay={lay} onclosed={lay} />
+    <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || !isYours} still onlift={on.lift} onplay={lay} onclosed={lay} />
   </div>
   <footer>
     {#each picture.foot as button, index (index)}
@@ -161,7 +161,7 @@
   /* A long sentence is written a little smaller, so that all of it stands there in one row. */
   .line:empty::before { content: "\200b"; }
   .line { --size: min(var(--size-line), 4.9vw, 178vw / max(1, var(--letters))); min-height: 26px; padding-inline: 8px; overflow: hidden; font-size: var(--size); font-weight: 700; line-height: max(26px, var(--size) * 1.6); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
-  .mine { --card: min(var(--root-card), max(32px, (var(--high) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--around)) / 1.8)); min-width: 0; }
+  .mine { --card: min(var(--root-card), max(32px, (var(--high) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--around)) / 1.8)); --size-flag: min(var(--flag) - 1px, .36 * var(--card)); min-width: 0; }
 
   .zone { container: table / size; position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; margin-inline: 2px; }
   .zone > :global(.keys) { margin: auto; }
@@ -213,8 +213,8 @@
     .real:has(> .aside) .zone { grid-area: 2 / 2 / 4 / 3; }
     .aside { display: none; }
     .mine { --card: min((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - min(18.7vw, 128px) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high)); grid-area: 3 / 2; }
-    .who { --under-flag: calc(var(--flags) + 2px); flex-wrap: nowrap; }
-    .who > div { flex: 1 1 0; }
+    .who { --under-flag: calc(var(--flags) + 2px); --size-button: min(1rem, 2.4vw); --button-inner: 3px; flex-wrap: nowrap; }
+    .who > div { flex: 1 1 0; min-width: 44px; }
     footer { --one: 64px; grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); grid-template: repeat(4, minmax(0, var(--one))) / minmax(0, 1fr); align-content: end; gap: 2px; width: calc(var(--buttons) + 16px); min-height: 0; padding: 2px 8px calc(4px + env(safe-area-inset-bottom, 0px)); background: none; }
     .after { grid-template-columns: 1fr; }
   }
