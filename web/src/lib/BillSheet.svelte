@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Bill, Game, Place } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
@@ -20,9 +21,10 @@
   let sides = $derived([true, false].map(yours => PLACES.filter(place => (bill.side.includes(place) === bill.side.includes(0)) === yours)));
   let counts = $derived(game.tout ? bill.tricks : bill.points);
   let whole = $derived(game.tout ? 8 : 120);
-  // What a line says comes into sight with it, where a low window or large words leave no room for everything.
+  // What a press opens comes into sight with all that it says, where a low window or large words leave no room for everything.
   const lines: HTMLElement[] = $state([]);
-  $effect(() => { if (open !== null) lines[open]?.scrollIntoView({ block: 'nearest' }); });
+  let before = untrack(() => open);
+  $effect(() => { if (open !== null && open !== before) lines[open]?.scrollIntoView({ block: 'nearest' }); before = open; });
 </script>
 
 <Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
