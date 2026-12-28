@@ -8,7 +8,7 @@
   import { notePlayed } from './lib/kept-files.js';
   import { NetworkPlayer } from './lib/network-player.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
-  import { advised, opponents } from './lib/players.js';
+  import { advised, opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { moveOf, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
@@ -38,7 +38,7 @@
   /** Marks that the large network has come and gets ready, but not on a page that nobody sees: that may be closed at any time, and not for want of memory alone. */
   const mark = ({ state, part }: NetworkStatus) => markStart(storage, settings.opponent === 'gross' && state === 'loading' && part === 1 && !document.hidden);
   const network = new NetworkPlayer(status => { networkStatus = status; mark(status); });
-  const opponent = opponents(() => settings.opponent, advised(network.play));
+  const opponent = opponents(() => settings.opponent, { gross: strong(network.says), klein: advised(network.play) });
   /** Loads the network of the chosen opponents, or lets it go where they need none. Then a new version of the game has no large one to bring either. */
   const seat = () => {
     if (settings.opponent === 'einfach') { network.stop(); notePlayed('network', document.baseURI); }

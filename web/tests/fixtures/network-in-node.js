@@ -22,7 +22,7 @@ export async function networkInNode(name = 'network', files = FILES, isAlone = f
     else if (data.id !== undefined) {
       const { resolve, reject } = waiting.get(data.id);
       waiting.delete(data.id);
-      if (data.error === undefined) resolve(data.move); else reject(new Error(data.error));
+      if (data.error === undefined) resolve(data); else reject(new Error(data.error));
     }
   } };
   const real = globalThis.fetch;
@@ -31,12 +31,11 @@ export async function networkInNode(name = 'network', files = FILES, isAlone = f
   const { onmessage } = self;
   onmessage({ data: { files, name, base: web, loader: new URL('runtime/ort-wasm-simd-threaded.mjs', web).href, isAlone } });
   await ready;
-  return {
-    said,
-    /** The network's move for the player whose turn it is. */
-    ask(deal) {
-      const { planes, mask } = deal.question();
-      return new Promise((resolve, reject) => { waiting.set(++id, { resolve, reject }); onmessage({ data: { id, planes, mask } }); });
-    },
-  };
+  /** What the network says for the player whose turn it is. */
+  const says = deal => new Promise((resolve, reject) => {
+    const { planes, mask } = deal.question();
+    waiting.set(++id, { resolve, reject });
+    onmessage({ data: { id, planes, mask } });
+  });
+  return { said, says, ask: async deal => (await says(deal)).move };
 }

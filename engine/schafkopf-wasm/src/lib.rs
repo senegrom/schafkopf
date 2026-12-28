@@ -67,8 +67,12 @@ impl Deal {
         js(&self.0.doubt())
     }
 
-    pub fn counted(&self, action: f64) -> Result<usize, JsError> {
-        Ok(self.0.counted(whole(action)?))
+    pub fn counted(&self, order: JsValue, hands: Option<Vec<f32>>) -> Result<usize, JsError> {
+        told(self.0.counted(&from_value::<Vec<usize>>(order)?, hands.as_deref()))
+    }
+
+    pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
+        Ok(self.0.corrected(whole(action)?))
     }
 }
 

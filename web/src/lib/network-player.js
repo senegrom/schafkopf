@@ -4,7 +4,8 @@ import { FILES } from '../../network/files.js';
 import { deadline } from './awake.js';
 
 /** @typedef {{ state: 'off' | 'loading' | 'ready' | 'failed', part: number }} NetworkStatus `part` is how much of its files has come.
- * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one. */
+ * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one.
+ * @typedef {import('./types.ts').Answer} Answer */
 
 /** Who waits for longer than this gets the careful player's move. A phone needs a second or so for a large network. */
 const PATIENCE = 5000;
@@ -25,7 +26,7 @@ export class NetworkPlayer {
   #name = 'network';
   /** @type {NetworkStatus} */
   #status = { state: 'off', part: 0 };
-  /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (move: number) => void, fail: (error: Error) => void } | null} */
+  /** The question that is being answered. @type {{ id: number, open: Uint8Array, take: (said: Answer) => void, fail: (error: Error) => void } | null} */
   #asked = null;
   #questions = 0;
   /** How many of its answers in a row failed or came too late. One that was let go for them has a single chance when it is tried again. */
@@ -89,11 +90,11 @@ export class NetworkPlayer {
     this.#begin();
   }
 
-  /** The network's move for the player whose turn it is, or NaN at once while it has none.
-   * @param {Pick<import('./types.ts').Deal, 'question'>} deal @param {AbortSignal} signal @returns {number | Promise<number>} */
-  play = (deal, signal) => {
+  /** What the network says for the player whose turn it is, or null at once while it has nothing to say.
+   * @param {Pick<import('./types.ts').Deal, 'question'>} deal @param {AbortSignal} signal @returns {Promise<Answer> | null} */
+  says = (deal, signal) => {
     if (this.#failedAt !== null && Date.now() - this.#failedAt > Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST)) this.#begin();
-    if (this.#status.state !== 'ready' || !this.#worker) return NaN;
+    if (this.#status.state !== 'ready' || !this.#worker) return null;
     const { planes, mask } = deal.question(), open = mask.slice(), id = ++this.#questions, worker = this.#worker;
     return new Promise((resolve, reject) => {
       const settle = (/** @type {() => void} */ then) => {
@@ -105,11 +106,15 @@ export class NetworkPlayer {
       const fail = (/** @type {Error} */ error) => settle(() => reject(error));
       const drop = () => fail(new Error('The deal has changed'));
       const timer = deadline(PATIENCE, () => { this.#miss('It answers too late'); fail(new Error('It answers too late')); });
-      this.#asked = { id, open, fail, take: move => settle(() => resolve(move)) };
+      this.#asked = { id, open, fail, take: said => settle(() => resolve(said)) };
       signal.addEventListener('abort', drop, { once: true });
       worker.postMessage({ id, planes, mask }, [planes.buffer, mask.buffer]);
     });
   };
+
+  /** Its move alone, or NaN at once while it has none.
+   * @param {Pick<import('./types.ts').Deal, 'question'>} deal @param {AbortSignal} signal @returns {number | Promise<number>} */
+  play = (deal, signal) => this.says(deal, signal)?.then(({ move }) => move) ?? NaN;
 
   /** @param {any} data */
   #hear(data) {
@@ -124,7 +129,7 @@ export class NetworkPlayer {
       const { open, take, fail } = this.#asked, error = data.error ?? (open[data.move] ? null : `Move ${data.move} is not open`);
       if (error === null) {
         this.#late = this.#failures = 0;
-        take(data.move);
+        take(data);
       } else {
         this.#miss(error);
         fail(new Error(error));

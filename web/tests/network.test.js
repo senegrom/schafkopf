@@ -84,9 +84,13 @@ for (const [name, least] of [['network', 500], ['large', 70]]) test(`the worker 
         // An engine that makes more planes than the network has learned from has them at the end.
         const more = new Uint8Array(learned + 3 * 32).fill(255);
         more.set(planes.subarray(0, learned));
-        move = await network.ask({ question: () => ({ planes: more, mask }) });
+        const said = await network.says({ question: () => ({ planes: more, mask }) });
+        move = said.move;
         took += performance.now() - begun;
         asked++;
+        assert.deepEqual([said.order[0], said.order.toSorted((a, b) => a - b)], [move, open], `${which}: all open moves, its own first`);
+        // The large one has learned to say who it thinks holds each card, and the small one has not.
+        assert.ok(name === 'large' ? said.hands.length === 96 && said.hands.every(Number.isFinite) : said.hands === undefined, which);
         assert.equal(move, played, `${which}, open are ${open}`);
         kontra += move === 57 ? 1 : 0;
       }

@@ -99,7 +99,8 @@ export class MadeUpDeal {
 
   /** The engine alone knows better than a network. */
   doubt() { this.#use(); return null; }
-  counted(move) { this.#use(); return move; }
+  counted([first]) { this.#use(); return first; }
+  corrected(move) { this.#use(); return move; }
 
   /** Without the planes, which only the engine can draw. */
   question() {
