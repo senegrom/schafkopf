@@ -85,8 +85,10 @@ test('the sheet behind a tip says what the card does or the word brings, how str
     'more-kontra': ['Tipp: Kontra', 'Verdoppelt alles. Euch reichen weiter 60 Augen.', HAND, '*Kontra 99 %'],
     'more-re': ['Tipp: Re', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.', HAND.replace(', in', ', 1 Sau, in'), '*Re 71 %, Nein 29 %'],
     'more-tout': ['Tipp: Tout', 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.', 'Dein Blatt: 7 Trümpfe, davon 4 Ober und 1 Unter, 1 Sau, in Eichel und Gras frei.', '*Tout 71 %, Nein 29 %'],
-    'longest-more': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit. Üblich ist: Man sucht mit einer kleinen Karte.', 'Fast genauso gern: Schellen-König.',
+    'more-seeks': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit. Üblich ist: Man sucht mit einer kleinen Karte.', 'Fast genauso gern: Schellen-König.',
       '*Schellen-Zehn 24 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Sau 13 %, Eichel-Zehn 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Herz-Zehn 3 %'],
+    'longest-more': ['Tipp: Eichel-Sau', 'Höchste Eichel, kann gestochen werden. Eichel wurde noch nicht angespielt. Üblich ist: Mit vier Karten der gerufenen Farbe läuft man davon.', 'Fast genauso gern: Schellen-König.',
+      '*Eichel-Sau 23 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Zehn 13 %, Schellen-Sau 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Schellen-Zehn 4 %'],
   });
 });
 

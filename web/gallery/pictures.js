@@ -165,6 +165,9 @@ const tout = { stage: 'named', view: { ...called, hand: cards('EO GO HO SO EU HA
 const SAYS_TOUT = tip(ki([55, 71], [NO, 29]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } });
 const SOUGHT = { stage: 'play', view: { ...playing, dealer: 3, partner: null, game: { ...GRAS, suit: 3 }, hand: cards('HO GU H10 EA E10 S10 SK S9'), gap: 3, turn: 0 }, choices: cards('HO GU H10 EA E10 S10 SK S9') };
 const A_TEN = tip(ki([c('S10'), 24], [c('SK'), 21], [c('S9'), 17], [c('EA'), 13], [c('E10'), 11], [c('HO'), 6], [c('GU'), 5], [c('H10'), 3]), { facts: facts('comes', 10, { does: [does('seeks', 0, 3), does('gives', 10)] }), breaks: ['seeks low'] });
+/** The called Sau is yours, with three more of her suit, and you lead an Eichel. */
+const MINE_CALLED = { stage: 'play', view: { ...called, phase: 'play', dealer: 3, partner: 0, game: { ...GRAS, suit: 3 }, hand: cards('HO GU EA E10 SA S10 SK S9'), gap: 2, turn: 0 }, choices: cards('HO GU EA E10 SA S10 SK S9') };
+const NOT_AWAY = tip(ki([c('EA'), 23], [c('SK'), 21], [c('S9'), 17], [c('E10'), 13], [c('SA'), 11], [c('HO'), 6], [c('GU'), 5], [c('S10'), 4]), { facts: facts('top', 11, { does: [does('fresh', 0, 0)] }), breaks: ['runs away'] });
 
 /** One of these, with the tip on it, and with the sheet behind it. */
 const tipped = (picture, tip, { held, ...more } = {}) => made({ settings: ON, ...picture, ...more, held: { ...picture.held, tip, ...held } });
@@ -224,7 +227,8 @@ export const HELPED = {
     'more-kontra': behind(kontra, SAYS_KONTRA),
     'more-re': behind(partner, SAYS_RE),
     'more-tout': behind(tout, SAYS_TOUT),
-    'longest-more': behind(SOUGHT, A_TEN),
+    'more-seeks': behind(SOUGHT, A_TEN),
+    'longest-more': behind(MINE_CALLED, NOT_AWAY),
   },
   GuideSheet: {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),
