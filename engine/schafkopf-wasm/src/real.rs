@@ -173,13 +173,47 @@ mod tests {
             let has_her = game.called().filter(|sau| game.phase == Phase::Play && game.on_table == 0 && game.hands[game.turn] & bit(*sau) != 0);
             let action = match has_her.and_then(|sau| cards(legal as u32 & game.contract.unwrap().group(sau) & !bit(sau)).next()) {
                 Some(low) => low.into(),
-                None if seed % 3 > 0 => next(&deal, &mut rng),
+                None if !seed.is_multiple_of(3) => next(&deal, &mut rng),
                 None if open[0] == PASS && rng.below(4) > 0 => PASS,
                 None => open[rng.below(open.len())],
             };
             deal.play(action).unwrap();
         }
         deal
+    }
+
+    const KINDS: [&str; 12] = ["Ruf", "Wenz", "Solo", "Farbwenz", "Geier", "Tout", "Sie", "thrown in", "Kontra", "Re", "made a Tout", "ran away"];
+
+    /// What the game was, if there was one, and what else has happened in it.
+    fn kinds(Game { contract, kontra, re, made_tout, ran_away, .. }: &Game) -> Vec<&'static str> {
+        let game = contract.map_or("thrown in", |contract| match contract.kind {
+            _ if contract.tout => "Tout",
+            Kind::Ruf(_) => "Ruf",
+            Kind::Wenz => "Wenz",
+            Kind::Solo(_) => "Solo",
+            Kind::Farbwenz(_) => "Farbwenz",
+            Kind::Geier => "Geier",
+            Kind::Sie => "Sie",
+        });
+        let more = [(kontra.is_some(), "Kontra"), (re.is_some(), "Re"), (*made_tout, "made a Tout"), (ran_away.is_some(), "ran away")];
+        more.into_iter().filter(|(is_so, _)| *is_so).map(|(_, what)| what).chain([game]).collect()
+    }
+
+    /// The first 500 deals, and after them those alone of a kind that has not come up thirty times yet, until each of them has.
+    fn of_every_kind() -> Vec<(u64, Deal)> {
+        let (mut deals, mut times) = (vec![], [0; KINDS.len()]);
+        for seed in 0.. {
+            if seed >= 500 && times.iter().all(|times| *times >= 30) {
+                break;
+            }
+            let deal = recorded(seed);
+            let kinds: Vec<usize> = kinds(&deal.game).iter().map(|kind| KINDS.iter().position(|other| other == kind).unwrap()).collect();
+            if seed < 500 || kinds.iter().any(|kind| times[*kind] < 30) {
+                kinds.iter().for_each(|kind| times[*kind] += 1);
+                deals.push((seed, deal));
+            }
+        }
+        deals
     }
 
     /// What the person at this seat enters of it: for each move what they hear of it, if anything. A no to Kontra or Re is heard once all four have said it.
@@ -219,9 +253,8 @@ mod tests {
     /// T51: the real table is asked by the same functions as any other, and gives the same answers to the last byte, though it knows a single hand.
     #[test]
     fn at_the_real_table_every_decision_is_the_one_of_the_deal_itself() {
-        let (mut kinds, mut asked, mut counted, mut changed) = (HashMap::<String, usize>::new(), HashMap::<String, usize>::new(), 0, 0);
-        for seed in 0..600 {
-            let whole = recorded(seed);
+        let (mut asked, mut counted, mut changed) = (HashMap::<String, usize>::new(), 0, 0);
+        for (seed, whole) in of_every_kind() {
             for seat in 0..4 {
                 let mut rng = Rng(seed);
                 enter_all(&whole, seat, |deal, real| {
@@ -256,32 +289,9 @@ mod tests {
                     *asked.entry(format!("{:?}", game.phase)).or_default() += 1;
                 });
             }
-            let game = &whole.game;
-            let contract = game.contract.map_or("thrown in".into(), |contract| format!("{contract:?}"));
-            let kind = if contract.contains("tout: true") { "Tout" } else { contract.split(['(', ',']).next().unwrap() }.replace("Contract { kind: ", "");
-            let more = [(game.kontra.is_some(), "Kontra"), (game.re.is_some(), "Re"), (game.made_tout, "made a Tout"), (game.ran_away.is_some(), "ran away")];
-            for what in more.into_iter().filter(|(is_so, _)| *is_so).map(|(_, what)| what.into()).chain([kind]) {
-                *kinds.entry(what).or_default() += 1;
-            }
-        }
-        for (kind, least) in [
-            ("Ruf", 100),
-            ("Wenz", 10),
-            ("Solo", 20),
-            ("Tout", 20),
-            ("Farbwenz", 10),
-            ("Geier", 5),
-            ("Sie", 20),
-            ("thrown in", 20),
-            ("Kontra", 50),
-            ("Re", 20),
-            ("made a Tout", 2),
-            ("ran away", 10),
-        ] {
-            assert!(kinds.get(kind).is_some_and(|times| *times >= least), "{kind} in {kinds:?}");
         }
         let phases = ["Knock", "Say", "Name", "Kontra", "Re", "Tout", "Play"];
-        assert!(phases.iter().all(|phase| asked.get(*phase).is_some_and(|times| *times >= 5)), "{asked:?}");
+        assert!(phases.iter().all(|phase| asked.get(*phase).is_some_and(|times| *times >= 20)), "{asked:?}");
         assert!(counted > 1_000 && changed > 100, "{counted} times counted, and {changed} times another card came of it");
     }
 
@@ -323,7 +333,16 @@ mod tests {
     fn kontra() -> Real {
         let hand: Vec<usize> = "EO HO GU SU H10 H8 G10 S9".split(' ').map(card).collect();
         let mut real = Real::begin(Rules::default(), 3, &hand).unwrap();
-        let words = [(Some(1), PLAY), (Some(2), PASS), (Some(3), PASS), (Some(0), PASS), (Some(1), NAME + 1), (None, PASS), (Some(1), card("GO")), (Some(0), KONTRA)];
+        let words = [
+            (Some(1), PLAY),
+            (Some(2), PASS),
+            (Some(3), PASS),
+            (Some(0), PASS),
+            (Some(1), NAME + 1),
+            (None, PASS),
+            (Some(1), card("GO")),
+            (Some(0), KONTRA),
+        ];
         for (place, action) in words {
             assert_eq!(real.play(entry(place, action)), Ok(None));
         }
