@@ -244,7 +244,7 @@ pub(crate) mod tests {
     }
 
     /// The same deal with the cards that the seat to move has not seen dealt anew; none if somebody could not have done then what he did.
-    fn dealt_anew(game: &Game, rng: &mut Rng) -> Option<Game> {
+    pub(crate) fn dealt_anew(game: &Game, rng: &mut Rng) -> Option<Game> {
         let mut unseen: Vec<Card> = cards(!game.played & !game.hands[game.turn]).collect();
         for i in (1..unseen.len()).rev() {
             unseen.swap(i, rng.below(i + 1));

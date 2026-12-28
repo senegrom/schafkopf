@@ -421,7 +421,7 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::endgame::tests::late;
+    use crate::endgame::tests::{dealt_anew, late};
 
     /// How far the declarers come from here with everybody at his best, by the numbers of `ALL`: every line played out in the engine itself.
     fn by_playing(game: &Game) -> i32 {
@@ -441,30 +441,47 @@ mod tests {
         best.expect("a card is open")
     }
 
-    /// As at the table, where one card after another is counted out, and as for a whole deal, where all are.
+    /// What each open card comes to in the same way, by the points and the tricks of the declarers.
+    fn all_by_playing(game: &Game) -> Vec<(Card, (u32, u8))> {
+        let after = |card: Card| {
+            let mut next = game.clone();
+            next.apply(card.into());
+            (card, told(by_playing(&next)))
+        };
+        cards(game.legal() as u32).map(after).collect()
+    }
+
+    /// In the last three tricks of many deals and in the last two of many more, both ways: all cards of one deal, as for whoever looks back, and one
+    /// card after another in several deals of the same cards, as at the table. The table of the positions has room for no more than four, so that
+    /// they are taken for one another as soon as anything is wrong with telling them apart.
     #[test]
     fn a_deal_is_counted_out_as_by_playing_every_line() {
-        let (mut counted, mut without, mut whole, mut ran) = (0, 0, 0, 0);
-        late(1_600, 5, |game, _| {
-            let mut table = Table::new(game.contract.unwrap(), 13, u32::MAX);
-            let all = table.each(game).unwrap();
-            assert_eq!(all.iter().map(|reached| bit(reached.card)).sum::<u32>(), game.legal() as u32, "every open card once");
-            let start = table.lay(game);
-            for Reached { card, points, tricks } in all {
-                let mut next = game.clone();
-                next.apply(card.into());
-                let reached = by_playing(&next);
-                assert_eq!((points, tricks), told(reached), "card {card} in {game:?}");
-                assert_eq!(table.after(start, card), told(reached), "card {card} in {game:?}");
-                counted += 1;
-                without += i32::from(reached == 0);
-                whole += i32::from(reached == ALL);
-                ran += i32::from(game.ran_away.is_some());
-            }
-        });
+        let (mut counted, mut without, mut whole, mut ran, mut others) = (0, 0, 0, 0, 0);
+        for (deals, from) in [(1_600, 5), (12_000, 6)] {
+            late(deals, from, |game, rng| {
+                let mut table = Table::new(game.contract.unwrap(), 2, u32::MAX);
+                let expected = all_by_playing(game);
+                let mut all = table.each(game).unwrap();
+                all.sort_by_key(|reached| reached.card);
+                assert_eq!(all.iter().map(|reached| (reached.card, (reached.points, reached.tricks))).collect::<Vec<_>>(), expected, "{game:?}");
+                for deal in [Some(game.clone()), dealt_anew(game, rng), dealt_anew(game, rng)].into_iter().flatten() {
+                    let start = table.lay(&deal);
+                    for (card, reached) in all_by_playing(&deal) {
+                        assert_eq!(table.after(start, card), reached, "card {card} in {deal:?}");
+                    }
+                    others += i32::from(deal != *game);
+                }
+                for (_, (_, tricks)) in expected {
+                    counted += 1;
+                    without += i32::from(tricks == 0);
+                    whole += i32::from(tricks == 8);
+                    ran += i32::from(game.ran_away.is_some());
+                }
+            });
+        }
         assert!(
-            counted > 5_000 && without > 20 && whole > 20 && ran > 20,
-            "{counted} cards, {without} without a trick, {whole} with all, {ran} after running away"
+            counted > 50_000 && without > 200 && whole > 200 && ran > 200 && others > 10_000,
+            "{counted} cards, {without} without a trick, {whole} with all, {ran} after running away, {others} other deals"
         );
     }
 
@@ -498,21 +515,24 @@ mod tests {
         assert!(steps[..7].iter().all(|times| *times > 60), "{steps:?} from trick to trick");
     }
 
-    /// What it says is right or nothing at all, however soon it has to stop.
+    /// What it says is right or nothing at all, however soon it has to stop; and then it does stop.
     #[test]
     fn whoever_runs_out_of_positions_says_nothing() {
         let (mut none, mut some) = (0, 0);
         late(30, 2, |game, rng| {
-            let mut table = Table::new(game.contract.unwrap(), 13, u32::MAX);
-            let all = table.each(game).unwrap();
-            let needed = table.looked;
-            let with = |limit: u32| Table::new(game.contract.unwrap(), 13, limit).each(game);
-            assert_eq!(with(needed).as_ref(), Some(&all));
-            assert!(needed == 0 || with(needed - 1).is_none() && with(0).is_none());
-            let limit = rng.below(2 * needed as usize + 1) as u32;
-            assert_eq!(with(limit), (limit >= needed).then_some(all), "{limit} of {needed}");
-            none += i32::from(limit < needed);
-            some += i32::from(limit >= needed);
+            let with = |limit: u32| {
+                let mut table = Table::new(game.contract.unwrap(), 13, limit);
+                (table.each(game), table.looked)
+            };
+            let (all, needed) = with(u32::MAX);
+            assert_eq!(with(needed), (all.clone(), needed));
+            for limit in [0, needed / 2, needed.saturating_sub(1), rng.below(2 * needed as usize + 1) as u32] {
+                let (reached, looked) = with(limit);
+                assert_eq!(reached, all.clone().filter(|_| limit >= needed), "{limit} of {needed}");
+                assert!(looked < limit + 500, "{looked} positions, and {limit} were allowed");
+                none += i32::from(limit < needed);
+                some += i32::from(limit >= needed);
+            }
         });
         assert!(none > 100 && some > 100, "{none} times none, {some} times some");
     }
