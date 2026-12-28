@@ -112,7 +112,8 @@ export const atRest = page => page.evaluate(async () => {
     if (!waiting.has(motion)) waiting.set(motion, performance.now());
     return performance.now() - waiting.get(motion) > 5000;
   };
-  const moving = () => document.getAnimations().some(motion => motion.playState === 'running' && !motion.effect.target.matches('.time') && !hasGivenUp(motion));
+  // All of them at once, so that several are given up together.
+  const moving = () => document.getAnimations().filter(motion => motion.playState === 'running' && !motion.effect.target.matches('.time') && !hasGivenUp(motion)).length > 0;
   for (let still = 0; still < 4;) {
     const isDrawn = await new Promise(done => { requestAnimationFrame(() => done(true)); setTimeout(() => done(false), 1000); });
     still = isDrawn && moving() ? 0 : still + 1;
