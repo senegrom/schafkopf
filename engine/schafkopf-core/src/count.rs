@@ -19,6 +19,9 @@ pub struct Effort {
 }
 
 pub const MOST: usize = 200;
+/// What the engine on the page itself counts for a network that says who holds which card, where the one in the worker does not come: from the fourth
+/// trick on, which a slow phone counts out in a moment too.
+pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16, positions: 500_000 };
 /// Fewer deals than that say nothing.
 const TOO_FEW: i32 = 4;
 /// What another card has to be paid more than the first in one of them on average.
@@ -63,8 +66,12 @@ pub fn as_known(game: &Game, effort: Effort) -> Option<Game> {
     Some(known)
 }
 
-/// How likely each card is with each of the three, as logarithms, from the numbers that a network has for them.
-pub fn odds(hands: &[f32]) -> Vec<f32> {
+/// How likely each card is with each of the three, as logarithms, from the numbers that a network has for them, the next to play first. Only the distances
+/// between the three of a card count. None if they are not as many, or no numbers.
+pub fn odds(hands: &[f32]) -> Option<Vec<f32>> {
+    if hands.len() != 3 * CARDS || !hands.iter().all(|number| number.is_finite()) {
+        return None;
+    }
     let mut odds = hands.to_vec();
     for card in 0..CARDS {
         let of = [0, 1, 2].map(|step| hands[step * CARDS + card]);
@@ -74,7 +81,7 @@ pub fn odds(hands: &[f32]) -> Vec<f32> {
             odds[step * CARDS + card] = number - all;
         }
     }
-    odds
+    Some(odds)
 }
 
 /// Deals that fit what the seat to move knows, by chance, but always the same ones in the same position.
@@ -256,7 +263,7 @@ mod tests {
     /// What some network may say of the other hands: now and then it is as good as sure.
     fn read(rng: &mut Rng) -> Vec<f32> {
         let sure = [0.0, 1.0, 4.0, 20.0][rng.below(4)];
-        odds(&std::array::from_fn::<f32, 96, _>(|_| sure * rng.below(1_000) as f32 / 1_000.0))
+        odds(&std::array::from_fn::<f32, 96, _>(|_| sure * rng.below(1_000) as f32 / 1_000.0)).expect("three numbers for each card")
     }
 
     /// What each card of the order is paid over these deals, with every one of them counted out to the last point.
@@ -396,7 +403,8 @@ mod tests {
     fn the_odds_of_each_card_add_up_to_one_and_only_the_differences_count() {
         let hands: Vec<f32> = (0..96).map(|at| (at * 7 % 13) as f32 / 3.0 - 2.0).collect();
         let shifted: Vec<f32> = hands.iter().enumerate().map(|(at, number)| number + (at % 32) as f32).collect();
-        let odds = [odds(&hands), odds(&shifted)];
+        assert!([&hands[1..], &[f32::NAN; 96], &[f32::INFINITY; 96]].iter().all(|wrong| odds(wrong).is_none()));
+        let odds = [odds(&hands).unwrap(), odds(&shifted).unwrap()];
         for card in 0..32 {
             let sum: f32 = (0..3).map(|step| odds[0][step * 32 + card].exp()).sum();
             assert!((sum - 1.0).abs() < 1e-6, "{sum} for card {card}");

@@ -1,5 +1,5 @@
-/** Your tips through 200 deals, from the first word to the last card, as the page's own adviser has them from the large network itself and from the engine that
- * counts. It answers some 1,800 questions here, for which it needs about three minutes: with DEALS=20 it is a shorter look. */
+/** Your tips through 200 deals, from the first word to the last card, as the page's own adviser has them from the large network itself. It answers some 1,400
+ * questions here, for which it needs two or three minutes: with DEALS=20 it is a shorter look. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -41,10 +41,10 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
     for (let turn = deal.turn(); turn >= 0; turn = deal.turn()) {
       const { phase, won } = deal.view(), asked = deal.question(), open = openIn(asked.mask);
       if (turn > 0 || open.length < 2) { deal.play(turn > 0 ? deal.plain(random()) : open[0]); continue; }
-      const numbers = await ratings(asked), first = best(numbers, open), before = deal.beforeYes(), where = `deal ${number}, ${phase} after ${won}`;
+      const { ratings: numbers, hands } = await answer(asked), first = best(numbers, open), before = deal.beforeYes(), where = `deal ${number}, ${phase} after ${won}`;
       const tip = await tipFor(deal), tricks = won.reduce((sum, tricks) => sum + tricks, 0);
       // Whoever has said yes against it is told that it would have passed, and has nothing from the strong opponent either.
-      if (before && best(await ratings(before), openIn(before.mask)) === PASS) {
+      if (before && best((await answer(before)).ratings, openIn(before.mask)) === PASS) {
         assert.deepEqual([tip.state, tip.missing, tip.advice], ['none', 'passed', null], where);
         await assert.rejects(opponent(deal, signal), { missing: 'passed' });
         seen.passed += 1;

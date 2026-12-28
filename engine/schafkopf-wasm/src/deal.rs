@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 /// where these take more than so many positions, as with one in a hundred cards of the third trick. All of these are numbers and no time, so that the
 /// same position has the same answer on every device.
 const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 4_000_000 };
+/// What is wrong with other numbers than a network has for the other hands.
+const NO_HANDS: &str = "those are not three numbers for each card";
 
 /// What the table has agreed on, as the page writes it.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -527,12 +529,18 @@ impl Deal {
     }
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
-    /// last tricks, if counting finds that it is paid more.
-    pub fn counted(&self, order: &[usize]) -> Result<usize, String> {
+    /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
+    /// deals that are counted out are the likely ones, and one trick more is counted.
+    pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
         let first = *order.first().ok_or("there is no move")?;
         let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
         let open: Vec<Card> = order.iter().filter(|action| is_card(action)).map(|card| *card as Card).collect();
-        Ok(if is_card(&first) { endgame::counted(&self.game, &open).into() } else { first })
+        if !is_card(&first) {
+            return Ok(first);
+        }
+        let Some(hands) = hands else { return Ok(endgame::counted(&self.game, &open).into()) };
+        let odds = count::odds(hands).ok_or(NO_HANDS)?;
+        Ok(count::best(&self.game, &open, count::AT_THE_TABLE, Some(&odds)).into())
     }
 
     /// The deal for the engine in the worker, where a card of it is to be counted out, as whoever has the turn knows it: the cards that he has not seen lie
@@ -551,11 +559,9 @@ impl Deal {
         if order.is_empty() || order.len() != open.len() || !open.iter().all(|card| order.contains(card)) {
             return Err("these are not the open cards".into());
         }
-        if hands.is_some_and(|hands| hands.len() != 3 * CARDS || !hands.iter().all(|number| number.is_finite())) {
-            return Err("this says nothing of the other hands".into());
-        }
+        let odds = hands.map(|hands| count::odds(hands).ok_or(NO_HANDS)).transpose()?;
         let order: Vec<Card> = order.iter().map(|card| *card as Card).collect();
-        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, hands.map(count::odds).as_deref());
+        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
         Ok(Best { card, second })
     }
 
@@ -722,7 +728,12 @@ pub(super) mod tests {
                     assert_eq!((world.is_thin(), world.position()), (deal.is_thin(), deal.position()));
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
-                    assert!((0..order.len()).all(|at| world.counted(&order[at..]) == deal.counted(&order[at..])));
+                    assert!((0..order.len()).all(|at| world.counted(&order[at..], None) == deal.counted(&order[at..], None)));
+                    // What a network thinks of the hidden hands changes the answer, and where they really lie does not.
+                    let hands: Vec<f32> = (0..96).map(|_| rng.below(1000) as f32 / 200.0).collect();
+                    if deal.moves.len() % 3 == 0 {
+                        assert_eq!(world.counted(&order, Some(&hands)), deal.counted(&order, Some(&hands)));
+                    }
                 }
                 worlds += 1;
                 other_partner += usize::from(world.game.partner != deal.game.partner);
@@ -854,7 +865,9 @@ pub(super) mod tests {
             for action in 0..ACTIONS {
                 // After this one a network likes all the others, whether they are open or not.
                 let order: Vec<usize> = [action].into_iter().chain(0..ACTIONS).collect();
-                for better in [deal.corrected(action), deal.counted(&order).unwrap()] {
+                let thinks = [1.0; 96];
+                let hands = (action % 7 == deal.moves.len() % 7).then_some(&thinks[..]);
+                for better in [deal.corrected(action), deal.counted(&order, None).unwrap(), deal.counted(&order, hands).unwrap()] {
                     if better == action {
                         kept += 1;
                         continue;
@@ -1079,7 +1092,8 @@ pub(super) mod tests {
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
         assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5), deal.position()), (None, false, None, None, None));
         assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
-        assert_eq!((deal.counted(&[5, 6]), deal.counted(&[usize::MAX]), deal.counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
+        let counted = |order: &[usize]| deal.counted(order, None);
+        assert_eq!((counted(&[5, 6]), counted(&[usize::MAX]), counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 

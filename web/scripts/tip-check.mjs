@@ -61,16 +61,27 @@ async function countedCard() {
   }
   throw new Error('counting never plays another card');
 }
-/** With this hand the network plays with the Gras-Sau, and somebody says Kontra. */
+/** You play with the Gras-Sau, and the small network says Kontra. */
 const GRAS = { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'] };
 const RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 // Resi speaks first and plays with the Schellen-Sau, which Sepp has.
 const RESI = { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK SK', 'EA G7 G10 HK EU E10 H7 H10', 'S7 S9 SO S10 G8 G9 GK H9'] }, RESI_PLAYS = [YES, NO, NO, NO, NAME + 2];
+/** The first deal in which you have said yes and all others have passed, with a hand on which the KI would have said so too, or on which it would have passed. */
+async function afterYes(isIts) {
+  for (let number = 0; number < 100; number++) {
+    const deal = Deal.fresh(RULES, 0, number, 9), { cards } = deal.record(), says = await strong(deal, signal);
+    for (const move of [YES, NO, NO, NO]) deal.play(move);
+    const isAsked = deal.view().phase === 'name';
+    deal.free();
+    if (isAsked && says === (isIts ? YES : NO)) return { ...eveningOf({ seat: 0, hands: [], moves: [YES, NO, NO, NO] }), cards };
+  }
+  throw new Error(`with no hand it says ${isIts ? 'yes' : 'no'}`);
+}
 /** What is asked of you, each once. */
 const ASKED = {
   say: eveningOf(RUFSPIEL),
-  name: eveningOf({ ...GRAS, moves: [YES, NO, NO, NO] }),
+  name: await afterYes(true),
   kontra: eveningOf({ ...RESI, moves: RESI_PLAYS }),
   re: eveningOf({ ...RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA] }),
   tout: onTo(eveningOf({ ...SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA] }), ({ phase }, deal) => phase === 'tout' && deal.turn() === 0),
@@ -394,19 +405,7 @@ try {
   });
 
   await check('whoever has to name a game with a hand on which the KI would have passed has no tip, the line says why, and he plays on as ever', async () => {
-    /** The first deal in which you have said yes with such a hand, and the others have passed. */
-    const wrong = async () => {
-      for (let number = 0; number < 50; number++) {
-        const deal = Deal.fresh(RULES, 0, number, 9), { cards } = deal.record();
-        const passes = await strong(deal, signal) === NO;
-        for (const move of [YES, NO, NO, NO]) deal.play(move);
-        const isAsked = deal.view().phase === 'name';
-        deal.free();
-        if (passes && isAsked) return { ...eveningOf({ seat: 0, hands: [], moves: [YES, NO, NO, NO] }), cards };
-      }
-      throw new Error('with every hand it would play');
-    };
-    const evening = await wrong(), passed = noTip({ missing: 'passed', part: 1 }), isFaint = page => page.$eval(ASK, button => button.getAttribute('aria-disabled') === 'true');
+    const evening = await afterYes(false), passed = noTip({ missing: 'passed', part: 1 }), isFaint = page => page.$eval(ASK, button => button.getAttribute('aria-disabled') === 'true');
     const isSaid = (page, isIt) => until(page, ([words, isIt]) => (document.querySelector('main > .line').textContent === words) === isIt, [passed, isIt], 10000);
     const page = await open(evening, { tips: 'wunsch', shares: true }), before = await record(page);
     await mayAsk(page);

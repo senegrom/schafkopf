@@ -29,16 +29,17 @@ export class MadeUpNetwork {
     this.onStatus(this.status);
   }
 
-  /** `say` answers with so much for each of these moves, and `fail` with the reason why there is no answer. Of the other hands it says nothing. */
+  /** `say` answers with so much for each of these moves, and if the test has it so with something of the other hands; and `fail` with the reason why there is no
+   * answer. */
   answer(asked, { rank, signal }) {
     const { state } = this.status;
     if (state !== 'ready' || signal.aborted && !this.isDeaf) return Promise.reject(no(state === 'ready' ? 'dropped' : state));
     // The question goes to a worker with all it holds, and leaves nothing here.
     const { mask } = structuredClone(asked, { transfer: [asked.planes.buffer, asked.mask.buffer] });
     return new Promise((resolve, reject) => {
-      const answer = then => value => { question.isOver = question.isAnswered = true; then(value); };
+      const answer = then => (...given) => { question.isOver = question.isAnswered = true; then(...given); };
       const question = { rank, signal, open: [...mask.keys()].filter(move => mask[move]), isOver: false, isAnswered: false,
-        say: answer(parts => resolve({ ratings: rated(mask, parts), hands: null })), fail: answer(missing => reject(missing instanceof Error ? missing : no(missing))) };
+        say: answer((parts, hands = null) => resolve({ ratings: rated(mask, parts), hands })), fail: answer(missing => reject(missing instanceof Error ? missing : no(missing))) };
       if (!this.isDeaf) signal.addEventListener('abort', () => { question.isOver = true; reject(no('dropped')); });
       this.asked.push(question);
     });

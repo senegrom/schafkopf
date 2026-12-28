@@ -126,13 +126,14 @@ export declare class Deal {
   facts(card: number): Facts | null;
   /** Your hand in game n. */
   strength(game: number): Strength;
-  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: in the last four tricks another card if
-   * counting finds that it is paid more, and of several the one that comes first. It is done in a moment, and stands in where there is no worker. */
-  counted(order: number[]): number;
-  /** What the worker needs to do that better, from the third trick on and with `best`; null before that, and where a single card may go. */
+  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card if counting finds that
+   * it is paid more, and of several the one that comes first. It counts from the fifth trick on, over 16 of the deals that fit; or from the fourth on, over 16
+   * that are likely by `hands`, what a network says of the other hands: for each of the three from the next to play on, a number for each card, the larger, the
+   * likelier. It is done in a moment, and stands in where the engine's worker does not come. */
+  counted(order: number[], hands?: Float32Array | null): number;
+  /** What that worker needs to count a card out, from the third trick on; null before that, and where a single card may go. */
   position(): Position | null;
-  /** The same over more deals, and drawn by `hands`, what a network says of the other hands: for each of the three from the next to play on, a number for each
-   * card, the larger, the likelier. Without them all deals that fit are as likely. It may take a second or two. */
+  /** The same as `counted` in the worker, in such a position: over 64 deals, which may take a second or two. */
   best(order: number[], hands: Float32Array | null): Counted;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
    * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */

@@ -33,13 +33,13 @@ export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
   const { card, second } = (position && await reckoner.best(position, order, hands, how).catch(error => {
     if (error?.missing === 'dropped') throw error;
     return null;
-  })) ?? onThePage(seen, order);
+  })) ?? onThePage(seen, order, hands);
   return { move: card, shares: all, by: card === alone ? 'ki' : 'counted', alone, second: card === alone ? second : null };
 };
 
 /** The same by the engine on the page: before the last tricks the first of the order, whatever it is.
- * @param {Pick<import('./types.ts').Seen, 'counted'>} seen @param {number[]} order */
-function onThePage(seen, order) {
+ * @param {Pick<import('./types.ts').Seen, 'counted'>} seen @param {number[]} order @param {Float32Array | null} hands */
+function onThePage(seen, order, hands) {
   const [first, second, ...others] = order;
-  return { card: seen.counted(order), second: second !== undefined && seen.counted([second, first, ...others]) === second ? second : null };
+  return { card: seen.counted(order, hands), second: second !== undefined && seen.counted([second, first, ...others], hands) === second ? second : null };
 }

@@ -244,13 +244,16 @@ test('where nobody counts for the tip in time the engine on the page does it, an
 
 test('the second choice of the KI is told unless counting would play another card in its place as well', async t => {
   const clock = clockFor(t), [GU, H8, HA, S9] = [11, 17, 23, 26], view = { phase: 'play', game: { kind: 'solo', suit: 2, tout: false }, declarer: 1, partner: null, holder: 1, yes: null, trick: null, won: [2, 2, 0, 0], trumps: [11, 23, 17], hand: [GU, H8, HA, S9] };
-  /** Your lead in the fifth trick, for the engine on the page. What is counted out in place of a card stands in `counted`, and `orders` holds all that came to be
-   * counted. */
+  /** What the network says of the other hands. */
+  const HANDS = Float32Array.from({ length: 96 }, (_, at) => at % 3);
+  /** Your lead in the fifth trick, for the engine on the page. What is counted out in place of a card stands in `counted`, and `orders` holds every order that came
+   * to be counted, always by what the network says of the other hands. */
   async function second(says, counted = {}, choices = view.hand) {
     const page = alone(), orders = [], asks = open => ({ planes: new Uint8Array(1), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(open.includes(move))) });
-    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, position: () => null, counted: order => { orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
+    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, position: () => null, counted: (order, hands) => { assert.equal(hands, HANDS); orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
     page.adviser.look({ at: 1, choices, window: null, view }, { peek: read => read(seen), hold() {}, tipped() {} });
-    await answer(page, says);
+    page.network.left[0].say(says, HANDS);
+    await settled();
     const { state, advice, second } = page.tip;
     page.adviser.drop();
     return [state, advice.move, advice.by, second, orders];
