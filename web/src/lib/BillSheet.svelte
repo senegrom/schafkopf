@@ -20,8 +20,9 @@
   let sides = $derived([true, false].map(yours => PLACES.filter(place => (bill.side.includes(place) === bill.side.includes(0)) === yours)));
   let counts = $derived(game.tout ? bill.tricks : bill.points);
   let whole = $derived(game.tout ? 8 : 120);
-  /** What a line says comes into sight with it, where a low window or large words leave no room for everything. */
-  const intoSight = (words: HTMLElement) => { words.closest('.entry')?.scrollIntoView({ block: 'nearest' }); };
+  // What a line says comes into sight with it, where a low window or large words leave no room for everything.
+  const lines: HTMLElement[] = $state([]);
+  $effect(() => { if (open !== null) lines[open]?.scrollIntoView({ block: 'nearest' }); });
 </script>
 
 <Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
@@ -34,13 +35,13 @@
     <div class="price">
       {#each bill.parts as entry, line (line)}
         {@const isOpen = open === line}
-        <div class="entry">
+        <div bind:this={lines[line]}>
           <button aria-expanded={isOpen} aria-controls="line-{line}" onclick={onePress(() => onopen(isOpen ? null : line))}>
             <span>{part(entry, game)} <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg></span> <span>{amount(entry)}</span>
           </button>
           <div class="means" id="line-{line}">
             {#if isOpen}
-              <p use:intoSight><Words words={partMeans(entry.what, bill)} /></p>
+              <p><Words words={partMeans(entry.what, bill)} /></p>
               {#if entry.what === 'laufende'}{@const cards = trumps.slice(0, entry.count)}<p class="cards"><span class="visually-hidden">{cardNames(cards)}</span>{#each cards as card (card)}<Token {card} />{/each}</p>{/if}
             {/if}
           </div>
