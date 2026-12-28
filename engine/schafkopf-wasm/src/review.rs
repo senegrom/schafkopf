@@ -123,7 +123,7 @@ mod tests {
         let strength = (0..NAMES).map(|name| deal.strength(name).unwrap()).collect();
         // Whatever a network likes best of what is open.
         let choices = deal.choices();
-        let counted = (0..choices.len()).map(|at| deal.counted(&choices[at..])).collect();
+        let counted = (0..choices.len()).map(|at| deal.counted(&choices[at..], None)).collect();
         (deal.view(), choices, [deal.question().ok(), deal.if_yes(), deal.before_yes()], facts, strength, counted)
     }
 
