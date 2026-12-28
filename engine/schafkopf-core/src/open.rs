@@ -385,13 +385,13 @@ impl Table {
     /// all the rest.
     fn sure(&self, left: u32, leader: usize) -> (usize, u32) {
         let trumps = left & self.trumps;
-        let highest = trumps & trumps.wrapping_neg();
+        let highest = trumps.isolate_lowest_one();
         let holder = (0..4).find(|seat| self.hands[*seat] & highest != 0).unwrap_or(leader);
         let hand = self.hands[holder] & left;
         // Of these cards all that are above the first that somebody else has.
         let top = |of: u32| {
             let others = of & !hand;
-            of & (others & others.wrapping_neg()).wrapping_sub(1)
+            of & others.isolate_lowest_one().wrapping_sub(1)
         };
         let mut sure = top(trumps);
         let draws = |seat: usize| self.ours[seat] == self.ours[holder] || (self.hands[seat] & trumps).count_ones() <= sure.count_ones();

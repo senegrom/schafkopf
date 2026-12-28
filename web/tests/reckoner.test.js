@@ -82,6 +82,9 @@ test('one that the worker has begun ends with it, so that neither the next one n
   ask(2);
   await pass(300);
   first.abort();
+  // What a worker has still said that is let go by now is for nobody.
+  made[0].onmessage({ data: { id: 1, reached: comes(9, 9) } });
+  made[0].onerror({ message: 'too late' });
   await pass(100);
   assert.deepEqual([made[0].hasEnded, it.reached, ended], [true, [['1.0'], ['2.0']], [['1.0', 'dropped', 300], ['2.0', '2.0', 400]]]);
   const last = ask(3);
@@ -154,7 +157,9 @@ test('what is asked stays whole for whoever asks, and nothing of him stays behin
 // ---- With its own worker, in a thread of Node, and the built engine.
 
 const byCard = reached => reached && reached.toSorted((a, b) => a.card - b.card);
-/** A Herz-Solo, and your first card in it comes to nothing within all the positions that a step is given. */
+/** A Wenz whose first card takes fifteen million positions, and a Herz-Solo in which it takes twenty-one, more than a step is given. */
+const LONG = { seat: 0, cards: [8, 11, 27, 31, 2, 3, 18, 23, 14, 17, 21, 24, 10, 13, 15, 26, 12, 19, 20, 29, 7, 9, 22, 28, 1, 16, 25, 30, 0, 4, 5, 6], step: 2,
+  moves: [33, 32, 32, 32, 37, 32, 32, 32, 32, 3, 32, 32, 32, 32, 24, 19, 0, 31, 26, 28, 25, 23, 17, 20, 16, 8, 15, 12, 30, 10, 9, 1, 2, 13, 29, 4, 27, 18, 21, 22, 6, 7, 5, 11, 14] };
 const ENDLESS = { seat: 0, cards: [10, 21, 25, 26, 1, 14, 27, 31, 16, 17, 19, 22, 4, 11, 13, 20, 3, 6, 23, 28, 5, 12, 15, 18, 7, 9, 29, 30, 0, 2, 8, 24], step: 2,
   moves: [32, 33, 32, 32, 45, 32, 32, 32, 32, 31, 32, 32, 32, 32, 4, 5, 24, 20, 18, 0, 21, 11, 3, 7, 27, 15, 8, 10, 13, 6, 2, 1, 22, 19, 28, 30, 14, 12, 29, 25, 16, 23, 9, 26, 17] };
 
@@ -168,6 +173,7 @@ test('the real worker counts out what is asked while the page goes on, and what 
   clearInterval(heart);
   assert.deepEqual(found.map(byCard), steps.map((_, step) => counted(step)));
   assert.ok(found.filter(Boolean).length === 7 && threads.length === 1 && beats > 0, `${beats} beats of the page's own clock`);
+  assert.deepEqual(byCard(await reckoner.reached(LONG, LONG.step, signal)).map(({ points }) => points), [51, 54, 53, 54, 51, 47, 39, 57]);
   assert.equal(await reckoner.reached(ENDLESS, ENDLESS.step, signal), null);
 
   // Nobody waits for the end of that if it is not wanted any more.
