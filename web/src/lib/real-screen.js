@@ -34,7 +34,7 @@ export function showReal(state, held) {
 /** What lies between what is asked and your hand: the cards to tap on, the games, who it was, or on your own turn what the KI would do.
  * @param {RealState} state @param {Held} held @returns {Picture['zone']} */
 function zoneOf({ stage, asks, change }, { aside }) {
-  if (change) return isCard(change.was) ? 'keys' : 'games';
+  if (change) return change.about === 'card' ? 'keys' : change.about === 'game' ? 'games' : 'who';
   if (stage === 'hand') return 'keys';
   if (!asks) return null;
   if (aside || asks.what === 'plays') return 'who';
@@ -44,9 +44,8 @@ function zoneOf({ stage, asks, change }, { aside }) {
 /** The moves that can be tapped on there.
  * @param {RealState} state @param {Picture['zone']} zone */
 function openIn({ stage, asks, change }, zone) {
-  if (change) return change.open;
   if (stage === 'hand') return Array.from({ length: NO }, (_, card) => card);
-  return zone === 'keys' || zone === 'games' ? asks?.open.map(({ move }) => move) ?? [] : [];
+  return zone === 'keys' || zone === 'games' ? (change ?? asks)?.open.map(({ move }) => move) ?? [] : [];
 }
 
 /** @param {RealState} state */
@@ -59,7 +58,7 @@ function bar({ deal, dealer, view }) {
 /** @param {RealState} state @param {Held} held */
 function line({ stage, dealer, hand, asks, change, news, view }, { aside }) {
   if (news) return newsThere(news, view);
-  if (change) return isCard(change.was) ? ASKED_THERE.instead(change.was, change.at === null) : ASKED_THERE.game(change.place);
+  if (change) return change.about === 'card' ? ASKED_THERE.instead(change.was, change.at === null) : change.about === 'game' ? ASKED_THERE.game(change.place ?? 0) : ASKED_THERE.who[change.about];
   if (stage === 'hand') return dealer === null ? ASKED_THERE.dealer : ASKED_THERE.hand(8 - hand.length);
   if (!asks) return '';
   if (aside) return ASKED_THERE.who[aside];
@@ -101,7 +100,7 @@ function waitsFor(tip, { ki }) {
 /** What the KI would do in your place, in full: with the card, if it is one, and why. Where you decide nothing there is nothing, and with a word beside the question it is about that.
  * @param {RealState} state @param {Held} held @returns {Picture['says']} */
 function saysOf(state, held) {
-  const index = decisionOf(state, held.aside), tip = tipOf(state, held, index), { mine } = state;
+  const index = state.change ? -1 : decisionOf(state, held.aside), tip = tipOf(state, held, index), { mine } = state;
   if (index < 0 || !tip) return null;
   const more = moreOf(mine[index].state, tip, NAMES_THERE), move = tip.advice?.move ?? null;
   return more ? { title: more.title, lines: more.says, card: move !== null && isCard(move) ? move : null } : { title: waitsFor(tip, held), lines: [], card: null };
@@ -131,10 +130,11 @@ function flagOn(state, held, index, move) {
 /** Who it was: whoever can have been it, and that nobody plays.
  * @param {RealState} state @param {Held} held @returns {Button[]} */
 function answers(state, held) {
-  const { asks } = state, open = held.aside ? asks?.asides.find(({ word }) => word === held.aside)?.open ?? [] : asks?.open ?? [], index = decisionOf(state, held.aside);
+  const { asks, change } = state, open = change?.open ?? (held.aside ? asks?.asides.find(({ word }) => word === held.aside)?.open : asks?.open) ?? [], index = change ? -1 : decisionOf(state, held.aside);
   const those = ROUND.flatMap(place => open.filter(entry => entry.place === place).map(entry => ({ id: `tell-${place}`, words: SEATS[place], entry, flag: place === 0 ? flagOn(state, held, index, entry.move) : null })));
-  // Where all four are asked who plays, nobody is the one before you, on the side of the harmless answers.
-  return held.aside ? those : [...those.slice(0, 3), { id: 'nobody', words: NOBODY, entry: null, flag: null }, ...those.slice(3)];
+  // Nobody is the one before you, on the side of the harmless answers: where it is asked who plays, and where a Kontra that somebody was to have said is put right.
+  const nobody = change ? open.find(({ place }) => place === null) ?? null : null, isThere = change ? nobody !== null : !held.aside, others = those.filter(({ entry }) => entry.place !== 0);
+  return isThere ? [...others, { id: 'nobody', words: NOBODY, entry: nobody, flag: null }, ...those.slice(others.length)] : those;
 }
 
 /** Four places, each for one thing alone: the way back, what can be told beside the question, what stands behind the tip where it is not in sight, and the way to put a card right.

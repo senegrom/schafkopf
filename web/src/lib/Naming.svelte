@@ -44,7 +44,7 @@
 </div>
 
 <style>
-  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: calc(30px - var(--flags) * .2); --under-flag: calc(2px + var(--flags) * .3); --size-name: min(.9375rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: 100cqh;
+  .naming { --row: 56px; --middle: 48px; --sau: 64px; --sign: calc(30px - var(--flags) * .2); --under-flag: calc(2px + var(--flags) * .3); --size-name: min(.9375rem, 4.1vw); --size-game: var(--size-button); position: absolute; z-index: 2; bottom: 2px; left: 50%; display: grid; gap: 8px; width: min(100cqw - 2 * var(--side), 520px); max-height: calc(100cqh - 2px);
     margin-left: calc(min(100cqw - 2 * var(--side), 520px) / -2); padding: 8px; overflow: auto; border: 1px solid var(--gold); border-radius: 14px; background: var(--felt-deep); box-shadow: 0 4px 18px #0005; }
   @media (min-width: 360px) {
     .naming { --row: 60px; --middle: 52px; --sau: 72px; --sign: calc(32px - var(--flags) * .2); }
@@ -70,14 +70,18 @@
   .faint i { opacity: .4; }
 
   /* Where the page is enlarged as well, the hand has taken so much for the flags that the rows come closer together. */
+  @media (min-height: 501px) {
+    @container table (max-height: 268px) { .naming { --row: 54px; --middle: 46px; --sau: 62px; --sign: calc(26px - var(--flags) * .2); } }
+  }
   @media (orientation: portrait) {
     @container table (max-height: 240px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 25px; padding: 6px; } }
+    @container table (max-height: 230px) { .naming { --sign: 19px; } }
   }
 
   /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. A flag lies within its button there, in place of
      the sign, for which there is no room beside it. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --under-flag: 2px; --size-name: var(--size-small); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
+    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --under-flag: 2px; --size-name: min(var(--size-small), 3.7cqw); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
     button:has(:global(.flag)) { padding-top: calc(var(--flags) + 2px); }
     button:has(:global(.flag)) i { display: none; }
     h2 { display: none; }

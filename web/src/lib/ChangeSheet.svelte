@@ -4,14 +4,15 @@
   import Chip from './Chip.svelte';
   import Sheet from './Sheet.svelte';
   import { onePress } from './press.js';
-  import { CANCEL, NAMES_THERE, playsThere, wrongThere, WRONG, YOUR_HAND } from './words.de.js';
+  import { CANCEL, NAMES_THERE, playsThere, saidThere, wrongThere, WRONG, YOUR_HAND } from './words.de.js';
 
-  // Everything that was told of this deal and can have been wrong: the cards that you still have, the game, and every card that lies or lay on the table, the last trick first, as it is the last taps
-  // that go wrong. A tap on one of them says that this is the one, and then it is asked what it was. The one of the tricks that takes them has a white ring.
+  // Everything that was told of this deal and can have been wrong: the cards that you still have; the game, and who has said Kontra and Re, also where nobody has; and every card that lies or lay on
+  // the table, the last trick first, as it is the last taps that go wrong. A tap on one of them says that this is the one, and then it is asked what it was. The white ring is on the card that has
+  // taken the trick.
   let { state: now, onchange, onown, onclose }: { state: RealState; onchange: (at: number | null) => void; onown: (card: number) => void; onclose: () => void } = $props();
 
   const ROUND = [1, 2, 3, 0];
-  let { view, tricks, game } = $derived(now), hand = $derived(view?.hand ?? []), isTrump = $derived((card: number) => view?.trumps.includes(card) ?? false);
+  let { view, tricks, game, kontra, re } = $derived(now), hand = $derived(view?.hand ?? []), isTrump = $derived((card: number) => view?.trumps.includes(card) ?? false);
   let rows = $derived(tricks.map((trick, index) => ({ ...trick, number: index + 1 })).toReversed());
 </script>
 
@@ -27,7 +28,13 @@
       <div class="own">{#each hand as card (card)}<button aria-label={wrongThere(YOUR_HAND, card, isTrump(card))} onclick={onePress(() => onown(card))}><Chip {card} trump={isTrump(card)} /></button>{/each}</div>
     </section>
   {/if}
-  {#if game !== null && view?.game && view.declarer !== null}<div class="game"><Button words={playsThere(view.declarer, view.game)} arrow onpress={() => onchange(game)} /></div>{/if}
+  {#if game !== null && view?.game && view.declarer !== null}
+    <div class="said">
+      <Button words={playsThere(view.declarer, view.game)} onpress={() => onchange(game)} />
+      {#if kontra}<Button words={saidThere('kontra', kontra.place)} onpress={() => onchange(kontra.at)} />{/if}
+      {#if re}<Button words={saidThere('re', re.place)} onpress={() => onchange(re.at)} />{/if}
+    </div>
+  {/if}
   {#if rows.length}
     <table class="list">
       <thead><tr><td></td>{#each ROUND as place (place)}<th scope="col">{NAMES_THERE[place]}</th>{/each}</tr></thead>
@@ -45,7 +52,8 @@
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   p { margin-bottom: 4px; }
   .own { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  .game { margin-top: 8px; }
+  .said { --button-high: 44px; --size-button: min(.9375rem, 4.1vw); display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .said > :global(*) { flex: 1 1 40%; width: auto; }
   button { width: 100%; height: 44px; padding: 2px; border-radius: 8px; font-size: 18px; }
   button:active { filter: brightness(.88); }
   table { display: block; margin: 8px -4px 0; padding-inline: 4px; }

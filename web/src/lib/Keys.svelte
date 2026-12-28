@@ -44,7 +44,7 @@
 
 <style>
   /* The targets touch one another, and the signs in them do not. Seven beside each other have room for a finger on the smallest phone. */
-  .keys { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: minmax(44px, 60px); align-content: center; width: 100%; max-width: 460px; max-height: 100%; }
+  .keys { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: minmax(44px, 60px); align-content: safe center; width: 100%; max-width: 460px; max-height: 100%; }
   button { container-type: size; grid-area: var(--high); padding: 2px; border-radius: 8px; }
   button :global(.chip) { font-size: min(33cqw, 48cqh, 26px); }
   button:not(.open) :global(.chip) { border-color: transparent; background: none; box-shadow: none; opacity: .32; }
@@ -57,6 +57,13 @@
   @media (max-height: 500.98px) and (orientation: landscape), (min-width: 761px) and (min-height: 501px) {
     .keys { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 620px; }
     button { grid-area: var(--wide); }
+  }
+  /* In a low window that is held upright, and in large text, there are five rows too. All of a deal has the same number of them, as this zone has one height. */
+  @media (min-width: 308px) {
+    @container table (max-height: 269.98px) {
+      .keys { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+      button { grid-area: var(--wide); }
+    }
   }
   /* Where the page is enlarged as well, no row has room for a whole suit. */
   @media (max-width: 307.98px) {

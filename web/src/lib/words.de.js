@@ -433,6 +433,8 @@ export const ASIDES = { sie: 'Sie', higher: 'Höheres Spiel', kontra: said({ wor
 export const NOBODY = 'Keiner';
 export const CHANGE = 'Karte ändern';
 export const WRONG = 'Welche stimmt nicht?';
+/** Who has said Kontra or Re, on the button that puts it right: "Kontra: Drüben", "Kontra: Keiner". @param {'kontra' | 're'} word @param {number | null} place */
+export const saidThere = (word, place) => `${ASIDES[word]}: ${place === null ? NOBODY : SEATS[place]}`;
 export const YOUR_HAND = 'Dein Blatt';
 /** Under "Aufschreiben", which goes on at once, and under the way on without it. */
 export const AND_ON = 'und nächstes Spiel';

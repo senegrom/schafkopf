@@ -62,6 +62,7 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'there-refused': ['Links: Gras-Sau', 'Die hast du selbst', 'keys 17', 'Zurück |  |  | Karte ändern'],
     'there-instead': ['Links: Gras-Sau', 'Was lag statt Herz-Sieben?', 'keys 21', 'Zurück |  |  | '],
     'there-instead-refused': ['Links: Gras-Sau', '3. Stich: Drüben hatte keinen Trumpf', 'keys 21', 'Zurück |  |  | '],
+    'there-instead-kontra': ['Links: Gras-Sau', 'Wer sagt Kontra?', 'who', 'Drüben, Rechts, Ich', 'Zurück |  |  | '],
     'there-instead-own': ['Links: Gras-Sau', 'Was hast du statt Herz-Acht?', 'keys 24', 'Zurück |  |  | '],
     'there-instead-game': ['Links: Gras-Sau', 'Was spielt Links?', 'games 12', 'Zurück |  |  | '],
     'there-swapped': ['Links: Gras-Sau', 'Mit Herz-Sau getauscht', 'tip', 'Zurück |  |  | Karte ändern'],
@@ -140,7 +141,8 @@ test('everything that was told and can have been wrong is on one sheet, the last
   const html = sheet(drawn('there-change')), labels = each(html, /<button aria-label="([^"]*, ändern)"/g), { view, tricks } = shown('there-change').state;
   assert.deepEqual(labels.slice(0, view.hand.length), view.hand.map(card => `Dein Blatt: ${cardName(card, view.trumps.includes(card))}, ändern`));
   assert.deepEqual(labels.slice(view.hand.length), tricks.toReversed().flatMap(({ cards }) => [1, 2, 3, 0].flatMap(place => (cards[place] ? [`${NAMES_THERE[place]}: ${cardName(cards[place].card, view.trumps.includes(cards[place].card))}, ändern`] : []))));
-  assert.ok(plain(html).includes('Links: Gras-Sau'));
+  const words = name => plain(sheet(drawn(name)));
+  assert.ok(words('there-change').includes('Links: Gras-Sau') && words('there-change').includes('Kontra: Keiner') && !words('there-change').includes('Re:'), 'nobody is asked for Re without a Kontra');
 });
 
 test('at the end there is the bill with the names of this table, one press writes it down and goes on, and one goes on without', () => {

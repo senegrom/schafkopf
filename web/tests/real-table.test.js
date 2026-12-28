@@ -115,9 +115,9 @@ test('a card that was told wrongly is put right wherever it lies, with all that 
       const { place, at, was } = pick(told);
       page.table.change(at);
       const { change } = page.state;
-      assert.deepEqual([change.at, change.place, change.was, change.open.includes(was)], [at, place, was, false], where);
+      assert.deepEqual([change.at, change.place, change.was, change.about, change.open.some(({ move }) => move === was)], [at, place, was, 'card', false], where);
       if (!change.open.length) { page.table.back(); continue; }
-      const other = pick(change.open);
+      const { move: other } = pick(change.open);
       page.table.tap(other);
       const { news } = page.state;
       seen[news.what] += 1;
@@ -152,8 +152,8 @@ test('a wrong card in your own hand is put right at any time, with what was play
       const was = pick(deal.hand);
       page.table.changeOwn(was);
       const { change } = page.state;
-      assert.deepEqual([change.at, change.was, change.open], [null, was, Array.from({ length: 32 }, (_, one) => one).filter(one => !deal.hand.includes(one))]);
-      const other = pick(change.open);
+      assert.deepEqual([change.at, change.was, change.open], [null, was, Array.from({ length: 32 }, (_, move) => ({ place: 0, move })).filter(({ move }) => !deal.hand.includes(move))]);
+      const { move: other } = pick(change.open);
       page.table.tap(other);
       const { news } = page.state;
       seen[news.what] += 1;
@@ -169,7 +169,7 @@ test('a wrong card in your own hand is put right at any time, with what was play
       page.table.change(right.game);
       const { change: { open, was, place } } = page.state;
       if (open.length) {
-        const other = pick(open);
+        const { move: other } = pick(open);
         page.table.tell({ place, move: other });
         if (page.state.news.what === 'changed') {
           assert.equal(page.told[right.game].move, other, where);
@@ -184,6 +184,38 @@ test('a wrong card in your own hand is put right at any time, with what was play
   }
   for (const what of Object.keys(seen)) assert.ok(seen[what] > 40, JSON.stringify(seen));
   assert.ok(games > 10, `${games} other games`);
+});
+
+test('Kontra and Re are put right as cards are, also where nobody was to have said them, and no card has to be told again', async () => {
+  const seen = { changed: 0, refused: 0 }, words = { kontra: 0, re: 0, nobody: 0 }, random = chance(13), pick = list => list[Math.floor(random() * list.length)];
+  for (const deal of deals(60, 500).filter(isPlayed)) {
+    const page = sitDownAt(browser().window()), where = `deal ${deal.number} from seat ${deal.seat}`, cardsOf = () => page.told.filter(({ move }) => move < NO);
+    let left = 6 + Math.floor(random() * 22);
+    await tellAll(page, deal, () => { if (!left--) throw new Error('enough'); }).catch(error => { if (error.message !== 'enough') throw error; });
+    const right = plain(page.state), before = page.kept.dealt, cards = cardsOf(), stake = right.view.stake;
+    for (const about of random() < .5 ? ['kontra', 're'] : ['re', 'kontra']) {
+      const word = page.state[about];
+      if (!word) continue;
+      page.table.change(word.at);
+      const { change } = page.state;
+      assert.deepEqual([change.about, change.place, change.open.some(({ place }) => place === word.place)], [about, word.place, false], where);
+      if (!change.open.length) { page.table.back(); continue; }
+      const other = pick(change.open);
+      page.table.tell(other);
+      const { news } = page.state;
+      seen[news.what] += 1;
+      if (news.what === 'refused') { page.table.back(); assert.deepEqual([plain(page.state), page.kept.dealt], [right, before], where); continue; }
+      words[other.place === null ? 'nobody' : about] += 1;
+      assert.deepEqual([page.state[about].place, cardsOf(), page.state.view.stake], [other.place, cards, word.place === null ? 2 * stake : other.place === null ? stake / 2 : stake], where);
+      page.table.change(page.state[about].at);
+      page.table.tell({ place: word.place, move: word.place === null ? NO : KONTRA });
+      // With a Kontra goes who said Re to it, unless that is the one which was put right.
+      if (page.state.news.what === 'changed') assert.deepEqual([cardsOf(), page.state.view.stake, page.kept.dealt.answers.length], [cards, stake, before.answers.length], where);
+      break;
+    }
+    page.table.dispose();
+  }
+  for (const [what, least] of [[seen.changed, 60], [words.kontra, 20], [words.re, 5], [words.nobody, 5]]) assert.ok(what >= least, JSON.stringify([seen, words]));
 });
 
 /** You deal and have this hand. The one on the left plays with the Gras-Sau and leads her suit's trumps. */

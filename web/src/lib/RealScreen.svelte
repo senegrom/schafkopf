@@ -52,7 +52,7 @@
   // A Tout is meant for the one question that is asked.
   let tout = $state(false);
   $effect.pre(() => { void [now.at, now.change]; tout = false; });
-  const name = (game: number | null) => { if (game !== null) on.tell({ place: now.change?.place ?? now.asks?.place ?? null, move: NAME + game }); };
+  const name = (game: number | null) => { if (game !== null) on.tell({ place: (now.change ?? now.asks)?.place ?? null, move: NAME + game }); };
 
   // Where the zone holds something else, the second half of a double tap would answer what nobody has read yet.
   let since = 0;
@@ -150,6 +150,7 @@
     touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .help { --flags: var(--flag); }
   /* A long sentence is written a little smaller, so that all of it stands there in one row. */
+  .line:empty::before { content: "\200b"; }
   .line { --size: min(var(--size-line), 4.9vw, 178vw / max(1, var(--letters))); min-height: 26px; padding-inline: 8px; overflow: hidden; font-size: var(--size); font-weight: 700; line-height: max(26px, var(--size) * 1.6); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
   .mine { --card: min(var(--root-card), max(32px, (var(--high) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--around)) / 1.8)); min-width: 0; }
 
@@ -173,6 +174,8 @@
 
   footer { --under-flag: calc(var(--flags) / 2 + 1px); --size-button: min(.9375rem, 4.4vw); --button-inner: 2px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; min-height: calc(var(--foot-high) + env(safe-area-inset-bottom, 0px));
     padding: 6px max(6px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
+  /* The place of a button that is not there now is as high, and the others stay where they are. */
+  footer > div { display: grid; align-self: stretch; align-content: center; }
   .after { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .whole { grid-column: 1 / -1; }
 
@@ -187,17 +190,17 @@
 
   /* On its side: the four at the left, the buttons at the right, and the line in the bar. While a card of somebody else is told the hand gives its place to the cards to tap on, or they would have none. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .real { grid-template: auto minmax(0, 1fr) auto / min(18vw, 110px) minmax(0, 1fr) auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+    .real { grid-template: auto minmax(0, 1fr) auto / min(19vw, 116px) minmax(0, 1fr) auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
     .real > :global(header) { grid-area: 1 / 1 / 2 / 4; margin-inline: calc(-1 * env(safe-area-inset-left, 0px)) calc(-1 * env(safe-area-inset-right, 0px)); }
     .real > :global(.places) { grid-area: 2 / 1 / 4 / 2; }
     .line { display: none; }
     .zone { grid-area: 2 / 2; }
     .real:has(> .aside) .zone { grid-area: 2 / 2 / 4 / 3; }
     .aside { display: none; }
-    .mine { --card: min((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - min(18vw, 110px) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high)); grid-area: 3 / 2; }
+    .mine { --card: min((100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - min(19vw, 116px) - var(--buttons) - 16px - 2 * var(--side) - 7 * var(--gap) - var(--group)) / 8, .17 * var(--high)); grid-area: 3 / 2; }
     .who { flex-wrap: nowrap; }
     .who > div { flex: 1 1 0; }
-    footer { grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); display: flex; flex-direction: column; justify-content: end; align-items: stretch; width: calc(var(--buttons) + 16px); min-height: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); background: none; }
+    footer { grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); grid-template: repeat(4, minmax(0, 64px)) / minmax(0, 1fr); align-content: end; gap: 2px; width: calc(var(--buttons) + 16px); min-height: 0; padding: 2px 8px calc(4px + env(safe-area-inset-bottom, 0px)); background: none; }
     .after { grid-template-columns: 1fr; }
   }
 </style>

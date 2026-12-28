@@ -63,6 +63,7 @@ export const THERE = {
   'there-instead-refused': there({ taps: [...START, ...FIRST, ...SECOND, ...THIRD, ...FOURTH, { change: 8 }, c('E7')] }),
   'there-instead-own': there({ taps: [...START, ...FIRST, { own: c('H8') }] }),
   'there-instead-game': there({ taps: [...START, ...FIRST, { change: 4 }] }),
+  'there-instead-kontra': there({ taps: [...START, ...FIRST, ...SECOND, { change: 'kontra' }] }),
   'there-swapped': there({ taps: [...START, ...FIRST, { change: 8 }, c('HA')] }),
   'there-change': there({ taps: [...START, ...FIRST, ...SECOND, THIRD[0]], held: { sheet: 'change' } }),
   'there-change-late': there({ taps: WHOLE.slice(0, -3), held: { sheet: 'change' } }),
@@ -92,7 +93,7 @@ export function laid(name, { Real, price }) {
   for (const tap of taps) {
     if (typeof tap === 'number') table.tap(tap);
     else if (tap === nobody) table.nobody();
-    else if (tap.change !== undefined) table.change(tap.change);
+    else if (tap.change !== undefined) table.change(tap.change === 'kontra' ? table.state.kontra.at : tap.change);
     else if (tap.own !== undefined) table.changeOwn(tap.own);
     else if (tap.next !== undefined) table.next(tap.next);
     else table.tell(tap);
