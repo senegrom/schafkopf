@@ -1,1 +1,1 @@
-{"in": "web", "run": ["npm", "run", "wasm"]}
+{"in": ".", "run": ["cargo", "test", "--locked", "-p", "schafkopf-core", "real::", "--", "--nocapture"]}

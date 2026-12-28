@@ -42,6 +42,8 @@ pub enum Refused {
 pub struct Real {
     own: Own,
     entries: Vec<Entry>,
+    /// What was asked as each of them came.
+    asked: Vec<Phase>,
     told: Told,
     /// The deal as it stands, if the cards that nobody has seen lie as they do here.
     game: Game,
@@ -52,7 +54,7 @@ impl Real {
     pub fn begin(rules: Rules, seat: usize, packets: [u32; 2]) -> Real {
         let (own, told) = (Own { rules, seat, packets }, Told::default());
         let game = own.imagined(&told, Wish::default()).expect("before the first word the cards can lie in many ways");
-        Real { own, entries: vec![], told, game }
+        Real { own, entries: vec![], asked: vec![], told, game }
     }
 
     pub fn entries(&self) -> &[Entry] {
@@ -83,21 +85,38 @@ impl Real {
         Ok(())
     }
 
-    /// Puts another entry in the place of this one. If its card has been entered elsewhere too, the two were mixed up, and they change places. All the rest
-    /// stays if it can still have been so; if not, nothing changes, and this is the first entry that cannot, with the reason.
+    /// Puts another entry in the place of this one. If its card has been entered elsewhere too, the two were mixed up, and they change places; and there is but
+    /// one Kontra and one Re, so another one falls away. All the rest stays if it can still have been so; if not, nothing changes, and this is the first entry
+    /// that cannot, with the reason.
     pub fn exchange(&mut self, at: usize, entry: Entry) -> Result<(), (usize, Refused)> {
-        let mut entries = self.entries.clone();
-        let wrong = std::mem::replace(&mut entries[at], entry);
-        let mixed_up = |(other, those): &(usize, &mut Entry)| *other != at && entry.action < PASS && those.action == entry.action;
-        if let Some((_, other)) = entries.iter_mut().enumerate().find(mixed_up) {
-            other.action = wrong.action;
-        }
         let mut again = Real::begin(self.own.rules, self.own.seat, self.own.packets);
-        for (at, entry) in entries.into_iter().enumerate() {
-            again.enter(entry).map_err(|refused| (at, refused))?;
+        for (number, (mut other, asked)) in self.entries.iter().copied().zip(self.asked.iter().copied()).enumerate() {
+            let is_twice = number != at && (other.action, asked) == (entry.action, self.asked[at]);
+            if is_twice && entry.action == KONTRA {
+                continue;
+            }
+            if is_twice && entry.action < PASS {
+                other.action = self.entries[at].action;
+            }
+            let entered = if number == at { again.enter(entry) } else { again.enter_again(other, asked) };
+            entered.map_err(|refused| (number, refused))?;
         }
         *self = again;
         Ok(())
+    }
+
+    /// Enters once more what came as this was asked. Nobody hears a no to Kontra, to Re or to the late Tout, so it is none of what was said: it comes with every
+    /// such question that nothing else answers, and goes with it. A Re stays a Re, though the move is the same as for a Kontra.
+    fn enter_again(&mut self, entry: Entry, asked: Phase) -> Result<(), Refused> {
+        let is_quiet = |phase: Phase| matches!(phase, Phase::Kontra | Phase::Re | Phase::Tout);
+        let no = |game: &Game| Entry { seat: (game.phase == Phase::Tout).then_some(game.turn), action: PASS };
+        if is_quiet(asked) && entry.action == PASS {
+            return if is_quiet(self.game.phase) { self.enter(no(&self.game)) } else { Ok(()) };
+        }
+        while is_quiet(self.game.phase) && self.game.phase != asked {
+            self.enter(no(&self.game))?;
+        }
+        self.enter(entry)
     }
 
     /// The cards that each of the four can still have: for each of these there is a way for them to lie in which he has it, and for no other.
@@ -140,7 +159,8 @@ impl Real {
         // What he can do himself does not hang on the cards of the others.
         let imagined = || if entry.seat == Some(self.own.seat) { None } else { self.own.imagined(&told, Wish::default()) };
         let game = stands.or_else(imagined)?;
-        Some(Real { own: self.own.clone(), entries: [&self.entries[..], &[entry]].concat(), told, game })
+        let (entries, asked) = ([&self.entries[..], &[entry]].concat(), [&self.asked[..], &[self.game.phase]].concat());
+        Some(Real { own: self.own.clone(), entries, asked, told, game })
     }
 
     /// Whether this is an answer to what is asked now, true or not.
@@ -916,6 +936,153 @@ mod tests {
             }
         }
         assert!(taken > 500 && refused > 500 && back > 500, "{taken} taken, {refused} refused, {back} taken back after more than a trick");
+    }
+
+    /// Nobody hears a no, so nobody has to enter one because another word was wrong.
+    #[test]
+    fn a_word_is_put_right_too_and_every_no_goes_with_its_question() {
+        let tricks = TRICKS.join(" ");
+        let ruf = |words: &str| (3, HAND, format!("0+ 1- 2- 3- 0n1 {words} {tricks}"));
+        // Whoever plays alone is asked for a Tout as well, if somebody has said Kontra before the lead.
+        let solo = |words: &str| (0, "EA E10 EK E9 E8 E7 G7 S7", format!("0+ 1- 2- 3- {words} 1G8"));
+        let begun = |words: &str| (3, HAND, format!("0+ 1- 2- 3- 0n1 {words}"));
+        for ((seat, hand, before), at, right, after) in [
+            (ruf("*- 0GO *-"), 7, "3K", ruf("*- 0GO 3K *-")),
+            (ruf("*- 0GO 3K *-"), 7, "*-", ruf("*- 0GO *-")),
+            (ruf("*- 0GO *-"), 5, "3K", ruf("3K *- 0GO *-")),
+            (ruf("3K *- 0GO *-"), 5, "*-", ruf("*- 0GO *-")),
+            (ruf("3K *- 0GO *-"), 6, "1K", ruf("3K 1K 0GO")),
+            (ruf("3K 1K 0GO"), 6, "*-", ruf("3K *- 0GO *-")),
+            // It was said before the lead, and not at the first card.
+            (ruf("*- 0GO 3K 1K"), 5, "3K", ruf("3K *- 0GO 1K")),
+            (ruf("3K *- 0GO 1K"), 6, "1K", ruf("3K 1K 0GO")),
+            (solo("0n9 *- 0E7 *-"), 5, "2K", solo("0n9 2K *- 0- 0E7 *-")),
+            (solo("0n9 2K *- 0- 0E7 *-"), 5, "*-", solo("0n9 *- 0E7 *-")),
+            (solo("0n9 2K *- 0- 0E7 *-"), 4, "0n19", solo("0n19 2K *- 0E7 *-")),
+            (solo("0n19 2K *- 0E7 *-"), 4, "0n9", solo("0n9 2K *- 0- 0E7 *-")),
+            // What nothing has come after is still to be asked, and what was answered is not asked again.
+            (begun("*-"), 5, "3K", begun("3K")),
+            (begun("*- 0GO"), 5, "3K", begun("3K *- 0GO")),
+            (begun("*- 0GO *-"), 5, "3K", begun("3K *- 0GO *-")),
+            (begun("3K *-"), 5, "*-", begun("*-")),
+        ] {
+            let (mut real, anew) = (entered(seat, hand, &before), entered(after.0, after.1, &after.2));
+            assert_eq!((real.exchange(at, entries(right)[0]), real.entries()), (Ok(()), anew.entries()), "{right} at {at} of {before}");
+            assert_eq!((real.moves(), &real.game, real.open()), (anew.moves(), &anew.game, anew.open()));
+        }
+        // What was heard does not go. Without the Kontra there is no Re, and nobody takes it for a Kontra; and no other Tout after the lead's questions.
+        for ((seat, hand, before), at, first) in [
+            (begun("*- 0GO 3K 1K"), 7, 8),
+            (begun("3K 1K"), 5, 6),
+            (begun("3K *- 0GO 1K"), 5, 8),
+            (solo("0n9 2K *- 0n19 0E7 *-"), 5, 7),
+            (solo("0n9 2K 0K 0- 0E7"), 5, 6),
+        ] {
+            let real = entered(seat, hand, &before);
+            let mut now = real.clone();
+            assert_eq!(now.exchange(at, entries("*-")[0]), Err((first, Refused::Turn)), "{at} of {before}");
+            assert_eq!((now.entries(), now.moves(), &now.game), (real.entries(), real.moves(), &real.game), "nothing has changed");
+        }
+    }
+
+    /// What is said to a game around its first card: which one it is, who says Kontra and who Re, each with whether that is before the lead, and whether it is
+    /// made a Tout then.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    struct Said {
+        name: usize,
+        kontra: Option<(usize, bool)>,
+        re: Option<(usize, bool)>,
+        made_tout: bool,
+    }
+
+    fn said(game: &Game) -> Option<Said> {
+        let Game { name, kontra, re, kontra_before_lead, re_before_lead, made_tout, .. } = *game;
+        let (kontra, re) = (kontra.map(|seat| (seat, kontra_before_lead)), re.map(|seat| (seat, re_before_lead)));
+        Some(Said { name: name? - if made_tout { 10 } else { 0 }, kontra, re, made_tout })
+    }
+
+    /// The same deal, had this been said in it and all else as it was; none if it could not.
+    fn had_they_said(deal: &Recorded, words: Said) -> Option<Recorded> {
+        let is_word = |game: &Game| matches!(game.phase, Phase::Name | Phase::Kontra | Phase::Re | Phase::Tout);
+        let (mut was, mut game, mut moves) = (Game::with(deal.rules, deal.packets), Game::with(deal.rules, deal.packets), vec![]);
+        let mut others = deal.moves.iter().filter(|action| {
+            let is_other = !is_word(&was);
+            was.apply(**action);
+            is_other
+        });
+        while game.phase != Phase::Over {
+            let now = Some((game.turn, game.on_table == 0));
+            let action = match game.phase {
+                Phase::Name => NAME + words.name,
+                Phase::Kontra if words.kontra == now => KONTRA,
+                Phase::Re if words.re == now => KONTRA,
+                Phase::Tout if words.made_tout => NAME + words.name + 10,
+                _ if is_word(&game) => PASS,
+                _ => *others.next()?,
+            };
+            if game.legal() >> action & 1 == 0 {
+                return None;
+            }
+            game.apply(action);
+            moves.push(action);
+        }
+        (said(&game) == Some(words)).then_some(Recorded { rules: deal.rules, packets: deal.packets, moves, over: game })
+    }
+
+    /// With any other word that could have been said it is the deal as it would have gone then, to the last card, for nobody has played another one.
+    #[test]
+    fn with_another_word_it_is_the_deal_in_which_that_was_said() {
+        let anybody = || [None].into_iter().chain((0..8).map(|which| Some((which / 2, which % 2 == 0))));
+        let all_of = |deal: &Recorded| heard(deal).into_iter().map(|(entry, _)| entry).collect::<Vec<Entry>>();
+        let waits = |real: &Real| matches!(real.game.phase, Phase::Kontra | Phase::Re | Phase::Tout);
+        let mut changes = HashMap::<String, i32>::new();
+        for (seed, deal) in of_every_kind(400) {
+            let Some(now) = said(&deal.over) else { continue };
+            let (me, was) = (seed as usize / 4 % 4, all_of(&deal));
+            let entered = |entries: &[Entry]| {
+                let mut real = Real::begin(deal.rules, me, deal.packets[me]);
+                entries.iter().for_each(|entry| real.enter(*entry).unwrap());
+                real
+            };
+            let mut others = vec![("Tout", Said { made_tout: !now.made_tout, ..now })];
+            others.extend(anybody().flat_map(|who| [("Kontra", Said { kontra: who, ..now }), ("Re", Said { re: who, ..now })]));
+            // Whatever can be made a Tout can be named as one at once.
+            let name = if now.name > 12 { now.name - 10 } else { now.name + 10 };
+            others.extend((now.name > 2).then_some(("name", Said { name, ..now })));
+            for (what, then) in others {
+                let (from, to) = if what == "Re" { (now.re, then.re) } else { (now.kontra, then.kontra) };
+                let [from, to] = [from, to].map(|word| word.map_or("never", |(_, is_early)| if is_early { "before the lead" } else { "at the first card" }));
+                // What was said later than it was entered takes two steps: it is taken out, and then put in.
+                if then == now || (from, to) == ("before the lead", "at the first card") {
+                    continue;
+                }
+                let Some(truth) = had_they_said(&deal, then) else { continue };
+                let (is, how) = (all_of(&truth), || format!("{then:?} for {now:?} in deal {seed}"));
+                let at = (0..).find(|at| was[*at] != is[*at]).unwrap();
+                let mut real = entered(&was);
+                assert_eq!(real.exchange(at, is[at]), Ok(()), "{}", how());
+                assert_eq!((real.entries(), real.moves()), (&is[..], &truth.moves[..]), "{}", how());
+                assert_eq!(public(real.game()), public(&truth.over), "{}", how());
+                // The same while the deal still goes on: no card more and none less, and nobody is asked once more what was answered last.
+                for count in at + 1..at + 8 {
+                    let early = entered(&was[..count]);
+                    let mut real = early.clone();
+                    assert_eq!(real.exchange(at, is[at]), Ok(()), "{count} entries, {}", how());
+                    assert!(is.starts_with(real.entries()) && real.game.played == early.game.played, "{count} entries, {}", how());
+                    let is_answered = count > at + 1 && was[count - 1].action == PASS && !waits(&early);
+                    assert!(!is_answered || what == "name" || !waits(&real), "{count} entries, {}", how());
+                }
+                *changes.entry(format!("{what}: {from}, {to}")).or_default() += 1;
+            }
+            // Whoever has said Re, or has made it a Tout, has heard a Kontra.
+            if now.re.is_some() || now.made_tout {
+                let mut after = (0..).filter(|at| was[*at].action > PASS && was[*at].action != PLAY).skip_while(|at| was[*at].action != KONTRA);
+                let (kontra, answer) = (after.next().unwrap(), after.next().unwrap());
+                assert_eq!(entered(&was).exchange(kontra, Entry { seat: None, action: PASS }), Err((answer, Refused::Turn)), "deal {seed}");
+            }
+        }
+        println!("{changes:#?}");
+        assert!(changes.len() == 18 && changes.values().all(|count| *count >= 20), "{changes:?}");
     }
 
     #[test]
