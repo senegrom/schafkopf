@@ -155,7 +155,7 @@ export const LOST = 'Verloren';
 export const POINTS = 'Augen';
 export const TRICKS_WORD = 'Stiche';
 export const SUM = 'Macht';
-/** What everybody has now, with this deal. */
+/** What everybody has now, with all that stands above it. */
 export const STANDING = 'Stand';
 export const ALL_TRICKS = 'Alle Stiche';
 export const NEXT_DEAL = 'Nächstes Spiel';
@@ -373,9 +373,13 @@ export const runsFrom = from => (from ? `${RUNS} ab ${from}` : RUNS);
 export const numberOf = (part, count) => some(count, COUNTED[part]);
 /** The buttons on either side of it, which are only heard. @param {keyof typeof COUNTED} part @param {boolean} up */
 export const stepOf = (part, up) => `${up ? 'Mehr' : 'Weniger'} ${COUNTED[part]}`;
+/** What everybody has without the game that stands above it: it is not written down yet. */
+export const BEFORE = 'Bisher';
 export const WRITE = 'Aufschreiben';
 export const CLOSE = 'Schließen';
-/** What "Zurück" takes back: who played, and what he got for it. @param {import('./types.ts').Real['last']} last */
+/** What "Zurück" does first, as long as anything is told that is not written down. */
+export const CLEAR = 'Eingabe leeren';
+/** What it takes back after that: who played, and what he got for it. @param {import('./types.ts').Real['last']} last */
 export const lastWritten = last => (last?.told ? `${SEATS[last.told.declarer ?? 0]} ${signed(last.paid[last.told.declarer ?? 0])}` : '');
 /** How the game ended for whoever played it, and what one pays another: "Gewonnen, macht 100", "Schneider verloren, macht 30". @param {import('./types.ts').Price} price */
 export const outcome = ({ won, parts, value }) => {
@@ -392,17 +396,18 @@ export const sumOf = ({ parts }) => {
 const CANNOT = {
   tout: why({ reason: 'tout', suit: null }, 0), points: 'Es gibt nur 120 Augen', runs: 'Mehr Laufende gibt es nicht', schwarz: 'Schwarz nur bei 0 oder 120 Augen', re: 'Re gibt es nur nach Kontra',
 };
-/** @param {NonNullable<import('./types.ts').Real['news']>} news @param {import('./types.ts').Told} told */
-const newsOf = (news, { tout }) => {
-  if (!('part' in news)) return news.what === 'written' ? 'Aufgeschrieben' : 'Noch nichts aufgeschrieben';
+/** @param {NonNullable<import('./types.ts').Real['news']>} news @param {import('./types.ts').Told} told @param {number[]} totals */
+const newsOf = (news, { tout }, totals) => {
+  // Of an evening with more games than are kept something stays in the totals.
+  if (!('part' in news)) return { written: 'Aufgeschrieben', back: 'Zurückgenommen', cleared: 'Eingabe geleert', nothing: totals.some(total => total !== 0) ? 'Weiter zurück geht es nicht' : 'Noch nichts aufgeschrieben' }[news.what];
   if (news.what === 'lacks') return Object.entries(ASKED).find(([part]) => part === news.part)?.[1] ?? '';
   return news.part === 'schwarz' && tout ? 'Im Tout zählt Schwarz nicht' : CANNOT[news.part] ?? '';
 };
 /** The line over the totals: whether they shall all go; why something cannot be, or what is missing; what the game comes to; and else that nothing is kept.
- * @param {Pick<import('./types.ts').Real, 'told' | 'priced' | 'news' | 'asks' | 'saved'>} real */
-export const realLine = ({ told, priced: { price }, news, asks, saved }) => {
+ * @param {Pick<import('./types.ts').Real, 'told' | 'priced' | 'news' | 'totals' | 'asks' | 'saved'>} real */
+export const realLine = ({ told, priced: { price }, news, totals, asks, saved }) => {
   if (asks) return RESTART_QUESTION;
-  if (news) return newsOf(news, told);
+  if (news) return newsOf(news, told, totals);
   return price ? outcome(price) : saved ? '' : NOT_SAVED;
 };
 

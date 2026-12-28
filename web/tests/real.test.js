@@ -45,22 +45,45 @@ test('a game is told tap by tap, and what it comes to is there with the last one
 });
 
 test('a game that is written down goes into the totals and off the sheet, and taken back it lies there again', t => {
-  clockFor(t);
-  const site = browser(), page = open(site.window());
+  const clock = clockFor(t), site = browser(), page = open(site.window());
   page.tap(...tells(RUF), ['write']);
   assert.deepEqual([page.state.totals, page.state.told, page.line], [PAID.ruf, UNTOLD, 'Aufgeschrieben']);
   assert.deepEqual(kept(site), { format: 1, totals: PAID.ruf, bills: [{ told: { ...UNTOLD, ...RUF }, paid: PAID.ruf }] }, 'that and nothing else is kept');
   page.tap(...tells(WENZ), ['write']);
   assert.deepEqual([page.state.totals, page.state.last], [sum(PAID.ruf, PAID.wenz), { told: { ...UNTOLD, ...WENZ }, paid: PAID.wenz }]);
   page.tap(['back']);
-  assert.deepEqual([page.state.totals, page.state.told, page.state.last.paid, page.line], [PAID.ruf, { ...UNTOLD, ...WENZ }, PAID.ruf, 'Schneider verloren, macht 60']);
+  assert.deepEqual([page.state.totals, page.state.told, page.state.last.paid, page.line], [PAID.ruf, { ...UNTOLD, ...WENZ }, PAID.ruf, 'Zurückgenommen']);
+  clock.pass(2000);
+  assert.equal(page.line, 'Schneider verloren, macht 60');
   // Now what was wrong can be put right, and the game is written again.
   page.tap(['tell', 'points', 31], ['write']);
   assert.deepEqual(page.state.totals, sum(PAID.ruf, [-150, 50, 50, 50]));
+  // Or it is dropped, and the one before it taken back as well.
+  page.tap(['back'], ['back'], ['back']);
+  assert.deepEqual([page.state.totals, page.state.told, page.state.last, kept(site).bills], [[0, 0, 0, 0], { ...UNTOLD, ...RUF }, null, []]);
   page.tap(['back'], ['back']);
-  assert.deepEqual([page.state.totals, page.state.last, kept(site).bills], [[0, 0, 0, 0], null, []]);
-  page.tap(['back']);
-  assert.deepEqual([page.line, page.state.told], ['Noch nichts aufgeschrieben', { ...UNTOLD, ...RUF }], 'there is nothing more, and what lies on the sheet stays');
+  assert.deepEqual([page.line, page.state.told], ['Noch nichts aufgeschrieben', UNTOLD]);
+});
+
+test('"Zurück" first drops what is told and not written, and touches no total with that', t => {
+  clockFor(t);
+  const all = [RUF, WENZ, SOLO, { declarer: 1 }, { kind: 'sie' }, { points: 0 }, { kontra: true }, { kind: 'wenz', runs: 2 }, { declarer: 3, kind: 'solo', tout: true, all: false }, { ...RUF, points: 120, schwarz: true, re: true }];
+  for (const told of all) {
+    const site = browser(), page = open(site.window()).tap(...tells(SOLO), ['write'], ...tells(told)), before = kept(site), what = JSON.stringify(told);
+    assert.deepEqual([page.state.begun, page.state.told], [true, { ...UNTOLD, ...told }], what);
+    page.tap(['back']);
+    assert.deepEqual([page.state.begun, page.state.told, page.state.totals, page.line, kept(site)], [false, UNTOLD, PAID.solo, 'Eingabe geleert', before], what);
+    // Only now the game that was written comes back, and that is said.
+    page.tap(['back']);
+    assert.deepEqual([page.state.begun, page.state.told, page.state.totals, page.line], [true, { ...UNTOLD, ...SOLO }, [0, 0, 0, 0], 'Zurückgenommen'], what);
+  }
+});
+
+test('a game that was only asked about leaves nothing behind for the next one', () => {
+  const page = open(null).tap(...tells({ ...RUF, re: true }));
+  assert.equal(page.state.priced.price.value, 200);
+  page.tap(['back'], ['tell', 'declarer', 0], ['tell', 'kind', 'ruf'], ['tell', 'partner', 1], ['step', 'points', true]);
+  assert.deepEqual([page.state.priced.price.value, page.line], [20, 'Gewonnen, macht 20']);
 });
 
 test('what the last ten games have brought can be taken back, and what came before stays in the totals', t => {
@@ -68,10 +91,24 @@ test('what the last ten games have brought can be taken back, and what came befo
   const site = browser(), page = open(site.window());
   for (let game = 0; game < 13; game++) page.tap(...tells(game % 2 ? SOLO : RUF), ['write']);
   assert.deepEqual([kept(site).bills.length, page.state.totals], [10, sum(...Array(7).fill(PAID.ruf), ...Array(6).fill(PAID.solo))]);
-  for (let back = 0; back < 10; back++) page.tap(['back']);
+  // Each is taken back from an empty sheet.
+  for (let back = 0; back < 10; back++) page.tap(['back'], ['back']);
   assert.deepEqual([page.state.last, page.state.totals], [null, sum(PAID.ruf, PAID.solo, PAID.ruf)]);
   page.tap(['back']);
-  assert.deepEqual([page.line, page.state.totals], ['Noch nichts aufgeschrieben', sum(PAID.ruf, PAID.solo, PAID.ruf)]);
+  assert.deepEqual([page.line, page.state.totals], ['Weiter zurück geht es nicht', sum(PAID.ruf, PAID.solo, PAID.ruf)]);
+  // What is left can only go as a whole, and that is asked, also while a game is being told.
+  for (const taps of [[], tells(WENZ)]) {
+    page.tap(...taps, ['ask', true]);
+    assert.deepEqual([page.state.asks, page.state.begun, page.state.totals], [true, taps.length > 0, sum(PAID.ruf, PAID.solo, PAID.ruf)]);
+  }
+  page.tap(['restart']);
+  assert.deepEqual(page.state.totals, [0, 0, 0, 0]);
+});
+
+test('of two bills that are the same the last one is taken back, so that the one between them is next', t => {
+  clockFor(t);
+  const site = browser(), page = open(site.window()).tap(...tells(RUF), ['write'], ...tells(SOLO), ['write'], ...tells(RUF), ['write'], ['back']);
+  assert.deepEqual([page.state.last.paid, kept(site).bills.map(({ paid }) => paid)], [PAID.solo, [PAID.ruf, PAID.solo]]);
 });
 
 test('nothing is written before the game is whole, and a press says what is missing', t => {
@@ -93,6 +130,16 @@ test('nothing is written before the game is whole, and a press says what is miss
   assert.deepEqual([kept(site), page.state.totals], [null, [0, 0, 0, 0]]);
   page.tap(['tell', 'all', true], ['write']);
   assert.deepEqual(kept(site).totals, [-100, -100, 300, -100]);
+});
+
+test('a second hint has its two seconds as well, however soon it comes after the first', t => {
+  const clock = clockFor(t), page = open(null).tap(['write']);
+  clock.pass(1500);
+  page.tap(['write']);
+  clock.pass(1999);
+  assert.equal(page.line, 'Wer spielt?');
+  clock.pass(1);
+  assert.deepEqual([page.line, clock.timers], ['Hier wird nichts gespeichert.', 0]);
 });
 
 test('what cannot be is refused with its reason, and changes nothing', t => {
@@ -142,6 +189,14 @@ test('what does not go with another answer any more is asked anew, and all else 
   ]) assert.deepEqual(open(null).tap(...tells(told), tap).state.told, { ...UNTOLD, ...expected }, `${JSON.stringify(told)}, ${tap.join(' ')}`);
 });
 
+test('whoever names a partner has said that it was a Rufspiel, and may say something else after that', () => {
+  const page = open(null).tap(['tell', 'declarer', 2], ['tell', 'partner', 3], ['step', 'points', true]);
+  assert.deepEqual([page.state.told, page.line], [{ ...UNTOLD, declarer: 2, kind: 'ruf', partner: 3, points: 61 }, 'Gewonnen, macht 20']);
+  page.tap(['tell', 'kind', 'wenz']);
+  assert.deepEqual([page.state.told.partner, page.line], [null, 'Gewonnen, macht 50']);
+  assert.equal(page.tap(['tell', 'partner', 3]).state.told.kind, 'wenz', 'and in a Wenz nobody has one');
+});
+
 test('the first tap on either side of the Augen says that the game was won, or lost', () => {
   const step = (told, part, ...ups) => ups.map(up => open(null).tap(...tells(told), ...[up].flat().map(up => ['step', part, up])).state);
   const { points: _, ...untold } = SOLO;
@@ -155,6 +210,68 @@ test('the first tap on either side of the Augen says that the game was won, or l
   assert.deepEqual(step({ ...SOLO, points: 120, schwarz: true }, 'points', false, [false, true], true).map(({ told: { points, schwarz }, priced }) => [points, schwarz, priced.price.won]), [[0, true, false], [120, true, true], [120, true, true]]);
   // The digits say what they say.
   assert.deepEqual(open(null).tap(...tells({ ...SOLO, points: 120, schwarz: true }), ['tell', 'points', null]).state.priced.lacks, 'points');
+});
+
+/** What the sheet says of the Augen after each of these taps upon a Solo. */
+function augenAfter(...taps) {
+  const page = open(null).tap(['tell', 'declarer', 1], ['tell', 'kind', 'solo']);
+  return taps.map(tap => { const { told: { points, schwarz } } = page.tap(tap).state; return [points, schwarz, page.line]; });
+}
+const [WON, LOST, SCHWARZ, NO_SCHWARZ] = [['step', 'points', true], ['step', 'points', false], ['tell', 'schwarz', true], ['tell', 'schwarz', false]], UNSAID = 'Hier wird nichts gespeichert.';
+
+test('as long as nobody has counted the Augen, a Schwarz brings its own along, for whoever has won, and takes them with it', t => {
+  clockFor(t);
+  // From the top down: won, and then Schwarz.
+  assert.deepEqual(augenAfter(WON, SCHWARZ, NO_SCHWARZ), [[61, false, 'Gewonnen, macht 50'], [120, true, 'Schwarz gewonnen, macht 70'], [61, false, 'Gewonnen, macht 50']]);
+  assert.deepEqual(augenAfter(LOST, SCHWARZ, NO_SCHWARZ), [[60, false, 'Verloren, macht 50'], [0, true, 'Schwarz verloren, macht 70'], [60, false, 'Verloren, macht 50']]);
+  // The button is not faint for that.
+  assert.deepEqual([WON, LOST].map(tap => open(null).tap(['tell', 'kind', 'solo'], tap).state.open.schwarz), [true, true]);
+  // Tapped by mistake it leaves no Augen that nobody has told.
+  assert.deepEqual(augenAfter(SCHWARZ, NO_SCHWARZ, WON), [[120, true, 'Schwarz gewonnen, macht 70'], [null, false, UNSAID], [61, false, 'Gewonnen, macht 50']]);
+  // Nor does it if something else takes it away.
+  assert.deepEqual(augenAfter(SCHWARZ, ['tell', 'tout', true], ['tell', 'tout', false]), [[120, true, 'Schwarz gewonnen, macht 70'], [null, false, UNSAID], [null, false, UNSAID]]);
+  // Who has won can be told before it and after it, and corrected.
+  assert.deepEqual(augenAfter(SCHWARZ, LOST, NO_SCHWARZ, WON, SCHWARZ), [[120, true, 'Schwarz gewonnen, macht 70'], [0, true, 'Schwarz verloren, macht 70'], [60, false, 'Verloren, macht 50'], [61, false, 'Gewonnen, macht 50'], [120, true, 'Schwarz gewonnen, macht 70']]);
+});
+
+test('Augen that somebody has counted no Schwarz changes: it is refused, or leaves them where they are', t => {
+  clockFor(t);
+  for (const points of [1, 60, 61, 71, 119]) assert.deepEqual(augenAfter(['tell', 'points', points], SCHWARZ).at(-1), [points, false, 'Schwarz nur bei 0 oder 120 Augen'], `${points} Augen`);
+  assert.deepEqual(augenAfter(WON, WON, SCHWARZ).at(-1), [62, false, 'Schwarz nur bei 0 oder 120 Augen'], 'two taps are a number');
+  for (const points of [0, 120]) assert.deepEqual(augenAfter(['tell', 'points', points], SCHWARZ, NO_SCHWARZ).map(([points, schwarz]) => [points, schwarz]), [[points, false], [points, true], [points, false]]);
+  // A game that was written does not tell the one from the other any more.
+  const page = open(browser().window()).tap(...tells({ declarer: 1, kind: 'solo' }), WON, ['write'], ['back'], SCHWARZ);
+  assert.deepEqual([page.state.told.points, page.state.priced.price.value], [120, 70]);
+});
+
+/** What the field holds after each digit, as somebody types them who has just tapped on it. */
+const typed = numbers => numbers.map((number, digit) => ['type', number, digit > 0]);
+
+test('a number that is typed counts as a whole: what one of its digits has put out is there again with the last one', t => {
+  clockFor(t);
+  // Schwarz first, and then the 120 that go with it; or first something else.
+  assert.deepEqual(augenAfter(SCHWARZ, ...typed([1, 12, 120])), [[120, true, 'Schwarz gewonnen, macht 70'], [1, false, 'Schneider verloren, macht 60'], [12, false, 'Schneider verloren, macht 60'], [120, true, 'Schwarz gewonnen, macht 70']]);
+  assert.deepEqual(augenAfter(...typed([1, 12, 120]), SCHWARZ).at(-1), [120, true, 'Schwarz gewonnen, macht 70']);
+  assert.deepEqual(augenAfter(SCHWARZ, ...typed([12, 1, null, 0])).slice(1), [[12, false, 'Schneider verloren, macht 60'], [1, false, 'Schneider verloren, macht 60'], [null, true, UNSAID], [0, true, 'Schwarz verloren, macht 70']]);
+  assert.deepEqual(augenAfter(SCHWARZ, ...typed([7, 71])).at(-1), [71, false, 'Gewonnen, macht 50'], 'the later answer counts');
+  // Eleven Laufende are the others' alone, so with all the Augen there are none.
+  const many = open(null).tap(...tells({ declarer: 1, kind: 'solo', points: 30, runs: 11 }), ...typed([1, 12, 120]));
+  assert.equal(many.state.told.runs, 0);
+  assert.equal(many.tap(['type', 12, true]).state.told.runs, 11);
+});
+
+test('a number that cannot be leaves the one that was told before it, and the next digit begins another', t => {
+  clockFor(t);
+  const page = open(null).tap(...tells(RUF)), { told } = page.state;
+  page.tap(...typed([1, 12, 121]));
+  assert.deepEqual([page.state.told, page.line], [told, 'Es gibt nur 120 Augen']);
+  page.tap(['type', 9, true], ['type', 91, true]);
+  assert.deepEqual([page.state.told.points, page.line], [91, 'Schneider gewonnen, macht 120']);
+  // What else is told in between stays, and so does the number once somebody has left it.
+  page.tap(['type', 8, false], ['tell', 'kontra', false], ['type', 85, true]);
+  assert.deepEqual([page.state.told.points, page.state.told.kontra, page.line], [85, false, 'Gewonnen, macht 50']);
+  page.tap(...typed([1, 12, 121]));
+  assert.equal(page.state.told.points, 85);
 });
 
 test('of the Laufende only those are told that count, from where on the engine pays for them to as many as there can be', t => {
@@ -183,32 +300,34 @@ function tapsOn({ told: { declarer, kind, tout, schwarz, kontra, re } }, random)
   return one([
     ['tell', 'declarer', one([0, 1, 2, 3])], ['tell', 'kind', one(['ruf', 'wenz', 'solo', 'sie'])], ['write'], ['back'],
     ...(kind === null || kind === 'ruf' ? [['tell', 'partner', one([0, 1, 2, 3].filter(place => place !== declarer))]] : []),
-    ...(kind === 'sie' ? [] : [tout ? ['tell', 'all', one([true, false])] : one([step('points'), ['tell', 'points', one([null, 0, 30, 31, 60, 61, 90, 91, 119, 120, 121, 999])]]), step('runs'),
+    ...(kind === 'sie' ? [] : [tout ? ['tell', 'all', one([true, false])] : one([step('points'), ['type', one([null, 0, 1, 12, 30, 31, 60, 61, 71, 90, 91, 119, 120, 121, 999]), random() < .6]]), step('runs'),
       ['tell', 'tout', !tout], ['tell', 'schwarz', !schwarz], ['tell', 'kontra', !kontra], ['tell', 're', !re]]),
   ]);
 }
 test('whatever is tapped, what stands on the sheet can have been, and what cannot be has words that say why', t => {
   clockFor(t);
   const page = open(browser().window()), news = new Set();
-  let written = 0, seed = 7;
+  let written = 0, back = 0, seed = 7;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
   for (let taps = 0; taps < 20000; taps++) {
     const tap = tapsOn(page.state, random), before = page.state, what = `${JSON.stringify(before.told)}, ${tap.join(' ')}`;
     page.tap(tap);
-    const { told, priced, totals } = page.state;
-    assert.deepEqual([priced, priced.cannot, totals.reduce((sum, total) => sum + total)], [price(told), null, 0], what);
-    if (page.state.news) {
-      news.add(page.line);
-      assert.ok(page.line, what);
-      if (page.state.news.what !== 'written') assert.equal(told, before.told, what);
-    }
-    if (page.state.news?.what === 'written') { written++; assert.deepEqual(totals, sum(before.totals, before.priced.price.paid), what); }
-    // What was tapped is told, unless the line says why not, or a Schwarz has brought its Augen along.
-    if (tap[0] === 'tell' && !page.state.news) assert.equal(told[tap[1]], tap[2], what);
+    // Where there is nowhere to go a tap changes nothing at all.
+    const { told, begun, priced, totals } = page.state, is = page.state === before ? null : page.state.news?.what;
+    assert.deepEqual([priced, priced.cannot, begun], [price(told), null, JSON.stringify(told) !== JSON.stringify(UNTOLD)], what);
+    if (is) { news.add(page.line); assert.ok(page.line, what); }
+    if (['cannot', 'lacks', 'nothing'].includes(is) && tap[0] !== 'type') assert.equal(told, before.told, what);
+    // A total changes as a game is written, or taken back from an empty sheet, and never else.
+    if (is === 'written') written++;
+    if (is === 'back') { back++; assert.equal(before.begun, false, what); }
+    if (is === 'cleared') assert.deepEqual([before.begun, begun], [true, false], what);
+    assert.deepEqual(totals, is === 'written' ? sum(before.totals, before.priced.price.paid) : is === 'back' ? sum(before.totals, before.last.paid.map(paid => -paid)) : before.totals, what);
+    // What was tapped is told, unless the line says why not.
+    if (['tell', 'type'].includes(tap[0]) && is === undefined) assert.equal(told[tap[0] === 'type' ? 'points' : tap[1]], tap[0] === 'type' ? tap[1] : tap[2], what);
   }
-  assert.ok(written > 200, `${written} games`);
-  assert.deepEqual([...news].toSorted(), ['Alle Stiche?', 'Aufgeschrieben', 'Es gibt nur 120 Augen', 'Im Tout zählt Schwarz nicht', 'Mehr Laufende gibt es nicht', 'Mit wem?', 'Noch nichts aufgeschrieben', 'Re gibt es nur nach Kontra', 'Schwarz nur bei 0 oder 120 Augen',
-    'Tout nur bei Wenz und Solo', 'Welches Spiel?', 'Wer spielt?', 'Wie viele Augen?']);
+  assert.ok(written > 200 && back > 50, `${written} games, ${back} of them taken back`);
+  assert.deepEqual([...news].toSorted(), ['Alle Stiche?', 'Aufgeschrieben', 'Eingabe geleert', 'Es gibt nur 120 Augen', 'Im Tout zählt Schwarz nicht', 'Mehr Laufende gibt es nicht', 'Mit wem?', 'Noch nichts aufgeschrieben', 'Re gibt es nur nach Kontra', 'Schwarz nur bei 0 oder 120 Augen',
+    'Tout nur bei Wenz und Solo', 'Welches Spiel?', 'Wer spielt?', 'Wie viele Augen?', 'Zurückgenommen']);
 });
 
 test('all goes to nought only once that is asked and answered', t => {
@@ -223,6 +342,22 @@ test('all goes to nought only once that is asked and answered', t => {
   assert.equal(page.state.asks, false);
   page.tap(['ask', true], ['restart']);
   assert.deepEqual([page.state.asks, page.state.told, page.state.totals, page.state.last, kept(site)], [false, UNTOLD, [0, 0, 0, 0], null, { format: 1, totals: [0, 0, 0, 0], bills: [] }]);
+  // Before anything is written there is nothing to ask about.
+  const first = browser(), fresh = open(first.window()).tap(...tells(SOLO), ['ask', true]);
+  assert.deepEqual([fresh.state.asks, fresh.state.told, fresh.line, kept(first)], [false, UNTOLD, 'Eingabe geleert', null]);
+  // Two games may cancel each other out, and are an evening all the same.
+  const lost = { ...SOLO, points: 60 };
+  assert.deepEqual([fresh.tap(...tells(SOLO), ['write'], ...tells(lost), ['write']).state.totals, fresh.tap(...tells(RUF), ['ask', true]).state.asks], [[0, 0, 0, 0], true]);
+});
+
+test('whoever closes the sheet in the middle of a game finds it there as he left it', t => {
+  clockFor(t);
+  for (const before of [[], [...tells(SOLO), ['write']]]) {
+    // As it opens nobody is asked any more (App.svelte).
+    const page = open(browser().window()).tap(...before, ...tells(RUF)), { told, totals } = page.state;
+    page.tap(['ask', false]);
+    assert.deepEqual([page.state.told, page.state.totals, page.line], [told, totals, 'Gewonnen, macht 100']);
+  }
 });
 
 test('it is there again when the page is loaded anew, and nothing is written as long as nothing has changed', t => {
@@ -349,7 +484,12 @@ test('what a newer version has written is left alone', t => {
   const site = browser(), storage = site.window(), newer = JSON.stringify({ format: 2, totals: PAID.ruf, evening: 'in another way' });
   storage.setItem(REAL_KEY, newer);
   const page = open(storage).tap(...tells(SOLO), ['write'], ['ask', true], ['restart'], ...tells(RUF), ['write']);
-  assert.deepEqual([page.state.totals, page.state.saved, site.records.get(REAL_KEY)], [PAID.ruf, false, newer]);
+  assert.deepEqual([page.state.totals, page.state.saved, page.state.newer, site.records.get(REAL_KEY)], [PAID.ruf, false, true, newer]);
+  // It may be written while this page is open.
+  const other = browser(), here = open(other.window()).tap(...tells(RUF), ['write']);
+  assert.equal(here.state.newer, false);
+  other.window().setItem(REAL_KEY, newer);
+  assert.deepEqual([here.state.newer, here.state.saved], [true, false]);
 });
 
 test('the evening at the table and this one know nothing of each other', t => {
@@ -383,15 +523,17 @@ const TAPS = {
   'price-sie': tells({ declarer: 0, kind: 'sie' }),
   'price-lacks': [...tells({ declarer: 2, kind: 'ruf', points: 71 }), ['write']],
   'price-cannot': [...tells(RUF), ['tell', 'schwarz', true]],
-  'price-written': [...tells(RUF), ['write']],
-  'longest-price': tells({ declarer: 2, kind: 'solo', points: 0, schwarz: true, runs: 13, kontra: true, re: true }),
+  'price-written': [...tells(RUF), ['write']], 'price-back': [['back']], 'price-no-more': [['back']],
+  'longest-price': [['tell', 'declarer', 2], ['tell', 'kind', 'solo'], ['step', 'points', false], ...tells({ schwarz: true, runs: 13, kontra: true, re: true })], 'longest-last': [],
 };
+/** Those that show what became of the evening of another one. */
+const AFTER = { 'price-written': 'price', 'price-back': 'price' };
 test('every picture of such an evening in the gallery is one that comes of taps', t => {
   clockFor(t);
   assert.deepEqual(Object.keys(TAPS).toSorted(), Object.keys(REAL).toSorted());
   for (const [name, taps] of Object.entries(TAPS)) {
-    const { held: { real } } = REAL[name], isWritten = name === 'price-written', before = isWritten ? REAL.price.held.real : real, site = browser(), storage = site.window();
-    if (before.last) storage.setItem(REAL_KEY, JSON.stringify({ format: 1, totals: before.totals, bills: [before.last] }));
+    const { held: { real } } = REAL[name], before = REAL[AFTER[name] ?? name].held.real, site = browser(), storage = site.window();
+    if (before.last || before.totals.some(Boolean)) storage.setItem(REAL_KEY, JSON.stringify({ format: 1, totals: before.totals, bills: [before.last].filter(Boolean) }));
     assert.deepEqual(open(real.saved ? storage : null).tap(...taps).state, real, name);
     if (before.last) assert.deepEqual(price(before.last.told).price.paid, before.last.paid, `the game before that of ${name}`);
   }
@@ -399,11 +541,17 @@ test('every picture of such an evening in the gallery is one that comes of taps'
 
 test('whoever does not see the sheet hears the number that he has changed, and what the line says', t => {
   const clock = clockFor(t), page = open(browser().window()), heard = (...taps) => { const before = page.state; page.tap(...taps); return heardReal(before, page.state); };
-  assert.deepEqual([['tell', 'declarer', 2], ['tell', 'kind', 'solo'], ['step', 'points', true], ['step', 'points', true], ['step', 'runs', true], ['tell', 're', true], ['tell', 'kontra', true], ['step', 'runs', false], ['write'], ['write'], ['back']].map(tap => heard(tap).replaceAll('\u00a0', ' ')),
-    ['', '', '61 Augen. Gewonnen, macht 50', '62 Augen.', '3 Laufende. Gewonnen, macht 80', 'Re gibt es nur nach Kontra', 'Gewonnen, macht 160', '0 Laufende. Gewonnen, macht 100', 'Aufgeschrieben', 'Wer spielt?', '62 Augen. Gewonnen, macht 100']);
-  assert.equal(heard(['ask', true]), 'Alle Punkte auf null?');
-  assert.equal(heard(['restart']), '');
-  const before = page.tap(['write']).state;
-  clock.pass(2000);
-  assert.equal(heardReal(before, page.state), '', 'a line that goes is not heard');
+  assert.deepEqual([['tell', 'declarer', 2], ['tell', 'kind', 'solo'], ['step', 'points', true], ['step', 'points', true], ['step', 'runs', true], ['tell', 're', true], ['tell', 'kontra', true], ['step', 'runs', false], ['write'], ['write'], ['back'], ['back'], ['back']].map(tap => heard(tap).replaceAll('\u00a0', ' ')),
+    ['', '', '61 Augen. Gewonnen, macht 50', '62 Augen.', '3 Laufende. Gewonnen, macht 80', 'Re gibt es nur nach Kontra', 'Gewonnen, macht 160', '0 Laufende. Gewonnen, macht 100', 'Aufgeschrieben', 'Wer spielt?', '62 Augen. Zurückgenommen', 'Eingabe geleert', 'Noch nichts aufgeschrieben']);
+  assert.deepEqual([heard(...tells({ ...SOLO, points: 71 }), ['write'], ['ask', true]), heard(['restart'])], ['Alle Punkte auf null?', '']);
+  // Where nothing is new the hidden line stays as it is. It is emptied once the line on the sheet is, or the same words would be no news the next time.
+  page.tap(...tells(RUF));
+  assert.equal(heard(['tell', 'partner', 0]), null);
+  assert.equal(heard(['back']), 'Eingabe geleert', 'and not that there are 0 Laufende');
+  for (const time of ['first', 'second']) {
+    assert.equal(heard(['write']), 'Wer spielt?', time);
+    const before = page.state;
+    clock.pass(2000);
+    assert.equal(heardReal(before, page.state), '', time);
+  }
 });

@@ -10,7 +10,10 @@
  * @typedef {import('./types.ts').Written} Written
  * @typedef {Omit<import('./types.ts').Evening, 'format'>} Kept
  * @typedef {(kept: Kept) => Kept} Change
- * @typedef {ConstructorParameters<typeof import('./types.ts').RealEvening>[0]} Parts */
+ * @typedef {ConstructorParameters<typeof import('./types.ts').RealEvening>[0]} Parts
+ * What was said of the Augen: how many there were; or only that whoever played has won (true) or lost (false), which is all that a first tap on either side says; or nothing.
+ * @typedef {number | boolean | null} Said
+ * @typedef {{ told: Told, said: Said }} Game */
 
 export const REAL_KEY = 'schafkopf.real.v1';
 const FORMAT = 1;
@@ -23,6 +26,8 @@ const WINS = 61, ALL = 120;
 
 /** @type {Told} */
 export const UNTOLD = { declarer: null, kind: null, partner: null, points: null, runs: 0, tout: false, schwarz: false, all: null, kontra: false, re: false };
+/** @type {Game} */
+const NO_GAME = { told: UNTOLD, said: null };
 /** @type {Kept} */
 const NOTHING = { totals: [0, 0, 0, 0], bills: [] };
 
@@ -31,6 +36,9 @@ export class RealEvening {
   state;
 
   #parts;
+  #game = NO_GAME;
+  /** The game as it was before the number that is being typed. @type {Game | null} */
+  #before = null;
   /** What this window last found in the storage, or wrote there. */
   #kept = NOTHING;
   /** What it has changed since. @type {Change[]} */
@@ -43,29 +51,26 @@ export class RealEvening {
   /** @param {Parts} parts */
   constructor(parts) {
     this.#parts = parts;
-    this.state = this.#picture({ told: UNTOLD, news: null, asks: false, ...this.#look() });
+    this.state = this.#picture({ news: null, asks: false, ...this.#look() });
   }
 
   /** @template {keyof Told} Part @param {Part} part @param {Told[Part]} value */
   tell(part, value) {
-    /** @type {Told} */
-    let told = { ...this.state.told, [part]: value };
-    let { cannot } = this.#parts.price(told);
-    while (cannot) {
-      if (cannot === part) return this.#show({ news: { what: 'cannot', part } });
-      told = { ...told, [cannot]: UNTOLD[cannot] };
-      ({ cannot } = this.#parts.price(told));
-    }
-    // Whoever says Schwarz before the Augen has mostly won.
-    if (part === 'schwarz' && value && told.points === null) told = { ...told, points: ALL };
-    this.#show({ told });
+    this.#tell(this.#game, part, value);
+  }
+
+  /** On its way to 120 the field says 1 and 12, and what does not go with these is not gone for good: each digit is told to the game as it was before the first one.
+   * @param {number | null} points @param {boolean} goesOn */
+  type(points, goesOn) {
+    const before = goesOn && this.#before || this.#game;
+    if (this.#tell(before, 'points', points)) this.#before = before;
   }
 
   /** @param {'points' | 'runs'} part @param {boolean} up */
   step(part, up) {
-    const { told, priced } = this.state, next = beside(told, part, up, priced.laufende);
-    if (next !== null) this.tell(part, next);
-    else if (part === 'runs' && told.kind === null) this.#show({ news: { what: 'lacks', part: 'kind' } });
+    const next = beside(this.#game, part, up, this.state.priced.laufende);
+    if (next !== null) this.#tell(this.#game, part, next);
+    else if (part === 'runs' && this.#game.told.kind === null) this.#show({ news: { what: 'lacks', part: 'kind' } });
   }
 
   write() {
@@ -74,24 +79,28 @@ export class RealEvening {
     if (!price) return;
     const bill = { told, paid: price.paid };
     this.#changes.push(({ totals, bills }) => ({ totals: totals.map((total, place) => total + bill.paid[place]), bills: [...bills, bill].slice(-BILLS) }));
-    this.#show({ told: UNTOLD, news: { what: 'written' }, ...this.#look() });
+    this.#lay(NO_GAME, { news: { what: 'written' }, ...this.#look() });
   }
 
   back() {
-    const bill = this.#last;
+    if (this.state.begun) return this.#empty();
+    const bill = this.#last, told = this.state.last?.told;
     if (!bill) return this.#show({ news: { what: 'nothing' } });
     this.#changes.push(kept => without(kept, bill));
-    this.#show({ told: this.state.last?.told ?? UNTOLD, ...this.#look() });
+    this.#lay(told ? { told, said: saidOf(told.points) } : NO_GAME, { news: { what: 'back' }, ...this.#look() });
   }
 
   /** @param {boolean} on */
   ask(on) {
-    this.#show({ asks: on });
+    const { begun, last, totals } = this.state;
+    // Before the first game is written there is no more to lose than what is told of it.
+    if (on && begun && !last && totals.every(total => total === 0)) this.#empty();
+    else this.#show({ asks: on });
   }
 
   restart() {
     this.#changes = [() => NOTHING];
-    this.#show({ told: UNTOLD, ...this.#look() });
+    this.#lay(NO_GAME, this.#look());
   }
 
   /** @param {Pick<StorageEvent, 'key'>} event */
@@ -104,6 +113,48 @@ export class RealEvening {
     clearTimeout(this.#timer);
   }
 
+  /** Tells one part of this game, or says why it cannot be, and gives back which of the two.
+   * @param {Game} before @param {keyof Told} part @param {Told[keyof Told]} value */
+  #tell(before, part, value) {
+    const game = this.#with(before, part, value);
+    this.#lay(game ?? before, { news: game ? null : { what: 'cannot', part } });
+    return game !== null;
+  }
+
+  /** The game with this told as well, of the Augen perhaps only who has won. What does not go with it any more is asked anew. Null if it is this that cannot be.
+   * @param {Game} before @param {keyof Told} part @param {Told[keyof Told]} value @returns {Game | null} */
+  #with({ told: before, said }, part, value) {
+    /** @type {Told} */
+    let told = { ...before, [part]: value };
+    if (part === 'points') {
+      said = /** @type {Said} */ (value);
+      told.points = typeof said === 'boolean' ? augenOf(said, told.schwarz) : said;
+    }
+    // Two play together in a Rufspiel alone.
+    if (part === 'partner' && value !== null) told.kind ??= 'ruf';
+    for (;;) {
+      // Augen that nobody has counted come and go with the Schwarz.
+      if (told.schwarz !== before.schwarz) told = { ...told, points: augenOf(said, told.schwarz) };
+      const { cannot } = this.#parts.price(told);
+      if (!cannot) return { told, said };
+      if (cannot === part) return null;
+      told = { ...told, [cannot]: UNTOLD[cannot] };
+    }
+  }
+
+  /** Takes off the sheet what is told of a game and not written. */
+  #empty() {
+    this.#lay(NO_GAME, { news: { what: 'cleared' } });
+  }
+
+  /** Another game on the sheet, or the same one told further.
+   * @param {Game} game @param {Partial<Real>} change */
+  #lay(game, change) {
+    this.#game = game;
+    this.#before = null;
+    this.#show(change);
+  }
+
   /** Another picture. With it goes what was only said for a moment, and a question that nobody has answered.
    * @param {Partial<Real>} change */
   #show({ news = null, asks = false, ...change }) {
@@ -113,25 +164,27 @@ export class RealEvening {
     this.#parts.onChange(this.state);
   }
 
-  /** @param {Omit<Real, 'priced' | 'open'>} rest @returns {Real} */
+  /** @param {Omit<Real, 'told' | 'begun' | 'priced' | 'open'>} rest @returns {Real} */
   #picture(rest) {
-    const { told } = rest, priced = this.#parts.price(told);
-    const can = (/** @type {keyof Told} */ part, /** @type {number | boolean | null} */ value = true) => value !== null && this.#parts.price({ ...told, [part]: value }).cannot !== part;
+    const game = this.#game, { told } = game, priced = this.#parts.price(told), parts = /** @type {(keyof Told)[]} */ (Object.keys(UNTOLD));
+    const can = (/** @type {keyof Told} */ part, /** @type {Told[keyof Told]} */ value = true) => value !== null && this.#with(game, part, value) !== null;
     /** @returns {[boolean, boolean]} */
-    const either = (/** @type {'points' | 'runs'} */ part) => [can(part, beside(told, part, false, priced.laufende)), can(part, beside(told, part, true, priced.laufende))];
-    return { ...rest, priced, open: { tout: can('tout'), schwarz: can('schwarz'), kontra: can('kontra'), re: can('re'), points: either('points'), runs: either('runs') } };
+    const either = (/** @type {'points' | 'runs'} */ part) => [can(part, beside(game, part, false, priced.laufende)), can(part, beside(game, part, true, priced.laufende))];
+    return { ...rest, told, begun: parts.some(part => told[part] !== UNTOLD[part]), priced,
+      open: { tout: can('tout'), schwarz: can('schwarz'), kontra: can('kontra'), re: can('re'), points: either('points'), runs: either('runs') } };
   }
 
   /** What everybody has by now. It is read anew each time, and what has changed here is written in the same step, so that no other window comes in between.
-   * @returns {Pick<Real, 'totals' | 'last' | 'saved'>} */
+   * @returns {Pick<Real, 'totals' | 'last' | 'saved' | 'newer'>} */
   #look() {
     const { storage } = this.#parts;
-    let saved = storage !== null;
+    let saved = storage !== null, newer = false;
     try {
       const record = parsed(storage?.getItem(REAL_KEY) ?? null);
       this.#kept = sound(record);
       // What a newer version has written is left alone.
-      saved &&= !(record?.format > FORMAT);
+      newer = record?.format > FORMAT;
+      saved &&= !newer;
     } catch {
       saved = false;
     }
@@ -148,12 +201,12 @@ export class RealEvening {
       }
     }
     this.#last = kept.bills.at(-1) ?? null;
-    return { totals: kept.totals, last: this.#last && { ...this.#last, told: this.#game(this.#last.told) }, saved };
+    return { totals: kept.totals, last: this.#last && { ...this.#last, told: this.#read(this.#last.told) }, saved, newer };
   }
 
   /** The game of a bill that is kept, if the engine finds one in it.
    * @param {Told} told */
-  #game(told) {
+  #read(told) {
     try {
       return this.#parts.price(told).price && told;
     } catch {
@@ -162,16 +215,28 @@ export class RealEvening {
   }
 }
 
-/** The next number above or below the one that is told, or null if there is none. The first tap says that the game was won, or lost; with Schwarz there are all of the
- * Augen or none; and of the Laufende none, or as many as count. What is too high the engine refuses.
- * @param {Told} told @param {'points' | 'runs'} part @param {boolean} up @param {[number, number] | null} laufende */
-function beside({ points, runs, schwarz }, part, up, laufende) {
+/** So many Augen stand there for what was said of them. Whoever says Schwarz before anything else has mostly won.
+ * @param {Said} said @param {boolean} schwarz */
+function augenOf(said, schwarz) {
+  if (typeof said === 'number') return said;
+  if (schwarz) return said === false ? 0 : ALL;
+  return said === null ? null : said ? WINS : WINS - 1;
+}
+
+/** What was said of the Augen of a game that was written. Whether somebody had counted to 61, or only tapped that it was won, nobody knows any more.
+ * @param {number | null} points @returns {Said} */
+const saidOf = points => (points === WINS || points === WINS - 1 ? points === WINS : points);
+
+/** What the next tap on either side of a number says, or null if there is nowhere to go. Of Augen that nobody has counted it says that the game was won, or lost, and with
+ * Schwarz there are all of them or none; and of the Laufende none, or as many as count. What is too high the engine refuses.
+ * @param {Game} game @param {'points' | 'runs'} part @param {boolean} up @param {[number, number] | null} laufende @returns {Said} */
+function beside({ told: { points, runs, schwarz }, said }, part, up, laufende) {
   if (part === 'runs') {
     if (!laufende || !up && !runs) return null;
     return up ? Math.max(laufende[0], runs + 1) : runs > laufende[0] ? runs - 1 : 0;
   }
-  const next = (schwarz ? [0, ALL] : points === null ? [WINS - 1, WINS] : [points - 1, points + 1])[up ? 1 : 0];
-  return next < 0 || next === points ? null : next;
+  if ((schwarz || typeof said !== 'number') && points !== augenOf(up, schwarz)) return up;
+  return schwarz || points === null || !up && !points ? null : points + (up ? 1 : -1);
 }
 
 /** @param {string | null} text */

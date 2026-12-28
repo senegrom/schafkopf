@@ -31,12 +31,12 @@ const MISSING = [...codes('Missing').filter(code => code !== 'dropped'), 'weak',
 /** Without the blanks that keep a number at its word. */
 const loose = said => said.replaceAll('\u00a0', ' ');
 /** The line on the sheet for real cards, and all else that is said there. */
-const lineOf = (more, told = {}) => words.realLine({ told: { ...UNTOLD, ...told }, priced: { price: null }, news: null, asks: false, saved: true, ...more });
+const lineOf = (more, told = {}) => words.realLine({ told: { ...UNTOLD, ...told }, priced: { price: null }, news: null, totals: [0, 0, 0, 0], asks: false, saved: true, ...more });
 const REFUSED = ['tout', 'points', 'runs', 'schwarz', 're'], priceOf = (won, parts, value) => ({ won, parts: parts.map(([what, value, times = 1]) => ({ what, count: 1, value, times })), value, paid: [-20, 20, 20, -20] });
 const PRICES = [[true, []], [false, [['schneider', 10]]], [true, [['schneider', 10], ['schwarz', 10]]]].flatMap(([won, more]) => [[], [['kontra', 0, 2]]].map(doubled => priceOf(won, [['game', 20], ...more, ...doubled], 20)));
 const REAL = [
   ...REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), ...Object.keys(words.ASKED).map(part => lineOf({ news: { what: 'lacks', part } })),
-  lineOf({ news: { what: 'written' } }), lineOf({ news: { what: 'nothing' } }), lineOf({ saved: false }), ...PRICES.flatMap(price => [lineOf({ priced: { price } }), words.outcome(price)]), ...PRICES.slice(1).map(words.sumOf),
+  ...['written', 'back', 'cleared', 'nothing'].map(what => lineOf({ news: { what } })), lineOf({ news: { what: 'nothing' }, totals: [20, 20, -20, -20] }), lineOf({ saved: false }), ...PRICES.flatMap(price => [lineOf({ priced: { price } }), words.outcome(price)]), ...PRICES.slice(1).map(words.sumOf),
   ...[true, false].flatMap(is => [words.pointsOf(is), words.stepOf('points', is), words.stepOf('runs', is)]), words.runsFrom(3), words.runsFrom(), words.numberOf('points', 71), words.numberOf('runs', 3),
   ...PLACES.map(declarer => words.lastWritten({ told: { ...UNTOLD, declarer }, paid: [-20, 20, 20, -20] })),
 ];
@@ -176,19 +176,21 @@ test('the hand, the game and the three words that double are told in the words o
 });
 
 test('a game with real cards is told in few and plain words, and nobody there is called "Sie"', () => {
-  assert.deepEqual([words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.KINDS), ...Object.values(words.ASKED), ...Object.values(words.SWITCHES), words.YES, words.WRITE, words.CLOSE], ['Abrechnung', 'am echten Tisch', 'Ich', 'Links', 'Drüben', 'Rechts',
-    'Rufspiel', 'Wenz', 'Solo', 'Sie', 'Wer spielt?', 'Welches Spiel?', 'Mit wem?', 'Wie viele Augen?', 'Alle Stiche?', 'Tout', 'Schwarz', 'Kontra', 'Re', 'Ja', 'Aufschreiben', 'Schließen']);
+  assert.deepEqual([words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.KINDS), ...Object.values(words.ASKED), ...Object.values(words.SWITCHES), words.YES, words.WRITE, words.CLEAR, words.BEFORE, words.CLOSE], ['Abrechnung', 'am echten Tisch', 'Ich', 'Links', 'Drüben', 'Rechts',
+    'Rufspiel', 'Wenz', 'Solo', 'Sie', 'Wer spielt?', 'Welches Spiel?', 'Mit wem?', 'Wie viele Augen?', 'Alle Stiche?', 'Tout', 'Schwarz', 'Kontra', 'Re', 'Ja', 'Aufschreiben', 'Eingabe leeren', 'Bisher', 'Schließen']);
   assert.deepEqual(REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), ['Tout nur bei Wenz und Solo', 'Es gibt nur 120 Augen', 'Mehr Laufende gibt es nicht', 'Schwarz nur bei 0 oder 120 Augen', 'Re gibt es nur nach Kontra']);
   assert.equal(lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), 'Im Tout zählt Schwarz nicht');
-  assert.deepEqual([lineOf({ news: { what: 'written' } }), lineOf({ news: { what: 'nothing' } }), lineOf({ asks: true, priced: { price: PRICES[0] } }), lineOf({ saved: false }), lineOf({})],
-    ['Aufgeschrieben', 'Noch nichts aufgeschrieben', 'Alle Punkte auf null?', 'Hier wird nichts gespeichert.', '']);
+  assert.deepEqual(['written', 'back', 'cleared', 'nothing'].map(what => lineOf({ news: { what } })), ['Aufgeschrieben', 'Zurückgenommen', 'Eingabe geleert', 'Noch nichts aufgeschrieben']);
+  // Of more games than can be taken back something is written all the same.
+  assert.equal(lineOf({ news: { what: 'nothing' }, totals: [-150, 450, -150, -150] }), 'Weiter zurück geht es nicht');
+  assert.deepEqual([lineOf({ asks: true, priced: { price: PRICES[0] } }), lineOf({ saved: false }), lineOf({})], ['Alle Punkte auf null?', 'Hier wird nichts gespeichert.', '']);
   assert.deepEqual([priceOf(true, [['game', 20]], 20), priceOf(false, [['game', 50], ['schneider', 10]], 60), priceOf(true, [['game', 50], ['schneider', 10], ['schwarz', 10], ['laufende', 990], ['kontra', 0, 2], ['re', 0, 2]], 4240)].map(price => [words.outcome(price), words.sumOf(price)]),
     [['Gewonnen, macht 20', ''], ['Schneider verloren, macht 60', '50 + 10'], ['Schwarz gewonnen, macht 4.240', '(50 + 10 + 10 + 990) × 4']]);
   assert.equal(words.sumOf(priceOf(true, [['game', 20], ['kontra', 0, 2]], 40)), '20 × 2');
   assert.deepEqual([words.pointsOf(true), words.pointsOf(false), words.runsFrom(2), words.runsFrom(), words.stepOf('points', false), words.stepOf('runs', true), loose(words.numberOf('runs', 3))], ['Augen des Spielers', 'Augen der Spieler', 'Laufende ab 2', 'Laufende', 'Weniger Augen', 'Mehr Laufende', '3 Laufende']);
   assert.deepEqual([{ told: { ...UNTOLD, declarer: 0 }, paid: [-1080, 360, 360, 360] }, { told: null, paid: [1, 1, 1, -3] }, null].map(words.lastWritten), ['Ich −1.080', '', '']);
   // "Sie" is a game here, and stands alone.
-  for (const said of [...REAL, words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.ASKED), words.WRITE, words.CLOSE]) assert.doesNotMatch(said, /\b(Sie|Ihnen|Ihre?n?)\b/, said);
+  for (const said of [...REAL, words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.ASKED), words.WRITE, words.CLEAR, words.BEFORE, words.CLOSE]) assert.doesNotMatch(said, /\b(Sie|Ihnen|Ihre?n?)\b/, said);
   // On the smallest phone the line has room for one row of so many letters.
   for (const said of REAL) assert.ok(said.length <= 32, said);
 });

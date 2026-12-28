@@ -115,9 +115,9 @@ const PLAIN = {
 const NOT_TOLD = { declarer: null, kind: null, partner: null, points: null, runs: 0, tout: false, schwarz: false, all: null, kontra: false, re: false };
 const LAST = { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', points: 71 }, paid: [-50, -50, 150, -50] };
 const real = ({ told = {}, priced = {}, open = {}, ...more } = {}) => made({ ...third, held: { sheet: 'price', real: {
-  told: { ...NOT_TOLD, ...told }, priced: { cannot: null, lacks: null, laufende: null, price: null, ...priced },
+  told: { ...NOT_TOLD, ...told }, begun: Object.keys(told).length > 0, priced: { cannot: null, lacks: null, laufende: null, price: null, ...priced },
   open: { tout: true, schwarz: false, kontra: true, re: Boolean(told.kontra), points: [true, true], runs: [told.runs > 0, true], ...open },
-  news: null, totals: [-140, -20, 120, 40], last: LAST, asks: false, saved: true, ...more,
+  news: null, totals: [-140, -20, 120, 40], last: LAST, asks: false, saved: true, newer: false, ...more,
 } } });
 const NOTHING_YET = { priced: { lacks: 'declarer' }, open: { schwarz: true, runs: [false, false] } };
 const RUF_AT_71 = { told: { declarer: 2, kind: 'ruf', partner: 3, points: 71, runs: 3, kontra: true }, open: { tout: false },
@@ -137,11 +137,13 @@ export const REAL = {
   'price-lacks': real({ told: { declarer: 2, kind: 'ruf', points: 71 }, open: { tout: false }, priced: { lacks: 'partner', laufende: [3, 14] }, news: { what: 'lacks', part: 'partner' } }),
   'price-cannot': real({ ...RUF_AT_71, news: { what: 'cannot', part: 'schwarz' } }),
   'price-written': real({ ...NOTHING_YET, totals: [-240, -120, 220, 140], last: { told: { ...NOT_TOLD, ...RUF_AT_71.told }, paid: [-100, -100, 100, 100] }, news: { what: 'written' } }),
+  'price-back': real({ told: LAST.told, priced: { laufende: [3, 13], price: { won: true, parts: [part('game', 50)], value: 50, paid: LAST.paid } }, totals: [-90, 30, -30, 90], last: null, news: { what: 'back' } }),
+  'price-no-more': real({ ...NOTHING_YET, last: null, news: { what: 'nothing' } }),
   'price-asks': real({ ...RUF_AT_71, asks: true }),
   'price-unsaved': real({ ...NOTHING_YET, totals: [0, 0, 0, 0], last: null, saved: false }),
   'longest-price': real({ told: { declarer: 2, kind: 'solo', points: 0, schwarz: true, runs: 13, kontra: true, re: true }, open: { schwarz: true, points: [false, true], runs: [true, false] }, totals: [-12340, 12340, -1340, 1340],
-    last: { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', tout: true, all: false, runs: 13, kontra: true, re: true }, paid: [1440, 1440, -4320, 1440] },
     priced: { laufende: [3, 13], price: { won: false, parts: [part('game', 50), part('schneider', 10), part('schwarz', 10), part('laufende', 130, 1, 13), part('kontra', 0, 2), part('re', 0, 2)], value: 800, paid: [800, 800, -2400, 800] } } }),
+  'longest-last': real({ ...NOTHING_YET, totals: [-12340, 12340, -1340, 1340], last: { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', tout: true, all: false, runs: 13, kontra: true, re: true }, paid: [1440, 1440, -4320, 1440] } }),
 };
 
 /** What the network says, in hundredths, the most first: in this deal and in the next one what it did say, the rest is made up. */

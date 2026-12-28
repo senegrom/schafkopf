@@ -30,7 +30,7 @@
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
       tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void;
-      real: Pick<RealEvening, 'tell' | 'step' | 'write' | 'back' | 'ask' | 'restart'> | null };
+      real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> | null };
   } = $props();
 
   // A set that was just chosen takes the place of the last one as soon as its pictures are there.

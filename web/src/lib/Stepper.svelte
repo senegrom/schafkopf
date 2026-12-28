@@ -3,9 +3,10 @@
   import { stepOf } from './words.de.js';
 
   // A number between two buttons, for the one below it and the one above. Held down they go on, and each of several quick taps counts. With `ontype` a tap on the number
-  // brings the digits of the phone. `open` says which of the two has somewhere to go, less first; `label` stands over all three.
+  // brings the digits of the phone, and it is told after each of them, and whether that goes on with the last one. `open` says which of the two has somewhere to go, less
+  // first; `label` stands over all three.
   let { part, label, value, open, ontype = null, onstep }:
-    { part: 'points' | 'runs'; label: string; value: number | null; open: [boolean, boolean]; ontype?: ((value: number | null) => void) | null; onstep: (up: boolean) => void } = $props();
+    { part: 'points' | 'runs'; label: string; value: number | null; open: [boolean, boolean]; ontype?: ((value: number | null, goesOn: boolean) => void) | null; onstep: (up: boolean) => void } = $props();
 
   const HELD = 400, EVERY = 70;
   let timer: ReturnType<typeof setTimeout>, hasRun = false;
@@ -30,12 +31,16 @@
     hasRun = false;
   };
 
-  /** What cannot be told does not stay in the field either. */
+  let goesOn = false;
+  const begin = () => { goesOn = false; };
+  /** What cannot be told does not stay in the field either: there is again what was told before, and the next digit takes its place, as after a tap on it. */
   async function type({ currentTarget: field }: Event & { currentTarget: HTMLInputElement }) {
-    const digits = field.value.replace(/\D/g, '');
-    ontype?.(digits ? Number(digits) : null);
+    const digits = field.value.replace(/\D/g, ''), typed = digits ? Number(digits) : null;
+    ontype?.(typed, goesOn);
+    goesOn = true;
     await tick();
     field.value = `${value ?? ''}`;
+    if (value !== typed) field.select();
   }
   function key(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (event.key === 'Enter') event.currentTarget.blur();
@@ -55,7 +60,7 @@
   <p id="told-{part}">{label}</p>
   {@render button(false)}
   {#if ontype}
-    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-labelledby="told-{part}" value={value ?? ''} oninput={type} onclick={event => event.currentTarget.select()} onkeydown={key} />
+    <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-labelledby="told-{part}" value={value ?? ''} onfocus={begin} oninput={type} onclick={event => { begin(); event.currentTarget.select(); }} onkeydown={key} />
   {:else}<b>{value}</b>{/if}
   {@render button(true)}
 </div>

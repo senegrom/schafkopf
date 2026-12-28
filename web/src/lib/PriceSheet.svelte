@@ -6,24 +6,25 @@
   import Stepper from './Stepper.svelte';
   import { heardReal } from './heard.js';
   import { onePress } from './press.js';
-  import { ASKED, BACK, CANCEL, CLOSE, KINDS, lastWritten, NO, NOT_SAVED, pointsOf, PRICE, realLine, RESTART, runsFrom, SEATS, signed, STANDING, sumOf, SWITCHES, WRITE, YES } from './words.de.js';
+  import { ASKED, BACK, BEFORE, CANCEL, CLEAR, CLOSE, KINDS, lastWritten, NO, NOT_SAVED, pointsOf, PRICE, realLine, RESTART, runsFrom, SEATS, signed, STANDING, sumOf, SWITCHES, WRITE, YES } from './words.de.js';
 
   // What a game with real cards costs, tapped in from the top down, and how the four stand. What it comes to is there as soon as all is told, over the buttons, where it stays
   // in sight. What does not belong to the game that was played leaves its place empty, so that nothing moves, and a faint button says why it cannot be. The totals are
-  // those before this game, which "Aufschreiben" adds to them. Starting anew asks first, and is answered with the same two buttons.
-  let { real, on, onclose }: { real: Real; on: Pick<RealEvening, 'tell' | 'step' | 'write' | 'back' | 'ask' | 'restart'>; onclose: () => void } = $props();
+  // those without this game, and are called so, until "Aufschreiben" adds it. "Zurück" clears what is told, and takes back a game that was written only from an empty
+  // sheet. Starting anew asks first, and is answered with the same two buttons.
+  let { real, on, onclose }: { real: Real; on: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'>; onclose: () => void } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3], GAMES = Object.keys(KINDS) as (keyof typeof KINDS)[], PARTS = Object.keys(SWITCHES) as (keyof typeof SWITCHES)[];
-  let { told, priced, open, totals, last, asks } = $derived(real);
+  let { told, begun, priced, open, totals, last, asks } = $derived(real);
   let isSie = $derived(told.kind === 'sie'), isAlone = $derived(told.kind !== null && told.kind !== 'ruf');
-  let line = $derived(realLine(real)), price = $derived(asks ? null : priced.price);
-  let isNew = $derived(!last && totals.every(total => total === 0));
+  let line = $derived(realLine(real)), price = $derived(asks ? null : priced.price), standing = $derived(price ? BEFORE : STANDING);
+  let isNew = $derived(!begun && !last && totals.every(total => total === 0));
 
   let heard = $state(''), before = untrack(() => real);
   $effect.pre(() => {
     const words = heardReal(before, real);
     before = real;
-    if (words) heard = words;
+    if (words !== null) heard = words;
   });
 </script>
 
@@ -54,7 +55,7 @@
           {@render choice('all', true, YES)}{@render choice('all', false, NO)}
         </div>
       {:else}
-        <Stepper part="points" label={pointsOf(isAlone)} value={told.points} open={open.points} ontype={points => on.tell('points', points)} onstep={up => on.step('points', up)} />
+        <Stepper part="points" label={pointsOf(isAlone)} value={told.points} open={open.points} ontype={(points, goesOn) => on.type(points, goesOn)} onstep={up => on.step('points', up)} />
       {/if}
       <Stepper part="runs" label={runsFrom(priced.laufende?.[0])} value={told.runs} open={open.runs} onstep={up => on.step('runs', up)} />
     </div>
@@ -66,13 +67,14 @@
       <p class="says" class:note={line === NOT_SAVED}>{line}</p>
       <p class="sum">{price ? sumOf(price) : ''}</p>
       <ul>
-        <li class="heading" aria-hidden="true"><span>{STANDING}</span></li>
-        {#each SEATS as name, place (place)}<li><span>{name}</span> <strong class:plus={price && price.paid[place] > 0}>{price ? signed(price.paid[place]) : ''}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place])}</span></li>{/each}
+        <!-- Both words lie on one place, which is as wide whichever of them is seen. -->
+        <li class="heading" aria-hidden="true">{#each [STANDING, BEFORE] as word (word)}<span class:gone={word !== standing}>{word}</span>{/each}</li>
+        {#each SEATS as name, place (place)}<li><span>{name}</span> <strong class:plus={price && price.paid[place] > 0}>{price ? signed(price.paid[place]) : ''}</strong> <span><span class="visually-hidden">{standing}</span> {signed(totals[place])}</span></li>{/each}
       </ul>
     </div>
     <div class="pair">
       <button class="close" aria-label={CLOSE} onclick={onePress(onclose)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3L13 13M13 3L3 13" /></svg></button>
-      <Button words={asks ? CANCEL : BACK} small={asks ? '' : lastWritten(last)} faint={!asks && !last} onpress={() => (asks ? on.ask(false) : on.back())} />
+      <Button words={asks ? CANCEL : BACK} small={asks ? '' : begun ? CLEAR : lastWritten(last)} faint={!asks && !begun && !last} onpress={() => (asks ? on.ask(false) : on.back())} />
     </div>
     <Button words={asks ? RESTART : WRITE} main={!asks} costs={asks} faint={!asks && !price} onpress={() => (asks ? on.restart() : on.write())} />
   {/snippet}
@@ -105,6 +107,7 @@
   ul { display: grid; grid-template-columns: auto repeat(4, 1fr); column-gap: .3em; text-align: center; font-size: min(1em, 4.8cqw); font-variant-numeric: tabular-nums; }
   li { display: grid; line-height: 1.35; }
   .heading { align-content: end; }
+  .heading > span { grid-area: 1 / 1; }
   strong { min-height: 1.2em; font-size: 1.125em; line-height: 1.2; }
   .plus { color: var(--gold-words); }
   /* The way out takes what a finger needs, and the other two share the rest. They are high enough for two lines of words, so that nothing moves as the second one comes and goes. */
@@ -148,8 +151,8 @@
     .sum { font-size: min(.875rem, 8.5cqw, 4.2vh); }
     ul { grid-template-columns: none; font-size: min(.9375rem, 8.4cqw, 4.7vh); }
     li { grid-template-columns: 1fr 1.1fr 1.1fr; column-gap: 4px; align-items: baseline; text-align: right; line-height: 1.15; }
-    li > span:first-child { text-align: left; }
-    .heading > span:first-child { grid-column: 3; text-align: right; }
+    li:not(.heading) > span:first-child { text-align: left; }
+    .heading > span { grid-area: 1 / 3; }
     strong { min-height: 0; font-size: 1em; line-height: inherit; }
   }
   /* On a low phone every line counts. A screen reader has the name of the sheet all the same. */

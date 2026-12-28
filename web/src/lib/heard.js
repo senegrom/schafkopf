@@ -14,12 +14,13 @@ export function heard(before, now, trumps = []) {
 }
 
 /** What there is to be heard after a tap on the sheet for real cards, for whoever does not see it: the number that is another one now, and what the line over the
- * totals says. Once a game is written down or all is at nought, the sheet is empty again, and nobody has to hear that of each number. */
+ * totals says. Once the sheet is empty again nobody has to hear that of each number. It is null where the hidden line stays as it is; but with the line over the
+ * totals it is emptied too, or the same words, said once more, would be no news. */
 export function heardReal(before, now) {
-  const { declarer, points, runs } = now.told, was = before.told, line = realLine(now), isEmptied = declarer === null && was.declarer !== null;
+  const { points, runs } = now.told, was = before.told, line = realLine(now), isEmptied = before.begun && !now.begun;
   return [
     !isEmptied && points !== null && points !== was.points ? `${numberOf('points', points)}.` : '',
     !isEmptied && runs !== was.runs ? `${numberOf('runs', runs)}.` : '',
     line !== realLine(before) ? line : '',
-  ].filter(Boolean).join(' ');
+  ].filter(Boolean).join(' ') || (line ? null : '');
 }

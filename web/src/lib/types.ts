@@ -240,28 +240,32 @@ export interface Saved { format: 1; rules: Rules; deal: number; seat: number; to
  * place got for it. */
 export interface Evening { format: 1; totals: number[]; bills: Written[] }
 export interface Written { told: Told; paid: number[] }
-/** What is on the sheet for such an evening (real.js): the game that is being told and what comes of it; what can be told beside the rest, of the two numbers on either
- * side, less first; `news` for a moment, why something cannot be, what is still to be told, that the game was written down, or that there is nothing to take back;
- * what each place has by now, without this game; the bill that was written last, null if there is none, its game null if that cannot be read any more; `asks`:
- * whether all of it shall go; and whether the browser keeps it. */
+/** What is on the sheet for such an evening (real.js): the game that is being told, whether that has `begun`, and what comes of it; what can be told beside the rest, of
+ * the two numbers on either side, less first; `news` for a moment, why something cannot be, what is still to be told, that the game was written down, that the last
+ * one was taken back or the sheet was cleared, or that there is nothing to take back; what each place has by now, without this game; the bill that was written last,
+ * null if there is none, its game null if that cannot be read any more; `asks`: whether all of it shall go; whether the browser keeps it; and whether a `newer`
+ * version of the page has written there. */
 export interface Real {
-  told: Told; priced: Priced; open: Record<'tout' | 'schwarz' | 'kontra' | 're', boolean> & Record<'points' | 'runs', [boolean, boolean]>;
-  news: { what: 'cannot' | 'lacks'; part: keyof Told } | { what: 'written' | 'nothing' } | null;
-  totals: number[]; last: { told: Told | null; paid: number[] } | null; asks: boolean; saved: boolean;
+  told: Told; begun: boolean; priced: Priced; open: Record<'tout' | 'schwarz' | 'kontra' | 're', boolean> & Record<'points' | 'runs', [boolean, boolean]>;
+  news: { what: 'cannot' | 'lacks'; part: keyof Told } | { what: 'written' | 'back' | 'cleared' | 'nothing' } | null;
+  totals: number[]; last: { told: Told | null; paid: number[] } | null; asks: boolean; saved: boolean; newer: boolean;
 }
 export declare class RealEvening {
   /** `price` asks the engine by the rules of the page. */
   constructor(parts: { price: (told: Told) => Priced; storage: Storage | null; onChange(real: Real): void });
   readonly state: Real;
-  /** Tells one part of the game. What does not go with it any more is asked anew, unless it is this that cannot be: then nothing changes, and `news` says why. */
+  /** Tells one part of the game. What does not go with it any more is asked anew, unless it is this that cannot be: then nothing changes, and `news` says why.
+   * A Schwarz brings its Augen along, and takes them with it, unless somebody has counted them. */
   tell<Part extends keyof Told>(part: Part, value: Told[Part]): void;
+  /** Tells the Augen as the field has them after a digit; it `goesOn` with those that were typed there just before. */
+  type(points: number | null, goesOn: boolean): void;
   /** The next number that can be, above or below. */
   step(part: 'points' | 'runs', up: boolean): void;
   /** Adds the game to the totals, and begins anew. */
   write(): void;
-  /** Takes the last bill back, and lays its game on the sheet again. */
+  /** Clears what is told of a game that is not written. Without one it takes the last bill back, and lays its game on the sheet again. */
   back(): void;
-  /** Asks whether all shall go, or does not ask any more. */
+  /** Asks whether all shall go, or does not ask any more. Where nothing is written yet it only clears the sheet. */
   ask(on: boolean): void;
   /** All of it goes. */
   restart(): void;
