@@ -2,13 +2,14 @@
  * its side; it is there without a connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the
  * opponents lets it go and brings it back, or brings the large one, of which nothing is asked for before, and which a phone that has closed the page over it
  * does not load again by itself. With tips the large one is there beside it. The moves are held against the same network in Node.
- * How long an answer of either takes, and how long the engine counts in the last tricks, is measured too, also with the processor slowed down four and six
- * times, as on a phone; the times are written to test-results/network-times.json. */
+ * How long an answer of either takes, how long the engine counts in the last tricks, and how long it takes over a deal with open cards, is measured too, also
+ * with the processor slowed down four and six times, as on a phone; the times are written to test-results/network-times.json. */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as reviews from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { helped, strong } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
@@ -254,6 +255,34 @@ try {
       times[`${name === 'large' ? 'the large one, ' : ''}${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { ...summary(answers), start: Math.round(ready), counting: summary(counts) };
       assert.ok(Math.max(...answers) < 2500, `${name} ${slowed}: ${JSON.stringify(summary(answers))}`);
       assert.ok(counts.length > 10 && Math.max(...counts) < 400, `${slowed}: ${JSON.stringify(summary(counts))}`);
+      await browser.close();
+    }
+  });
+
+  await check('what the cards of a deal come to with open hands is counted out while one looks at the first of them, also with the processor slowed down', async () => {
+    const assets = await readdir(new URL('../dist/assets/', import.meta.url)), worker = `${site.url}assets/${assets.find(file => file.startsWith('reckoner.worker-'))}`;
+    // The cards of the first trick take by far the longest.
+    const asks = Object.values(reviews).flatMap(({ kept: { seat, cards, moves }, steps }) => steps.flatMap(({ trick }, step) => (trick === null ? [] : [{ trick, asked: { rules: RULES, seat, cards, moves, step } }])));
+    for (const slowed of [1, 4, 6]) {
+      // As with the networks the worker's script runs in a page, which is that script's own, since it finds the engine beside itself.
+      const browser = await launch(), page = await browser.newPage();
+      await page.goto(worker);
+      if (slowed > 1) await page.emulateCPUThrottling(slowed);
+      const took = await page.evaluate(async (worker, asks) => {
+        let heard = () => {};
+        window.postMessage = data => heard(data);
+        await import(worker);
+        const took = [];
+        for (const [id, { asked }] of asks.entries()) {
+          const begun = performance.now(), { reached, error } = await new Promise(done => { heard = done; window.onmessage({ data: { id, ...asked } }); });
+          if (error || !reached) throw new Error(error ?? 'given up');
+          took.push(performance.now() - begun);
+        }
+        return took;
+      }, worker, asks);
+      const [first, later] = [trick => trick === 0, trick => trick > 0].map(is => took.filter((_, at) => is(asks[at].trick)));
+      times[`a deal with open cards, ${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { 'the first trick': summary(first), later: summary(later) };
+      assert.ok(first.length > 4 && later.length > 30 && Math.max(...later) < 2500 && Math.max(...first) < 20000, `${slowed}: ${JSON.stringify([summary(first), summary(later)])}`);
       await browser.close();
     }
   });
