@@ -9,8 +9,8 @@ import { advise, ranked } from './advise.js';
  * @type {Player} */
 export const plain = deal => deal.plain(Math.random());
 
-/** The strong opponent, who has the large network. He does what your tip would say in his place, and is asked before it. Where that has no answer he has no move,
- * and the session lets the careful player make it.
+/** The strong opponent, who has the large network. He does what your tip would say in his place, and his question goes before yours. Where the network has no
+ * answer he has no move, and the session lets the careful player make it.
  * @param {Network} network @returns {Player} */
 export const strong = network => async (deal, signal) => {
   const { move } = await advise(asked => network.ratings(asked, { rank: 0, signal }), deal);
