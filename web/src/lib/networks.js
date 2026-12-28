@@ -30,14 +30,15 @@ export class Networks {
   constructor(parts) {
     this.#parts = parts;
     this.#isGivenUp = wasCutOff(parts.storage);
-    this.small = new NetworkClient(() => this.#changed(), parts.create);
-    this.large = new NetworkClient(() => { this.#mark(); this.#changed(); }, parts.create);
+    this.small = new NetworkClient(status => this.#changed(status), parts.create);
+    this.large = new NetworkClient(status => { this.#mark(); this.#changed(status); }, parts.create);
   }
 
   /** Those that are needed, that of the table first. @returns {NetworkName[]} */
   get #needed() {
-    const { opponent, tips } = this.#parts.settings(), plays = PLAYS[opponent];
-    return [...new Set([...plays ? [plays] : [], ...tips === 'aus' ? [] : [/** @type {const} */ ('large')]])];
+    const { opponent, tips } = this.#parts.settings(), plays = PLAYS[opponent], needed = new Set(plays ? [plays] : []);
+    if (tips !== 'aus') needed.add('large');
+    return [...needed];
   }
 
   /** How it stands with the network of the chosen opponents. */
@@ -95,11 +96,12 @@ export class Networks {
     if (isWaiting) this.#then = goOn; else goOn();
   }
 
-  #changed() {
+  /** One of them stands otherwise. @param {NetworkStatus} status */
+  #changed({ state }) {
     const goOn = this.small.status.state === 'loading' ? null : this.#then;
     if (goOn) this.#then = null;
     goOn?.();
-    if (this.small.status.state === 'ready' || this.large.status.state === 'ready') this.#note();
+    if (state === 'ready') this.#note();
     this.#parts.onChange();
   }
 
