@@ -13,7 +13,7 @@
 
   const ROUND = [1, 2, 3, 0];
   let { view, tricks, game, kontra, re } = $derived(now), hand = $derived(view?.hand ?? []), isTrump = $derived((card: number) => view?.trumps.includes(card) ?? false);
-  let rows = $derived(tricks.map((trick, index) => ({ ...trick, number: index + 1 })).toReversed());
+  let rows = $derived(tricks.map((trick, index) => ({ ...trick, number: index + 1 })).slice().reverse());
 </script>
 
 {#snippet lay(place: number, { card, at }: RealCard, takes: boolean)}
@@ -54,7 +54,8 @@
   .own { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
   .said { --button-high: 44px; --size-button: min(.9375rem, 4.1vw); display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .said > :global(*) { flex: 1 1 40%; width: auto; }
-  button { width: 100%; height: 44px; padding: 2px; border-radius: 8px; font-size: 18px; }
+  button { container-type: size; width: 100%; height: 44px; padding: 2px; border-radius: 8px; }
+  button :global(.chip) { font-size: min(27cqw, 41cqh); }
   button:active { filter: brightness(.88); }
   table { display: block; margin: 8px -4px 0; padding-inline: 4px; }
   thead, tbody { display: grid; gap: 2px; }

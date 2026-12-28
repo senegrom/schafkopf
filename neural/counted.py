@@ -44,7 +44,7 @@ def played(deals: int) -> list[dict]:
         # Now and then a network is as good as sure, and now and then it knows nothing.
         sure = rng.choice([0, 1, 8, 32, 127], (len(tables), 1, 1))
         hands = np.rint(rng.uniform(-1, 1, (len(tables), ORACLE, CARDS)) * sure).astype(np.int8)
-        moves, late = arena.count(tables, likes.argmax(1), likes[:, :CARDS], START, DEALS, odds(hands / 16))
+        moves, late = arena.count(tables, likes.argmax(1), likes[:, :CARDS], START, DEALS, odds(hands / 16), sure=True)
         for table, move, is_late, liked, read in zip(tables, moves, late, likes, hands):
             order = [int(card) for card in np.argsort(-liked[:CARDS], kind="stable") if liked[card] >= 0]
             counted = {"order": order, "hands": base64.b64encode(read.tobytes()).decode(), "card": int(move)}

@@ -46,7 +46,7 @@
   /* The targets touch one another, and the signs in them do not. Seven beside each other have room for a finger on the smallest phone. */
   .keys { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: minmax(44px, 60px); align-content: safe center; width: 100%; max-width: 460px; max-height: 100%; }
   button { container-type: size; grid-area: var(--high); padding: 2px; border-radius: 8px; }
-  button :global(.chip) { font-size: min(33cqw, 48cqh, 26px); }
+  button :global(.chip) { font-size: min(33cqw, 46cqh); }
   button:not(.open) :global(.chip) { border-color: transparent; background: none; box-shadow: none; opacity: .32; }
   button:not(.open) :global(.chip:not(.herz)) { color: var(--words); }
   button[aria-pressed='true'] :global(.chip) { background: var(--blue); }

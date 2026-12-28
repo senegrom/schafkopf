@@ -34,7 +34,7 @@ const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
  * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side, and where the page is enlarged, the hand comes and goes there. */
 const isOff = name => !THERE[name].settings.realTips;
 const STILL = [
-  { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
+  { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-given-up', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
   ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
 ], places = new Map();

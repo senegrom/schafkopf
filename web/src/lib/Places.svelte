@@ -39,7 +39,8 @@
   .tag { grid-column: 1 / -1; color: var(--gold-words); font-size: var(--size-tag); font-weight: 700; }
   /* The place of the card is there before it comes. */
   .laid { grid-column: 1 / -1; display: flex; align-items: end; justify-content: center; gap: 4px; }
-  i { width: min(54px, 76%); height: 24px; font-size: min(17px, 4.7vw); animation: come .16s ease-out; }
+  i { width: min(54px, 76%); height: 24px; container-type: size; animation: come .16s ease-out; }
+  i :global(.chip) { font-size: min(31cqw, 70cqh); }
   b { color: var(--gold-words); font-size: var(--size-tag); line-height: 24px; }
   .old i { opacity: .5; }
   .changed i { border-radius: 6px; outline: 3px solid var(--blue); outline-offset: 1px; }
@@ -50,7 +51,7 @@
   @media (min-width: 761px) and (min-height: 501px) {
     ul { --size-name: min(1.125rem, max(16px, 2.6vh)); --size-tag: min(1rem, max(14px, 2.3vh)); gap: 16px; padding: 8px 16px 0; }
     .seat { grid-template-rows: auto minmax(1.15em, auto) 34px; min-height: 78px; padding-inline: 10px; }
-    i { width: 64px; height: 30px; font-size: 20px; }
+    i { width: 64px; height: 30px; }
     b { line-height: 30px; }
     .seat > :global(.tricks) { --size-tag: min(1rem, max(14px, 2.3vh)); }
   }
@@ -67,7 +68,7 @@
     .tag:empty { display: none; }
     .laid { grid-area: 1 / 2 / 3 / 3; flex-direction: column; justify-content: end; align-items: center; gap: 4px; padding-bottom: 2px; }
     b { line-height: 1; }
-    i { width: 40px; font-size: 13.5px; }
+    i { width: 40px; }
   }
   @keyframes come { from { opacity: 0; transform: scale(.8); } }
 </style>

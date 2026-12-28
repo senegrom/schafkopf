@@ -23,7 +23,7 @@ export class RealTips {
       /** @type {{ at: number, table: import('./types.ts').RealTable | null }} */
       const asked = { at: -1, table: null };
       const adviser = new Adviser({ ...parts, when: () => (isOn() ? 'immer' : 'aus'), onChange: tip => {
-        this.tips = this.tips.with(index, tip);
+        this.tips = this.tips.map((other, at) => (at === index ? tip : other));
         onChange(this.tips);
       } });
       // Nobody waits here, so there is no time for Kontra that a tip could stop, and no record that says there was one.

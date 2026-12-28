@@ -46,6 +46,7 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'there-who-higher': ['Links spielt', 'Wer spielt höher?', 'who', 'Drüben, Rechts, Ich (1 %)', 'Zurück |  |  | ', `Tipp: Weiter Möglich wäre nur ein Wenz oder ein Solo. ${HAND}`],
     'there-who-sie': ['Spiel 1 · Du gibst', 'Wer hat einen Sie?', 'who', 'Links, Drüben, Rechts', 'Zurück |  |  | '],
     'there-name': ['Du spielst', 'Was spielst du?', 'games 10', 'Zurück |  | Genauer | Karte ändern'],
+    'there-name-passed': ['Du spielst', 'Kein Tipp: Die KI sagt hier Weiter', 'games 13', 'Zurück |  |  | Karte ändern'],
     'there-lead': ['Links: Gras-Sau', 'Links: was liegt?', 'keys 23', 'Zurück | Kontra (Tipp 71 %) | Genauer | Karte ändern'],
     'there-lead-no': ['Links: Gras-Sau', 'Links: was liegt?', 'keys 23', 'Zurück | Kontra (0 %) | Genauer | Karte ändern'],
     'there-who-kontra': ['Links: Gras-Sau', 'Wer sagt Kontra?', 'who', 'Drüben, Rechts, Ich (Tipp 71 %)', 'Zurück |  |  | ', KONTRA],

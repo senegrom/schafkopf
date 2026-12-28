@@ -44,7 +44,10 @@ async function playAndEnter(number, look) {
 /** A network by chance, which says the same whenever it is asked the same: how much it is for each move, and who has which card. */
 const network = { status: { state: 'ready', part: 1 }, async answer({ planes, mask }) {
   const random = chance(createHash('sha256').update(planes).update(mask).digest().readUInt32LE());
-  return { ratings: Float32Array.from({ length: 59 }, random), hands: Float32Array.from({ length: 96 }, () => 4 * random()) };
+  // With some hands it hardly ever says yes, and has not learned to name a game with them.
+  const ratings = Float32Array.from({ length: 59 }, random), hands = Float32Array.from({ length: 96 }, () => 4 * random());
+  if (random() < .3) ratings[33] -= 8;
+  return { ratings, hands };
 } };
 const advise = adviceFrom({ network, reckoner: reckonerInNode }), { signal } = new AbortController();
 /** Its advice, or why there is none. */

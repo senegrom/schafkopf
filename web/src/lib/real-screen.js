@@ -56,7 +56,7 @@ function bar({ deal, dealer, view }) {
 }
 
 /** @param {RealState} state @param {Held} held */
-function line({ stage, dealer, hand, asks, change, news, view }, { aside }) {
+function line({ stage, dealer, hand, asks, change, news, view }, { aside, tips, ki }) {
   if (news) return newsThere(news, view);
   if (change) return change.about === 'card' ? ASKED_THERE.instead(change.was, change.at === null) : change.about === 'game' ? ASKED_THERE.game(change.place ?? 0) : ASKED_THERE.who[change.about];
   if (stage === 'hand') return dealer === null ? ASKED_THERE.dealer : ASKED_THERE.hand(8 - hand.length);
@@ -64,7 +64,8 @@ function line({ stage, dealer, hand, asks, change, news, view }, { aside }) {
   if (aside) return ASKED_THERE.who[aside];
   if (asks.what === 'plays') return ASKED_THERE.plays;
   const place = asks.place ?? 0;
-  if (asks.what === 'game') return ASKED_THERE.game(place);
+  // Beside the games there is no room for why there is no tip, and one would wait for it.
+  if (asks.what === 'game') return place === 0 && tips[0]?.missing === 'passed' ? noTip({ missing: 'passed', part: ki.part }) : ASKED_THERE.game(place);
   return place ? ASKED_THERE.card(place) : view?.trick ? LINE.follow : LINE.lead;
 }
 

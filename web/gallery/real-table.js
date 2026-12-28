@@ -46,6 +46,7 @@ export const THERE = {
   'there-who-higher': there({ taps: START.slice(0, 1), tips: [NOT_HIGHER], held: { aside: 'higher' } }),
   'there-who-sie': there({ hand: cards('HA H10 HK EA E9 GK G7 SA'), held: { aside: 'sie' } }),
   'there-name': there({ hand: FINE, taps: [say(ICH, YES)], tips: [tip(GAMES, { hand: SIX, reason: { rule: 'short', card: c('G9'), count: 1 } })] }),
+  'there-name-passed': there({ hand: THIN, taps: [say(ICH, YES)], tips: [noTip('passed')] }),
   'there-lead': there({ taps: START, tips: [SAYS_KONTRA] }),
   'there-lead-no': there({ taps: START, tips: [NO_KONTRA] }),
   'there-who-kontra': there({ taps: START, tips: [SAYS_KONTRA], held: { aside: 'kontra' } }),
