@@ -217,7 +217,7 @@ const button = (id, words, small = '', faint = false) => ({ id, words, small, fa
 function helpOf(state, held, { tips, shares: isWithShares, offered }, { left, wide }) {
   if (tips === 'aus') return { help: false, ask: offered < OFFERS && left?.id === 'pass' ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
   // A tip for another position is none.
-  const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide);
+  const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide, tips === 'immer');
   if (tip?.state !== 'there' || !tip.advice) return { help: true, ask, flags: {}, tip: '' };
   const { move, shares, by } = tip.advice, isNaming = state.view.phase === 'name', on = isNaming ? withoutTout(move) : move;
   /** How much the KI is for what stands on each card or button: a game and its Tout have one together. @type {Map<number, number>} */
@@ -237,14 +237,16 @@ function helpOf(state, held, { tips, shares: isWithShares, offered }, { left, wi
 }
 
 /** "Tipp" as long as there is none, faint where it would bring nothing, and then "Genauer": above the foot where that has a question, and else in it. Until a
- * game is named it is there only when you are asked.
- * @param {State} state @param {Held} held @param {Tip | null} tip @param {boolean} wide @returns {Ask | null} */
-function tipButton({ stage, view, choices }, held, tip, wide) {
+ * game is named it is there only when you are asked. With every question the tip `comes` by itself, mostly before anybody could read the button: so that says
+ * "Genauer" at once, faint until there is something behind it.
+ * @param {State} state @param {Held} held @param {Tip | null} tip @param {boolean} wide @param {boolean} comes @returns {Ask | null} */
+function tipButton({ stage, view, choices }, held, tip, wide, comes) {
   if (!wide && !(view.game && ['named', 'play', 'full'].includes(stage))) return null;
   const place = !wide ? 'right' : view.phase === 'name' ? 'left' : 'corner';
   if (held.last) return askFor('tip', TIP, place, true);
   if (tip?.state === 'there') return askFor('more', MORE, place);
   if (tip?.state === 'asked') return askFor('tip', TIP_ASKED, place);
+  if (tip && tip.missing === null && comes) return askFor('more', MORE, place, true);
   // One that came too late may be asked for again.
   const isOpen = tip ? tip.missing === null || tip.missing === 'late' || tip.missing === 'dropped' : choices.length > 0;
   return askFor('tip', TIP, place, !isOpen);

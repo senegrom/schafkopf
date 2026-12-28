@@ -185,6 +185,7 @@ export const HELPED = {
   Flag: {
     'tip-ask': tipped(third, noTip()),
     'tip-asked': tipped(third, noTip(null, 'asked')),
+    'tip-comes': tipped(third, noTip(), { settings: WITH_SHARES }),
     'tip-loading': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: .41 } }, network: { state: 'loading', part: .41 } }),
     'tip-failed': tipped(third, noTip('failed'), { held: { why: { missing: 'failed', part: 0 } }, network: { state: 'failed', part: 0 } }),
     'tip-late': tipped(third, noTip('late'), { held: { why: { missing: 'late', part: 1 } } }),

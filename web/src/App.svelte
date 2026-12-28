@@ -98,8 +98,9 @@
 
   function press(id: string) {
     if (id === 'last' || id === 'back') return showLast(id === 'last');
+    // Behind a tip that is still on its way there is nothing yet.
+    if (id === 'tip' || id === 'more' && held.tip?.state !== 'there') return askForTip();
     if (id === 'help' || id === 'more') return openSheet(id);
-    if (id === 'tip') return askForTip();
     const move = now && moveOf(id, now, held);
     if (move !== null) session?.choose(move);
   }

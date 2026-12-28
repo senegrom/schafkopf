@@ -323,6 +323,9 @@ test('the button says how it stands with the tip, and is faint where a press wou
   assert.deepEqual([null, 'late', 'dropped'].map(missing => button(none(missing))), [OPEN, OPEN, OPEN]);
   assert.deepEqual(['loading', 'failed', 'off', 'single', 'turn', 'weak'].map(missing => button(none(missing))), [FAINT, FAINT, FAINT, FAINT, FAINT, FAINT]);
   assert.deepEqual([button(tipOf(null, { state: 'asked' })), button(there)], [['tip', 'Tipp …', false], ['more', 'Genauer', false]]);
+  // One that comes by itself is mostly there before anybody has read the button, so that does not change twice.
+  const always = tip => { const { id, words, faint } = helped(ASKED.play, tip, { tips: 'immer' }).ask; return [id, words, faint]; };
+  assert.deepEqual([none(null), tipOf(null, { state: 'asked' }), there, none('late'), none('weak'), none('loading')].map(always), [['more', 'Genauer', true], ['tip', 'Tipp …', false], ['more', 'Genauer', false], OPEN, FAINT, FAINT]);
   // Before anybody has looked it goes by whose turn it is; a tip for another position is none; and the last trick has none either.
   assert.deepEqual([button(null), button(null, at7('play', named({ turn: 2 }))), button({ ...there, at: 6 }), button(there, ASKED.play, { last: true })], [OPEN, FAINT, OPEN, FAINT]);
   assert.deepEqual([helped(ASKED.play, there, {}, { last: true }), helped(ASKED.play, { ...there, at: 6 })].map(({ flags }) => flags), [{}, {}]);

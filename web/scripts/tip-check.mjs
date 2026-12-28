@@ -1,11 +1,13 @@
 /** Tips in the built game, in Chrome, given by the network that it has. For every kind of decision, in both phones and on its side, a tip is what the strong
  * opponent would do there, and neither plays nor lifts anything; the time for Kontra stands while you look at one; the others move no later for it; and the
- * red button that comes where "Tipp" was takes no press at first. Help is offered in the first three deals, chosen in its sheet, and loads the network for
- * whoever plays against simple opponents. The pictures are written to test-results/tips. */
+ * red button that comes where "Tipp" was takes no press at first. Where the network was measured to err too often there is no tip. Help is offered in the first
+ * three deals, chosen in its sheet, and loads the network for whoever plays against simple opponents. The pictures are written to test-results/tips. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
+import { brokenBy, customsIn } from '../src/lib/customs.js';
+import { errsTooOften, worseIn } from '../src/lib/measured.js';
 import { strong as strongBy } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import { GUIDE, HELP, HELP_OFFER, KI, LINE, MORE, noTip, TIP, tipFor } from '../src/lib/words.de.js';
@@ -13,6 +15,8 @@ import { cards } from '../tests/fixtures/cards.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, YES } from './game-page.mjs';
+import { POSITIONS } from './help-positions.mjs';
+import { prepared } from './measure-help.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url)), pictures = `${results}tips/`;
@@ -326,6 +330,53 @@ try {
       await until(page, words => document.querySelector('main > .line').textContent === words, LINE.speak, 5000);
       assert.deepEqual((await record(page)).moves, []);
     } finally { lost = false; }
+  });
+
+  await check('where the KI was measured to err too often there is no tip and the line says why, and where it keeps to the same custom there is one', async () => {
+    /** Of the positions in which it was measured the first whose tip is held back, or is not, though a custom of this kind is about it. */
+    const first = async (isHeld, isOne) => {
+      for (const position of POSITIONS) {
+        const { moves, all } = prepared(position), evening = { ...eveningOf({ seat: position.seat - 1, hands: [], moves }), cards: all }, deal = dealOf(evening), view = deal.view();
+        const customs = customsIn(view, deal.question()), move = await strong(deal, signal), breaks = brokenBy(customs, move);
+        deal.free();
+        if (isOne(position, customs, view) && errsTooOften(breaks, worseIn('network'), view) === isHeld) return { evening, move, kind: position.kind };
+      }
+      return null;
+    };
+    const weak = noTip({ missing: 'weak', part: 1 }), isFaint = page => page.$eval(ASK, button => button.getAttribute('aria-disabled') === 'true');
+    const card = await first(true, ({ kind }, customs, { phase }) => phase === 'play' && customs.some(custom => custom.kind === kind)), word = await first(true, (_, customs, { phase }) => phase === 'kontra');
+    // Of a network that errs nowhere there is nothing to be held back.
+    if (!card) return assert.deepEqual(worseIn('network'), []);
+    for (const [what, held] of Object.entries({ card, word })) {
+      if (!held) continue;
+      const page = await open(held.evening, { tips: 'wunsch', shares: true }), before = await record(page);
+      await mayAsk(page);
+      await tap(page, ASK);
+      await until(page, words => document.querySelector('main > .line').textContent === words, weak, 10000);
+      assert.deepEqual([await words(page, ASK), await isFaint(page), await count(page, '.flag'), await count(page, 'dialog[open]')], [TIP, true, 0, 0], what);
+      await atRest(page);
+      await page.screenshot({ path: `${pictures}weak-${what}.png` });
+      const time = () => page.$eval('main', main => main.querySelector('.time')?.getBoundingClientRect().width ?? null), left = await time();
+      await until(page, words => document.querySelector('main > .line').textContent !== words, weak, 5000);
+      await tap(page, ASK);
+      assert.deepEqual([await line(page), await time(), await record(page)], [weak, left, before], `${what}: another press says it again, and nothing has happened`);
+      // One plays on as ever.
+      const place = placeOf(held.move, what);
+      await ownPress();
+      await tap(page, place);
+      if (isCard(held.move)) { await ownPress(); await tap(page, place); }
+      await until(page, played => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > played, before.moves.length, 5000);
+      assert.deepEqual([(await record(page)).moves[before.moves.length], page.wrong], [held.move, []], what);
+      await page.close();
+    }
+    const good = await first(false, ({ kind }, customs) => kind === card.kind && customs.some(custom => custom.kind === kind));
+    if (!good) return undefined;
+    const page = await open(good.evening, { tips: 'wunsch' });
+    await mayAsk(page);
+    await tap(page, ASK);
+    await says(page, MORE);
+    assert.deepEqual([await count(page, `${placeOf(good.move, 'card')} ${FLAG}`), page.wrong], [1, []], `${good.kind}: a tip that keeps to it is shown`);
+    return undefined;
   });
 
   await check('a large network over which the page was closed is not brought back by a choice of tips, but by that of the opponents', async () => {

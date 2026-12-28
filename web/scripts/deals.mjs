@@ -99,8 +99,12 @@ function prepare({ evening, settings, font, moves }) {
 }
 /** Lets the game go on to its next picture, without waiting for a pause, or until a press brings that one. */
 const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurries), hurries);
-/** Until the tip is there, where one comes: a moment after the picture that it is about, which it belongs to. */
-const isAdvised = page => until(page, tip => { const button = document.querySelector('.ask button'); return !button || button.hasAttribute('aria-disabled') || !button.textContent.trim().startsWith(tip); }, TIP, 20000);
+/** Until the tip is there, where one comes: a moment after the picture that it is about, which it belongs to. As long as it is on its way the button is faint
+ * with the words that it has behind it, or says that it was asked for; and where none comes it is faint with its first ones. */
+const isAdvised = page => until(page, ([tip, more]) => {
+  const button = document.querySelector('.ask button'), words = button?.textContent.trim();
+  return !button || (button.hasAttribute('aria-disabled') ? words !== more : !words.startsWith(tip));
+}, [TIP, MORE], 20000);
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
@@ -276,7 +280,7 @@ async function lookAround(table, show) {
 /** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. */
 async function lookBehind(table, show) {
   const { page, press, wrong, where } = table;
-  if (await page.evaluate(() => document.querySelector('.ask button')?.textContent.trim()) !== MORE) return;
+  if (await page.evaluate(() => document.querySelector('.ask button:not([aria-disabled])')?.textContent.trim()) !== MORE) return;
   const before = await points(table);
   await press('.ask button');
   await show('more');
