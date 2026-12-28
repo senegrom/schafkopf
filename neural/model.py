@@ -173,7 +173,7 @@ class Combined(nn.Module):
 
     def _read(self, x: torch.Tensor, phi: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
         """Who of the other three is thought to hold each card, as `(positions, 3, cards)` logits, from the next to play on."""
-        return (self.ours.hands(torch.cat([features, self.ours.belief(x)], 1)) + self.fuse.hands_fix(phi).unflatten(-1, (OPPONENTS, CARDS))).float()
+        return (self.ours.hands(torch.cat([features, self.ours.belief(x)], 1)) + self.fuse.hands_fix(phi).reshape(-1, OPPONENTS, CARDS)).float()
 
     def _judge(self, x: torch.Tensor, hidden: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
         """What each move is worth to each of the four, the one to move first, as `(positions, 4, moves)`, to a judge who sees every hand.
