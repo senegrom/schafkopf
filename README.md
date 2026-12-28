@@ -35,28 +35,31 @@ npm run verify      # all that GitHub checks of the page before main is publishe
 ## The strong opponents
 
 The other three are played by one of two networks: a small one of about three million weights, `mittel` in the settings, or a large one of 26.3 million,
-`stark`, whose 53 MB are loaded only by those who choose it, or tips. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
+`stark`, whose 55 MB are loaded only by those who choose it, or tips. Each is two towers over the 32 cards, one with Mortal's layers and one of its own, and a few
 layers that weigh what both say of every move. It sees what its player knows, planes made by `engine/schafkopf-core/src/observe.rs`, and plays the open
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
-is surely with whom. They came later, and the two networks in the page learned from the first 205. Both learned from nothing, by playing at all four seats,
-the small one 820,000 deals and the large one 3.7 million so far, with a judge beside them that saw every hand and said what each move was worth. This is
-what one seat of theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
+is surely with whom. The large network sees all of them, the small one the first 205. Both learned from nothing, by playing at all four seats, the small one
+820,000 deals and the large one 5.5 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
+theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
 
 | | small | large | give or take |
 |---|---|---|---|
-| alone against three of the plain player | 6.8 | 7.9 | 0.4 |
-| alone against three of the careful one | 5.5 | 7.3 | 0.4 |
-| two of each at one table | −2.9 | 2.9 | 0.2 |
+| alone against three of the plain player | 6.8 | 8.3 | 0.4 |
+| alone against three of the careful one | 5.5 | 7.8 | 0.4 |
+| two of each at one table | −3.4 | 3.4 | 0.2 |
 
-Neither of them counts, so in the page the engine does from the fifth trick on (`engine/schafkopf-core/src/endgame.rs`): it draws 16 deals that fit what the
-player knows, plays each to its end with all hands open, and takes another card where that is paid better. Nothing else ever takes the place of what the large
-one rates highest (`web/src/lib/advise.js`). The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a
-table would. Where the last to play would give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth
-as much the higher one is not thrown away; and with three trumps or fewer, or with four and no Ober, it calls no Sau but says "Weiter", which costs it nothing
-and spares its partner. With all this the small one wins 3.3 points a deal against three of itself without it, and 8.3 against three of the careful player.
-The large one won 8.7 against those, and 2.0 against three of the small one, while it still had these rules beside it as well; with the counting alone it was
-not measured. All of these are right to 0.4.
+Neither of them counts, so in the page the engine does: it draws 16 deals that fit what the player knows, plays each to its end with all hands open, and
+takes another card where that is paid better. For the small one it begins with the fifth trick, and any deals that fit will do
+(`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the fourth, and
+draws the deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`), which brings 1.0 points a deal more, give or take 0.1. Nothing
+else ever takes the place of what the large one rates highest (`web/src/lib/advise.js`).
+
+The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
+give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
+away; and with three trumps or fewer, or with four and no Ober, it calls no Sau but says "Weiter", which costs it nothing and spares its partner. With all
+this it wins 3.3 points a deal against three of itself without it, and 8.3 against three of the careful player. The large one, as it was after 3.7 million
+deals, with the counting of the small one and these rules, won 8.7 against those and 2.0 against three of the small one. All of these are right to 0.4.
 
 ```sh
 python -m neural.export runs/third/mean.pt network.onnx   # as ONNX, played against the network itself on real positions
@@ -73,12 +76,12 @@ were used last. Until they are there, and wherever they fail, the careful player
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
-A tip is the move that the large network rates highest, whoever your opponents are, and from the fifth trick on what counting makes of it. The strong ones move
+A tip is the move that the large network rates highest, whoever your opponents are, and from the fourth trick on what counting makes of it. The strong ones move
 by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip, holds it back or comments
 on it. It is made of what you know yourself and never of the other hands, and it plays nothing. One question has none: whoever has said that he plays, where
 the network would have passed, has to name a game with a hand for which it has never learned to.
 
-Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 53 MB, and
+Against the strong opponents tips and table have one and the same network. Against the others the large one is loaded beside that of the table, once 55 MB, and
 is there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come. Your own time for Kontra waits for a tip.

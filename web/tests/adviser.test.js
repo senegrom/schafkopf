@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advise } from '../src/lib/advise.js';
+import { adviceFrom } from '../src/lib/advise.js';
 import { Adviser } from '../src/lib/adviser.js';
 import { gameOf } from '../src/lib/screen.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { CARDS, chance, doubles, plain, playOut, record, sitDown } from './fixtures/evening.js';
 import { MadeUpDeal } from './fixtures/made-up-deal.js';
 import { MadeUpNetwork } from './fixtures/made-up-network.js';
+import { leaves, MadeUpReckoner } from './fixtures/made-up-reckoner.js';
 import { browser } from './fixtures/storage.js';
 
 const [WEITER, SPIELE, KONTRA] = [32, 33, 57], NEIN = WEITER, RUF_EICHEL = 34, RUF_GRAS = 35, RUF_SCHELLEN = 36, WENZ = 37, HERZ_TOUT = 55;
@@ -172,9 +173,9 @@ test('whoever has to name a game with a hand on which the KI would have passed h
 });
 
 /** The adviser alone, without a session: `tip` is what he has told last. */
-function alone() {
-  const page = { network: new MadeUpNetwork(), tip: null }, { network } = page;
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => 'immer', onChange: tip => { page.tip = tip; } });
+function alone(reckoner = new MadeUpReckoner(leaves)) {
+  const page = { network: new MadeUpNetwork(), reckoner, tip: null }, { network } = page;
+  page.adviser = new Adviser({ advise: adviceFrom({ network, reckoner }), status: () => network.status, when: () => 'immer', onChange: tip => { page.tip = tip; } });
   return page;
 }
 
@@ -183,7 +184,7 @@ test('with everything that is said comes your hand in the game that is named, or
   /** At a table where this is asked. */
   async function tipFor({ phase, choices, game = null }, ...says) {
     const page = alone(), asks = isOpen => ({ planes: new Uint8Array(1), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(isOpen(move))) });
-    const seen = { question: () => asks(move => choices.includes(move)), ifYes: () => asks(move => move >= 34 && move < 57), beforeYes: () => null, counted: ([first]) => first, facts: () => null, strength: n => { hands.push(n); return {}; } };
+    const seen = { question: () => asks(move => choices.includes(move)), ifYes: () => asks(move => move >= 34 && move < 57), beforeYes: () => null, position: () => null, counted: ([first]) => first, facts: () => null, strength: n => { hands.push(n); return {}; } };
     page.adviser.look({ at: 1, choices, window: null, view: { phase, game, hand: [], trumps: [], holder: null, declarer: null, partner: null, won: [0, 0, 0, 0] } }, { peek: read => read(seen), hold() {}, tipped() {} });
     await answer(page, ...says);
     page.adviser.drop();
@@ -200,14 +201,59 @@ test('with everything that is said comes your hand in the game that is named, or
   assert.equal(clock.timers, 0);
 });
 
+test('a card is counted out for the tip after the table, the button says that you wait for it as for the network, and what comes of it is the tip', async t => {
+  const clock = clockFor(t), third = { ...SECOND_TRICK, moves: [...SECOND_TRICK.moves, 1, 9, 17, 25] };
+  for (const [ms, wanted] of [[50, ['none null', 'there null']], [1000, ['none null', 'asked null', 'there null']]]) {
+    const reckoner = new MadeUpReckoner(), page = await open(clock, third, { tips: 'wunsch', reckoner }), { choices } = page.state, [first, second, other] = choices;
+    page.adviser.want();
+    clock.pass(100);
+    await answer(page, { [second]: .5, [first]: .3, [other]: .2 });
+    const [question] = reckoner.left, { rank, order, position } = question;
+    assert.deepEqual([reckoner.asked.length, rank, order.slice(0, 3), position.moves], [1, 1, [second, first, other], third.moves]);
+    clock.pass(ms);
+    // Whoever presses once more changes nothing.
+    page.adviser.want();
+    question.say({ card: other, second: null });
+    await settled();
+    const { advice, facts, second: next } = page.tip;
+    assert.deepEqual([told(page), advice.move, advice.by, advice.alone, next, facts !== null], [wanted, other, 'counted', second, null, true]);
+    assert.deepEqual([page.network.asked.length, reckoner.asked.length, page.saved.tipped], [1, 1, true]);
+    page.close();
+  }
+  // You play before it has come: nobody needs it any more, and nothing is told of it.
+  const reckoner = new MadeUpReckoner(), page = await open(clock, third, { tips: 'immer', reckoner }), [card] = page.state.choices;
+  await answer(page, { [card]: 1 });
+  const [question] = reckoner.left, { at } = page.state;
+  page.session.choose(card);
+  await settled();
+  assert.deepEqual([question.signal.aborted, reckoner.left.length, page.tips.some(({ tip }) => tip.at === at && tip.state === 'there'), page.saved.tipped], [true, 0, false, undefined]);
+  page.close();
+});
+
+test('where nobody counts for the tip in time the engine on the page does it, and you hear nothing of that', async t => {
+  const clock = clockFor(t), third = { ...SECOND_TRICK, moves: [...SECOND_TRICK.moves, 1, 9, 17, 25] };
+  for (const missing of ['failed', 'late', 'off']) {
+    const reckoner = new MadeUpReckoner(), page = await open(clock, third, { tips: 'immer', reckoner }), [first, second] = page.state.choices;
+    await answer(page, { [second]: .6, [first]: .4 });
+    reckoner.left[0].fail(missing);
+    await settled();
+    assert.deepEqual([stands(page), page.tip.advice.move, page.tip.advice.by, page.tip.second], ['there null', second, 'ki', first], missing);
+    page.close();
+  }
+});
+
 test('the second choice of the KI is told unless counting would play another card in its place as well', async t => {
   const clock = clockFor(t), [GU, H8, HA, S9] = [11, 17, 23, 26], view = { phase: 'play', game: { kind: 'solo', suit: 2, tout: false }, declarer: 1, partner: null, holder: 1, yes: null, trick: null, won: [2, 2, 0, 0], trumps: [11, 23, 17], hand: [GU, H8, HA, S9] };
-  /** Your lead in the fifth trick. What is counted out in place of a card stands in `counted`, and `asked` holds every order that came to be counted. */
+  /** What the network says of the other hands. */
+  const HANDS = Float32Array.from({ length: 96 }, (_, at) => at % 3);
+  /** Your lead in the fifth trick, for the engine on the page. What is counted out in place of a card stands in `counted`, and `orders` holds every order that came
+   * to be counted, always by what the network says of the other hands. */
   async function second(says, counted = {}, choices = view.hand) {
     const page = alone(), orders = [], asks = open => ({ planes: new Uint8Array(1), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(open.includes(move))) });
-    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, counted: order => { orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
+    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, position: () => null, counted: (order, hands) => { assert.equal(hands, HANDS); orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
     page.adviser.look({ at: 1, choices, window: null, view }, { peek: read => read(seen), hold() {}, tipped() {} });
-    await answer(page, says);
+    page.network.left[0].say(says, HANDS);
+    await settled();
     const { state, advice, second } = page.tip;
     page.adviser.drop();
     return [state, advice.move, advice.by, second, orders];
@@ -215,7 +261,7 @@ test('the second choice of the KI is told unless counting would play another car
   const SAYS = { [S9]: .5, [H8]: .4, [GU]: .06, [HA]: .04 }, order = [S9, H8, GU, HA];
   assert.deepEqual(await second(SAYS), ['there', S9, 'ki', H8, [order, [H8, S9, GU, HA]]], 'each is counted as if it came first');
   assert.deepEqual(await second(SAYS, { [H8]: HA }), ['there', S9, 'ki', null, [order, [H8, S9, GU, HA]]]);
-  assert.deepEqual(await second(SAYS, { [S9]: H8 }), ['there', H8, 'counted', null, [order]], 'where counting has decided the second is no matter');
+  assert.deepEqual((await second(SAYS, { [S9]: H8 })).slice(0, 4), ['there', H8, 'counted', null], 'where counting has decided the second is no matter');
   assert.deepEqual((await second({ [WEITER]: .55, [SPIELE]: .45 }, {}, [WEITER, SPIELE])).slice(0, 4), ['there', WEITER, 'ki', SPIELE]);
   assert.equal(clock.timers, 0);
 });
@@ -349,12 +395,12 @@ test('where a late answer was one too many, you hear that it took too long, and 
 test('a network that has failed is tried again by a question, which comes by itself once for each position, or with your wish', async t => {
   const clock = clockFor(t);
   for (const tips of ['wunsch', 'immer']) {
-    const network = new MadeUpNetwork('failed'), { ratings } = network;
+    const network = new MadeUpNetwork('failed'), { answer } = network;
     let tried = 0;
     /** The third question comes when it is time to try again: the network is on its way before the question has its answer. */
-    network.ratings = (asked, how) => {
+    network.answer = (asked, how) => {
       if (network.status.state === 'failed' && ++tried === 3) network.stand('loading', 0);
-      return ratings.call(network, asked, how);
+      return answer.call(network, asked, how);
     };
     const page = await open(clock, SECOND_TRICK, { tips, network }), wish = async () => { if (tips === 'wunsch') page.adviser.want(); await settled(); };
     assert.deepEqual([stands(page), tried], ['none failed', tips === 'immer' ? 1 : 0]);

@@ -210,10 +210,8 @@ test('a network that comes slowly keeps no other one waiting that needs the same
   has['network/large.bin'] = null;
   const slow = keptFiles([files[0], large], base, () => {}), quick = keptFiles(files, base, () => {});
   slow.catch(() => {});
-  let come = null;
-  quick.then(contents => { come = contents.map(text); });
-  for (let turn = 0; !come && turn < 50; turn++) await settled();
-  assert.deepEqual([come, count], [[RUNTIME, NETWORK], { 'network/runtime.wasm': 1, 'network/network.bin': 1, 'network/large.bin': 1 }]);
+  // If it had to wait for the other one, this would never come.
+  assert.deepEqual([(await quick).map(text), count], [[RUNTIME, NETWORK], { 'network/runtime.wasm': 1, 'network/network.bin': 1, 'network/large.bin': 1 }]);
   clock.pass(61000);
   await assert.rejects(slow, /network\/large\.bin was not loaded/);
 });

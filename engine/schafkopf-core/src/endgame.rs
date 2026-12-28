@@ -60,12 +60,14 @@ fn paid(game: &Game, open: &[Card]) -> Option<Vec<i32>> {
     let (mut paid, mut deals) = (vec![0; open.len()], 0);
     for _ in 0..8 * DEALS {
         let Some(deal) = game.with_hands(unseen.draw(&mut rng)) else { continue };
-        let start = table.lay(&deal);
+        deals += 1;
+        let start = table.lay(&deal, deals as u8);
         for (paid, card) in paid.iter_mut().zip(open) {
-            let (points, tricks) = table.after(start, *card);
+            let mut comes = table.unknown();
+            let steps = table.settle(start, *card, &mut comes);
+            let (points, tricks) = table.at_least(steps);
             *paid += deal.paid(seat, points, tricks);
         }
-        deals += 1;
         if deals == DEALS {
             break;
         }

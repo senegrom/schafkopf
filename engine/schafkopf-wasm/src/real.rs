@@ -253,7 +253,7 @@ mod tests {
     /// T51: the real table is asked by the same functions as any other, and gives the same answers to the last byte, though it knows a single hand.
     #[test]
     fn at_the_real_table_every_decision_is_the_one_of_the_deal_itself() {
-        let (mut asked, mut counted, mut changed) = (HashMap::<String, usize>::new(), 0, 0);
+        let (mut asked, mut counted, mut changed, mut positions, mut long) = (HashMap::<String, usize>::new(), 0, 0, 0, 0);
         for (seed, whole) in of_every_kind() {
             for seat in 0..4 {
                 let mut rng = Rng(seed);
@@ -282,17 +282,30 @@ mod tests {
                     for at in (1..order.len()).rev() {
                         order.swap(at, rng.below(at + 1));
                     }
-                    let better = deal.counted(&order).unwrap();
-                    assert_eq!(mine.counted(&order), Ok(better), "{order:?}, {}", how());
-                    counted += usize::from(game.phase == Phase::Play && game.trick >= 2 && order.len() > 1);
-                    changed += usize::from(better != order[0]);
+                    // What a network likes and what it thinks of the other hands, by chance.
+                    let hands: Vec<f32> = (0..96).map(|_| rng.below(100) as f32 / 25.0).collect();
+                    for hands in [None, Some(&hands[..])] {
+                        let better = deal.counted(&order, hands).unwrap();
+                        assert_eq!(mine.counted(&order, hands), Ok(better), "{order:?}, {}", how());
+                        changed += usize::from(better != order[0]);
+                    }
+                    counted += usize::from(game.phase == Phase::Play && game.trick >= 3 && order.len() > 1);
+                    // The worker has nothing but the position. As that takes a moment, one of some is counted out.
+                    let position = deal.position();
+                    assert_eq!(mine.position(), position, "{}", how());
+                    if position.is_some() && rng.below(100) == 0 {
+                        assert_eq!(mine.best(&order, Some(&hands)), deal.best(&order, Some(&hands)), "{order:?}, {}", how());
+                        long += 1;
+                    }
+                    positions += usize::from(position.is_some());
                     *asked.entry(format!("{:?}", game.phase)).or_default() += 1;
                 });
             }
         }
         let phases = ["Knock", "Say", "Name", "Kontra", "Re", "Tout", "Play"];
         assert!(phases.iter().all(|phase| asked.get(*phase).is_some_and(|times| *times >= 20)), "{asked:?}");
-        assert!(counted > 1_000 && changed > 100, "{counted} times counted, and {changed} times another card came of it");
+        let enough = counted > 1_000 && changed > 500 && positions > counted && long > 50;
+        assert!(enough, "{counted} times counted, {changed} times another card came of it; {positions} positions for the worker, {long} counted out");
     }
 
     /// At the end there is the same bill, and once every card has been seen or can be concluded the same record. After a Sie, or thrown in, there never is.

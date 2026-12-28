@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { advise } from '../src/lib/advise.js';
+import { adviceFrom } from '../src/lib/advise.js';
 import init, { Deal, Real } from '../src/wasm/schafkopf.js';
 import { card, cards } from './fixtures/cards.js';
 import { chance } from './fixtures/evening.js';
+import { reckonerInNode } from './fixtures/reckoner-in-node.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 
@@ -40,10 +41,14 @@ async function playAndEnter(number, look) {
   return { begun, entries };
 }
 
-/** A network by chance, which says the same whenever it is asked the same. */
-const ratings = async ({ planes, mask }) => Float32Array.from({ length: 59 }, chance(createHash('sha256').update(planes).update(mask).digest().readUInt32LE()));
+/** A network by chance, which says the same whenever it is asked the same: how much it is for each move, and who has which card. */
+const network = { status: { state: 'ready', part: 1 }, async answer({ planes, mask }) {
+  const random = chance(createHash('sha256').update(planes).update(mask).digest().readUInt32LE());
+  return { ratings: Float32Array.from({ length: 59 }, random), hands: Float32Array.from({ length: 96 }, () => 4 * random()) };
+} };
+const advise = adviceFrom({ network, reckoner: reckonerInNode }), { signal } = new AbortController();
 /** Its advice, or why there is none. */
-const advised = seen => advise(ratings, seen).catch(({ missing, message }) => ({ missing, message }));
+const advised = seen => advise(seen, { rank: 1, signal }).catch(({ missing, message }) => ({ missing, message }));
 
 test('at every decision of yours the real table asks what the deal itself asks, and gets the same advice of the function that the strong opponents have', async () => {
   const seen = {};
@@ -53,11 +58,11 @@ test('at every decision of yours the real table asks what the deal itself asks, 
     if (deal.turn() !== 0) {
       // In a round for Kontra or Re your question stands before you as soon as it begins, and else there is nothing to ask of anybody else's cards.
       if (phase === 'kontra' || phase === 're') return;
-      assert.deepEqual([real.choices(), real.ifYes(), real.beforeYes()], [[], null, null]);
-      for (const ask of [() => real.question(), () => real.counted([0])]) assert.throws(ask, deal.turn() < 0 ? /the deal is over/ : /not your turn/);
+      assert.deepEqual([real.choices(), real.ifYes(), real.beforeYes(), real.position()], [[], null, null, null]);
+      for (const ask of [() => real.question(), () => real.counted([0]), () => real.best([0], null)]) assert.throws(ask, deal.turn() < 0 ? /the deal is over/ : /not your turn/);
       return;
     }
-    assert.deepEqual([real.question(), real.ifYes(), real.beforeYes(), real.choices()], [deal.question(), deal.ifYes(), deal.beforeYes(), deal.choices()]);
+    assert.deepEqual([real.question(), real.ifYes(), real.beforeYes(), real.position(), real.choices()], [deal.question(), deal.ifYes(), deal.beforeYes(), deal.position(), deal.choices()]);
     for (const move of MOVES) assert.deepEqual([real.why(move), real.facts(move)], [deal.why(move), deal.facts(move)]);
     for (let game = 0; game < 23; game++) assert.deepEqual([real.strength(game), real.sorted(game)], [deal.strength(game), deal.sorted(game)]);
     const advice = await advised(real);
