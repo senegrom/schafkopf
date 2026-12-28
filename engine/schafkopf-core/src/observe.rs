@@ -7,7 +7,7 @@ use crate::rules::*;
 
 pub const CARDS: usize = 32;
 /// New ones are added at the end alone: a network from before them reads those it learned from, and plays as it did.
-pub const PLANES: usize = 228;
+pub const PLANES: usize = 238;
 /// The other three hands, for the judge in training alone.
 pub const ORACLE: usize = 3;
 /// The points with which a side is out of Schneider, has won, and has won with Schneider (R46): the declarers, and the others.
@@ -50,6 +50,36 @@ impl Planes<'_> {
     /// A class of the auction, from 1; none for 0.
     fn class(&mut self, class: u8) {
         self.one_of(CLASSES as usize, (class as usize).checked_sub(1));
+    }
+}
+
+/// The cards that each of the other three may still hold, from the next to play on, by all that `seat` can conclude. Beside who has not followed
+/// and who may hold the called Sau (`Game::may_hold`) it counts: whoever has as many cards left as he may hold has them all, and nobody else has
+/// one of them; and whoever alone may hold as many cards as he has left has no others.
+fn whereabouts(game: &Game, seat: usize) -> [u32; 3] {
+    let others = [1, 2, 3].map(|step| (seat + step) % 4);
+    let left = others.map(|other| game.hands[other].count_ones());
+    let mut may = others.map(|other| game.may_hold(seat, other));
+    // Asked to knock, a seat has four cards that it has not seen itself, and those that are out are not all with the others.
+    if (may[0] | may[1] | may[2]).count_ones() != left.iter().sum() {
+        return may;
+    }
+    loop {
+        let before = may;
+        for one in 0..3 {
+            let (next, last) = ((one + 1) % 3, (one + 2) % 3);
+            let alone = may[one] & !may[next] & !may[last];
+            if alone.count_ones() == left[one] {
+                may[one] = alone;
+            }
+            if may[one].count_ones() == left[one] {
+                may[next] &= !may[one];
+                may[last] &= !may[one];
+            }
+        }
+        if may == before {
+            return may;
+        }
     }
 }
 
@@ -191,6 +221,20 @@ pub fn observe(game: &Game, seat: usize, out: &mut [u8]) {
     planes.each(|card| {
         cards(kind(card)).filter(|other| game.contract.is_some_and(|contract| contract.power(*other) > contract.power(card))).count() as f32 / 14.0
     });
+
+    // Where every card is that is not in this hand: played, or with which of the others it may be, by all that can be concluded.
+    planes.set(game.played);
+    for set in whereabouts(game, seat) {
+        planes.set(set);
+    }
+
+    // Who of the others is surely with this seat, and who surely against it: at once where one plays alone, and else once this seat knows who
+    // holds the called Sau, or that somebody does not.
+    for other in &seats[1..] {
+        for which in 0..2 {
+            planes.flag(game.contract.is_some() && side(*other) == which);
+        }
+    }
     debug_assert_eq!(planes.at, PLANES);
 }
 
@@ -368,6 +412,14 @@ mod tests {
             [0, 18, 91, 128, 0, 55, 36, 0],
             "above the Gras-Ober one, above the Herz-Unter five, above the Herz-Neun seven"
         );
+        let mut sets = |planes: usize| next(planes).map(whole).collect::<Vec<_>>();
+        assert_eq!(sets(1), [set("EA SA E10 S10 E7 SU H10 E9 SK S7")], "what has been played");
+        assert_eq!(
+            sets(3),
+            [unseen & !set("GA"), unseen & !set("GA") & !schellen, unseen & !trumps],
+            "where the others may be: here counting tells no more"
+        );
+        assert_eq!(which(sets(6)), [0, 3, 5], "seat 3 is with this one, the seats 0 and 1 are against it");
         assert_eq!(at, PLANES);
     }
 
@@ -375,7 +427,7 @@ mod tests {
     /// of every deal of the hidden cards that still fits.
     #[test]
     fn the_sums_are_those_of_the_sides_that_a_seat_can_know() {
-        let first = PLANES - 23;
+        let first = 205;
         let (mut rng, mut unknown, mut reached) = (Rng(11), 0, 0);
         for seed in 0..300 {
             let mut game = Game::new(Rules::default(), seed);
@@ -428,6 +480,78 @@ mod tests {
     fn nth(open: u64, rng: &mut Rng) -> usize {
         let open: Vec<usize> = (0..ACTIONS).filter(|action| open >> action & 1 == 1).collect();
         open[rng.below(open.len())]
+    }
+
+    /// Every way to share out the cards that are out, `left` to each of the three who `may` hold them; what each of them holds in any.
+    fn in_some_way(out: &[Card], may: [u32; 3], left: [u32; 3], held: [u32; 3], found: &mut [u32; 3]) {
+        let Some((card, rest)) = out.split_first() else {
+            for one in 0..3 {
+                found[one] |= held[one];
+            }
+            return;
+        };
+        for one in 0..3 {
+            if may[one] & bit(*card) != 0 && left[one] > 0 {
+                let (mut less, mut more) = (left, held);
+                less[one] -= 1;
+                more[one] |= bit(*card);
+                in_some_way(rest, may, less, more, found);
+            }
+        }
+    }
+
+    /// Where the others' cards may be, against every way in which they can lie; and who is with whom, against who holds the Sau in any of them.
+    #[test]
+    fn a_card_may_be_with_whoever_holds_it_in_some_way_that_fits_and_with_nobody_else() {
+        let first = PLANES - 10;
+        let (mut rng, mut sharper, mut sure, mut alone) = (Rng(23), 0, 0, 0);
+        for seed in 0..400 {
+            let mut game = Game::new(Rules::default(), 40_000 + seed);
+            while game.phase != Phase::Over {
+                for seat in 0..4 {
+                    let bytes = seen(&game, seat);
+                    let set =
+                        |plane: usize| (0..CARDS).filter(|card| bytes[(first + plane) * CARDS + card] == 255).map(|card| 1u32 << card).sum::<u32>();
+                    let others = [1, 2, 3].map(|step| (seat + step) % 4);
+                    let may = [set(1), set(2), set(3)];
+                    assert_eq!(set(0), game.played);
+                    for one in 0..3 {
+                        assert_eq!(game.hands[others[one]] & !may[one], 0, "what a seat holds it may hold");
+                        assert_eq!(may[one] & !game.may_hold(seat, others[one]), 0, "counting only takes away");
+                    }
+                    if game.trick >= 4 {
+                        let known = others.map(|other| game.may_hold(seat, other));
+                        let (out, mut found): (Vec<Card>, _) = (cards(known[0] | known[1] | known[2]).collect(), [0; 3]);
+                        in_some_way(&out, known, others.map(|other| game.hands[other].count_ones()), [0; 3], &mut found);
+                        assert_eq!(may, found, "seat {seat} of deal {seed}, trick {}", game.trick);
+                        sharper += usize::from(may != known);
+                    }
+                    for (one, other) in others.into_iter().enumerate() {
+                        let (with, against) = (set(4 + 2 * one) != 0, set(5 + 2 * one) != 0);
+                        assert!(!(with && against));
+                        let Some(contract) = game.contract else {
+                            assert!(!with && !against, "nobody is with anybody before a game is named");
+                            continue;
+                        };
+                        let is_with = game.declares(other) == game.declares(seat);
+                        assert!((!with || is_with) && (!against || !is_with), "what is sure is so");
+                        if !matches!(contract.kind, Kind::Ruf(_)) {
+                            assert!(with || against, "where one plays alone all is open");
+                            alone += 1;
+                        } else if game.known_partner(seat).is_some() || Some(other) == game.declarer {
+                            assert!(with || against);
+                            sure += 1;
+                        }
+                    }
+                }
+                let action = if matches!(game.phase, Phase::Say | Phase::Name) { bot::choose(&game, &mut rng) } else { nth(game.legal(), &mut rng) };
+                game.apply(action);
+            }
+        }
+        assert!(
+            sharper > 200 && sure > 1000 && alone > 1000,
+            "{sharper} times counting told more, {sure} times the sides of a Ruf were known, {alone} times somebody played alone"
+        );
     }
 
     /// The number that fills the next plane.
