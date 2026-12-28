@@ -138,7 +138,7 @@ function following(view, trick, open, planes) {
     'gives little': isOurs === false && isSure && !over.length && empty(open),
     'takes as the last': isLastToARichOne && over,
     'takes with the right card': isLastToARichOne && { right: fat(over).length ? fat(over) : lowest, among: over },
-    'trumps with an Unter': isAlone && plays && view.game?.kind === 'solo' && after.length > 0 && !isTrump(led) && { right: unter, among: [...unter, ...fat(over).filter(card => isTrump(card) && isInDanger(card))] },
+    'trumps with an Unter': isAlone && plays && view.game?.kind === 'solo' && after.length > 0 && !isTrump(led) && { right: unter, among: [...unter, ...fat(over).filter(isInDanger)] },
   };
 }
 
@@ -156,7 +156,7 @@ function strength(hand, suit = HERZ) {
 const callable = hand => CALLABLE.map(suit => hand.filter(card => suitOf(card) === suit && rankOf(card) !== OBER && rankOf(card) !== UNTER))
   .filter(cards => cards.length > 0 && !cards.some(isSau));
 
-/** The classes from the first Tout on, which the engine counts from 1 for a Rufspiel. */
+/** The classes from here on are those of a Tout (types.ts). */
 const TOUTS = 6;
 
 /** @param {View} view @returns {Found} */
