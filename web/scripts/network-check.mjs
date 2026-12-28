@@ -286,7 +286,7 @@ try {
         const { planes, mask } = game.question(), move = await network.ask(game);
         questions.push([[...planes], [...mask]]);
         const open = [...mask.keys()].filter(one => mask[one]);
-        // The most is counted in the fourth trick, where three cards are left to play after this one.
+        // The most is counted in the fourth trick, where four cards are left to play after this one.
         if (game.view().won.reduce((sum, won) => sum + won, 0) > 2 && open.length > 1) late.push({ ...game.record(), order: [move, ...open.filter(one => one !== move)] });
         game.play(move);
       }
