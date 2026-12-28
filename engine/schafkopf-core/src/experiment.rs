@@ -84,7 +84,7 @@ struct Tally {
     deals: usize,
 }
 
-const NAMES: [&str; 19] = [
+const NAMES: [&str; 21] = [
     "16, 2 points (now)",
     "16, 2 points and 1 error",
     "16, 2 points and 2 errors",
@@ -104,6 +104,8 @@ const NAMES: [&str; 19] = [
     "64, 1 point",
     "open both ways, 64 at most, else the first",
     "open both ways, 64 at most, else as it stands",
+    "until 1.5 errors, 64 at most, else 1 error",
+    "until 1.5 errors, 48 at most, else the first",
 ];
 
 struct Seen {
@@ -176,6 +178,8 @@ fn look(number: usize, position: &Position) -> Option<Seen> {
         (fixed(all, 1.0, 0.0), 4),
         until(2.0, 4, 0, true),
         until(2.0, 4, 1, true),
+        until(1.5, 4, 2, false),
+        until(1.5, 3, 0, false),
     ];
     let of = choices.iter().map(|(card, batches)| {
         let (mean, error) = lead(&truth, *card);
