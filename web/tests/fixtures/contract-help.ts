@@ -12,7 +12,7 @@ declare let held: Held, picture: Picture, more: More | null, stands: { table: Ne
 
 const networks = new Networks({ storage, base: 'https://test.invalid/', settings: () => settings, isHidden: () => false, onChange: () => { stands = { table: networks.table, tips: networks.tips }; } });
 const adviser = new Asks({
-  advise: (seen, how) => advise(asked => networks.large.ratings(asked, how), seen),
+  advise: (seen, how) => advise(asked => networks.large.answer(asked, how), seen),
   status: () => networks.tips, when: () => settings.tips, onChange: tip => { held = { ...held, tip }; },
 });
 const opponent: Player = opponents(() => settings.opponent, { gross: strong(networks.large), klein: helped(networks.small) });

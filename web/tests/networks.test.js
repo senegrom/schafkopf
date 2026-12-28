@@ -205,7 +205,7 @@ async function evening(t, { opponent, tips, large = {}, during = () => {} }) {
   t.mock.method(Math, 'random', chance(5));
   const seen = [], moves = [], gives = { onStatus() {} }, it = page(t, { opponent, tips, plans: { network: [{ ms: 60 }], large: [{ ms: 60, rate: first, ...large }, { rate: first }, { rate: first }] }, onChange: () => gives.onStatus() });
   Object.defineProperty(gives, 'status', { get: () => it.networks.tips });
-  gives.ratings = (asked, how) => it.networks.large.ratings(asked, how);
+  gives.answer = (asked, how) => it.networks.large.answer(asked, how);
   it.networks.serve();
   await settled();
   const player = opponents(() => it.settings.opponent, { gross: strong(it.networks.large), klein: helped(it.networks.small) });

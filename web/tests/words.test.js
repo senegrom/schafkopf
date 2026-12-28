@@ -89,7 +89,7 @@ test('the sentences are those of the table', () => {
 test('help is on or off, comes from the KI, and says why there is none', () => {
   assert.deepEqual([words.HELP_IS(false), words.HELP_IS(true), words.HELP_OFFER], ['Hilfe: aus', 'Hilfe: an', 'Hilfe?']);
   assert.deepEqual([[false, true], [true, true], [true], [false]].map(state => words.MENU(...state)), ['Einstellungen, Hilfe an', 'Einstellungen, Hilfe an, neue Version', 'Einstellungen, neue Version', 'Einstellungen']);
-  assert.deepEqual([words.KI.costs(53441371), words.KI.loading(.419), words.KI.failed(), words.KI.givenUp(), words.KI.ready()], ['Tipps brauchen einmal 53 MB', 'Lädt: 41 %', 'Nicht geladen, darum keine Tipps', 'Nicht geladen. Tipps neu wählen.', 'KI geladen']);
+  assert.deepEqual([words.KI.costs(55157472), words.KI.loading(.419), words.KI.failed(), words.KI.givenUp(), words.KI.ready()], ['Tipps brauchen einmal 55 MB', 'Lädt: 41 %', 'Nicht geladen, darum keine Tipps', 'Nicht geladen. Tipps neu wählen.', 'KI geladen']);
   assert.deepEqual(['loading', 'failed', 'off', 'late', 'passed', 'broken'].map(missing => words.noTip({ missing, part: .419 })),
     ['Lädt noch: 41 %', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange', 'Kein Tipp: Die KI hätte gepasst', 'Kein Tipp: da ging etwas schief']);
 });

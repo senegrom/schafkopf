@@ -120,9 +120,11 @@ export declare class Deal {
   facts(card: number): Facts | null;
   /** Your hand in game n. */
   strength(game: number): Strength;
-  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: in the last tricks another card if
-   * counting finds that it is paid more, and of several the one that comes first. */
-  counted(order: number[]): number;
+  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card if counting finds that
+   * it is paid more, and of several the one that comes first. It counts from the fifth trick on, over any deals that fit; or from the fourth on, over those that
+   * are likely by `hands`, what a network says of the other hands: for each of the three from the next to play on, a number for each card, the larger, the
+   * likelier. */
+  counted(order: number[], hands?: Float32Array | null): number;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
    * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
   corrected(move: number): number;
@@ -149,6 +151,9 @@ export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
 export type Without = Missing | 'single' | 'turn' | 'passed' | 'broken';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
+/** What a network says: a number for each of the 59 moves, the best the highest; and, for the large one alone, who of the other three has each card, as
+ * `Deal.counted` wants it. */
+export interface Answer { ratings: Float32Array; hands: Float32Array | null }
 /** The network's worker, which answers one question after another (network-client.js). */
 export declare class NetworkClient {
   constructor(onStatus: (status: NetworkStatus) => void, create?: () => Worker);
@@ -159,9 +164,9 @@ export declare class NetworkClient {
   stop(): void;
   /** Asks at once again for what did not come. */
   retry(): void;
-  /** A number for each of the 59 moves, the best the highest. Without an answer it is an Error that says why as `missing`, at once while the network is not
-   * there; and a network that has failed is tried again at the first question after its time. */
-  ratings(asked: Question, how: How): Promise<Float32Array>;
+  /** Without an answer it is an Error that says why as `missing`, at once while the network is not there; and a network that has failed is tried again at the first
+   * question after its time. */
+  answer(asked: Question, how: How): Promise<Answer>;
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
@@ -172,8 +177,9 @@ export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'counted'>;
 export interface Share { move: number; part: number }
 /** What to do, and `by` what: the large network's own first choice, which is always `alone`; or another card, that was `counted` out. */
 export interface Advice { move: number; shares: Share[]; by: 'ki' | 'counted'; alone: number }
-/** One function for the strong opponents and for your tip, so that no tip names a card which they would not play themselves. */
-export type Advise = (seen: Asks, how: How) => Promise<Advice>;
+/** One function for the strong opponents and for your tip, so that no tip names a card which they would not play themselves. `hands` is what the network says of
+ * the other hands, by which another card would be counted out in the same way. */
+export type Advise = (seen: Asks, how: How) => Promise<Advice & { hands: Float32Array | null }>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
  * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice, unless counting would play another card in its

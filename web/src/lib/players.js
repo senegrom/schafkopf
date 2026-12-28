@@ -3,7 +3,7 @@
 import { advise, ranked } from './advise.js';
 
 /** @typedef {import('./types.ts').Player} Player
- * @typedef {Pick<import('./types.ts').NetworkClient, 'ratings'>} Network */
+ * @typedef {Pick<import('./types.ts').NetworkClient, 'answer'>} Network */
 
 /** The engine's own player, by rules of thumb: the careful one of its two.
  * @type {Player} */
@@ -13,7 +13,7 @@ export const plain = deal => deal.plain(Math.random());
  * answer he has no move, and the session lets the careful player make it.
  * @param {Network} network @returns {Player} */
 export const strong = network => async (deal, signal) => {
-  const { move } = await advise(asked => network.ratings(asked, { rank: 0, signal }), deal);
+  const { move } = await advise(asked => network.answer(asked, { rank: 0, signal }), deal);
   return move;
 };
 
@@ -27,7 +27,7 @@ const isTout = (/** @type {number} */ move) => move >= TOUT && move < KONTRA;
  * passes, it names the best game that is no Tout. And on every card the engine has the last word. No tip comes from here.
  * @param {Network} network @returns {Player} */
 export const helped = network => async (deal, signal) => {
-  const says = (/** @type {import('./types.ts').Question} */ asked) => ranked(asked => network.ratings(asked, { rank: 0, signal }), asked);
+  const says = async (/** @type {import('./types.ts').Question} */ asked) => (await ranked(asked => network.answer(asked, { rank: 0, signal }), asked)).all;
   const all = await says(deal.question()), [{ move: alone }] = all, after = alone === PLAY && deal.isThin() ? deal.ifYes() : null;
   if (after && RUFE.includes((await says(after))[0].move)) return PASS;
   const before = deal.beforeYes();
