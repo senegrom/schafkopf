@@ -41,11 +41,12 @@ function strengthOf(hand, { kind, suit }) {
   return { trumps: trumps.length, ober: of(4), unter: of(3), saus: plain.filter(card => (card & 7) === 7).length, free: [0, 1, 2, 3].filter(one => one !== own && !plain.some(card => card >> 3 === one)) };
 }
 
+/** What may be answered: where Kontra, Re or a Tout is asked for, a card is no answer. */
+const openIn = choices => (choices.includes(NO) ? choices.filter(move => move >= NO) : choices);
+
 test('the tips there are such as could be given: open moves, shares that make a whole, and the facts of card and hand', () => {
   for (const [name, { state, held }] of tips) {
-    const { view, choices, at } = state, { advice, game, facts, hand } = held.tip, trick = view.trick?.cards ?? [null, null, null, null];
-    // Where Kontra, Re or a Tout is asked for, a card is no answer.
-    const open = choices.includes(NO) ? choices.filter(move => move >= NO) : choices, answers = [[advice, open], ...(game ? [[game, null]] : [])];
+    const { view, choices, at } = state, { advice, game, facts, hand } = held.tip, trick = view.trick?.cards ?? [null, null, null, null], answers = [[advice, openIn(choices)], ...(game ? [[game, null]] : [])];
     assert.equal(held.tip.at, at, name);
     for (const [{ move, shares, by, alone }, moves] of answers) {
       const parts = shares.map(({ part }) => part), all = shares.map(share => share.move);
@@ -75,17 +76,19 @@ test('the tips there are such as could be given: open moves, shares that make a 
 
 /** The question to which a tip in the gallery answers, with what the engine would tell of the others as far as the picture shows it: whatever is not seen may be with
  * any of them; and once somebody else is known to have the called Sau she has fallen, so her suit was led. */
-function askedIn({ view: { hand, trick, last, game, partner } }) {
+function askedIn({ choices, view: { hand, trick, last, game, partner } }) {
   const planes = new Uint8Array(100 * 32), fill = (plane, isIn = () => true) => { for (let card = 0; card < 32; card++) if (isIn(card)) planes[plane * 32 + card] = 255; }, seen = [...hand, ...trick?.cards ?? [], ...last?.cards ?? []];
+  const mask = new Uint8Array(59);
+  for (const move of openIn(choices)) mask[move] = 1;
   const holder = game?.kind !== 'ruf' ? null : hand.includes(game.suit * 8 + 7) ? 0 : partner;
   for (const place of [1, 2, 3]) fill(90 + place, card => !seen.includes(card));
   if (holder !== null) fill(96 + holder);
   if (holder) fill(95);
-  return { planes, mask: new Uint8Array(59) };
+  return { planes, mask };
 }
 test('a tip in the gallery has the reason that the page would give for it, or none', () => {
   for (const [name, { state, held: { tip } }] of tips) assert.deepEqual(reasonFor(state.view, askedIn(state), tip), tip.reason, name);
-  assert.deepEqual([...new Set(tips.flatMap(([, { held: { tip } }]) => tip.reason?.rule ?? []))].toSorted(), ['kontra', 'plain', 'strong', 'weak']);
+  assert.deepEqual([...new Set(tips.flatMap(([, { held: { tip } }]) => tip.reason?.rule ?? []))].toSorted(), ['helps', 'kontra', 'plain', 'strong', 'weak']);
 });
 
 /** What the sheet behind a tip says, a paragraph in each line, and then its shares, with a star at the tip's. */
@@ -95,7 +98,7 @@ function told({ state, held }) {
   return [title, ...says, ...(rows.length ? [rows.map(({ words, part, isTip }) => `${isTip ? '*' : ''}${words} ${percent(part)}`).join(', ')] : [])].map(words => words.replaceAll('\u00a0', ' '));
 }
 test('the sheet behind a tip says what the card does or the word brings, why by a rule of thumb, how strong the hand is, and what was counted out', () => {
-  const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.', PLAIN = 'Warum: Wer nicht spielt, kommt mit Farbe raus, nicht mit Trumpf.';
+  const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.', PLAIN = 'Warum Farbe: Wer nicht spielt, kommt nicht mit Trumpf raus.';
   assert.deepEqual(Object.fromEntries(Object.entries(HELPED.MoreSheet).map(([name, picture]) => [name, told(picture)])), {
     more: ['Tipp: Gras-Unter', 'Sticht, Resi kann noch drüber, 16 Augen.', '*Gras-Unter 57 %, Herz-Zehn 35 %, Schellen-Unter 7 %'],
     'more-leads': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf.', '*Herz-Acht 99 %'],
@@ -118,6 +121,8 @@ test('the sheet behind a tip says what the card does or the word brings, why by 
       '*Eichel-Sau 23 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Zehn 13 %, Schellen-Sau 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Schellen-Zehn 4 %'],
     'longest-why': ['Tipp: Schellen-Sau', 'Höchste Schellen, kann gestochen werden. Schellen wurden noch nicht angespielt.', PLAIN, 'Fast genauso gern: Schellen-Neun.',
       '*Schellen-Sau 26 %, Schellen-Neun 22 %, Eichel-Acht 17 %, Herz-Zehn 11 %, Schellen-Acht 9 %, Eichel-Sieben 7 %, Eichel-Ober 5 %, Gras-Neun 3 %'],
+    'longest-draws': ['Tipp: Gras-Unter', '4 höhere sind noch draußen. Zieht Trumpf.', 'Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen.', 'Fast genauso gern: Herz-Ober.',
+      '*Gras-Unter 48 %, Herz-Ober 44 %, Eichel-Sau 2 %, Schellen-König 2 %, Schellen-Neun 1 %, Eichel-Zehn 1 %, Schellen-Sau 1 %, Schellen-Zehn 1 %'],
   });
 });
 

@@ -1,5 +1,5 @@
 /** A position as one would tell it at the table, for the tests. Cards are written as in RULES.md. `seat` is yours: 1 speaks and leads first, 4 deals. `hand` are the
- * eight cards that you were dealt, `plays` is the seat that plays, and `game` what: E, G or S for the Sau that is called, Wenz, or a Solo. `played` are the cards that
+ * eight cards that you were dealt, `plays` is the seat that plays, and `game` what: E, G or S for the Sau that is called, Wenz, a Solo, or a Tout. `played` are the cards that
  * have fallen since, in their order, and `kontra` and `re` the seats that said so before the first of them. If you are asked for words `asks` says for which: `say`,
  * with the words `said` before you, `name`, or `kontra`. Another `seed` deals the others other cards. */
 import { RULES } from '../../src/lib/settings.js';
@@ -8,7 +8,7 @@ import { Deal } from './engine.js';
 import { chance } from './evening.js';
 
 const PASS = 32, PLAY = 33, KONTRA = 57, WORDS = { weiter: PASS, spiele: PLAY };
-const GAMES = { E: 0, G: 1, S: 2, Wenz: 3, 'E-Solo': 9, 'G-Solo': 10, 'H-Solo': 11, 'S-Solo': 12 };
+const GAMES = { E: 0, G: 1, S: 2, Wenz: 3, 'E-Solo': 9, 'G-Solo': 10, 'H-Solo': 11, 'S-Solo': 12, 'Wenz-Tout': 13, 'G-Solo-Tout': 20 };
 
 /** Whose the cards are that one has seen, by seat from 0: your own, and what has fallen. Whoever takes a trick leads to the next. */
 function seen({ seat, hand, game, played = '' }) {

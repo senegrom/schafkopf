@@ -12,7 +12,7 @@ const most = hand => Math.max(...[0, 1, 2, 3].map(of => trumpsIn(hand, of)));
 
 /** The table as it is, with all hands: by place, what each still holds, and who plays with whom. */
 function tableOf(deal, move) {
-  const view = deal.view(), { cards: dealt, moves } = deal.record(), { trick, trumps, declarer, game } = view, fell = moves.filter(one => one < PASS), leads = fell.filter((_, at) => at % 4 === 0);
+  const view = deal.view(), { cards: dealt, moves } = deal.record(), { trick, trumps, declarer, game } = view, fell = moves.filter(one => one < PASS), leads = fell.filter((_, at) => at % 4 === 0), leadOf = card => leads[fell.indexOf(card) >> 2];
   // The dealer has the last seat.
   const hands = [0, 1, 2, 3].map(place => { const seat = (3 - view.dealer + place + 4) % 4; return dealt.slice(8 * seat, 8 * seat + 8); });
   const sau = game?.kind === 'ruf' ? game.suit * 8 + 7 : null, team = [declarer, hands.findIndex(hand => hand.includes(sau))], isYours = place => team.includes(place) === team.includes(0);
@@ -22,27 +22,40 @@ function tableOf(deal, move) {
     ...view, move, sau, hands, left, isYours, isTrump, beats, best, after, wasLed: of => leads.some(card => !isTrump(card) && suit(card) === of), lies: (trick?.cards ?? []).reduce((sum, card) => sum + (card === null ? 0 : points(card)), 0),
     /** Whether one of these can still take the trick as it lies. */
     canTake: places => places.some(place => left[place].some(card => beats(card, best))),
+    /** Whether anybody else has a trump, and whether all have seen that this place has none: it has laid a plain card on one. */
+    hasOtherTrumps: OTHERS.some(place => left[place].some(isTrump)), isOut: place => hands[place].some(card => fell.includes(card) && !isTrump(card) && isTrump(leadOf(card))),
+    /** Whether one who is against the player can know who has the called Sau: she has shown, he has said Re, or the only other one has said Kontra. */
+    knowsPartner: view.partner !== null || view.said.some(({ place, word }) => word === 'kontra' && place !== 0),
   };
 }
 
 const leadsTrump = ({ trick, isTrump, move }) => !trick && isTrump(move), leadsPlain = ({ trick, isTrump, move }) => !trick && move < PASS && !isTrump(move);
+/** Whether there are plain cards in your hand that somebody else could trump. */
+const isInDanger = ({ left: [hand], isTrump, hasOtherTrumps }) => hasOtherTrumps && hand.some(card => !isTrump(card));
 const isSure = ({ isYours, trick, after, canTake }, isOurs) => trick !== null && isYours(trick.best) === isOurs && !canTake(after.filter(place => isYours(place) !== isOurs));
+/** Whether Augen are worth anything, as they are not in a Tout (R45, R54). */
+const doCount = ({ game }) => !game.tout;
 /** Whether a hand of so few or so small trumps could do nothing but pass. */
 const isWeak = ({ hands: [hand], move }) => move === PASS && hand.filter(isUnter).length < 2 && most(hand) < 6;
 
 /** Each sentence, and what has to be so where it is said. `named` is the game that the KI would name after a yes. */
 const SENTENCES = [
-  [/^Wer spielt, zieht Trumpf\.$/, table => leadsTrump(table) && table.declarer === 0],
-  [/^Wer mitspielt, zieht auch Trumpf\.$/, table => leadsTrump(table) && table.declarer !== 0 && table.isYours(table.declarer)],
+  [/^Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen\.$/, table => leadsTrump(table) && table.declarer === 0 && isInDanger(table)],
+  [/^Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen\.$/, table => leadsTrump(table) && table.declarer !== 0 && table.isYours(table.declarer) && isInDanger(table)],
   [/^Die Gegner haben keinen Trumpf mehr, jetzt kommt Farbe\.$/, table => leadsPlain(table) && table.declarer === 0 && OTHERS.every(place => table.isYours(place) || !table.left[place].some(table.isTrump))],
-  [/^Wer nicht spielt, sucht die Sau\. Dann zeigt sich, wer mitspielt\.$/, table => leadsPlain(table) && !table.isYours(table.declarer) && suit(table.move) === table.game.suit && !table.wasLed(table.game.suit) && OTHERS.some(place => table.left[place].includes(table.sau))],
-  [/^Wer nicht spielt, kommt mit Farbe raus, nicht mit Trumpf\.$/, table => leadsPlain(table) && !table.isYours(table.declarer)],
-  [/^Im Wenz geht über eine Sau nur ein Unter\.$/, table => leadsPlain(table) && table.game.kind === 'wenz' && rank(table.move) === 7 && Array.from({ length: 32 }, (_, card) => card).filter(card => table.beats(card, table.move)).every(isUnter)],
+  [/^Wer nicht spielt, sucht die Sau\.( Dann zeigt sich, wer mitspielt\.)?$/, (table, shows) => leadsPlain(table) && !table.isYours(table.declarer) && suit(table.move) === table.game.suit && !table.wasLed(table.game.suit) && OTHERS.some(place => table.left[place].includes(table.sau))
+    && (shows === undefined) === table.knowsPartner],
+  // With a trump that is not led, though it could draw one, and is not only kept for the last trick.
+  [/^Warum Farbe: Wer nicht spielt, kommt nicht mit Trumpf raus\.$/, table => leadsPlain(table) && !table.isYours(table.declarer) && table.left[0].some(table.isTrump) && table.hasOtherTrumps && table.won.reduce((sum, won) => sum + won) < 6],
+  [/^Im Wenz geht über eine Sau nur ein Unter\.$/, table => leadsPlain(table) && table.game.kind === 'wenz' && rank(table.move) === 7 && Array.from({ length: 32 }, (_, card) => card).filter(card => table.beats(card, table.move)).every(isUnter)
+    && table.hasOtherTrumps && !table.isOut(table.declarer)],
   [/^Den Stich hat (.+), und ihr gehört zusammen\.$/, (table, who) => isSure(table, true) && who === NAMES[table.trick.best] && !table.beats(table.move, table.best)],
-  [/^Der Stich ist euch sicher, also wird geschmiert\.$/, table => isSure(table, true) && points(table.move) >= 10],
-  [/^Der Stich ist den Gegnern sicher, also keine Augen dazu\.$/, table => isSure(table, false) && points(table.move) === 0 && !table.beats(table.move, table.best)],
-  [/^(\d+) Augen liegen schon da, und nach dir kommt keiner mehr\.$/, (table, lie) => Number(lie) === table.lies && table.lies >= 10 && !table.after.length && !table.isYours(table.trick.best) && table.beats(table.move, table.best)],
-  [/^Nach dir kommt keiner mehr, da ist die (.+) sicher daheim\.$/, (table, card) => card === cardName(table.move) && points(table.move) >= 10 && table.trick && !table.after.length && table.beats(table.move, table.best)],
+  [/^Der Stich ist euch sicher, also wird geschmiert\.$/, table => doCount(table) && isSure(table, true) && points(table.move) >= 10],
+  // He is named who is alone against you, and only he.
+  [/^(?:Der Stich ist den Gegnern|Den Stich hat (.+)) sicher, also keine Augen dazu\.$/, (table, who) => doCount(table) && isSure(table, false) && points(table.move) === 0 && !table.beats(table.move, table.best)
+    && who === (OTHERS.filter(place => !table.isYours(place)).length > 1 ? undefined : NAMES[table.trick.best])],
+  [/^(\d+) Augen liegen schon da, und nach dir kommt keiner mehr\.$/, (table, lie) => doCount(table) && Number(lie) === table.lies && table.lies >= 10 && !table.after.length && !table.isYours(table.trick.best) && table.beats(table.move, table.best)],
+  [/^Nach dir kommt keiner mehr, da ist die (.+) sicher daheim\.$/, (table, card) => doCount(table) && card === cardName(table.move) && points(table.move) >= 10 && table.trick && !table.after.length && table.beats(table.move, table.best)],
   [/^Für ein Spiel fehlen dir Trümpfe\.$/, table => isWeak(table) && table.yes.least === 1 && trumpsIn(table.hands[0]) < 4],
   [/^Für ein Spiel fehlen dir hohe Trümpfe\.$/, table => isWeak(table) && table.yes.least === 1 && trumpsIn(table.hands[0]) > 3 && (!table.hands[0].some(isOber) || table.hands[0].filter(card => isOber(card) || isUnter(card)).length < 2)],
   [/^Für einen Wenz fehlen dir Unter, für ein Solo Trümpfe\.$/, table => isWeak(table) && table.yes.least === 4 && table.hands[0].filter(isUnter).length < 2],

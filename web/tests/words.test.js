@@ -140,10 +140,13 @@ test('nothing that is said of a tip judges a move or tells what one should do, n
   for (const said of all) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
 });
 
-test('a reason begins with "Warum:", says "du" to you, and is no more than a line or two', () => {
-  const all = SAID.filter(said => said.startsWith('Warum: ')), said = reason => loose(words.because(reason));
+test('a reason begins with "Warum:", or says that it is one for any trump or any plain card, says "du" to you, and is no more than a line or two', () => {
+  const all = SAID.filter(said => said.startsWith('Warum')), said = reason => loose(words.because(reason));
   assert.ok(all.length > 500);
-  for (const one of all) assert.ok(one.endsWith('.') && one.length < 80 && !/\bSie\b|\bIhnen\b|\bIhr\b/.test(one), one);
+  for (const one of all) assert.ok(/^Warum( Trumpf| Farbe)?: \S.+\.$/.test(one) && one.length < 80 && !/\bSie\b|\bIhnen\b|\bIhr\b/.test(one), one);
+  assert.deepEqual(codes('Rule').filter(rule => !said({ rule }).startsWith('Warum: ')), ['draws', 'helps', 'plain']);
+  assert.deepEqual([0, 2].map(who => said({ rule: 'little', who })), ['Der Stich ist den Gegnern', 'Den Stich hat Sepp'].map(theirs => `Warum: ${theirs} sicher, also keine Augen dazu.`));
+  assert.deepEqual([0, 3].map(who => said({ rule: 'seeks', who })), ['Warum: Wer nicht spielt, sucht die Sau. Dann zeigt sich, wer mitspielt.', 'Warum: Wer nicht spielt, sucht die Sau.']);
   assert.deepEqual([20, 21, 22, 23].map(card => said({ rule: 'fat', card: card - 8 })), ['deine Gras-Ober', 'dein Gras-König', 'deine Gras-Zehn', 'deine Gras-Sau'].map(own => `Warum: Bei der gerufenen Sau ist ${own} gut aufgehoben.`));
   assert.deepEqual([said({ rule: 'short', card: card('E9'), count: 1 }), said({ rule: 'short', card: card('S9'), count: 2 })], ['Warum: Von Eichel hast du nur 1 Karte, da bist du schnell frei.', 'Warum: Von Schellen hast du nur 2 Karten, da bist du schnell frei.']);
   assert.deepEqual([3, 4].map(count => said({ rule: 'weak', count })), ['Warum: Für ein Spiel fehlen dir Trümpfe.', 'Warum: Für ein Spiel fehlen dir hohe Trümpfe.']);
