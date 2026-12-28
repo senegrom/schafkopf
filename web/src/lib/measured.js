@@ -18,12 +18,13 @@ const WORSE = {
     'leaves the trick', // 3.1 ± 0.6
     'runs away', // 2.7 ± 0.9
     'calls', // 2.0 ± 0.8
-    'plays with four', // 0.5 ± 3.5, and in two of four positions 23.9 ± 1.2 and 3.1 ± 1.4
+    'plays with four', // left open, and in two of four positions 23.9 ± 1.2 and 3.1 ± 1.4
+    'calls by the higher card', // left open, and in one of three positions 3.9 ± 0.9
   ],
   // The large one.
   '904600c3960f': [
     'stops drawing', // 22.5 ± 8.1
-    'runs away', // 1.5 ± 1.9, and in two of four positions 2.7 ± 0.7 and 4.3 ± 0.8
+    'runs away', // left open, and in two of four positions 2.7 ± 0.7 and 4.3 ± 0.8
   ],
 };
 
