@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { keptFiles, notePlayed } from '../src/lib/kept-files.js';
+import { keptFiles, notePlayed, stillToCome } from '../src/lib/kept-files.js';
 import { cacheStorage } from './fixtures/cache-storage.js';
 import { clockFor, settled } from './fixtures/clock.js';
 
@@ -111,6 +111,18 @@ test('how much has to come over the line is told once, before anything is fetche
   assert.deepEqual(told.splice(0), [[files[1].bytes - 10, { 'network/runtime.wasm': 1, 'network/network.bin': 1 }]], 'the rest of a file that has begun');
   await load();
   assert.deepEqual(told, [[0, { 'network/runtime.wasm': 1, 'network/network.bin': 2 }]]);
+});
+
+test('whoever is asked first whether he wants the files is told their megabytes, as far as they are not there yet, and nothing is fetched for that', async t => {
+  const heavy = [{ ...files[0], travels: 1.4e6 }, { ...files[1], travels: 5.2e6 }], { count, froms, caches } = browser(t, { cuts: [Infinity, 10] });
+  assert.deepEqual([await stillToCome(heavy, base), await stillToCome([heavy[0]], base), froms, caches.held(CACHE)], [7, 2, [], []], 'more than six is seven');
+  await assert.rejects(keptFiles(heavy, base, () => {}));
+  assert.equal(await stillToCome(heavy, base), Math.ceil(5.2 * (1 - 10 / files[1].bytes)), 'the rest of a file that has begun');
+  await keptFiles(heavy, base, () => {});
+  assert.deepEqual([await stillToCome(heavy, base), count], [0, { 'network/runtime.wasm': 1, 'network/network.bin': 2 }]);
+  // Where the browser keeps nothing all of it comes every time.
+  delete globalThis.caches;
+  assert.equal(await stillToCome(heavy, base), 7);
 });
 
 test('a large file is kept piece by piece while it comes, so that a page that is closed loses little of it', async t => {

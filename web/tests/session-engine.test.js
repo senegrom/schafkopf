@@ -4,7 +4,7 @@ import test from 'node:test';
 import { RULES } from '../src/lib/settings.js';
 import { cards } from './fixtures/cards.js';
 import { clockFor } from './fixtures/clock.js';
-import { Deal } from './fixtures/engine.js';
+import { Deal, Review } from './fixtures/engine.js';
 import { assertReloads, chance, doubles, record, sitDown } from './fixtures/evening.js';
 import { walk } from './fixtures/walk.js';
 
@@ -14,12 +14,13 @@ test('the session plays with the built engine as it does with the made-up deal',
   const seen = {};
   for (let evening = 1; evening <= EVENINGS; evening += 1) {
     const clock = clockFor(t), errors = t.mock.method(console, 'error', () => {});
-    await walk(clock, evening, seen, Deal).catch(error => { throw new Error(`evening ${evening}`, { cause: error }); });
+    await walk(clock, evening, seen, Deal, Review).catch(error => { throw new Error(`evening ${evening}`, { cause: error }); });
     assert.equal(clock.timers, 0, `evening ${evening} leaves nothing behind`);
     assert.ok(errors.mock.calls.every(({ arguments: [error] }) => error.message === 'lost'), 'nothing goes wrong but what the walk has made up');
-    t.mock.restoreAll();
+    t.mock.reset();
   }
-  const rare = ['selbst', 'haette', 'kontra', 're', 'tout', 'full', 'bill', 'thrown', 'conflict', 'reload', 'silence', 'tip there', 'tip followed', 'taken back: choose', 'taken back: conflict'];
+  const rare = ['selbst', 'haette', 'kontra', 're', 'tout', 'full', 'bill', 'thrown', 'conflict', 'reload', 'silence', 'tip there', 'tip followed', 'taken back: choose', 'taken back: conflict',
+    'review', 'review of a deal thrown in', 'review once more', 'another deal', 'like same', 'like other', 'like far', 'left out', 'review taken back: look'];
   assert.deepEqual(rare.filter(what => !seen[what]), [], `the walk has been everywhere: ${JSON.stringify(seen)}`);
 });
 

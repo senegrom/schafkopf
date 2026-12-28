@@ -40,6 +40,15 @@ export async function keptFiles(files, base, onProgress, current = null, toCome 
   return load();
 }
 
+/** How many megabytes of these files still have to come over the line, 0 where all of them are on the device. Nothing is fetched for that.
+ * @param {KeptFile[]} files @param {string} base */
+export async function stillToCome(files, base) {
+  const cache = await open(base);
+  let bytes = 0;
+  for (const file of files) bytes += left(file, await restored(cache, keyOf(file, base), new Uint8Array(file.bytes)));
+  return Math.ceil(bytes / 1e6);
+}
+
 /** Notes beside the files which network has played here last, by its name in network/files.js. The service worker reads it.
  * @param {string} name @param {string} base */
 export async function notePlayed(name, base) {
@@ -52,7 +61,7 @@ async function loadAll(files, base, onProgress, current, toCome) {
   const cache = await open(base), keys = files.map(file => keyOf(file, base)), all = files.reduce((sum, { bytes }) => sum + bytes, 0);
   const contents = files.map(({ bytes }) => new Uint8Array(bytes)), kept = [];
   for (const [index, bytes] of contents.entries()) kept.push(await restored(cache, keys[index], bytes));
-  toCome(files.reduce((sum, { bytes, travels = bytes }, index) => sum + travels * (1 - kept[index] / bytes), 0));
+  toCome(files.reduce((sum, file, index) => sum + left(file, kept[index]), 0));
   let before = 0;
   for (const [index, file] of files.entries()) {
     await complete(contents[index], kept[index], file, base, cache, keys[index], at => onProgress((before + at) / all));
@@ -61,6 +70,9 @@ async function loadAll(files, base, onProgress, current, toCome) {
   if (current) await forget(cache, url => !current.some(file => url.startsWith(keyOf(file, base))));
   return contents;
 }
+
+/** How many bytes the server sends for a file of which so many are kept. @param {KeptFile} file @param {number} kept */
+const left = ({ bytes, travels = bytes }, kept) => travels * (1 - kept / bytes);
 
 /** @param {string} base @returns {Promise<Cache | null>} null where the browser keeps nothing, as in a private window or over http */
 async function open(base) {
