@@ -1,17 +1,18 @@
 /** Plays whole deals in the built game, by touch or on a wide screen with a mouse, in the windows and engines that browser-harness.mjs opens. The game is
  * held at every picture that comes, as it is while nobody sees the page. Each is photographed into test-results/deals and looked over for what is cut,
  * covered or has moved. With AGAIN=yes one of each kind in every deal, and in one deal every picture, has to come again when the page is loaded again, the
- * same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau. At last
- * one deal is played as it moves. The deals are played with one set of cards after another, and in Safari's engine each with another than in Chrome.
+ * same in every point, and once more with the cards that you cannot see dealt otherwise: nothing on the screen may tell who has the called Sau, and no tip
+ * either. At last one deal is played as it moves. The deals are played with one set of cards after another, and in Safari's engine each with another than in
+ * Chrome.
  *   WINDOW=390x664 AGAIN=yes node scripts/deals.mjs [deal ...] */
 import assert from 'node:assert/strict';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { SETS } from '../src/cards/sets.js';
 import { RULES } from '../src/lib/settings.js';
-import { ALL_TRICKS, said as spoken, SAID, SETTINGS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, MORE, said as spoken, SAID, SETTINGS, TIP } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
-import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, WEBKIT, WINDOWS } from './browser-harness.mjs';
+import { atRest, browserChecks, CARDS_THERE, FONT, openWindow, ownPress, until, WEBKIT, WINDOWS } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, TOUT, waitsFor, YES } from './game-page.mjs';
 import { look, lookAtPictures } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -23,7 +24,8 @@ const SILENCE = -1;
 
 // The hands by seat, from the one who speaks first, and your seat among them. You play as the engine's own player would, but for `says`, by what is
 // asked. That player also has the other three seats, and says no Kontra, so in two deals one of them has said it before the page is opened. In the last
-// three deals the `network` has them, and says Kontra and Re by itself. With AGAIN=yes a `whole` deal is loaded again at every picture.
+// three deals the `network` has them, and says Kontra and Re by itself; and in two of these it gives you a tip at each of your turns, as `help` has it.
+// With AGAIN=yes a `whole` deal is loaded again at every picture.
 const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 const DEALS = {
@@ -41,11 +43,11 @@ const DEALS = {
   re: { ...MY_RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA], says: { re: () => KONTRA } },
   tout: { ...MY_SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA], says: { re: () => NO, tout: (_, choices) => choices.find(move => move >= NAME) } },
   // You play with a Sau, and the network says Kontra.
-  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true },
+  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true, help: { tips: 'immer', shares: true } },
   // Sepp plays, the network says Kontra before the first card, and Re once it lies.
   'their-re': { seat: 0, hands: ['GO H10 S7 S10 E10 G10 GA H9', 'EK G7 H8 S9 E8 EA G8 GK', 'E7 EU HU SK G9 HK HA SO', 'E9 S8 SU SA EO GU H7 HO'], network: true },
   // You are bold with a Herz-Solo, and after the Kontra you are asked for a Tout.
-  'their-kontra-solo': { seat: 2, hands: ['G7 G8 HK S10 E7 E10 G9 H9', 'E8 GK HU HA EK EA S7 S9', 'GO H7 SU SK GU H8 H10 SA', 'EO G10 S8 SO E9 EU GA HO'], network: true,
+  'their-kontra-solo': { seat: 2, hands: ['G7 G8 HK S10 E7 E10 G9 H9', 'E8 GK HU HA EK EA S7 S9', 'GO H7 SU SK GU H8 H10 SA', 'EO G10 S8 SO E9 EU GA HO'], network: true, help: { tips: 'immer' },
     says: { say: () => YES, name: () => NAME + 11, tout: () => NO } },
 };
 /** What the game itself shows, one picture after another; the deals together have to bring them all. */
@@ -97,11 +99,13 @@ function prepare({ evening, settings, font, moves }) {
 }
 /** Lets the game go on to its next picture, without waiting for a pause, or until a press brings that one. */
 const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurries), hurries);
+/** Until the tip is there, where one comes: a moment after the picture that it is about, which it belongs to. */
+const isAdvised = page => until(page, tip => { const button = document.querySelector('.ask button'); return !button || button.hasAttribute('aria-disabled') || !button.textContent.trim().startsWith(tip); }, TIP, 20000);
 
 /** One window with one deal in it. */
 async function sitDown(size, name, { moves = false } = {}) {
-  const evening = eveningOf(DEALS[name]), { network = false } = DEALS[name], set = SETS[moves ? 0 : (Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
-  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id, opponent: network ? 'klein' : 'einfach' }, font: FONT, moves };
+  const evening = eveningOf(DEALS[name]), { network = false, help } = DEALS[name], set = SETS[moves ? 0 : (Object.keys(DEALS).indexOf(name) + (WEBKIT ? 1 : 0)) % SETS.length];
+  const given = { evening, settings: { pace: moves ? 'normal' : 'flott', twice: true, cards: set.id, opponent: network ? 'klein' : 'einfach', ...help }, font: FONT, moves };
   const { browser, page, phone, tap } = await openWindow(size, { moves, before: prepare, given }), wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
   page.on('console', message => { if (['warn', 'warning', 'error'].includes(message.type())) wrong.push(message.text()); });
@@ -112,6 +116,7 @@ async function sitDown(size, name, { moves = false } = {}) {
     await page.waitForSelector('main[data-network="ready"]', { timeout: 60000 }).catch(async error => {
       throw new Error(`the network is "${await page.$eval('main', main => main.dataset.network)}" after a minute, and the page has said ${JSON.stringify(wrong)}`, { cause: error });
     });
+    await isAdvised(page);
   };
   await page.goto(site.url);
   await isThere();
@@ -144,6 +149,7 @@ async function hidesDouble(page) {
 /** Photographs what is on the screen and looks it over. The five rows stand where they stood in the first picture. */
 async function photograph(table, kind) {
   const { page, wrong } = table, file = `${table.where}-${String(++table.number).padStart(2, '0')}-${kind}`;
+  await isAdvised(page);
   await atRest(page);
   const rows = await page.evaluate(() => [...document.querySelectorAll('header, .table, main > .line, .hand, footer')].flatMap(row => { const { x, y, width, height } = row.getBoundingClientRect(); return [x, y, width, height]; }));
   table.rows ??= rows;
@@ -154,8 +160,9 @@ async function photograph(table, kind) {
   for (const found of await page.evaluate(lookAtPictures, `data:image/jpeg;base64,${shot.toString('base64')}`)) wrong.push(`${file}: ${found}`);
 }
 
-/** The screen point for point, but for the line that runs down over a question. */
-async function points(page) {
+/** The screen point for point, but for the line that runs down over a question. A mouse goes aside for it, as the button under it is lighter. */
+async function points({ page, phone }) {
+  if (!phone) await page.mouse.move(1, 1);
   await page.evaluate(() => document.documentElement.classList.add('still'));
   await atRest(page);
   const shot = Buffer.from(await page.screenshot({ type: 'png' }));
@@ -167,7 +174,7 @@ async function points(page) {
  * heard has had its time. */
 async function comesAgain(table, evening, how) {
   const { page, wrong, isThere } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
-  const words = await seen(), before = await points(page);
+  const words = await seen(), before = await points(table);
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
   // Safari's engine now and then gives way when a page is loaded a hundred times within minutes, as nobody does who plays: then once more, but not in silence.
@@ -178,9 +185,9 @@ async function comesAgain(table, evening, how) {
     await page.reload();
     await isThere();
   });
-  for (let step = 0; step < 3 && await seen() !== words; step++) await goOn(page);
+  for (let step = 0; step < 3 && await seen() !== words; step++) { await goOn(page); await isAdvised(page); }
   assert.deepEqual((await record(page)).moves, evening.moves, `${file}: ${how} makes no move`);
-  const after = await points(page);
+  const after = await points(table);
   if (after.equals(before)) return;
   wrong.push(`${file}: ${how} brings another picture, ${await seen()} for ${words}`);
   await writeFile(`${out}${file}-before.png`, before);
@@ -249,8 +256,8 @@ async function pressAllGames({ page, press }, show) {
 }
 
 /** Opens on your turn what lies over the table, with a double tap, whose second half must not close it again; and closes it. Then all is as it was. */
-async function lookAround({ page, press, wrong, where }, show) {
-  const before = await points(page);
+async function lookAround(table, show) {
+  const { press, wrong, where } = table, before = await points(table);
   await press(LEFT, 2);
   await show('last');
   await press(LEFT);
@@ -263,7 +270,18 @@ async function lookAround({ page, press, wrong, where }, show) {
   await show('settings-restart');
   await press('.pair button');
   await press('.buttons button');
-  if (!before.equals(await points(page))) wrong.push(`${where}: the table is another after a look around`);
+  if (!before.equals(await points(table))) wrong.push(`${where}: the table is another after a look around`);
+}
+
+/** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. */
+async function lookBehind(table, show) {
+  const { page, press, wrong, where } = table;
+  if (await page.evaluate(() => document.querySelector('.ask button')?.textContent.trim()) !== MORE) return;
+  const before = await points(table);
+  await press('.ask button');
+  await show('more');
+  await press('.buttons button');
+  if (!before.equals(await points(table))) wrong.push(`${where}: the table is another after a look behind the tip`);
 }
 
 /** From the bill over all tricks to the next deal. */
@@ -294,6 +312,7 @@ async function playStill(table) {
       await comesAgain(table, evening, 'loading again');
     }
     if (kind === 'bill') return settle(table, show);
+    await lookBehind(table, show);
     if (kind === 'card' && kinds.has('full') && !kinds.has('last')) await lookAround(table, show);
     if (asked) await answer(table, asked, show);
     else await goOn(page);

@@ -5,15 +5,17 @@
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Sheet from './Sheet.svelte';
-  import { CANCEL, CARDS, DONE, LICENCE, LOAD_UPDATE, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, STRONG, TWICE } from './words.de.js';
+  import { CANCEL, CARDS, DONE, HELP_IS, LICENCE, LOAD_UPDATE, NOT_SAVED, OPPONENT, OPPONENTS, PACE, PACES, RESTART, RESTART_QUESTION, SETTINGS, STRONG } from './words.de.js';
 
-  // Which cards lie on the table, who plays against you, how fast the three play and how a card is played, and what else belongs to the page. Starting
-  // anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new version, `note` why it could
-  // not be loaded, and `network` how it stands with the opponents that are chosen.
-  let { settings, network = { state: 'off', part: 0 }, saved = true, waits = false, note = '', onpace, ontwice, oncards, onopponent, onrestart, onupdate, onclose }:
-    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; ontwice: (on: boolean) => void;
+  // Which cards lie on the table, who plays against you, how fast the three play and whether some help is on, which has a sheet of its own; and what else
+  // belongs to the page. Starting anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new
+  // version, `note` why it could not be loaded, and `network` how it stands with the opponents that are chosen.
+  let { settings, network = { state: 'off', part: 0 }, saved = true, help = false, waits = false, note = '', onpace, onhelp, oncards, onopponent, onrestart, onupdate, onclose }:
+    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; help?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; onhelp: () => void;
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
-  let stands = $derived(network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? STRONG.failed() : settings.opponent === 'gross' ? '' : STRONG.costs(FILES.large.bytes));
+  // Beside simple opponents a network may be there for the tips alone.
+  let theirs = $derived(settings.opponent === 'einfach' ? 'off' : network.state);
+  let stands = $derived(theirs === 'loading' ? STRONG.loading(network.part) : theirs === 'failed' ? STRONG.failed() : settings.opponent === 'gross' ? '' : STRONG.costs(FILES.large.bytes));
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau, in one small picture, as the others of a set come only when it is chosen.
@@ -42,7 +44,7 @@
         <div class="choice">
           {#each Object.keys(OPPONENTS) as Settings['opponent'][] as id (id)}<Button words={OPPONENTS[id]} pressed={settings.opponent === id} onpress={() => onopponent(id)} />{/each}
         </div>
-        <p class="stands">{stands}</p>
+        <p class="stands" data-room={STRONG.failed()}><span>{stands}</span></p>
       </div>
     </section>
     <section>
@@ -52,7 +54,7 @@
           {#each Object.keys(PACES) as Settings['pace'][] as pace (pace)}<Button words={PACES[pace]} pressed={settings.pace === pace} onpress={() => onpace(pace)} />{/each}
         </div>
       </div>
-      <label class="twice"><input type="checkbox" checked={settings.twice} onchange={event => ontwice(event.currentTarget.checked)} /><span>{TWICE}</span></label>
+      <div class="help"><Button words={HELP_IS(help)} opens arrow onpress={onhelp} /></div>
       {#if asking}<p class="question" role="alert">{RESTART_QUESTION}</p>{:else if note}<p class="note" role="alert">{note}</p>{:else if !saved}<p class="note">{NOT_SAVED}</p>{/if}
       <div class="pair">
         {#if asking}
@@ -74,7 +76,6 @@
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   p { margin-bottom: 6px; }
-  .halves { --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231d1a16' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10.5 8 15 16.5 5'/%3E%3C/svg%3E"); }
 
   /* The sets stand side by side, three in a row, with their cards at one height. The chosen one is light, like every button that is on. */
   .sets { --small: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 6px; }
@@ -90,15 +91,15 @@
   .hidden { visibility: hidden; }
 
   /* What can be chosen stands beside its name, or under it where the words are large or the phone is narrow. Below is how it stands with the chosen
-     opponents until they are there, or what the strong ones cost; that line keeps its place while it is empty, so that nothing moves as they come. */
+     opponents until they are there, or what the strong ones cost; it always has room for the longest of its sentences, so that nothing moves as they come. */
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
   .row p { margin: 0; }
   .row > p:first-child { min-width: 3.3em; }
   .choice { flex: 1 1 12em; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-  .stands { flex: 1 0 100%; min-height: 1.35em; font-size: .9375em; line-height: 1.35; }
-  .twice { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-block: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .twice input { flex: none; appearance: none; width: 28px; height: 28px; margin: 0; border: 2px solid var(--words); border-radius: 7px; background: none center / 20px no-repeat; cursor: pointer; }
-  .twice input:checked { border-color: var(--gold-words); background-color: var(--gold-words); background-image: var(--tick); }
+  .stands { flex: 1 0 100%; display: grid; font-size: .9375em; line-height: 1.35; }
+  .stands span, .stands::after { grid-area: 1 / 1; }
+  .stands::after { content: attr(data-room); visibility: hidden; }
+  .help { margin-block: 14px 12px; }
   .question { font-weight: 700; }
   .note { color: var(--gold-words); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -110,17 +111,23 @@
     .sets { --small: 24px; }
     .by { margin-bottom: 6px; }
     .row { margin-bottom: 4px; }
-    .twice { margin-block: 2px; }
+    .help { margin-block: 8px; }
   }
-  @media (max-height: 600px) and (orientation: portrait) {
+  @media (max-height: 640px) and (orientation: portrait) {
     .by { margin-bottom: 4px; font-size: .8125em; line-height: 1.25; }
-    .row { row-gap: 2px; }
-    .twice { min-height: 44px; margin-block: 0; }
-    .sets { --small: 21px; gap: 6px; }
-    .set { padding-block: 5px 4px; }
-    .chosen { padding-block: 4px 3px; }
     /* What these are is seen, and a screen reader says it all the same. */
     #cards { display: none; }
+  }
+  @media (max-height: 600px) and (orientation: portrait) {
+    :global(dialog):has(.halves) { --button-high: 48px; }
+    /* What has to be said takes the place of the title, which a screen reader has all the same. */
+    h2:has(+ .halves :is(.note, .question)) { display: none; }
+    .row { row-gap: 2px; }
+    .stands { font-size: .8125em; line-height: 1.25; }
+    .help { margin-block: 6px; }
+    .sets { --small: 20px; gap: 6px; }
+    .set { padding-block: 5px 4px; }
+    .chosen { padding-block: 4px 3px; }
   }
   /* On its side the cards stand beside the rest. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -131,13 +138,17 @@
     .set { padding-inline: 3px; font-size: min(.9375rem, 2vw); }
     .chosen { padding-inline: 2px; }
     .by { font-size: .8125em; line-height: 1.25; }
-    .twice { margin-block: 4px; }
+    .help { margin-block: 8px; }
     .halves :global(.button) { --button-inner: 2px; }
     .row { gap: 2px 10px; margin-bottom: 2px; }
     .choice { order: 1; flex-basis: 100%; }
-    .stands { flex: 1; min-height: 0; font-size: .8125em; line-height: 1.25; }
+    .stands { flex: 1 1 9em; align-items: center; font-size: .8125em; line-height: 1.25; }
   }
   /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
-  @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
+  @media (max-height: 300px) and (orientation: landscape) {
+    h2 { display: none; }
+    .sets { margin-bottom: 4px; }
+    .by { margin-bottom: 0; }
+  }
   a { display: grid; place-items: center; min-height: var(--button-high); border: 1px solid var(--edge); border-radius: 11px; background: var(--button); color: inherit; font-size: var(--size-button); font-weight: 700; text-decoration: none; }
 </style>

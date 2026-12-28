@@ -11,7 +11,7 @@
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
-  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'restart', 'update', 'next'].map(what => [what, nothing]));
+  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
 </script>
 

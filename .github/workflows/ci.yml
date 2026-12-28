@@ -202,12 +202,16 @@ jobs:
         phone: [Android, iPhone]
         window: [320x568, 390x664, 1280x720, 568x268]
         # What else people hold: a narrow phone, a large one on its side, a
-        # tablet, and a phone on which the page is enlarged by half.
+        # tablet, a phone on which the page is enlarged by half, and the
+        # iPhones between those two, the lowest of them as itself.
         include:
           - { phone: Android, window: 260x443 }
           - { phone: Android, window: 360x640 }
           - { phone: Android, window: 844x340 }
           - { phone: Android, window: 768x1024 }
+          - { phone: iPhone, window: 375x553 }
+          - { phone: Android, window: 375x629 }
+          - { phone: Android, window: 393x659 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

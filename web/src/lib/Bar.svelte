@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { MENU, SAID, STAKE } from './words.de.js';
+  import { HELP, MENU, SAID, STAKE } from './words.de.js';
 
   // What is played, in one sentence. A press on it tells all that was said, once something was (`opens`), and the menu has a dot while a new version of
-  // the page waits. On a phone on its side the bar holds the line too, which else stands over the hand.
-  let { text, stake = '', line = '', dot = false, opens = false, onsaid, onmenu }:
-    { text: string; stake?: string; line?: string; dot?: boolean; opens?: boolean; onsaid: () => void; onmenu: () => void } = $props();
+  // the page waits, and a word under it while some help is on. On a phone on its side the bar holds the line too, which else stands over the hand.
+  let { text, stake = '', line = '', dot = false, help = false, opens = false, onsaid, onmenu }:
+    { text: string; stake?: string; line?: string; dot?: boolean; help?: boolean; opens?: boolean; onsaid: () => void; onmenu: () => void } = $props();
 </script>
 
 <header>
   <button class="said" aria-haspopup={opens ? 'dialog' : undefined} onclick={onsaid}><span class="text">{text}</span>{#if stake}{' '}<strong aria-label={STAKE(stake)}>{stake}</strong>{/if}
     {#if opens}<span class="visually-hidden">, {SAID}</span><svg class="opens" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg>{/if}</button>
   <p>{line}</p>
-  <button class="menu" aria-label={MENU(dot)} onclick={onmenu}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21" /></svg>{#if dot}<i></i>{/if}</button>
+  <button class="menu" class:help aria-label={MENU(dot, help)} onclick={onmenu}><svg viewBox={help ? '0 3 24 18' : '0 0 24 24'} aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21" /></svg>{#if help}<span>{HELP}</span>{/if}{#if dot}<i></i>{/if}</button>
 </header>
 
 <style>
@@ -22,11 +22,16 @@
   .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   strong { color: var(--gold-words); font-weight: 700; }
   p { display: none; }
-  .menu { position: relative; display: grid; place-items: center; }
+  .menu { container-type: inline-size; position: relative; display: grid; place-items: center; }
   svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  /* The word finds room under the strokes in the same button, and they move up for it with their dot. */
+  .help { place-content: center; }
+  .help svg { height: 18px; }
+  .help span { color: var(--gold-words); font-size: min(.75rem, .86 * var(--size-bar), 40cqi); font-weight: 700; line-height: 1.15; }
   /* On a small phone the longest sentence needs a little of the room around the menu. */
   .opens { flex: none; width: 10px; height: 10px; margin-right: -4px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }
+  .help i { top: 2px; }
   @media (min-width: 360px) { .said { padding-left: 12px; } }
   @media (min-width: 761px) and (min-height: 501px) {
     header { height: calc(max(48px, var(--size-bar) * 2.4) + env(safe-area-inset-top, 0px)); }

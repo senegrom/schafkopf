@@ -198,7 +198,7 @@ export const LOAD_UPDATE = PAGE.update;
 
 // Under all that was said: the trumps of the game, what the cards count, and what is needed to win.
 export const TRUMPS = 'Trumpf, von oben';
-export const COUNTS = 'Sau 11, Zehn 10, König 4, Ober 3, Unter 2.';
+export const COUNTS = 'Sau\u00a011, Zehn\u00a010, König\u00a04, Ober\u00a03, Unter\u00a02.';
 /** @param {Game} game */
 export const needs = game => (game.tout ? 'Wer spielt, braucht alle Stiche, den anderen reicht einer.' : 'Wer spielt, braucht 61, die anderen 60. Schneider ab 91 und 90.');
 
@@ -313,7 +313,7 @@ export const MARKS = [
   { mark: 'led', name: '1.', means: 'Damit fing der Stich an.' },
   { mark: 'next', name: 'Goldener Rahmen um einen Namen', means: 'Der ist dran.' },
   { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Tipps sind an.' },
-  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ gegen dich spielt.' },
+  { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ oder „mittel“ gegen dich spielt.' },
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'share', name: percent(.57), means: 'So sicher ist sie sich, keine Gewinnchance. Andere Karten müssen nicht schlechter sein.' },
   { mark: 'sure', name: 'sicher', means: 'Keiner kann mehr drüber, nach allem, was du wissen kannst.' },

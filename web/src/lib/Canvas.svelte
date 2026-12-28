@@ -37,7 +37,8 @@
   });
 </script>
 
-<canvas aria-hidden="true" bind:this={canvas}></canvas>
+<!-- Until it is measured it has no size: a canvas of its own size would reach out of the box, and in Safari a sheet that held it could be scrolled ever after. -->
+<canvas width="0" height="0" aria-hidden="true" bind:this={canvas}></canvas>
 
 <style>
   canvas { position: absolute; inset: 0; margin: auto; }

@@ -142,7 +142,7 @@ test('the hand, the game and the three words that double are told in the words o
 test('what is needed to win is that of the game, and the prices are those of the rules', () => {
   const needs = GAMES.map(game => [game.tout, words.needs(game)]);
   for (const [tout, said] of needs) assert.equal(said, tout ? 'Wer spielt, braucht alle Stiche, den anderen reicht einer.' : 'Wer spielt, braucht 61, die anderen 60. Schneider ab 91 und 90.');
-  assert.equal(words.COUNTS, 'Sau 11, Zehn 10, König 4, Ober 3, Unter 2.');
+  assert.equal(words.COUNTS.replaceAll('\u00a0', ' '), 'Sau 11, Zehn 10, König 4, Ober 3, Unter 2.');
   const { means } = words.MARKS.find(({ mark }) => mark === 'prices');
   assert.ok(means.startsWith(`Rufspiel ${RULES.ruf}, Wenz und Solo ${RULES.solo}. Schneider ${RULES.extra}, Schwarz noch einmal ${RULES.extra}, Laufende je ${RULES.extra}, `), means);
   // What the page does not have yet is explained nowhere.

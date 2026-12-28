@@ -211,6 +211,18 @@ test('a browser that keeps nothing, or has no room for it, still gets the files'
   }
 });
 
+test('where only a part of a file has room, so much is let go of that another version of the game fits, and the next start goes on from what stays', async t => {
+  const MIB = 2 ** 20, large = new Uint8Array(12.5 * MIB).map((_, at) => at * at % 251), file = fileOf('network/large.bin', large), key = keyOf(file);
+  const { caches, froms } = browser(t, { has: { 'network/large.bin': large }, size: MIB / 4, room: 10.5 * MIB });
+  for (const from of [0, 2 * MIB]) {
+    const [whole] = await keptFiles([file], base, () => {});
+    assert.deepEqual([Buffer.compare(whole, large), froms.splice(0)], [0, [from]]);
+    assert.deepEqual(caches.held(CACHE), [key, `${key}/${MIB}`]);
+  }
+  const game = await caches.open('schafkopf-offline-v1:/schafkopf/');
+  await game.put(`${base}game`, new Response(large.subarray(0, 5 * MIB)));
+});
+
 test('a server without the file, and one that falls silent for a minute, are given up', async t => {
   browser(t, { has: {} });
   await assert.rejects(keptFiles(files, base, () => {}), /network\/runtime\.wasm was not loaded: HTTP 404/);

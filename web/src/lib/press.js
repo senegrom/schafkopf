@@ -127,9 +127,9 @@ globalThis.window?.addEventListener?.('click', event => {
 }, true);
 
 /** Whether a press on something that came at `since` may have been meant for what stood there before: it comes close upon both the change and the press
- * before it. Whoever has made up his mind may press at once.
+ * before it. Whoever has made up his mind may press at once, unless what was there is pressed by itself too (`always`).
  * @param {MouseEvent} event @param {number} since */
-export const cameTooSoon = (event, since) => event.timeStamp - since < SETTLING && (gaps.get(event) ?? Infinity) < SETTLING;
+export const cameTooSoon = (event, since, always = false) => event.timeStamp - since < SETTLING && (always || (gaps.get(event) ?? Infinity) < SETTLING);
 
 /** `act` for each press but the second of a double one.
  * @template {MouseEvent} E

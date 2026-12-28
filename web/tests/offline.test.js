@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import vm from 'node:vm';
 import { buildOffline } from '../scripts/offline-build.mjs';
+import { keptFiles } from '../src/lib/kept-files.js';
 import { cacheStorage } from './fixtures/cache-storage.js';
 
 // The service worker as the build writes it, run in Node with a browser's
@@ -51,9 +52,9 @@ async function overTime(clock, work, seconds = 600) {
   assert.ok(outcome, `still running after ${seconds} s`);
   return outcome;
 }
-/** A body that arrives a byte at a time, one every `every` ms of the clock,
+/** A body that arrives `size` bytes at a time, every `every` ms of the clock,
  * and fails, as a real one does, when its request is aborted. */
-function trickle(body, clock, signal, every = 10000) {
+function trickle(body, clock, signal, every = 10000, size = 1) {
   const bytes = new TextEncoder().encode(body);
   let sent = 0;
   return new Response(new ReadableStream({
@@ -61,8 +62,8 @@ function trickle(body, clock, signal, every = 10000) {
     pull(controller) {
       return new Promise(resolve => clock.setTimeout(() => {
         try {
-          controller.enqueue(bytes.slice(sent, ++sent));
-          if (sent === bytes.length) controller.close();
+          controller.enqueue(bytes.slice(sent, sent += size));
+          if (sent >= bytes.length) controller.close();
         } catch { /* Aborted meanwhile. */ }
         resolve();
       }, every));
@@ -273,6 +274,13 @@ test('whoever tried the large network and went back is not sent the next one, an
   for (const key of [networkAddress(A_LARGE_ONE), `${networkAddress(A_LARGE_ONE)}/4`]) await cache.delete(key);
   await full.install();
   assert.deepEqual(Object.fromEntries(full.counts), { 'app.js': 1 });
+  // And whoever plays against the simple ones alone has the note, and is sent none.
+  const simple = worker();
+  await simple.install();
+  await (await simple.caches.open(NETWORK_CACHE)).put(NOTE, new Response('network'));
+  const later = worker({ files, played: networkOf('a better network', 'a better large one'), caches: simple.caches });
+  await later.install(); await later.activate();
+  assert.deepEqual([Object.fromEntries(later.counts), later.caches.held(NETWORK_CACHE)], [{ 'app.js': 1 }, [NOTE]]);
 });
 
 test('a network that does not come, or for which there is no room, stops no update', async () => {
@@ -288,14 +296,36 @@ test('a network that does not come, or for which there is no room, stops no upda
   }
 });
 
-test('a network that takes longer than an install may last holds up no update, and one that comes in time is brought', async () => {
-  for (const [every, brought] of [[10000, 1], [20000, 0]]) {
-    const { old, held } = await playedOn(), clock = testClock(), files = { ...bodies, 'app.js': 'new game' }, better = 'a better network';
-    const next = worker({ files, played: networkOf(better), caches: old.caches, clock, network: (name, init) => (name.startsWith('network/') ? trickle(better, clock, init.signal, every) : new Response(files[name])) });
+test('an install is over before Firefox would end it after a minute, and of a network that takes longer the page fetches only the rest', async t => {
+  const MIB = 2 ** 20, files = { ...bodies, 'app.js': 'new game' }, better = Array.from({ length: 2.5 * MIB / 8 }, (_, at) => String(at).padStart(8)).join('');
+  t.after(() => { delete globalThis.caches; });
+  // It comes in ten parts, and is kept in pieces of four.
+  for (const [every, pieces] of [[3000, ['', `/${MIB}`, `/${2 * MIB}`]], [6000, ['']]]) {
+    const { old, held } = await playedOn(), before = held(), clock = testClock(), version = { files, played: networkOf(better), caches: old.caches };
+    const next = worker({ ...version, clock, network: (name, init) => (name.startsWith('network/') ? trickle(better, clock, init.signal, every, MIB / 4) : new Response(files[name])) });
     assert.deepEqual(await overTime(clock, next.install()), { value: undefined });
-    assert.ok(brought ? clock.now() < 240000 : clock.now() >= 240000 && clock.now() < 245000, `it took ${clock.now()} ms`);
-    assert.deepEqual([await saved(next), held().length], [true, 3 + brought]);
+    assert.ok(clock.now() >= (pieces.length > 1 ? 30000 : 45000) && clock.now() < 50000, `it took ${clock.now()} ms`);
+    // And then it is over, or the page would load the same beside it.
+    await overTime(clock, new Promise(done => { clock.setTimeout(done, 30000); }));
+    assert.deepEqual([await saved(next), held()], [true, [...before, ...pieces.map(from => networkAddress(better) + from)]]);
+    // An install that is begun once more leaves it to the page as well.
+    const again = worker(version), asked = [];
+    await again.install(); await again.activate();
+    assert.equal(again.counts.size, 0);
+    globalThis.caches = old.caches;
+    t.mock.method(globalThis, 'fetch', async (_, { headers }) => {
+      asked.push(headers.Range);
+      return new Response(better.slice(MIB), { status: 206, headers: { 'Content-Range': `bytes ${MIB}-${better.length - 1}/${better.length}` } });
+    });
+    const [whole] = await keptFiles([{ url: 'network/better.bin', bytes: better.length, sha256: sha(better) }], base, () => {});
+    assert.ok(Buffer.from(whole).equals(Buffer.from(better)));
+    assert.deepEqual(asked, pieces.length > 1 ? [] : [`bytes=${MIB}-`]);
   }
+  // Where the game alone takes so long, no network is begun.
+  const { old, held } = await playedOn(), before = held(), clock = testClock();
+  const slow = worker({ files, played: networkOf('a better network'), caches: old.caches, clock, network: (name, init) => trickle(files[name], clock, init.signal) });
+  assert.deepEqual(await overTime(clock, slow.install()), { value: undefined });
+  assert.deepEqual([Object.fromEntries(slow.counts), held()], [{ 'app.js': 1 }, before]);
 });
 
 test('files the browser has let go of are noticed and stored again, and nothing of another app or an unknown address is touched', async () => {

@@ -334,6 +334,8 @@ test('two quick taps that a phone counts as one each are told by their time and 
     for (const press of presses) listen(press);
     assert.deepEqual([[0, 4900], [1, 5000], [2, 6700], [3, 7000], [4, 7599], [5, 8990], [6, 9000]].map(([at, since]) => page.cameTooSoon(presses[at], since)), [false, true, false, true, false, false, true]);
     assert.equal(page.cameTooSoon({ timeStamp: 5 }, 0), false, 'a press that nobody heard of');
+    // Where something was pressed by itself until just now, a single press comes too soon as well, but only for so long.
+    assert.deepEqual([[0, 4900], [0, 4601], [0, 4600], [5, 8990]].map(([at, since]) => page.cameTooSoon(presses[at], since, true)), [true, true, false, true]);
   } finally {
     delete globalThis.window;
   }

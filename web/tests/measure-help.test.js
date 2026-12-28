@@ -58,6 +58,10 @@ test('an imagined deal shows you what the position does, and everybody would hav
       if (hands.size === 20) break;
     }
   }
+  // Where nobody would have said that, the search comes to an end.
+  let found = 0;
+  for await (const all of imagined(at('seeks 1'), async () => 57, chanceFrom(1), 50)) found += all.length;
+  assert.equal(found, 0);
   // The same chance gives the same deals.
   const lot = async seed => { for await (const all of imagined(at('seeks 1'), careful, chanceFrom(seed))) return String(all); };
   assert.equal(await lot(1), await lot(1));

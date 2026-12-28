@@ -1,10 +1,12 @@
-/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons and the width of a sheet are asked about. */
+/** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons and the width of a sheet are asked about.
+ * What is scrolled out of sight is not looked at: a list may scroll everywhere, and a whole sheet in a low window, as on a phone on its side, or in large text. */
 export function look(large) {
   const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501;
   const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
-  const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.className || element.tagName).slice(0, 40)}"`;
+  const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.getAttribute('class') || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
+  const isOut = (element, box) => [[element.closest('.list'), true], [element.closest('.content'), mayScroll]].some(([frame, scrolls]) => frame && scrolls && !within(box, frame.getBoundingClientRect(), .5));
   /** What lies over one of these points of a box, or that nothing does. */
   const coverOf = (element, box, points) => {
     const [hit] = points.map(([x, y]) => document.elementFromPoint(box.left + x * box.width, box.top + y * box.height)).filter(hit => !hit || !element.contains(hit) && !hit.contains(element));
@@ -19,8 +21,7 @@ export function look(large) {
   for (const element of over.querySelectorAll('*')) {
     const { overflowX, overflowY } = getComputedStyle(element);
     if (element instanceof SVGElement || !shown(element)) continue;
-    // Only a sheet in a low window may scroll, as on a phone on its side, and one in large text.
-    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !(element.matches('.content') && mayScroll)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
+    if (element.scrollHeight > element.clientHeight + 1 && /auto|scroll/.test(overflowY) && !element.matches('.list') && !(element.matches('.content') && mayScroll)) wrong.add(`${element.className} scrolls, ${element.scrollHeight} in ${element.clientHeight}`);
     // Down it may scroll, but at its side nothing may be lost, unless the page is enlarged as well.
     const mayBeCut = large && !(element.matches('.content') && innerWidth >= 320);
     if (element.scrollWidth > element.clientWidth + 1 && element.textContent.trim() && overflowX !== 'visible' && !mayBeCut) wrong.add(`${called(element)} is cut, ${element.scrollWidth} in ${element.clientWidth}`);
@@ -29,7 +30,7 @@ export function look(large) {
   for (const button of over.querySelectorAll('button, a[href], label')) {
     if (!shown(button)) continue;
     const box = button.getBoundingClientRect(), card = button.closest('.hand');
-    if (button.closest('.content') && !within(box, button.closest('.content').getBoundingClientRect(), 1)) continue;
+    if (button.closest('.content') && !within(box, button.closest('.content').getBoundingClientRect(), 1) || isOut(button, box)) continue;
     if (!within(box, all, .5)) wrong.add(`the button ${called(button)} leaves the window`);
     const cover = coverOf(button, box, [[.5, .5], [.12, .15], [.88, .15], [.12, .85], [.88, .85]]);
     if (cover) wrong.add(`the button ${called(button)} is ${cover}`);
@@ -37,7 +38,7 @@ export function look(large) {
   }
 
   // A box may not grow over its neighbour.
-  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, .line')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
+  const boxes = [...over.querySelectorAll('.seat, .bubble, .naming, .you, p.line, .ask')].filter(element => shown(element) && element.getClientRects().length).map(element => [element, element.getBoundingClientRect()]);
   for (const [element, box] of boxes) {
     if (!within(box, all, .5)) wrong.add(`${called(element)} leaves the window`);
     for (const [other, its] of boxes) if (element !== other && box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5) wrong.add(`${called(element)} lies on ${called(other)}`);
@@ -45,13 +46,13 @@ export function look(large) {
 
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    const parent = text.parentElement, held = parent.closest('button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
+    const parent = text.parentElement, held = parent.closest('.flag, button, a, .seat, .bubble, .you, .line, header, .sheet') ?? parent;
     const holder = getComputedStyle(held).display === 'contents' ? held.parentElement : held;
     if (!text.textContent.trim() || !shown(parent) || large && !parent.closest('button, a, label')) continue;
-    const range = document.createRange(), content = parent.closest('.content')?.getBoundingClientRect();
+    const range = document.createRange();
     range.selectNodeContents(text);
     for (const box of range.getClientRects()) {
-      if (content && mayScroll && !within(box, content, 1)) continue;
+      if (isOut(parent, box)) continue;
       const words = `"${text.textContent.trim().slice(0, 40)}"`;
       if (!within(box, all, .5)) wrong.add(`${words} leaves the window`);
       if (!within(box, holder.getBoundingClientRect(), .5, 3)) wrong.add(`${words} is wider or higher than what holds it`);
@@ -62,8 +63,8 @@ export function look(large) {
 
   if (!large) for (const card of over.querySelectorAll('.card')) {
     if (!shown(card)) continue;
-    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0, content = card.closest('.content');
-    if (content && mayScroll && !within(box, content.getBoundingClientRect(), 1)) continue;
+    const box = card.getBoundingClientRect(), ring = card.dataset.ring ? 3 : 0;
+    if (isOut(card, box)) continue;
     if (!within({ left: box.left - ring, right: box.right + ring, top: box.top - ring, bottom: box.bottom + ring }, all, .5)) wrong.add(`a card leaves the window at ${box.left.toFixed()} ${box.top.toFixed()}`);
     // The mark on the card that led is its own.
     const cover = coverOf(card.closest('.lying, button, td') ?? card, box, [[.5, .5], [.1, .1], [.9, .1], [.1, .9], [.9, .9]]);
@@ -84,7 +85,7 @@ export async function lookAtPictures(shot) {
   const photograph = surface(image.width, image.height), scale = image.width / innerWidth, LIMIT = shot.startsWith('data:image/jpeg') ? 12 : 3;
   photograph.drawImage(image, 0, 0);
   for (const canvas of over.querySelectorAll('.card canvas')) {
-    const { left, top, right, bottom } = canvas.getBoundingClientRect(), frame = canvas.closest('.content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    const { left, top, right, bottom } = canvas.getBoundingClientRect(), frame = canvas.closest('.list, .content')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     if (right - left < 4 || left < frame.left || right > frame.right || top < frame.top || bottom > frame.bottom) continue;
     const { width, height } = canvas, copy = surface(width, height), veil = canvas.closest('.veiled') ? VEILED : 0, called = canvas.closest('[aria-label]')?.getAttribute('aria-label') ?? `the card at ${left.toFixed()} ${top.toFixed()}`;
     copy.drawImage(canvas, 0, 0);

@@ -1,5 +1,5 @@
-/** The page's clock in the hands of a test: `pass` lets time go by and the timers go off that are due, in their order, and `timers` says how many are
- * set. A promise's turn comes with `settled`. */
+/** The page's clock in the hands of a test: `pass` lets time go by and the timers go off that are due, in their order, and gives back how many did; `timers`
+ * says how many are set. A promise's turn comes with `settled`. */
 export function clockFor(t) {
   let now = 0, last = 0;
   const timers = new Map(), set = every => (act, ms = 0) => {
@@ -16,6 +16,7 @@ export function clockFor(t) {
     get timers() { return timers.size; },
     pass(ms) {
       const end = now + ms;
+      let gone = 0;
       for (;;) {
         const [id, timer] = [...timers].filter(([, { at }]) => at <= end).sort(([, a], [, b]) => a.at - b.at)[0] ?? [];
         if (!timer) break;
@@ -23,8 +24,10 @@ export function clockFor(t) {
         if (timer.every) timer.at += timer.every;
         else timers.delete(id);
         timer.act();
+        gone += 1;
       }
       now = end;
+      return gone;
     },
   };
 }

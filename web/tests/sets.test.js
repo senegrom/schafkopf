@@ -125,7 +125,7 @@ test('the drawn cards stand in until all pictures of the chosen set are there, w
   await Promise.all([loadSet(set), loadSet(set)]);
   assert.deepEqual([asked.length, get(ready), kept()], [4, [set.pictures], all(set)], 'only what was missing');
   assert.deepEqual([...decoded].toSorted(), all(set));
-  assert.match(shown(set), /<canvas/);
+  assert.match(shown(set), /<canvas width="0" height="0"/, 'without a size until it is measured, or it reaches out of its box');
   // Another one takes its place once it is there, and then this one goes.
   const change = loadSet(other);
   assert.deepEqual(get(ready), [set.pictures]);

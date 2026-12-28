@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { HELPED, pictures } from '../gallery/pictures.js';
-import { gameOf } from '../src/lib/screen.js';
-import { cardDoes, usually } from '../src/lib/words.de.js';
+import { gameOf, moreOf } from '../src/lib/screen.js';
+import { percent } from '../src/lib/words.de.js';
 
 // What the gallery shows is made up, and all that draws or checks a picture rests on it.
 const [NO, YES, NAME, KONTRA] = [32, 33, 34, 57], AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], points = card => (card === null ? 0 : AUGEN[card & 7]);
@@ -65,30 +65,58 @@ test('the tips there are such as could be given: open moves, shares that make a 
   assert.ok(tips.length > 20, `${tips.length} tips`);
 });
 
-test('the sheet behind a tip on a card has something to say', () => {
-  const says = name => { const { state: { view }, held: { tip: { advice, facts } } } = HELPED.MoreSheet[name]; return [...cardDoes(facts, advice.move), usually(facts, view.declarer !== 0 && view.partner !== 0)].filter(Boolean).join(' '); };
-  assert.deepEqual(['more', 'more-usual', 'more-nearly', 'longest-more'].map(says), [
-    'Sticht, Resi kann noch drüber, 16 Augen.',
-    '5 höhere sind noch draußen. Zieht Trumpf. Üblich ist: Nichtspieler spielen Farbe.',
-    'Sticht nicht. Gibt am wenigsten her.',
-    'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit. Üblich ist: Man sucht mit einer kleinen Karte.',
-  ]);
+/** What the sheet behind a tip says, a paragraph in each line, and then its shares, with a star at the tip's. */
+function told({ state, held }) {
+  const { title, says, rows } = moreOf(state, held.tip), isAsShown = rows.every(({ move, card }) => card === (move < NO ? move : null));
+  assert.ok(isAsShown, title);
+  return [title, ...says, ...(rows.length ? [rows.map(({ words, part, isTip }) => `${isTip ? '*' : ''}${words} ${percent(part)}`).join(', ')] : [])];
+}
+test('the sheet behind a tip says what the card does or the word brings, how strong the hand is, and why it is no other', () => {
+  const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
+  assert.deepEqual(Object.fromEntries(Object.entries(HELPED.MoreSheet).map(([name, picture]) => [name, told(picture)])), {
+    more: ['Tipp: Gras-Unter', 'Sticht, Resi kann noch drüber, 16 Augen.', '*Gras-Unter 57 %, Herz-Zehn 35 %, Schellen-Unter 7 %'],
+    'more-usual': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf. Üblich ist: Nichtspieler spielen Farbe.', '*Herz-Acht 99 %'],
+    'more-nearly': ['Tipp: Herz-Acht', 'Sticht nicht. Gibt am wenigsten her.', 'Fast genauso gern: Schellen-Unter.', '*Herz-Acht 45 %, Schellen-Unter 40 %, Gras-Unter 14 %'],
+    'more-counted': ['Tipp: Schellen-Unter', 'Sticht nicht. Gibt am wenigsten her.', 'Ausgezählt über mögliche Verteilungen: besser als Gras-Unter.', 'Gras-Unter 61 %, *Schellen-Unter 38 %'],
+    'more-last': ['Tipp: Herz-Acht', 'Sticht nicht. Gibt am wenigsten her.', 'Als Letzter verschenkt man keine Augen: besser als Herz-Zehn.', 'Herz-Zehn 52 %, *Herz-Acht 30 %, Schellen-Unter 12 %, Gras-Unter 6 %'],
+    'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', HAND],
+    'more-pass': ['Tipp: Weiter', 'Für ein Rufspiel zu wenig Trumpf.', 'Dein Blatt: 3 Trümpfe.'],
+    'more-name': ['Tipp: Mit der Gras-Sau', HAND],
+    'more-kontra': ['Tipp: Kontra', 'Verdoppelt alles. Euch reichen weiter 60 Augen.', HAND, '*Kontra 99 %'],
+    'more-re': ['Tipp: Re', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.', HAND.replace(', in', ', 1 Sau, in'), '*Re 71 %, Nein 29 %'],
+    'more-tout': ['Tipp: Tout', 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.', 'Dein Blatt: 7 Trümpfe, davon 4 Ober und 1 Unter, 1 Sau, in Eichel und Gras frei.', '*Tout 71 %, Nein 29 %'],
+    'longest-more': ['Tipp: Schellen-Zehn', 'Sucht die Schellen-Sau, sie muss kommen. Gibt 10 Augen mit. Üblich ist: Man sucht mit einer kleinen Karte.', 'Fast genauso gern: Schellen-König.',
+      '*Schellen-Zehn 24 %, Schellen-König 21 %, Schellen-Neun 17 %, Eichel-Sau 13 %, Eichel-Zehn 11 %, Herz-Ober 6 %, Gras-Unter 5 %, Herz-Zehn 3 %'],
+  });
+});
+
+test('of the same tips another place at the table, another game and another choice make another sheet', () => {
+  /** This picture, with something else in its view or its tip. */
+  const other = (name, { view = {}, ...tip }) => { const { state, held } = HELPED.MoreSheet[name]; return told({ state: { ...state, view: { ...state.view, ...view } }, held: { ...held, tip: { ...held.tip, ...tip } } }); };
+  const without = 'Zieht Trumpf.';
+  for (const view of [{ declarer: 0 }, { partner: 0 }]) assert.ok(other('more-usual', { view })[1].endsWith(without), 'whoever plays, and whoever plays with him, draws trumps');
+  assert.equal(other('more-kontra', { view: { game: { kind: 'wenz', suit: null, tout: true } } })[1], 'Verdoppelt alles. Euch reicht weiter ein Stich.');
+  // To say no brings nothing, and a tip that the engine has put in place of a share below one in a hundred has its row all the same.
+  const { advice } = HELPED.MoreSheet['more-re'].held.tip, { advice: counted } = HELPED.MoreSheet['more-counted'].held.tip;
+  assert.equal(other('more-re', { advice: { ...advice, move: NO, alone: NO } })[1], 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, 1 Sau, in Eichel frei.');
+  const HZ = counted.shares.at(-1).move;
+  assert.equal(other('more-counted', { advice: { ...counted, move: HZ } }).at(-1), 'Gras-Unter 61 %, Schellen-Unter 38 %, *Herz-Zehn 1 %');
 });
 
 /** Each picture as it was drawn before there was any help, in short. Whoever changes a word or a picture on purpose changes its number here. */
 const BEFORE = {
-  dealt: 'e7c71dcf', others: '59485db1', speak: '0e69754b', name: '97a4dba1', 'name-first': '26ac2061', 'name-tout': 'f7cc3831', named: 'dc085f41',
+  dealt: 'e7c71dcf', others: '59485db1', speak: '0e69754b', 'speak-no-call': '7c325056', name: '97a4dba1', 'name-first': '26ac2061', 'name-tout': 'f7cc3831', named: 'dc085f41',
   'named-solo': '8d36a0e6', 'named-wenz': '2e311ed9', first: 'c8af5360', kontra: '7687fe3e', turn: '3d3d12cb', lifted: 'f475fe0c',
   closed: '32b661ab', only: '0970a360', full: '282e32a3', last: 'f85d5ada', bill: '4df32346', 'bill-lost': '9749d2e8', 'bill-tout': '37c5b056',
   'bill-sie': '8c040144', tricks: '4df32346', thrown: '18b04c04', sie: 'dd79bd2f', said: '3d3d12cb', 'said-early': '0e69754b',
-  'said-wenz': '89df83c7', settings: '3d3d12cb', 'settings-update': 'b02efc85', 'settings-unsaved': '3d3d12cb', 'settings-loading': '3d3d12cb',
+  'said-wenz': '89df83c7', settings: '3d3d12cb', 'settings-update': 'b02efc85', 'settings-unsaved': '3d3d12cb', 'settings-large': '3d3d12cb', 'settings-loading': '3d3d12cb',
   'settings-failed': '3d3d12cb', 'settings-simple': '3d3d12cb', elsewhere: '3d3d12cb', failed: '7e81b758', 'longest-say': '39230194',
-  'longest-have': 'a29688a6', 'longest-play': '8469862e', 'longest-bill': 'f50f0f4c', 'longest-said': '7afacc2e',
+  'longest-have': 'a29688a6', 'longest-play': 'a0de8348', 'longest-bill': 'f50f0f4c', 'longest-said': '7afacc2e',
 };
 test('while no help is on, every picture is what it was before there was any', () => {
   const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
-  const names = helped.map(([name]) => name), now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, ...picture } }]) => {
-    assert.deepEqual([help, ask, flags], [false, null, {}], name);
+  const names = helped.map(([name]) => name), now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
+    assert.deepEqual([help, ask, flags, tip], [false, null, {}, ''], name);
     return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
   });
   assert.deepEqual(Object.fromEntries(now), BEFORE);

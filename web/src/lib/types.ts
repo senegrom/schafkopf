@@ -106,16 +106,13 @@ export declare class Deal {
   bill(): Bill | null;
   /** What that place knows, for the network, which divides by 255 itself. */
   question(): Question;
-  /** For a network that wants to play: if that place would be the first, with a hand too thin for a Rufspiel, the question which game it would name;
-   * null for every other hand, and at every other turn. It goes as soon as everybody asks `ifYes`. */
-  doubt(): Question | null;
   /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. `thin`: nobody holds the
-   * game yet, and the hand is too thin for a Rufspiel. The engine is still to get this one and the next two, and then they need no `?`. */
-  ifYes?(): (Question & { thin: boolean }) | null;
+   * game yet, and the hand is too thin for a Rufspiel. */
+  ifYes(): (Question & { thin: boolean }) | null;
   /** What an open card of yours would do, null for any other. */
-  facts?(card: number): Facts | null;
+  facts(card: number): Facts | null;
   /** Your hand in game n. */
-  strength?(game: number): Strength;
+  strength(game: number): Strength;
   /** The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the last to
    * play one that gives the other side less or his own more. */
   counted(move: number): number;
@@ -124,12 +121,13 @@ export declare class Deal {
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
- * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. Where one of these is missing there are
- * no tips, no shares, and no offer yet. */
+ * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. */
 export interface Settings {
   pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
-  tips?: 'aus' | 'wunsch' | 'immer'; shares?: boolean; offered?: number; rules: Rules;
+  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; offered: number; rules: Rules;
 }
+/** Which network, as network/files.js calls the small one and the large one. */
+export type NetworkName = 'network' | 'large';
 /** How it stands with the network that is chosen: `part` of its files has come. `size`: the megabytes that have to come over the line for it, 0 where all of it is on the
  * device, and missing until that is known. */
 export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; size?: number }
@@ -143,7 +141,7 @@ export declare class NetworkClient {
   constructor(onStatus: (status: NetworkStatus) => void, create?: () => Worker);
   readonly status: NetworkStatus;
   /** Loads this network, unless it is there or on its way. Another one is let go first. */
-  start(name: 'network' | 'large'): void;
+  start(name: NetworkName): void;
   /** Lets it go. */
   stop(): void;
   /** Asks at once again for what did not come. */
@@ -154,7 +152,7 @@ export declare class NetworkClient {
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see. */
-export type Seen = Required<Pick<Deal, 'question' | 'ifYes' | 'counted' | 'facts' | 'strength'>>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'counted' | 'facts' | 'strength'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
 export interface Share { move: number; part: number }
 /** What to do, and `by` whom: the network; or the engine, where a hand is too thin for a Rufspiel, or `counted` has given another card. `alone` is what the
@@ -199,12 +197,12 @@ export interface Face {
 }
 export interface CardSet { id: string; name: string; by: string; preview: string | null; pictures: Pictures | null }
 
-/** What the session shows. `window`: the milliseconds left for Kontra; `anew`: dealt again, because the saved deal could not be read; `at`: another number
- * after every move and with every deal, and the same for all pictures between two moves. */
+/** What the session shows. `window`: the milliseconds left for Kontra, and `stands`: something holds that time; `anew`: dealt again, because the saved deal
+ * could not be read; `at`: another number after every move and with every deal, and the same for all pictures between two moves. */
 export interface State {
   stage: 'dealt' | 'say' | 'named' | 'play' | 'full' | 'thrown' | 'sie' | 'bill';
   view: View; choices: number[]; bill: Bill | null;
-  deal: number; totals: number[]; window: number | null; anew: boolean; at?: number;
+  deal: number; totals: number[]; window: number | null; stands: boolean; anew: boolean; at: number;
 }
 
 /** The deal as it is kept. The totals are by place, and those before this deal. `tipped`: a tip was shown in it. */
@@ -224,12 +222,15 @@ export interface Flag { kind: 'tip' | 'share'; words: string; spoken: string }
 /** The button for a tip, then for what stands behind it, and before all that the offer of help: in the lower right corner of the table where the foot asks a
  * question, else on this side of the foot. */
 export interface Ask extends Button { id: 'tip' | 'more' | 'help'; place: 'corner' | 'left' | 'right' }
-/** What is drawn. `seats` begins with you. `help`: some of it is on. `flags` are by move; that of a Tout is for its switch. */
+/** What is drawn. `seats` begins with you. `help`: some of it is on. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes. */
 export interface Picture {
   bar: string; stake: string; line: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
-  help: boolean; ask: Ask | null; flags: Record<number, Flag>;
+  help: boolean; ask: Ask | null; flags: Record<number, Flag>; tip: string;
 }
+/** What stands behind a tip: what is said of it, one paragraph after another, and how sure the KI is of each move, but for those that it hardly thinks of.
+ * `card` is null for a word. */
+export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }

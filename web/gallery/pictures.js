@@ -36,8 +36,8 @@ const AT = 1;
 
 /** One picture from what is special about it. `hand` is yours sorted for a game that is being named; `words` are put over what `show` says, by the
  * parts of a picture, and `seats` over what it says of each place. */
-function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
-  const state = { stage, choices, bill, deal, totals, window, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
+function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
+  const state = { stage, choices, bill, deal, totals, window, stands, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
   const set = { ...SET, ...settings }, all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
@@ -92,8 +92,8 @@ const PLAIN = {
   settings: made({ ...third, held: { sheet: 'settings' } }),
   'settings-update': made({ ...third, held: { sheet: 'settings', waits: true }, note: PAGE.otherWindows }),
   'settings-unsaved': made({ ...third, held: { sheet: 'settings' }, saved: false }),
-  'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'gross' } }),
-  'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { ...SET, opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
+  'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' } }),
+  'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
   'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
@@ -102,7 +102,7 @@ const PLAIN = {
   'longest-say': made({ view: { turn: 0, holder: 1, promised: 9, said: said([1, 'haette', 8], [2, 'selbst', 8], [3, 'game', 1, { ...GRAS, suit: 3 }], [0, 'haette', 8]), yes: { word: 'selbst', class: 8, least: 8 } },
     choices: [NO, YES], held: { waits: true }, words: { line: 'Neu gegeben, der Stand bleibt' }, seats: [{ total: FAR }, { total: FAR, tag: 'spielt mit', won: 8, next: true }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
   'longest-have': made({ view: { turn: 0, holder: 0, promised: 9, yes: { word: 'haette', class: 8, least: 8 } }, choices: [NO, YES], held: { why: { reason: 'sought', suit: 3 } } }),
-  'longest-play': made({ ...third, held: { lifted: c('HO') }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4', line: only('follow', c('S7')), right: { id: 'hint', words: 'Tipp', small: '', faint: false } },
+  'longest-play': made({ ...third, held: { lifted: c('HO') }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4', line: only('follow', c('S7')) },
     seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8, card: c('S10'), led: true, takes: true }, { total: FAR, tag: 'spielt mit', won: 8, led: false, takes: false }, { total: FAR, tag: 'spielt mit', won: 8, card: c('E10') }] }),
   'longest-bill': billed({ declarer: 0, trumps: SOLO, stake: 4, won: [8, 0, 0, 0], game: SCHELLEN_SOLO },
     { side: [0], won: true, points: [120, 0], tricks: [8, 0], parts: [part('game', 50), part('schwarz', 20), part('laufende', 140, 1, 14), part('re', 0, 4)], value: 840, paid: [2520, -840, -840, -840] }, { totals: [-1340, -1340, -1340, -1340] }),
@@ -200,7 +200,7 @@ export const HELPED = {
     'tip-name-ask': tipped(naming, noTip()),
     'tip-name': tipped(naming, tip(BEST, { hand: SIX_TRUMPS })),
     'tip-name-tout': tipped(higher, A_TOUT, { settings: WITH_SHARES }),
-    'tip-kontra': tipped(kontra, SAYS_KONTRA),
+    'tip-kontra': tipped(kontra, SAYS_KONTRA, { stands: true }),
     'tip-kontra-card': tipped(kontraOrCard, tip(ki([KONTRA, 88], [NO, 12]), { hand: SIX_TRUMPS }), { settings: WITH_SHARES }),
     'tip-re': tipped(re, SAYS_NO, { settings: WITH_SHARES }),
     'tip-tout': tipped(tout, SAYS_TOUT),
@@ -228,6 +228,6 @@ export const HELPED = {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),
   },
 };
-const THERE = [];
+const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet'];
 
 export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component])) };

@@ -63,8 +63,17 @@ impl Deal {
         js(&told(self.0.question())?)
     }
 
-    pub fn doubt(&self) -> Result<JsValue, JsError> {
-        js(&self.0.doubt())
+    #[wasm_bindgen(js_name = ifYes)]
+    pub fn if_yes(&self) -> Result<JsValue, JsError> {
+        js(&self.0.if_yes())
+    }
+
+    pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
+        js(&self.0.facts(whole(card)?))
+    }
+
+    pub fn strength(&self, game: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.strength(whole(game)?))?)
     }
 
     pub fn counted(&self, action: f64) -> Result<usize, JsError> {
