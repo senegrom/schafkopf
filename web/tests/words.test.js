@@ -206,20 +206,21 @@ test('the review says what both sides had, what became of the trick, and whose c
 });
 
 test('two cards are set beside each other in short words, each with what the other does not do', () => {
-  const short = (about, more) => loose(words.inShort(facts(about, more), 2).join(', ')), beside = (...both) => words.cardsDo(...both.map(([name, about, more]) => ({ card: card(name), facts: facts(about, more) }))).map(loose);
+  const short = (about, more, of = 'G9') => loose(words.inShort(facts(about, more), card(of), 2).join(', ')), beside = (...both) => words.cardsDo(...both.map(([name, about, more]) => ({ card: card(name), facts: facts(about, more) }))).map(loose);
   assert.deepEqual([['comes', { does: [does('seeks', { suit: 1 })] }], ['comes'], ['safe'], ['higher', { count: 2 }], ['higher', { count: 1 }], ['ruffed', { who: [1] }], ['ruffed', { who: [1, 2] }], ['under', { over: card('HA') }], ['top'], ['takes'], ['open', { who: [1] }], ['open', { who: [1, 2] }], ['misses'], ['ours'], ['oursOpen', { who: [3] }],
     ['oursOpen', { who: [1, 3] }], ['robs'], ['robs', { who: [1] }], ['robs', { who: [1, 3] }], [null]].map(said => short(...said)),
-  ['sucht die Sau', 'die Sau muss kommen', 'kein Gegner kann drüber', '2 höhere draußen', '1 höherer draußen', 'Resi kann stechen', 'Resi und Sepp können stechen', 'Herz-Sau noch draußen', 'noch nicht sicher', 'Stich sicher', 'sticht, Resi kann drüber', 'sticht, noch nicht sicher', 'sticht nicht', 'gehört euch',
-    'gehört euch, Toni kann drüber', 'gehört euch, noch nicht sicher', 'schon euer Stich', 'euer Stich, Resi kann drüber', 'euer Stich, noch nicht sicher', '']);
+  ['sucht die Sau', 'die Sau muss kommen', 'kein Gegner kann drüber', '2 höhere draußen', '1 höherer draußen', 'Resi hat kein Gras', 'Resi und Sepp haben kein Gras', 'Herz-Sau noch draußen', 'noch nicht sicher', 'Stich sicher', 'sticht, Resi kommt noch', 'sticht, noch nicht sicher', 'sticht nicht', 'gehört euch',
+    'gehört euch, Toni kommt noch', 'gehört euch, noch nicht sicher', 'schon euer Stich', 'euer Stich, Resi kommt noch', 'euer Stich, noch nicht sicher', '']);
   assert.deepEqual([does('seeks'), does('draws'), does('runs'), does('smears', { points: 10 }), does('gives', { points: 10 }), does('adds', { points: 10 }), does('lowest'), does('least'), does('frees', { suit: 3 }), does('fresh', { suit: 0 }), does('fresh', { suit: 3 })].map(one => short(null, { does: [one] })),
     ['sucht die Sau', 'zieht Trumpf', 'läuft davon', 'schmiert 10 Augen', 'gibt Sepp 10 Augen', '10 Augen für Sepp', 'die kleinste, die sicher reicht', 'kostet am wenigsten Augen', 'macht dich in Schellen frei', 'Eichel wurde noch nicht angespielt', 'Schellen wurden noch nicht angespielt']);
-  assert.equal(short('misses', { who: [1], does: [does('adds', { points: 11 })] }), 'sticht nicht, 11 Augen dazu, Resi kann noch drüber');
+  assert.deepEqual([[1], [1, 2]].map(who => short('misses', { who, does: [does('adds', { points: 11 })] })), ['sticht nicht, 11 Augen dazu, Resi kommt noch', 'sticht nicht, 11 Augen dazu, Resi und Sepp kommen noch']);
+  assert.deepEqual(['E9', 'H9', 'S9'].map(name => short('ruffed', { who: [3] }, name)), ['Toni hat keine Eichel', 'Toni hat kein Herz', 'Toni hat keine Schellen']);
   // Your Zehn seeks, and the KI would have drawn trumps.
   const ZEHN = ['G10', 'comes', { does: [does('seeks', { suit: 1 }), does('gives', { points: 10 })] }], ACHT = ['H8', 'higher', { count: 5, does: [does('draws')] }];
   assert.deepEqual(beside(ZEHN, ACHT), ['Gras-Zehn: sucht die Sau, gibt 10 Augen mit.', 'Herz-Acht: 5 höhere draußen, zieht Trumpf.']);
   assert.deepEqual(beside(ZEHN), ['Gras-Zehn: sucht die Sau, gibt 10 Augen mit.'], 'yours alone where the KI would have played it too');
-  assert.deepEqual(beside(['HO', 'takes'], ['GU', 'open', { who: [1] }]), ['Herz-Ober: Stich sicher.', 'Gras-Unter: sticht, Resi kann drüber.']);
-  assert.deepEqual(beside(['GU', 'open', { who: [1] }], ['G9', 'oursOpen', { who: [1] }]), ['Gras-Unter: sticht, Resi kann drüber.', 'Gras-Neun: gehört euch, Resi kann drüber.'], 'whoever takes the trick, and whoever leaves it');
+  assert.deepEqual(beside(['HO', 'takes'], ['GU', 'open', { who: [1] }]), ['Herz-Ober: Stich sicher.', 'Gras-Unter: sticht, Resi kommt noch.']);
+  assert.deepEqual(beside(['GU', 'open', { who: [1] }], ['G9', 'oursOpen', { who: [1] }]), ['Gras-Unter: sticht, Resi kommt noch.', 'Gras-Neun: gehört euch, Resi kommt noch.'], 'whoever takes the trick, and whoever leaves it');
   // Only what is not the same of both is said, and only if there is nothing of that, what is.
   assert.deepEqual(beside(['EO', 'higher', { count: 1, does: [does('draws')] }], ACHT), ['Eichel-Ober: 1 höherer draußen.', 'Herz-Acht: 5 höhere draußen.']);
   assert.deepEqual([beside(['S10', 'ours', { does: [does('smears', { points: 10 })] }], ['S7', 'ours']), beside(['S7', 'ours'], ['S10', 'ours', { does: [does('smears', { points: 10 })] }])],

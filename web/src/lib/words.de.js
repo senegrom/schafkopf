@@ -244,17 +244,19 @@ export const tipHeard = (move, part = null) => `${tipFor(move)}${part === null ?
 // What stands behind a tip.
 /** A number that stays with its word on one line. @param {number} count @param {string} word */
 const some = (count, word) => `${count}\u00a0${word}`;
+/** Of a suit that somebody has no more. @param {Facts['who']} who @param {number} suit */
+const lack = (who, suit) => `${names(who)} ${who.length < 2 ? 'hat' : 'haben'} ${['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][suit]}`;
 /** @param {Facts['who']} who */
 const canBeAbove = who => `${names(who)} ${who.length < 2 ? 'kann' : 'können'} noch drüber`;
 /** How the trick would stand with this card. Your own partner may always go over it, and takes nothing from you.
  * @param {Facts} facts @param {number} suit of the card */
 const stands = ({ about, who, count, over, there }, suit) => {
-  const isOne = who.length < 2, above = canBeAbove(who);
+  const above = canBeAbove(who);
   return about && {
     comes: `Die ${sau(suit)} muss kommen.`,
     safe: 'Kein Gegner kann drüber.',
     higher: count === 1 ? '1 höherer ist noch draußen.' : `${count} höhere sind noch draußen.`,
-    ruffed: `${names(who)} ${isOne ? 'hat' : 'haben'} ${['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][suit]} mehr.`,
+    ruffed: `${lack(who, suit)} mehr.`,
     under: `Die ${cardName(over ?? 0)} ist noch draußen.`,
     top: `${['Höchste Eichel', 'Höchstes Gras', 'Höchstes Herz', 'Höchste Schellen'][suit]}, kann gestochen werden.`,
     takes: `Sticht sicher, ${some(there, POINTS)}.`,
@@ -363,17 +365,18 @@ export const KI_FLAG = 'KI';
 /** "KI, 57 Prozent" @param {number | null} part */
 export const kiSpoken = (part = null) => `${KI_FLAG}${part === null ? '' : `, ${percentSpoken(part)}`}`;
 
-/** The same as `cardDoes` in short words, for behind the name of a card: "sucht die Sau", "gibt 10 Augen mit".
- * @param {Facts} facts @param {number | null} holder the place that has the trick before it, if there is one */
-export const inShort = ({ about, who, count, over, does }, holder = null) => {
+/** The same as `cardDoes` in short words, for behind the name of a card: "sucht die Sau", "gibt 10 Augen mit". All hands lie open above it. So of somebody who could have
+ * done something, for all that you knew, it says only what is so: that he is still to come, or has none of a suit.
+ * @param {Facts} facts @param {number} card @param {number | null} holder the place that has the trick before it, if there is one */
+export const inShort = ({ about, who, count, over, does }, card, holder = null) => {
   const seeks = does.some(({ what }) => what === 'seeks'), other = does.find(({ what }) => what !== 'seeks' && !(what === 'fresh' && about === 'comes'));
-  const isOne = who.length < 2, open = isOne ? `${names(who)} kann drüber` : 'noch nicht sicher';
+  const later = `${names(who)} ${who.length < 2 ? 'kommt' : 'kommen'} noch`, open = who.length < 2 ? later : 'noch nicht sicher';
   /** @type {Record<import('./types.ts').About, string>} */
   const stand = {
-    comes: 'die Sau muss kommen', safe: 'kein Gegner kann drüber', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`, ruffed: `${names(who)} ${isOne ? 'kann' : 'können'} stechen`,
+    comes: 'die Sau muss kommen', safe: 'kein Gegner kann drüber', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`, ruffed: lack(who, card >> 3),
     under: `${cardName(over ?? 0)} noch draußen`, top: 'noch nicht sicher', takes: 'Stich sicher', open: `sticht, ${open}`, misses: 'sticht nicht', ours: 'gehört euch', oursOpen: `gehört euch, ${open}`, robs: who.length ? `euer Stich, ${open}` : 'schon euer Stich',
   };
-  const short = other ? also(other, seeks, who, holder).slice(0, -1) : '';
+  const short = !other ? '' : other.what === 'adds' && who.length ? `${some(other.points, POINTS)} dazu, ${later}` : also(other, seeks, who, holder).slice(0, -1);
   // Of these sentences one begins with a suit, which has its capital anywhere.
   return [seeks ? 'sucht die Sau' : about ? stand[about] : '', other?.what === 'fresh' ? short : short.charAt(0).toLowerCase() + short.slice(1)].filter(Boolean);
 };
@@ -381,7 +384,7 @@ export const inShort = ({ about, who, count, over, does }, holder = null) => {
  * would have played the same, or says nothing.
  * @param {{ card: number, facts: Facts }} own @param {{ card: number, facts: Facts } | null} other @param {number | null} holder @returns {string[]} */
 export const cardsDo = (own, other = null, holder = null) => {
-  const [mine, its] = [own, other].map(one => (one ? inShort(one.facts, holder) : [])), isAlike = mine.length === its.length && mine.every(what => its.includes(what));
+  const [mine, its] = [own, other].map(one => (one ? inShort(one.facts, one.card, holder) : [])), isAlike = mine.length === its.length && mine.every(what => its.includes(what));
   if (isAlike) return mine.length ? [`Beide: ${mine.join(', ')}.`] : [];
   const says = (/** @type {number} */ card, /** @type {string[]} */ what) => (what.length ? [`${cardName(card)}: ${what.join(', ')}.`] : []);
   return [...says(own.card, mine.filter(what => !its.includes(what))), ...(other ? says(other.card, its.filter(what => !mine.includes(what))) : [])];

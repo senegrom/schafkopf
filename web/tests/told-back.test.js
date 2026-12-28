@@ -31,21 +31,21 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
   const isInDanger = top => later.some(place => !ours(place) && answers(place).some(other => isAbove(other, top) && (isTrump(other) || group(other) === group(led))));
   const held = others.flatMap(place => hands[place]), wasLed = one => earlier.some(({ cards, led }) => group(cards[led]) === one), isWorth = n => points(card) === Number(n), names = all => all.split(/, | und /).map(placeOf);
   const comes = () => trick === null && group(card) === group(sau ?? -1) && held.includes(sau) && !wasLed(group(sau)) && (card !== after.cards[0] || after.cards.includes(sau));
-  const over_ = `(?:(${ALL}) kann drüber|noch nicht sicher)`, areLater = all => names(all).every(place => later.includes(place));
+  const open_ = `(?:(${ALL}) kommt noch|noch nicht sicher)`, areLater = all => names(all).every(place => later.includes(place)), NONE = ['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'];
   // Whoever you know to be with you takes nothing from you.
-  const stillAbove = all => !all || areLater(all) && !names(all).some(place => ours(place) && [view.partner, view.declarer].includes(place));
+  const isOpen = all => later.length > 0 && (!all || areLater(all) && !names(all).some(place => ours(place) && [view.partner, view.declarer].includes(place)));
   return [
     ['sucht die Sau', () => comes() && view.declarer !== 0], ['die Sau muss kommen', () => comes() && view.declarer === 0],
     ['kein Gegner kann drüber', () => trick === null && !isInDanger(card)],
     ['(\\d+) höherer? draußen', n => trick === null && isTrump(card) && held.filter(other => isTrump(other) && isAbove(other, card)).length === Number(n)],
-    [`(${ALL}) (?:kann|können) stechen`, all => trick === null && names(all).every(place => !hands[place].some(other => group(other) === group(card)))],
+    [`(${ALL}) (?:hat|haben) (${NONE.join('|')})`, (all, none) => trick === null && none === NONE[group(card)] && names(all).every(place => !hands[place].some(other => group(other) === group(card)))],
     [`(${CARD}) noch draußen`, name => trick === null && held.includes(byName(name)) && group(byName(name)) === group(card) && isAbove(byName(name), card)],
     ['Stich sicher', () => trick !== null && isTaken && !isInDanger(card)],
-    [`sticht, ${over_}`, all => trick !== null && isTaken && stillAbove(all)],
+    [`sticht, ${open_}`, all => trick !== null && isTaken && isOpen(all)],
     ['sticht nicht', () => trick !== null && !isTaken],
-    [`gehört euch, ${over_}`, all => trick !== null && ours(trick.best) && !isTaken && stillAbove(all)],
+    [`gehört euch, ${open_}`, all => trick !== null && ours(trick.best) && !isTaken && isOpen(all)],
     ['gehört euch', () => trick !== null && ours(trick.best) && !isTaken && !isInDanger(best)],
-    [`euer Stich, ${over_}`, all => trick !== null && ours(trick.best) && isTaken && stillAbove(all)],
+    [`euer Stich, ${open_}`, all => trick !== null && ours(trick.best) && isTaken && isOpen(all)],
     ['schon euer Stich', () => trick !== null && ours(trick.best) && isTaken && !isInDanger(card)],
     // The highest that is left of a plain suit: only a trump is above it.
     ['noch nicht sicher', () => trick === null && !isTrump(card) && !held.some(other => group(other) === group(card) && isAbove(other, card))],
@@ -54,7 +54,7 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
     ['schmiert (\\d+) Augen', n => trick !== null && ours(trick.best) && isWorth(n)],
     ['gibt (\\d+) Augen mit', n => comes() && isWorth(n)],
     [`gibt (${WHO}) (\\d+) Augen`, (who, n) => trick?.best === placeOf(who) && !ours(placeOf(who)) && !isTaken && isWorth(n)],
-    [`(\\d+) Augen dazu, (${ALL}) (?:kann|können) noch drüber`, (n, all) => trick !== null && !isTaken && isWorth(n) && areLater(all)],
+    [`(\\d+) Augen dazu, (${ALL}) (?:kommt|kommen) noch`, (n, all) => trick !== null && !isTaken && isWorth(n) && areLater(all)],
     [`(\\d+) Augen für (${WHO})`, (n, who) => trick?.best === placeOf(who) && !isTaken && isWorth(n)],
     ['die kleinste, die sicher reicht', () => trick !== null && isTaken && !isInDanger(card) && open.some(other => isAbove(other, card))],
     ['kostet am wenigsten Augen', () => trick !== null && open.every(other => points(other) >= points(card)) && open.some(other => points(other) > points(card))],
