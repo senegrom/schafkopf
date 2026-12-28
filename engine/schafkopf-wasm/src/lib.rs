@@ -1,5 +1,6 @@
-//! The engine in the browser. One object is one deal, or the review of one that is over, and `web/src/lib/types.ts` says what each function takes and
-//! gives. Whatever comes from the page is tested before the engine sees it: the engine asserts, and a panic leaves the module useless.
+//! The engine in the browser. One object is one deal, or the review of one that is over, or a deal with real cards, and `web/src/lib/types.ts` says what
+//! each function takes and gives. Whatever comes from the page is tested before the engine sees it: the engine asserts, and a panic leaves the module
+//! useless.
 
 mod deal;
 mod real;

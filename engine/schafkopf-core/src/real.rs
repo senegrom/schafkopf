@@ -9,8 +9,8 @@ use crate::rules::*;
 /// A Sie is laid open right after the deal (R25). It is no move of the engine, and so has a number of its own.
 pub const SIE: usize = ACTIONS;
 
-/// What is entered: who it was, and his move. Kontra and Re are asked of all four at once, and that is one entry: the yes of whoever says it, before whom all
-/// have said no who are asked before him (R43), or the no of nobody, which is that of all four.
+/// What is entered: who it was, and his move. Kontra and Re are asked of all four at once, and that is one entry: the yes of whoever says it, with whom all have
+/// said no who are asked before him (R43); or the no of nobody, which is that of all four.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Entry {
     pub seat: Option<usize>,
@@ -22,8 +22,9 @@ pub struct Entry {
 pub enum Refused {
     /// Somebody else has the turn, or something else is asked.
     Turn,
-    /// The one with the phone holds this card himself. Or he is to have played it, and it is none of his.
+    /// Somebody else is to have played it, and the one with the phone holds it himself.
     Yours,
+    /// He is to have played it himself, and it is none of his.
     Theirs,
     /// It has been played already.
     Fallen,
@@ -47,7 +48,7 @@ pub struct Real {
 }
 
 impl Real {
-    /// Before the first word. With Klopfen the first of the two packets holds the four cards that he sees before he is asked.
+    /// Nothing has been said yet. With Klopfen the first of the two packets has the four cards that he sees before he is asked.
     pub fn begin(rules: Rules, seat: usize, packets: [u32; 2]) -> Real {
         let (own, told) = (Own { rules, seat, packets }, Told::default());
         let game = own.imagined(&told, Wish::default()).expect("before the first word the cards can lie in many ways");
