@@ -29,7 +29,7 @@ import { RULES } from './settings.js';
 
 // The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", from 34 on the games, and Kontra or Re.
 const NO = 32, NAME = 34, KONTRA = 57;
-/** Another move is far off if the KI gives it less than the one, and its own at least the other, and has decided itself. */
+/** Another move is far off if the KI gives it less than the one, and its own at least the other: so much it never gave a card that was counted out in place of its first. */
 const FAR = .05, CLEAR = .6;
 /** Of a "Weiter" or "Nein" of which the KI is as sure as this there is nothing to be said. */
 const CERTAIN = .99;
@@ -305,7 +305,7 @@ const partOf = (shares, move) => shares.find(share => share.move === move)?.part
 
 /** Your move beside what a tip would have said. @param {number} move @param {Partial<import('./types.ts').Tip>} tip @returns {Said} */
 function saidOf(move, { advice, game = null }) {
-  const { move: its, shares, by } = /** @type {Advice} */ (advice), isFar = by === 'ki' && partOf(shares, move) < FAR && partOf(shares, its) >= CLEAR;
+  const { move: its, shares } = /** @type {Advice} */ (advice), isFar = partOf(shares, move) < FAR && partOf(shares, its) >= CLEAR;
   return { like: move === its ? 'same' : isFar ? 'far' : 'other', advice: advice ?? null, game };
 }
 

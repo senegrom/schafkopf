@@ -356,7 +356,7 @@ test('closing it ends every question at once, also one that somebody answers all
     assert.deepEqual([page.told.length, page.questions], [length + 1, questions], 'nothing more is asked or told');
     reviewer.open(TWELVE.kept);
     assert.deepEqual([marks(page), page.now.steps.map(({ counting }) => counting)], [['-same', 'same', 'same', ...Array(6).fill('null')], [false, false, true, true, true, true, true, true, false]]);
-    assert.deepEqual([page.now.steps[0].asking, page.asked.at(-1), page.counted.at(-1)], [false, 3, 7]);
+    assert.deepEqual([page.now.steps[0].asking, page.asked.at(-1), page.counted.at(-1), page.needs], [false, 3, 7, 2], 'for the rest the KI is needed again');
     reviewer.close();
   }
 });

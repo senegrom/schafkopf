@@ -170,9 +170,9 @@ test('nothing is marked on a page that nobody sees, nor for the small network, n
   small.networks.stop();
 });
 
-/** A browser that has these networks on the device, with the runtime, in one piece each; of a file that is only named it has the first byte. */
-function device(t, { has = [], begun = [] } = {}) {
-  const lengths = new Map([...has.length ? ['runtime'] : [], ...has].map(name => [`${base}__network__/${FILES[name].sha256}`, FILES[name].bytes])), notes = new Map(), asked = [];
+/** A browser that has these networks on the device, with the runtime unless there is `none`, in one piece each; of those that have `begun` to come it has the first byte. */
+function device(t, { has = [], begun = [], none = false } = {}) {
+  const lengths = new Map([...has.length && !none ? ['runtime'] : [], ...has].map(name => [`${base}__network__/${FILES[name].sha256}`, FILES[name].bytes])), notes = new Map(), asked = [];
   for (const name of begun) lengths.set(`${base}__network__/${FILES[name].sha256}`, 1);
   globalThis.caches = { open: async () => ({
     match: async key => { asked.push(key); return lengths.has(key) ? { blob: async () => ({ size: lengths.get(key) }) } : notes.get(key)?.clone(); },
@@ -211,7 +211,7 @@ test('for a deal that is looked back at the large network comes by itself where 
     t.mock.restoreAll();
   }
   // What has begun to come is not there, nor is it without its runtime.
-  for (const how of [{ begun: ['runtime', 'large'] }, { has: ['network'], begun: ['large'] }, { begun: ['large'] }]) {
+  for (const how of [{ begun: ['runtime', 'large'] }, { has: ['network'], begun: ['large'] }, { has: ['large'], none: true }]) {
     device(t, how);
     const it = await open(t);
     await it.lookBack();
@@ -281,6 +281,14 @@ test('the table goes first here too, a deal that is closed before anything is kn
   assert.deepEqual([it.alive, it.networks.review.part], [['large', 'network'], .5]);
   await it.lookBack(false);
   it.networks.bring();
+  // Nor does it begin after the small one for a deal that is closed by then.
+  const slow = await open(t, { plans: { network: [ON_ITS_WAY] } });
+  await slow.lookBack();
+  await slow.lookBack(false);
+  slow.worker('network').say({ ready: true });
+  await settled();
+  assert.deepEqual(slow.alive, ['network']);
+  slow.networks.stop();
   for (const end of [() => it.networks.lookBack(false), () => it.networks.stop()]) {
     it.networks.lookBack(true);
     end();

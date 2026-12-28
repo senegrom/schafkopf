@@ -122,6 +122,14 @@ test('whether files are on the device is told without fetching anything: all of 
   await keptFiles(files, base, () => {});
   const before = { ...count };
   assert.deepEqual([await areKept(files, base), count], [true, before]);
+  // Nor is one of which the last bit is missing, or a piece is empty.
+  const cache = await caches.open(CACHE), key = keyOf(files[0]);
+  for (const length of [files[0].bytes - 1, 0]) {
+    for (const { url } of await cache.keys()) if (url.startsWith(key)) await cache.delete(url);
+    await cache.put(key, new Response(new Uint8Array(length)));
+    assert.equal(await areKept([files[0]], base), false, `${length} bytes of ${files[0].bytes}`);
+  }
+  await keptFiles(files, base, () => {});
   // Another version of a file is not there because the last one is.
   assert.equal(await areKept([files[0], { ...files[1], sha256: '0'.repeat(64) }], base), false);
   // Where the browser keeps nothing all of it comes every time.
