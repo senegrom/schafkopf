@@ -174,9 +174,9 @@ export declare class Review {
  * once: that is one entry, the 57 of whoever says it, or the 32 of nobody. */
 export interface Entry { place: Place | null; move: number }
 /** Which entry cannot have been, by its number from 0 on and by its place, and why. `turn`: somebody else has the turn, or something else is asked. `yours`: you have
- * that card yourself, and `theirs`: you are to have played it, and it is none of yours. `fallen`: it has been played already. `shown`: he had nothing of `suit`, or no
- * trump if that is null, when it was led. `kept`: he did not bring the called Sau when she was sought. The reasons of `Why`: what one knows of his cards closes it to
- * him. `never`: with all that was said and played before it cannot have been. */
+ * that card yourself; and `theirs`: you are to have played it, and it is none of yours. `fallen`: it has been played already. `shown`: he had nothing of `suit` when it
+ * was led, or no trump, if that is null. `kept`: he did not bring the called Sau when she was sought. The reasons of `Why`: by what one knows of his cards the rules
+ * close it to him, and `own` is the called Sau with whoever has called her. `never`: with all that was said and played before it cannot have been. */
 export interface Refused {
   at: number; place: Place | null; reason: Why['reason'] | 'turn' | 'yours' | 'theirs' | 'fallen' | 'shown' | 'kept' | 'never'; suit: number | null;
 }
@@ -187,10 +187,11 @@ export declare class Real {
   private constructor();
   /** `seat` is as in `Deal.fresh`. With Klopfen the four cards that you see before it come first in your hand. */
   static begin(rules: Rules, seat: number, hand: number[]): Real;
-  /** Begun anew with as many of the entries as you like, from the first one on. If one of them cannot have been, that is thrown as an Error. */
+  /** Begun anew with as many of the entries as you like, from the first one on; or with another hand, if a card of your own was entered wrongly. If one of them cannot
+   * have been, that is thrown as an Error; `play` would say why. */
   static restore(rules: Rules, seat: number, hand: number[], entries: Entry[]): Real;
   entries(): Entry[];
-  /** All that can come next for what you can know, and each of them is taken: first what can be said, then the cards, trumps first. If it is a single one, nobody has
+  /** All that can come next, as far as you can know, and each of them is taken: first what can be said, then the cards, trumps first. If it is a single one, nobody has
    * to be asked. [] at the end. */
   open(): Entry[];
   /** Enters it; or says why it cannot have been, and then nothing has changed. */
@@ -198,9 +199,9 @@ export declare class Real {
   /** Puts this entry in the place of number `at`. If its card has been entered elsewhere too, the two change places. All the rest stays if it can still have been
    * so; if not, nothing changes, and you are told the first entry that cannot. */
   exchange(at: number, entry: Entry): Refused | null;
-  /** By place the cards that he can still have, trumps first. */
+  /** By place the cards that he can still have, trumps first; `open` has only those of them that he can play now. */
   may(): number[][];
-  /** The whole deal, as `Deal.restore` takes it, once all 32 cards have been seen or can be concluded; else null. */
+  /** The whole deal, as `Deal.restore` takes it, once all 32 cards have been seen or can be concluded; else null, and so for good after a Sie or if it was thrown in. */
   record(): { cards: number[]; moves: number[] } | null;
   free(): void;
 }
