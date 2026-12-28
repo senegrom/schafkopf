@@ -320,7 +320,8 @@ try {
     assert.equal(await page.$eval('header strong', stake => stake.textContent), times(2));
     assert.deepEqual([table.state.kontra.place, table.state.view.stake], [who.place, 2]);
     await wait(3200);
-    while (table.state.canGoBack) { await tap(page, 'footer > div:first-child button'); table.back(); await follows(page, 'back'); }
+    // Two presses close upon each other on one button are one, here as everywhere.
+    while (table.state.canGoBack) { await settle(); await tap(page, 'footer > div:first-child button'); table.back(); await follows(page, 'back'); }
     assert.deepEqual([table.state.hand, page.wrong], [[], []]);
   });
   async function openChange(page) {
