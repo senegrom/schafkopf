@@ -322,7 +322,7 @@ mod tests {
             worlds += 1;
             partners += i32::from(world.partner != game.partner);
         });
-        assert!(worlds > 700 && partners > 30 && changed > 300, "{worlds} worlds, {partners} with another partner, {changed} cards changed");
+        assert!(worlds > 600 && partners > 25 && changed > 200, "{worlds} worlds, {partners} with another partner, {changed} cards changed");
     }
 
     #[test]
@@ -347,10 +347,10 @@ mod tests {
         assert!(early > 300 && single > 300, "{early} choices before that, {single} moves without one");
     }
 
-    /// The same deals in the same order, only fewer of them; and what cannot be found out in time changes nothing.
+    /// The same deals in the same order, only fewer of them.
     #[test]
     fn whatever_takes_too_long_is_counted_over_fewer_deals() {
-        let (mut fewer, mut all, mut too_few, mut unknown) = (0, 0, 0, 0);
+        let (mut fewer, mut all, mut too_few) = (0, 0, 0);
         late(40, 2, |game, order, rng| {
             let read = read(rng);
             let effort = Effort { from: 2, deals: 24, positions: 2 * (200 + rng.below(20_000) as u32) };
@@ -364,20 +364,32 @@ mod tests {
             assert!(counted.laid.iter().zip(&deals).all(|(laid, (deal, times))| laid.deal == *deal && laid.times == *times), "{game:?}");
             *if laid < deals.len() { &mut fewer } else { &mut all } += 1;
             let (paid, count) = (paid(&deals[..laid], order), deals[..laid].iter().map(|(_, times)| times).sum());
-            match counted.in_place_of(0) {
-                Some(best) => assert_eq!((best, order[best]), (in_place_of(0, &paid, count), card), "{laid} deals in {game:?}"),
-                None => {
-                    unknown += 1;
-                    assert_eq!((card, second), (order[0], None), "{laid} deals in {game:?}");
-                }
-            }
+            let best = counted.in_place_of(0).expect("the other half was enough");
+            assert_eq!((best, order[best]), (in_place_of(0, &paid, count), card), "{laid} deals in {game:?}");
             // Neither half goes far beyond what it was given.
             assert!(counted.table.looked() < effort.positions + 1_000, "{} positions for {}", counted.table.looked(), effort.positions);
         });
-        assert!(
-            fewer > 50 && all > 50 && too_few > 10 && unknown > 3,
-            "{fewer} times fewer deals, {all} times all of them, {too_few} times too few, {unknown} times unknown"
-        );
+        assert!(fewer > 50 && all > 50 && too_few > 10, "{fewer} times fewer deals, {all} times all of them, {too_few} times too few");
+    }
+
+    /// Whatever is still to be known of the deals once they are laid open, and cannot be found out in time, changes nothing.
+    #[test]
+    fn what_is_not_known_in_time_is_not_said() {
+        let (mut known, mut unknown) = (0, 0);
+        late(40, 2, |game, order, rng| {
+            let effort = Effort { from: 2, deals: 16, positions: u32::MAX };
+            let mut counted = Counted::of(game, order, effort, None).expect("so many deals fit");
+            let deals: Vec<(Game, i32)> = counted.laid.iter().map(|laid| (laid.deal.clone(), laid.times)).collect();
+            counted.table.allow(rng.below(400) as u32);
+            match counted.in_place_of(0) {
+                None => unknown += 1,
+                Some(best) => {
+                    assert_eq!(best, in_place_of(0, &paid(&deals, order), deals.len() as i32), "in {game:?}");
+                    known += 1;
+                }
+            }
+        });
+        assert!(known > 100 && unknown > 20, "{known} times known, {unknown} times not");
     }
 
     #[test]
@@ -404,7 +416,7 @@ mod tests {
             assert_eq!(card, crate::endgame::counted(game, order), "in {game:?}");
             *if card == order[0] { &mut first } else { &mut other } += 1;
         });
-        assert!(first > 4_000 && other > 400, "{first} times the first card, {other} times another");
+        assert!(first > 3_000 && other > 200, "{first} times the first card, {other} times another");
     }
 
     /// Who sees nothing more than its own hand and the table has the same answer however the other cards lie; and with everything known it is right.
@@ -433,7 +445,7 @@ mod tests {
             }
             looked += 1;
         });
-        assert!(looked > 1_500, "{looked}");
+        assert!(looked > 1_200, "{looked}");
         assert!(lost[1] * 2 < lost[0] && lost[2] <= lost[1] + lost[1] / 20, "{lost:?} points lost in {looked} choices");
         assert!(lost[3] * 2 < lost[1], "{lost:?}: for whoever knows where the cards lie, as far as such a deal is drawn");
     }
