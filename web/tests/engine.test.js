@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import init, { Deal } from '../src/wasm/schafkopf.js';
+import init, { Deal, Review } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
@@ -77,7 +77,7 @@ function next(deal, phase) {
 /** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
 function complaints(lines) {
   const file = fileURLToPath(new URL('../src/lib/engine-values.ts', import.meta.url)).replaceAll('\\', '/');
-  const source = ['import type { Bill, Deal, Facts, Strength, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
+  const source = ['import type { Bill, Deal, Facts, Reached, Review, Step, Strength, View, Why } from \'./types\';', 'import { Deal as Built, Review as BuiltReview } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
   const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler };
   const host = ts.createCompilerHost(options), read = host.getSourceFile;
@@ -107,13 +107,19 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
     keep('ReturnType<Deal[\'record\']>', record);
     assert.deepEqual([again.view(), again.bill()], [deal.view(), deal.bill()]);
     deal.free(); again.free();
+    const review = Review.of(rules, seat % 4, record.cards, record.moves), steps = review.steps();
+    keep('Step[]', steps);
+    for (const step of steps.keys()) {
+      for (const [type, value] of [['number[][]', review.hands(step)], ['number[]', review.points(step)], ['ReturnType<Review[\'after\']>', review.after(step)], ['Reached[] | null', review.reached(step, 100000)]]) keep(type, value);
+    }
+    review.free();
   }
   const others = Array.from({ length: 32 }, (_, card) => card).filter(card => ![3, 4].includes(card % 8));
   const sie = Deal.restore(RULES, 2, [4, 12, 20, 28, 3, 11, 19, 27, ...others], []);
   assert.deepEqual(sie.view().sie, [4, 12, 20, 28, 3, 11, 19, 27]);
   look(sie);
   assert.deepEqual(complaints([...values, 'export const made: [typeof Deal.fresh, typeof Deal.restore] = [Built.fresh, Built.restore];',
-    'export const deal = (built: Built): Deal => built;']), []);
+    'export const deal = (built: Built): Deal => built;', 'export const review: [typeof Review.of, (built: BuiltReview) => Review] = [BuiltReview.of, built => built];']), []);
 
   // A word that is not in the type, a key too many and one too few.
   const view = sie.view(), { sie: _, ...less } = view;
