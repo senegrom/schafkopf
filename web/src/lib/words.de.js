@@ -160,7 +160,7 @@ export const LOST = 'Verloren';
 export const POINTS = 'Augen';
 export const TRICKS_WORD = 'Stiche';
 export const SUM = 'Macht';
-/** What everybody has now, with this deal. */
+/** What everybody has now, with all that stands above it. */
 export const STANDING = 'Stand';
 export const ALL_TRICKS = 'Alle Stiche';
 export const NEXT_DEAL = 'Nächstes Spiel';
@@ -333,6 +333,64 @@ export const MARKS = [
   { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
   { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer.' },
 ];
+
+// With real cards: what a game at another table costs, and how the evening stands there. The four sit as whoever holds the phone sees them.
+export const PRICE = 'Abrechnung';
+/** Under that word, on the button that opens it. */
+export const REAL_TABLE = 'am echten Tisch';
+export const SEATS = ['Ich', 'Links', 'Drüben', 'Rechts'];
+export const KINDS = { ruf: RUFSPIEL, wenz: WENZ, solo: SOLO, sie: 'Sie' };
+/** What is asked for, by the part of the game that the answer tells. Over the two numbers something else stands, and they are asked for only once they are missing. */
+export const ASKED = { declarer: 'Wer spielt?', kind: 'Welches Spiel?', partner: 'Mit wem?', points: 'Wie viele Augen?', all: 'Alle Stiche?' };
+export const YES = 'Ja';
+/** What else counts, and is either so or not. */
+export const SWITCHES = { tout: TOUT, schwarz: 'Schwarz', kontra: said({ word: 'kontra' }), re: said({ word: 're' }) };
+/** @param {boolean} isAlone */
+export const pointsOf = isAlone => `${POINTS} ${isAlone ? 'des Spielers' : 'der Spieler'}`;
+const RUNS = 'Laufende', COUNTED = { points: POINTS, runs: RUNS };
+/** From how many on they count is said as soon as that is known. @param {number | undefined} from */
+export const runsFrom = from => (from ? `${RUNS} ab ${from}` : RUNS);
+/** One of the two numbers, as it is heard: "71 Augen". @param {keyof typeof COUNTED} part @param {number} count */
+export const numberOf = (part, count) => some(count, COUNTED[part]);
+/** The buttons on either side of it, which are only heard. @param {keyof typeof COUNTED} part @param {boolean} up */
+export const stepOf = (part, up) => `${up ? 'Mehr' : 'Weniger'} ${COUNTED[part]}`;
+/** What everybody has without the game that stands above it: it is not written down yet. */
+export const BEFORE = 'Bisher';
+export const WRITE = 'Aufschreiben';
+export const CLOSE = 'Schließen';
+/** What "Zurück" does first, as long as anything is told that is not written down. */
+export const CLEAR = 'Eingabe leeren';
+/** What it takes back after that: who played, and what he got for it. @param {import('./types.ts').Real['last']} last */
+export const lastWritten = last => (last?.told ? `${SEATS[last.told.declarer ?? 0]} ${signed(last.paid[last.told.declarer ?? 0])}` : '');
+/** How the game ended for whoever played it, and what one pays another: "Gewonnen, macht 100", "Schneider verloren, macht 30". @param {import('./types.ts').Price} price */
+export const outcome = ({ won, parts, value }) => {
+  const has = (/** @type {string} */ what) => parts.some(part => part.what === what), how = has('schwarz') ? 'Schwarz' : has('schneider') ? 'Schneider' : '', ended = won ? WON : LOST;
+  return `${how ? `${how} ${ended.toLowerCase()}` : ended}, ${SUM.toLowerCase()} ${number(value)}`;
+};
+/** How that adds up: "(20 + 30) × 2", and nothing where there is only the price of the game. @param {import('./types.ts').Price} price */
+export const sumOf = ({ parts }) => {
+  const adds = parts.filter(part => part.times === 1).map(({ value }) => number(value)), sum = adds.join(' + '), factor = parts.reduce((all, part) => all * part.times, 1);
+  if (factor === 1) return adds.length > 1 ? sum : '';
+  return `${adds.length > 1 ? `(${sum})` : sum} × ${factor}`;
+};
+/** Why something cannot be. @type {Partial<Record<keyof import('./types.ts').Told, string>>} */
+const CANNOT = {
+  tout: why({ reason: 'tout', suit: null }, 0), points: 'Es gibt nur 120 Augen', runs: 'Mehr Laufende gibt es nicht', schwarz: 'Schwarz nur bei 0 oder 120 Augen', re: 'Re gibt es nur nach Kontra',
+};
+/** @param {NonNullable<import('./types.ts').Real['news']>} news @param {import('./types.ts').Told} told @param {number[]} totals */
+const newsOf = (news, { tout }, totals) => {
+  // Of an evening with more games than are kept something stays in the totals.
+  if (!('part' in news)) return { written: 'Aufgeschrieben', back: 'Zurückgenommen', cleared: 'Eingabe geleert', nothing: totals.some(total => total !== 0) ? 'Weiter zurück geht es nicht' : 'Noch nichts aufgeschrieben' }[news.what];
+  if (news.what === 'lacks') return Object.entries(ASKED).find(([part]) => part === news.part)?.[1] ?? '';
+  return news.part === 'schwarz' && tout ? 'Im Tout zählt Schwarz nicht' : CANNOT[news.part] ?? '';
+};
+/** The line over the totals: whether they shall all go; why something cannot be, or what is missing; what the game comes to; and else that nothing is kept.
+ * @param {Pick<import('./types.ts').Real, 'told' | 'priced' | 'news' | 'totals' | 'asks' | 'saved'>} real */
+export const realLine = ({ told, priced: { price }, news, totals, asks, saved }) => {
+  if (asks) return RESTART_QUESTION;
+  if (news) return newsOf(news, told, totals);
+  return price ? outcome(price) : saved ? '' : NOT_SAVED;
+};
 
 // When something is in the way.
 export const NOT_SAVED = 'Hier wird nichts gespeichert.';

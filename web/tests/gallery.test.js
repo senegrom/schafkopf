@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { HELPED, pictures } from '../gallery/pictures.js';
+import { HELPED, pictures, REAL } from '../gallery/pictures.js';
 import { gameOf, moreOf } from '../src/lib/screen.js';
 import { isNear } from '../src/lib/shares.js';
 import { percent } from '../src/lib/words.de.js';
@@ -125,7 +125,7 @@ const BEFORE = {
 };
 test('while no help is on, every picture is what it was before there was any', () => {
   const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
-  const names = helped.map(([name]) => name), now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
+  const names = [...helped.map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
     assert.deepEqual([help, ask, flags, tip], [false, null, {}, ''], name);
     return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
   });

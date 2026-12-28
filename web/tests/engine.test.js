@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import init, { Deal } from '../src/wasm/schafkopf.js';
+import init, { Deal, price } from '../src/wasm/schafkopf.js';
 import { cards } from './fixtures/cards.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
@@ -77,7 +77,7 @@ function next(deal, phase) {
 /** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
 function complaints(lines) {
   const file = fileURLToPath(new URL('../src/lib/engine-values.ts', import.meta.url)).replaceAll('\\', '/');
-  const source = ['import type { Bill, Deal, Facts, Strength, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
+  const source = ['import type { Bill, Deal, Facts, Priced, Strength, View, Why } from \'./types\';', 'import { Deal as Built } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
   const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler };
   const host = ts.createCompilerHost(options), read = host.getSourceFile;
@@ -121,6 +121,39 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
   const wrong = [{ ...view, phase: 'done' }, { ...view, points: 1 }, less].map((value, at) => `export const wrong${at}: View = ${JSON.stringify(value)};`);
   assert.equal(complaints(wrong).length, 3, 'it does complain');
   sie.free();
+});
+
+/** A game with real cards of which nothing is told but this. */
+const told = more => ({ declarer: null, kind: null, partner: null, points: null, runs: 0, tout: false, schwarz: false, all: null, kontra: false, re: false, ...more });
+
+test('a deal told as a game with real cards costs what the engine pays for it, by place', () => {
+  const values = [], kinds = new Set();
+  for (let count = 0; count < 200; count++) {
+    const rules = count % 2 ? { ...RULES, klopfen: true, farbwenz: true, geier: true } : RULES, deal = Deal.fresh(rules, count % 4, random(), random());
+    while (deal.turn() >= 0) deal.play(next(deal, deal.view().phase));
+    const bill = deal.bill(), { game } = deal.view();
+    deal.free();
+    if (!bill) continue;
+    const { won, parts, value, paid, side: [declarer, partner = null], points, tricks } = bill, count_ = what => parts.find(part => part.what === what)?.count ?? 0, isCounted = !game.tout && game.kind !== 'sie';
+    const found = price(rules, told({ declarer, kind: game.kind, partner, points: isCounted ? points[0] : null, runs: count_('laufende'), tout: game.tout, schwarz: isCounted && tricks.includes(0), all: game.tout ? tricks[0] === 8 : null,
+      knocks: count_('klopfen'), kontra: count_('kontra') > 0, re: count_('re') > 0 }));
+    assert.deepEqual([found.cannot, found.lacks, found.price], [null, null, { won, parts, value, paid }]);
+    values.push(found);
+    kinds.add(`${game.kind} ${game.tout}`);
+  }
+  assert.ok(values.length > 100 && kinds.size > 4, `${values.length} bills of ${[...kinds]}`);
+  values.push(price(RULES, told()), price(RULES, told({ declarer: 0, kind: 'sie' })), price(RULES, told({ kind: 'ruf', tout: true })));
+  assert.deepEqual(values.slice(-3).map(({ cannot, lacks, laufende, price }) => [cannot, lacks, laufende, price?.paid]), [[null, 'declarer', null, undefined], [null, null, null, [1560, -520, -520, -520]], ['tout', null, [3, 14], undefined]]);
+  assert.deepEqual(complaints(values.map((value, at) => `export const value${at}: Priced = ${JSON.stringify(value)};`)), []);
+});
+
+test('what cannot be told of any game is an Error, and what this table does not play is refused by its name', () => {
+  for (const wrong of [undefined, null, {}, told({ declarer: 4 }), told({ declarer: -1 }), told({ partner: 4 }), told({ kind: 'ramsch' }), told({ points: 71.5 }), told({ points: -1 }), told({ points: '71' }), told({ runs: null }), told({ kontra: undefined }), told({ all: 1 })]) {
+    assert.throws(() => price(RULES, wrong), error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), JSON.stringify(wrong));
+  }
+  assert.throws(() => price({ ...RULES, ruf: null }, told()));
+  assert.deepEqual([told({ kind: 'geier' }), told({ kind: 'farbwenz' }), told({ knocks: 1 })].map(game => price(RULES, game).cannot), ['kind', 'kind', 'knocks']);
+  assert.equal(price(RULES, told({ declarer: 2, kind: 'ruf', partner: 3, points: 71 })).price.value, 20, 'and the engine goes on');
 });
 
 test('what cannot be is an Error, and the engine plays on', () => {

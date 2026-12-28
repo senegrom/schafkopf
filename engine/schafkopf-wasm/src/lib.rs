@@ -2,6 +2,7 @@
 //! page is tested before the engine sees it: the engine asserts, and a panic leaves the module useless.
 
 mod deal;
+mod price;
 
 use deal::Agreed;
 use serde::Serialize;
@@ -93,6 +94,12 @@ impl Deal {
     pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
         Ok(self.0.corrected(whole(action)?))
     }
+}
+
+/// What a game with real cards costs, as far as it has been told.
+#[wasm_bindgen]
+pub fn price(rules: JsValue, game: JsValue) -> Result<JsValue, JsError> {
+    js(&told(price::price(from_value::<Agreed>(rules)?.into(), from_value(game)?))?)
 }
 
 /// A number from the page. Taken as a `usize`, one that is missing would arrive as 0, and that is a card.
