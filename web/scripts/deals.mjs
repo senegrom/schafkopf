@@ -128,8 +128,8 @@ async function sitDown(size, name, { moves = false } = {}) {
     });
     await isAdvised(page);
   };
-  await page.goto(site.url);
-  await isThere();
+  // A window that is left open keeps this program from its end.
+  await page.goto(site.url).then(isThere).catch(async error => { await browser.close(); throw error; });
   const press = async (selector, times = 1) => { await ownPress(); const spot = await middle(page, selector); for (; times > 0; times--) await tap(...spot); };
   // What a move brings at once, as every no of the others, is over before the game is held again.
   const move = moves ? press : async selector => { await ownPress(); const spot = await middle(page, selector), next = goOn(page, false); await tap(...spot); await next; };
@@ -389,16 +389,17 @@ let others = 0;
 /** A case of its own for a deal in a window, which passes if nothing was wrong with any picture. */
 const play = (size, name, how, options) => check(`${name} in ${size.join(' x ')}${options ? ', as it moves' : ''}`, async () => {
   const through = async isAgain => {
-    const table = await sitDown(size, name, options);
+    let table = null;
     try {
+      table = await sitDown(size, name, options);
       await how(table);
       return table;
     } catch (error) {
-      // Safari's engine now and then crashes where pages are loaded by the hundred within minutes, as nobody does who plays. A window that has crashed
-      // cannot be loaded again: the deal is played once more in a new one, but not in silence.
+      // Safari's engine now and then crashes where pages are loaded by the hundred within minutes, as nobody does who plays, and has done so as two networks
+      // start. A window that has crashed cannot be loaded again: the deal is played once more in a new one, but not in silence.
       if (!WEBKIT || isAgain || !/crashed/.test(error.message)) throw error;
-      console.log(`${table.where}: ${error.message}; played once more`);
-    } finally { await table.browser.close(); }
+      console.log(`${name}-${size.join('x')}: ${error.message}; played once more`);
+    } finally { await table?.browser.close(); }
     return through(true);
   };
   const table = await through(false);

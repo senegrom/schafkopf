@@ -4,13 +4,13 @@
   import type { NetworkStatus, Settings } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
-  import { DONE, GUIDE, HELP, KI, SHARES, TIPS, TIPS_WHEN, TWICE } from './words.de.js';
+  import { DONE, GUIDE, HELP, KI, PRICE, REAL_TABLE, SHARES, TIPS, TIPS_WHEN, TWICE } from './words.de.js';
 
   // What helps you to play: when the KI gives a tip, whether it says how sure it is, and how a card is played. All of it holds at once, also in the middle
   // of a trick. Below the tips stands what they cost, unless the strong opponents need the same already; and once they are chosen how it is with the KI, `ki`,
-  // until that is there. The line keeps its place while it is empty.
-  let { settings, ki = { state: 'off', part: 0 }, ontips, onshares, ontwice, onguide, onclose }:
-    { settings: Omit<Settings, 'rules'>; ki?: NetworkStatus; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onguide: () => void; onclose: () => void } = $props();
+  // until that is there. The line keeps its place while it is empty. And here is the way to the bill for a game with real cards.
+  let { settings, ki = { state: 'off', part: 0 }, ontips, onshares, ontwice, onprice, onguide, onclose }:
+    { settings: Omit<Settings, 'rules'>; ki?: NetworkStatus; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onprice: () => void; onguide: () => void; onclose: () => void } = $props();
 
   let isOn = $derived(settings.tips !== 'aus');
   const failed = ({ isGivenUp }: NetworkStatus) => (isGivenUp ? KI.givenUp() : KI.failed());
@@ -40,6 +40,7 @@
   </div>
   {@render choice(SHARES, settings.shares, onshares, !isOn)}
   {@render choice(TWICE, settings.twice, ontwice)}
+  <div class="real"><Button words={PRICE} small={REAL_TABLE} opens arrow onpress={onprice} /></div>
   <p class="visually-hidden" role="status">{told}</p>
   {#snippet buttons()}
     <Button words={GUIDE} opens onpress={onguide} />
@@ -59,6 +60,7 @@
   .faint { color: var(--faint); cursor: default; }
   .faint input { border-color: var(--edge); }
   .faint input:checked { background-color: var(--edge); }
+  .real { margin-block: 6px 4px; }
   /* On a small phone on its side every line counts. A screen reader has the name of the sheet all the same. */
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
 </style>

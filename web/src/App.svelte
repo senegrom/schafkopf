@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import init, { Deal } from './wasm/schafkopf.js';
+  import init, { Deal, price } from './wasm/schafkopf.js';
   import { setOf } from './cards/sets.js';
   import { adviceFrom } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
@@ -10,6 +10,7 @@
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { helped, opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
+  import { RealEvening } from './lib/real.js';
   import { Reckoner } from './lib/reckoner.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
@@ -101,6 +102,13 @@
   /** Nothing goes on under a sheet. The bill holds the game by itself. Whoever has found the help needs no more offers of it. */
   function openSheet(sheet: Open) {
     note = '';
+    if (sheet === 'price') {
+      on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real, waits: held.waits || real.newer }) });
+      // Whoever comes back to it is not asked again what he left without an answer.
+      on.real.ask(false);
+    }
+    // At another table one is as far away as in another app, and forgets a question for Kontra.
+    if (sheet === 'price' || held.sheet === 'price') session?.hold('away', sheet === 'price');
     change({ sheet });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
@@ -140,6 +148,8 @@
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
+    /** The evening with real cards, which has nothing to do with the one at this table and is only there once somebody has opened its sheet. */
+    real: null as RealEvening | null,
   };
 
   /** The networks that these settings need. Without the large one nobody has a card counted out. */
@@ -161,7 +171,8 @@
     reckoner.stop();
     // Whatever is set in the other window, nothing is loaded here any more.
     session = null;
-    change({ sheet: null });
+    // The bill for a game with real cards needs none at this table: what is being told there stays, and the notice waits until its sheet is closed.
+    if (held.sheet !== 'price') change({ sheet: null });
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
   }
 
@@ -200,13 +211,14 @@
     });
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
-    const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer) }); if (saved) loadCards(); });
+    const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
     const away = () => { session?.hold('away', document.hidden); networks.seen(); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); networks.stop(); reckoner.stop(); };
+    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); networks.stop(); reckoner.stop(); on.real?.dispose(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
+      on.real?.changed(event);
       if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) serve(); }
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
@@ -245,4 +257,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={stands.tips} {saved} {note} {on} />{/if}{#if trouble}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={stands.tips} {saved} {note} {on} />{/if}{#if trouble && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

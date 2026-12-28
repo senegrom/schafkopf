@@ -1,21 +1,24 @@
-/** Your tips through 200 deals, from the first word to the last card, as the page's own adviser has them from the large network itself. It answers some 1,400
- * questions here, for which it needs two or three minutes: with DEALS=20 it is a shorter look. */
+/** Your tips through 200 deals, from the first word to the last card, as the page's own adviser has them from the large network itself, and the reasons for them. It
+ * answers some 1,400 questions here, for which it needs two or three minutes: with DEALS=20 it is a shorter look. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { adviceFrom } from '../src/lib/advise.js';
 import { Adviser } from '../src/lib/adviser.js';
 import { strong } from '../src/lib/players.js';
+import { moreOf } from '../src/lib/screen.js';
 import { RULES } from '../src/lib/settings.js';
+import { because } from '../src/lib/words.de.js';
 import { Deal } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { networkInNode } from './fixtures/network-in-node.js';
 import { reckonerInNode } from './fixtures/reckoner-in-node.js';
+import { assertSo } from './fixtures/so.js';
 
 const DEALS = Number(process.env.DEALS ?? 200), PASS = 32, PLAY = 33, KONTRA = 57;
 const openIn = mask => [...mask.keys()].filter(move => mask[move]), best = (numbers, open) => open.reduce((best, move) => (numbers[move] > numbers[best] ? move : best));
 
-test(`in ${DEALS} deals a tip is the open move that the large network rates highest, from the third trick on what counting makes of it, and the strong opponent does the same in your place`, async t => {
+test(`in ${DEALS} deals a tip is the open move that the large network rates highest, from the third trick on what counting makes of it by what the network says of the other hands, and the strong opponent does the same in your place; the reason for it is so, and changes nothing`, async t => {
   const { answer: asks } = await networkInNode('large'), said = new Map(), random = chance(21), { signal } = new AbortController();
   /** The network's answer, which is the same whenever the question is. */
   const answer = asked => {
@@ -35,7 +38,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
       adviser.look({ at: ++at, choices: deal.choices(), view: deal.view(), window: null }, { peek: read => read(asHelpSeesIt(deal)), hold() {}, tipped() {} });
     });
   }
-  const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0 };
+  const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0 }, reasons = {};
   for (let number = 0; number < DEALS; number += 1) {
     const deal = Deal.fresh(RULES, number % 4, number, 78), isBold = number % 10 === 0;
     for (let turn = deal.turn(); turn >= 0; turn = deal.turn()) {
@@ -53,7 +56,14 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
       }
       const isCounted = phase === 'play' && tricks > 1, wanted = isCounted ? deal.best(open.toSorted((a, b) => numbers[b] - numbers[a]), hands).card : first;
       assert.deepEqual([tip.state, tip.advice?.move, tip.advice?.alone, await opponent(deal, signal)], ['there', wanted, first, wanted], where);
-      if (first === PLAY) { const after = deal.ifYes(); assert.equal(tip.game.move, best(await ratings(after), openIn(after.mask)), where); }
+      if (first === PLAY) { const after = deal.ifYes(); assert.equal(tip.game.move, best((await answer(after)).ratings, openIn(after.mask)), where); }
+      const { reason } = tip, state = { view: deal.view(), choices: deal.choices() }, sheet = moreOf(state, tip), without = moreOf(state, { ...tip, reason: null });
+      if (reason) {
+        assertSo(reason, wanted, deal, tip.game?.move);
+        reasons[reason.rule] = (reasons[reason.rule] ?? 0) + 1;
+        sheet.says.splice(sheet.says.indexOf(because(reason)), 1);
+      }
+      assert.deepEqual([sheet, Boolean(reason) && wanted !== first], [without, false], `${where}: all other lines, and none where counting has decided`);
       seen[phase === 'play' ? (isCounted ? 'late' : 'early') : phase === 're' || phase === 'tout' ? 'kontra' : phase] += 1;
       seen.counted += Number(wanted !== first);
       // In every tenth deal you say yes to whatever you are asked.
@@ -61,7 +71,9 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
     }
     deal.free();
   }
-  t.diagnostic(`${said.size} questions: ${JSON.stringify(seen)}`);
+  const all = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+  t.diagnostic(`${said.size} questions: ${JSON.stringify(seen)}; ${all} reasons: ${JSON.stringify(reasons)}`);
   if (DEALS < 200) return;
   assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 200 && seen.late > 500 && seen.counted > 20 && seen.passed > 3, JSON.stringify(seen));
+  assert.ok(all > 300 && Object.keys(reasons).length > 12, JSON.stringify(reasons));
 });
