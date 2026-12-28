@@ -919,6 +919,20 @@ mod tests {
     }
 
     #[test]
+    fn whoever_runs_away_has_four_of_the_suit_at_that_moment() {
+        // Seat 3 has thrown the Gras-Sieben away before it leads the Acht, and nobody brings the Sau. So it has her, and two more beside the one that it leads:
+        // the König and the Zehn, as the declarer has played the Neun.
+        let real = entered(2, "EO GO HO H9 H8 E9 SA SK", "0+ 1- 2- 3- 0n1 *- 0HA *- 1H7 2H8 3G7 0E7 1E8 2E9 3EA 3G8 0G9 1S8 2SK");
+        let gras = set("GA G10 GK");
+        assert_eq!(real.may_hold().map(|may| may & gras), [0, 0, 0, gras]);
+        // Seat 2 has thrown the Eichel-Neun away and leads the Sieben, and nobody can tell yet whether it has the Sau. There are three more with her: two for
+        // seat 2, if it has, and one for the declarer, who has called her and has to have one in any case.
+        let real = entered(0, "EO G8 GU GA H7 H9 S8 SA", "0- 1- 2- 3+ 3n0 *- 0G8 *- 1G9 2E9 3GK 3HU 0H7 1HA 2GO 2E7");
+        let (eichel, low) = (set("EA E10 EK E8"), set("E10 EK E8"));
+        assert_eq!(real.may_hold().map(|may| may & eichel), [0, eichel, eichel, low]);
+    }
+
+    #[test]
     fn whoever_has_laid_no_sie_open_has_none() {
         let open = |real: &Real, seat: usize, set: u32| {
             let expected = cards(set).map(|card| Entry { seat: Some(seat), action: card.into() });
