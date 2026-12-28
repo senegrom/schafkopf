@@ -134,6 +134,8 @@ export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; 
 
 /** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
 export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
+/** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; or the KI errs too often where it moves like this (measured.js). */
+export type Without = Missing | 'single' | 'turn' | 'weak';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
 /** The network's worker, which answers one question after another (network-client.js). */
@@ -160,16 +162,17 @@ export interface Share { move: number; part: number }
 export interface Advice { move: number; shares: Share[]; by: 'ki' | 'thin' | 'counted'; alone: number }
 /** One function for the opponents and for your tip, so that no tip names a card which the strong opponent himself would not play. */
 export type Advise = (seen: Seen, how: How) => Promise<Advice>;
-/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives: besides those of the network, that a single
- * card may go, or that it is not your turn. `asked` means that the answer takes a while. As you are asked whether you play, `game` is the advice which
- * game it would be. With a card come its `facts`, and with everything that is said your `hand` in the game that is named, or would be. */
+/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
+ * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand`
+ * in the game that is named, or would be. `breaks` are the customs that the tip does not follow, by their kinds (customs.js). */
 export interface Tip {
-  at: State['at']; state: 'none' | 'asked' | 'there'; missing: Missing | 'single' | 'turn' | null;
-  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null;
+  at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
+  advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; breaks: string[];
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {
-  constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; onChange(tip: Tip | null): void });
+  /** `worse` are the customs that the network breaks to its harm, and where it does so there is no tip; null if that was not measured yet. */
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; worse: () => string[] | null; onChange(tip: Tip | null): void });
   /** To be called with every picture of the session, and when a setting or the network has changed. What was asked for another position is dropped, and the
    * same one is asked again only if there is no tip for it and none on its way. Of the session it reads what is yours to know, null while nothing is asked
    * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one. */
@@ -211,7 +214,7 @@ export interface Saved { format: 1; rules: Rules; deal: number; seat: number; to
 /** Which sheet is open: `more` is what stands behind a tip, and `guide` explains the marks. */
 export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'guide';
 /** Why there is no tip, for the line to say; `part` of the network has come. */
-export interface NoTip { missing: Exclude<Missing, 'dropped'>; part: number }
+export interface NoTip { missing: Exclude<Without, 'dropped' | 'single' | 'turn'>; part: number }
 /** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. */
 export interface Held { lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null }
 

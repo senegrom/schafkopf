@@ -100,7 +100,7 @@ test('the engine\'s words for a card are the sentences of the table', () => {
   };
   assert.equal(says(1, '', 'G10'), 'Sucht die Gras-Sau, sie muss kommen. Gibt 10 Augen mit.');
   assert.equal(says(1, '', 'H8'), '5 höhere sind noch draußen. Zieht Trumpf.');
-  assert.equal(says(1, '', 'HO'), 'Keiner kann drüber. Zieht Trumpf.');
+  assert.equal(says(1, '', 'HO'), 'Kein Gegner kann drüber. Zieht Trumpf.');
   assert.equal(says(1, '', 'S9'), 'Macht dich in Schellen frei.');
   assert.equal(says(2, 'HK S10', 'GU'), 'Sticht, Resi kann noch drüber, 16 Augen.');
   assert.equal(says(2, 'HK S10', 'HO'), 'Sticht sicher, 17 Augen.');

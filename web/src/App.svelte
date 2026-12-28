@@ -8,6 +8,7 @@
   import { filesOf, loadSet } from './lib/card-pictures.js';
   import { markStart, wasCutOff } from './lib/heavy-start.js';
   import { notePlayed } from './lib/kept-files.js';
+  import { worseIn } from './lib/measured.js';
   import { NetworkClient } from './lib/network-client.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { opponents, strong } from './lib/players.js';
@@ -41,15 +42,16 @@
   const mark = ({ state, part }: NetworkStatus) => markStart(storage, settings.opponent === 'gross' && state === 'loading' && part === 1 && !document.hidden);
   const network = new NetworkClient(status => { networkStatus = status; mark(status); look(); });
   const opponent = opponents(() => settings.opponent, strong(network));
+  const chosenNetwork = () => (settings.opponent === 'gross' ? 'large' : 'network');
   /** Loads the network of the chosen opponents, or lets it go. Who plays against simple ones and has tips gets them from the small one; without them a new
    * version of the game has no large one to bring either. */
   const seat = () => {
     if (settings.opponent === 'einfach' && settings.tips === 'aus') { network.stop(); notePlayed('network', document.baseURI); }
-    else network.start(settings.opponent === 'gross' ? 'large' : 'network');
+    else network.start(chosenNetwork());
   };
 
   // Your tips are what the strong opponents would do in your place. The adviser is shown every picture, and all else that they hang on, and tells of each change.
-  const adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => settings.tips, onChange: tell });
+  const adviser = new Adviser({ advise: (seen, how) => advise(asked => network.ratings(asked, how), seen), status: () => network.status, when: () => settings.tips, worse: () => worseIn(chosenNetwork()), onChange: tell });
   const look = () => { if (now && session) adviser.look(now, session); };
 
   let picture = $derived(now && show(now, held, settings));

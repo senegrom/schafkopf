@@ -27,7 +27,7 @@ test('every state of help has a picture', () => {
   ]);
   const wanted = ['sheet help', 'sheet more', 'sheet guide', 'sheet settings', 'tips aus', 'tips wunsch', 'tips immer', 'shares true', 'shares false', 'offer',
     'network loading at first', 'network loading', 'network ready', 'network failed at first',
-    ...['null', 'loading', 'failed', 'late', 'single', 'turn'].map(missing => `none ${missing}`), 'asked null', 'there null',
+    ...['null', 'loading', 'failed', 'late', 'weak', 'single', 'turn'].map(missing => `none ${missing}`), 'asked null', 'there null',
     'say ki', 'say thin', 'name ki', 'kontra ki', 're ki', 'tout ki', 'play ki', 'play counted'];
   assert.deepEqual(wanted.filter(kind => !kinds.includes(kind)), []);
   assert.ok(tips.some(([, { state: { choices } }]) => choices.includes(KONTRA) && choices.some(move => move < NO)), 'a Kontra where a card could be played instead');
@@ -75,7 +75,7 @@ test('the sheet behind a tip says what the card does or the word brings, how str
   const HAND = 'Dein Blatt: 6 Trümpfe, davon 2 Ober und 2 Unter, in Eichel frei.';
   assert.deepEqual(Object.fromEntries(Object.entries(HELPED.MoreSheet).map(([name, picture]) => [name, told(picture)])), {
     more: ['Tipp: Gras-Unter', 'Sticht, Resi kann noch drüber, 16 Augen.', '*Gras-Unter 57 %, Herz-Zehn 35 %, Schellen-Unter 7 %'],
-    'more-usual': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf. Üblich ist: Nichtspieler spielen Farbe.', '*Herz-Acht 99 %'],
+    'more-usual': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf. Üblich ist: Nichtspieler suchen die Sau.', '*Herz-Acht 99 %'],
     'more-nearly': ['Tipp: Herz-Acht', 'Sticht nicht. Gibt am wenigsten her.', 'Fast genauso gern: Schellen-Unter.', '*Herz-Acht 45 %, Schellen-Unter 40 %, Gras-Unter 14 %'],
     'more-counted': ['Tipp: Schellen-Unter', 'Sticht nicht. Gibt am wenigsten her.', 'Ausgezählt über mögliche Verteilungen: besser als Gras-Unter.', 'Gras-Unter 61 %, *Schellen-Unter 38 %'],
     'more-last': ['Tipp: Herz-Acht', 'Sticht nicht. Gibt am wenigsten her.', 'Als Letzter verschenkt man keine Augen: besser als Herz-Zehn.', 'Herz-Zehn 52 %, *Herz-Acht 30 %, Schellen-Unter 12 %, Gras-Unter 6 %'],
@@ -93,8 +93,7 @@ test('the sheet behind a tip says what the card does or the word brings, how str
 test('of the same tips another place at the table, another game and another choice make another sheet', () => {
   /** This picture, with something else in its view or its tip. */
   const other = (name, { view = {}, ...tip }) => { const { state, held } = HELPED.MoreSheet[name]; return told({ state: { ...state, view: { ...state.view, ...view } }, held: { ...held, tip: { ...held.tip, ...tip } } }); };
-  const without = 'Zieht Trumpf.';
-  for (const view of [{ declarer: 0 }, { partner: 0 }]) assert.ok(other('more-usual', { view })[1].endsWith(without), 'whoever plays, and whoever plays with him, draws trumps');
+  assert.equal(other('more-usual', { breaks: [] })[1], '5 höhere sind noch draußen. Zieht Trumpf.', 'whoever plays, and whoever plays with him, breaks no custom by that');
   assert.equal(other('more-kontra', { view: { game: { kind: 'wenz', suit: null, tout: true } } })[1], 'Verdoppelt alles. Euch reicht weiter ein Stich.');
   // To say no brings nothing, and a tip that the engine has put in place of a share below one in a hundred has its row all the same.
   const { advice } = HELPED.MoreSheet['more-re'].held.tip, { advice: counted } = HELPED.MoreSheet['more-counted'].held.tip;

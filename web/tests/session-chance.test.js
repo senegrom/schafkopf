@@ -18,7 +18,7 @@ test('in whatever order things happen, the game stays whole and goes on', async 
   }
   if (EVENINGS < 100) return;
   const rare = ['kontra', 're', 'tout', 'kept back', 'conflict', 'reload', 'thrown', 'full', 'bill', 'silence', 'late answer', 'failed answer', 'held answer', 'two windows', 'restart',
-    ...['there', 'asked', 'loading', 'failed', 'late', 'single', 'turn', 'over the last trick', 'followed'].map(what => `tip ${what}`), 'wish', 'sleep', 'simple', 'other network',
+    ...['there', 'asked', 'loading', 'failed', 'late', 'weak', 'single', 'turn', 'over the last trick', 'followed'].map(what => `tip ${what}`), 'wish', 'sleep', 'simple', 'other network',
     ...['choose', 'time', 'restart', 'reload', 'conflict', 'tips'].map(what => `taken back: ${what}`)];
   assert.deepEqual(rare.filter(what => !(seen[what] >= EVENINGS / 40)), [], `the walk has been everywhere: ${JSON.stringify(seen)}`);
 });

@@ -1,5 +1,8 @@
 /** Your tips: what the KI would do in your place, asked for on request or with every question. A tip is for the position that is on the screen, and what
- * answers another one is dropped. It plays nothing, and nothing waits for it but your own time for Kontra. */
+ * answers another one is dropped. It plays nothing, and nothing waits for it but your own time for Kontra. Where the KI moves against a custom, as it was
+ * measured, to its harm, there is none. */
+import { brokenBy, customsIn } from './customs.js';
+import { errsTooOften } from './measured.js';
 
 /** @typedef {import('./types.ts').Tip} Tip
  * @typedef {import('./types.ts').State} State
@@ -47,6 +50,8 @@ export class Adviser {
       return;
     }
     const position = this.#position, { state: network } = this.#parts.status();
+    // Another one may say something where the last one that was asked did not.
+    if (network !== 'ready' && position.tried === 'ready') position.tried = position.failure = null;
     if (!position.isThere && !position.abort) {
       const isUntried = position.tried !== network, missing = needless(state) ?? (network === 'ready' ? position.failure : network);
       this.#tell(tipOf(state, { missing }));
@@ -67,8 +72,8 @@ export class Adviser {
     if (!this.#tip || !this.#state || position.isThere || needless(this.#state)) return;
     position.isWanted = true;
     clearTimeout(position.most);
-    if (!position.abort && (network === 'ready' || network === 'failed')) {
-      // Why the last question brought nothing says nothing of this one.
+    // Where the KI errs too often it would only do so again. Of any other question its last answer says nothing.
+    if (!position.abort && position.failure !== 'weak' && (network === 'ready' || network === 'failed')) {
       this.#tell(tipOf(this.#state, {}));
       this.#ask();
     }
@@ -103,7 +108,7 @@ export class Adviser {
       this.#tell(tipOf(state, tip));
       if (position === this.#position && !position.isWanted) session.hold('tip', false);
     };
-    const answer = session.peek(seen => found(seen, state, this.#parts.advise, { rank: 1, signal }));
+    const answer = session.peek(seen => found(seen, state, this.#parts, { rank: 1, signal }));
     if (answer) answer.then(all => come({ state: 'there', ...all }), error => come({ missing: reasonOf(error) }));
     else come({ missing: 'turn' });
   }
@@ -129,7 +134,7 @@ export class Adviser {
 const opened = () => ({ abort: null, isThere: false, isWanted: false, failure: null, tried: null });
 
 /** @param {State} state @param {Partial<Tip>} tip @returns {Tip} */
-const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, ...tip });
+const tipOf = ({ at }, tip) => ({ at, state: 'none', missing: null, advice: null, game: null, facts: null, hand: null, breaks: [], ...tip });
 
 /** Why a tip would be of no use: nothing is asked of you, or there is a single answer. A card that you may pick in a question for Kontra or Re is no answer
  * to it.
@@ -143,20 +148,21 @@ function needless({ choices, view: { phase } }) {
  * @param {any} error @returns {Tip['missing']} */
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'failed');
 
-/** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be. As you are
- * asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add.
- * @param {import('./types.ts').Seen} seen @param {State} state @param {import('./types.ts').Advise} advise @param {import('./types.ts').How} how
- * @returns {Promise<Pick<Tip, 'advice' | 'game' | 'facts' | 'hand'>>} */
-async function found(seen, { view, choices }, advise, how) {
-  const after = choices.includes(PLAY) ? seen.ifYes() : null;
-  const advice = await advise(seen, how);
+/** What the KI would do, and what the engine has to say of it: what a card does, or how strong your hand is in the game that is named, or would be; and which
+ * customs it does not follow. As you are asked whether you play, the KI is asked too which game that would be, where the engine has nothing to add.
+ * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise' | 'worse'>} parts @param {import('./types.ts').How} how
+ * @returns {Promise<Pick<Tip, 'advice' | 'game' | 'facts' | 'hand' | 'breaks'>>} */
+async function found(seen, { view, choices }, { advise, worse }, how) {
+  const after = choices.includes(PLAY) ? seen.ifYes() : null, customs = customsIn(view, seen.question());
+  const advice = await advise(seen, how), breaks = brokenBy(customs, advice.move);
+  if (errsTooOften(breaks, worse(), view)) throw Object.assign(new Error('It errs too often where it moves like this'), { missing: 'weak' });
   const ahead = after && {
     question: () => after, ifYes: () => null, counted: (/** @type {number} */ move) => move,
     facts: () => null, strength: (/** @type {number} */ game) => seen.strength(game),
   };
   const game = ahead && await advise(ahead, how);
-  if (advice.move < NO) return { advice, game, facts: seen.facts(advice.move), hand: null };
-  return { advice, game, facts: null, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
+  if (advice.move < NO) return { advice, game, facts: seen.facts(advice.move), hand: null, breaks };
+  return { advice, game, facts: null, breaks, hand: seen.strength(view.game ? numberOf(view.game) : (game ?? advice).move - NAME) };
 }
 
 /** The engine's number of a game that this table plays.

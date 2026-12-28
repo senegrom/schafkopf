@@ -1,6 +1,8 @@
 /** What the page may count on from the logic of help, held to types.ts. It is only checked, never run (types.test.js). */
 import { advise } from '../../src/lib/advise.js';
 import { Adviser as Asks } from '../../src/lib/adviser.js';
+import { brokenBy, customsIn } from '../../src/lib/customs.js';
+import { errsTooOften, worseIn } from '../../src/lib/measured.js';
 import { opponents, strong } from '../../src/lib/players.js';
 import { TableSession } from '../../src/lib/session.js';
 import { readSettings, writeSettings } from '../../src/lib/settings.js';
@@ -18,14 +20,16 @@ const isKept: boolean = writeSettings(storage, { tips: 'wunsch', shares: true, o
 const player: Player = opponents(() => settings.opponent, strong(network));
 
 const Tips: typeof Adviser = Asks;
-const adviser: Adviser = new Tips({ advise: forYou, status: () => network.status, when: () => settings.tips, onChange: (tip: Tip | null) => { void tip; } });
+const adviser: Adviser = new Tips({ advise: forYou, status: () => network.status, when: () => settings.tips, worse: () => worseIn('network'), onChange: (tip: Tip | null) => { void tip; } });
 const session = new TableSession(Engine, { players: [null, player, player, player], store, settings: () => settings, onChange: (state: State) => adviser.look(state, session), random: Math.random });
 /** Which position it is, and whether the line of time stands still. */
 const now: { at: number; stands: boolean } = session.state;
 const read: { mask: Uint8Array } | null = session.peek(seen => seen.question());
+/** The customs that a move breaks are told by what one can see and is asked, and no more. */
+const breaks: string[] = read ? brokenBy(customsIn(session.state.view, { planes: new Uint8Array(), ...read }), 0) : [], isWeak: boolean = errsTooOften(breaks, worseIn('large'), session.state.view);
 session.hold('tip', true);
 session.tipped();
-void [parts, advice, isKept, now, read];
+void [parts, advice, isKept, now, read, isWeak];
 
 // @ts-expect-error Help is not told how the hidden cards lie.
 session.peek(seen => seen.record());

@@ -272,20 +272,21 @@ function wordsOf(move, { view: { phase, yes } }) {
 }
 
 /** What stands behind the tip that is there: what the card does, or what the word brings; why it is not what the KI alone would do, or what else would nearly
- * do; and your hand, where something is said. The shares of the auction stand on its buttons alone.
+ * do; and your hand, where something is said. With the card or the hand stands what is usual, where the tip is something else. The shares of the auction
+ * stand on its buttons alone.
  * @param {State} state @param {Tip | null} tip @returns {import('./types.ts').More | null} */
 export function moreOf(state, tip) {
   if (!tip?.advice) return null;
   const { advice, game, facts, hand } = tip, { move, shares, by, alone } = advice, { view } = state;
-  const isAgainst = view.declarer !== 0 && view.partner !== 0, named = view.game ?? gameIn(game ?? advice), [first, second] = shares;
+  const named = view.game ?? gameIn(game ?? advice), [first, second] = shares, custom = customOf(state, tip), usual = custom ? usually(custom) : '';
   const words = (/** @type {number} */ other) => wordsOf(other, state), hundredths = (/** @type {number} */ part) => Math.round(part * 100);
-  const isNear = second !== undefined && hundredths(first.part) - hundredths(second.part) <= NEAR;
+  const isNear = second !== undefined && hundredths(first.part) - hundredths(second.part) <= NEAR, together = (/** @type {string[]} */ ...sentences) => sentences.filter(Boolean).join(' ');
   return {
     title: tipFor(words(move)),
     says: [
-      facts ? [...cardDoes(facts, move), usually(facts, isAgainst)].filter(Boolean).join(' ') : brings(move, view, game),
+      facts ? together(...cardDoes(facts, move), usual) : brings(move, view, game),
       by === 'thin' ? THIN : by === 'counted' ? (isGivenAway(move, alone, view) ? givenAway : countedOut)(words(alone)) : isNear ? nearly(words(second.move)) : '',
-      hand && named ? yourHand(hand, named) : '',
+      hand && named ? together(yourHand(hand, named), usual) : '',
     ].filter(Boolean),
     rows: view.game ? shares.filter(share => share.part >= LEAST || share.move === move).map(share => ({ ...share, card: isCard(share.move) ? share.move : null, words: words(share.move), isTip: share.move === move })) : [],
   };
@@ -305,13 +306,25 @@ function brings(move, { phase, game, hand }, after) {
   return phase === 'tout' && move >= NAME ? doubles('tout') : '';
 }
 
+/** The custom that the tip breaks, if there is one. Whoever takes a trick from his own side and makes it no safer breaks one also where somebody may still take
+ * it from both, unless he adds something to it or has no other card.
+ * @param {State} state @param {Tip} tip */
+function customOf({ view, choices }, { facts, breaks }) {
+  const isForNothing = facts?.about === 'robs' && !facts.does.some(({ what }) => what === 'smears');
+  return breaks[0] ?? (isForNothing && choices.some(move => isCard(move) && !isAbove(move, view)) ? 'leaves the trick' : null);
+}
+
+/** Whether this card takes the trick on the table. @param {number} card @param {View} view */
+function isAbove(card, { trick, trumps }) {
+  const best = trick?.cards[trick.best] ?? null, isTrump = (/** @type {number} */ one) => trumps.includes(one);
+  if (best === null) return false;
+  return isTrump(card) ? !isTrump(best) || trumps.indexOf(card) < trumps.indexOf(best) : !isTrump(best) && card >> 3 === best >> 3 && card > best;
+}
+
 /** Whether nothing had to be counted to prefer this card to that one: you are the last to play, either leaves the trick to whoever has it, and only one of them
  * is a Sau or a Zehn.
  * @param {number} card @param {number} other @param {View} view */
-function isGivenAway(card, other, { trick, trumps }) {
-  const best = trick?.cards[trick.best] ?? null;
-  if (!trick || best === null || trick.cards.filter(lying => lying !== null).length < 3) return false;
-  const isTrump = (/** @type {number} */ one) => trumps.includes(one), isRich = (/** @type {number} */ one) => (one & 7) >= ZEHN;
-  const isAbove = (/** @type {number} */ one) => (isTrump(one) ? !isTrump(best) || trumps.indexOf(one) < trumps.indexOf(best) : !isTrump(best) && one >> 3 === best >> 3 && one > best);
-  return !isAbove(card) && !isAbove(other) && isRich(card) !== isRich(other);
+function isGivenAway(card, other, view) {
+  const isLast = view.trick?.cards.filter(lying => lying !== null).length === 3, isRich = (/** @type {number} */ one) => (one & 7) >= ZEHN;
+  return isLast && !isAbove(card, view) && !isAbove(other, view) && isRich(card) !== isRich(other);
 }

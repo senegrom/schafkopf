@@ -115,16 +115,16 @@ function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null });
+const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, breaks: [] });
 const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, ...more });
 const facts = (about, there, more) => ({ about, who: [], count: 0, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
 const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };
 
 /** The Gras-Unter in the third trick, which Resi can still take. */
 const UNTER = tip(ki([c('GU'), 56.9], [c('H10'), 35.1], [c('SU'), 7.4], [c('H8'), .4], [c('HO'), .2]), { facts: facts('open', 16, { who: [1] }) });
-/** In the second trick the network leads trump, and whoever plays with the Gras-Sau is not on your side. */
+/** In the second trick the network leads trump, and whoever plays with the Gras-Sau is not on your side. Most would seek her now. */
 const second = { stage: 'play', view: { ...playing, partner: null, turn: 0, hand: cards('HO GU SU H10 H8 G10 S9'), gap: 5, won: [1, 0, 0, 0], last: TRICKS[0] }, choices: cards('HO GU SU H10 H8 G10 S9') };
-const TRUMPS_LED = tip(ki([c('H8'), 99.1], [c('G10'), .4], [c('S9'), .3], [c('SU'), .2], [c('HO'), 0], [c('GU'), 0], [c('H10'), 0]), { facts: facts('higher', 0, { count: 5, does: [does('draws')] }) });
+const TRUMPS_LED = tip(ki([c('H8'), 99.1], [c('G10'), .4], [c('S9'), .3], [c('SU'), .2], [c('HO'), 0], [c('GU'), 0], [c('H10'), 0]), { facts: facts('higher', 0, { count: 5, does: [does('draws')] }), breaks: ['seeks', 'seeks with the Zehn alone'] });
 /** In the fifth it cannot choose between two cards. */
 const fifth = { stage: 'play', view: { ...playing, turn: 0, hand: cards('GU SU H10 H8'), gap: 4, won: [2, 1, 1, 0], last: TRICKS[3], trick: trick('- EU EA E9', 1, 1) }, choices: cards('GU SU H10 H8') };
 const TWO_ALIKE = tip(ki([c('H8'), 45.2], [c('SU'), 40.1], [c('GU'), 13.8], [c('H10'), .9]), { facts: facts('misses', 13, { does: [does('least')] }) });
@@ -135,7 +135,7 @@ const sixth = { stage: 'play', view: { ...playing, turn: 0, hand: cards('GU SU H
 const COUNTED = tip({ move: c('SU'), shares: ki([c('GU'), 61], [c('SU'), 38.4], [c('H10'), .6]).shares, by: 'counted', alone: c('GU') }, { facts: facts('misses', 9, { does: [does('least')] }) });
 /** The first card of a deal, with something to say for each of the eight. */
 const lead = { stage: 'play', view: { ...playing, dealer: 3, partner: null, turn: 0 }, choices: MINE.hand };
-const ALL_EIGHT = tip(ki([c('H8'), 31], [c('SU'), 21], [c('S9'), 14], [c('G10'), 11], [c('H10'), 9], [c('GU'), 7], [c('HO'), 5], [c('EO'), 2]), { facts: facts('higher', 0, { count: 7, does: [does('draws')] }) });
+const ALL_EIGHT = tip(ki([c('H8'), 31], [c('SU'), 21], [c('S9'), 14], [c('G10'), 11], [c('H10'), 9], [c('GU'), 7], [c('HO'), 5], [c('EO'), 2]), { facts: facts('higher', 0, { count: 7, does: [does('draws')] }), breaks: ['seeks', 'seeks with the Zehn alone'] });
 
 /** The next deal, which Resi gives: two have passed, and you have a hand to play with the Gras-Sau. */
 const FINE = { hand: cards('EO SO EU HU HA H9 G9 S7'), gap: 6 }, next = { deal: 13, totals: [-40, 80, -260, 220] }, FINE_GAMES = games(1, 2, 3, 10, 11, 12, 13, 20, 21, 22);
@@ -164,7 +164,7 @@ const tout = { stage: 'named', view: { ...called, hand: cards('EO GO HO SO EU HA
   said: said([1, 'spiele', 1], [2, 'weiter'], [3, 'weiter'], [0, 'auch', 4], [1, 'weiter'], [0, 'game', 5, HERZ_SOLO], [3, 'kontra']) }, choices: [NO, 55] };
 const SAYS_TOUT = tip(ki([55, 71], [NO, 29]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } });
 const SOUGHT = { stage: 'play', view: { ...playing, dealer: 3, partner: null, game: { ...GRAS, suit: 3 }, hand: cards('HO GU H10 EA E10 S10 SK S9'), gap: 3, turn: 0 }, choices: cards('HO GU H10 EA E10 S10 SK S9') };
-const A_TEN = tip(ki([c('S10'), 24], [c('SK'), 21], [c('S9'), 17], [c('EA'), 13], [c('E10'), 11], [c('HO'), 6], [c('GU'), 5], [c('H10'), 3]), { facts: facts('comes', 10, { does: [does('seeks', 0, 3), does('gives', 10)] }) });
+const A_TEN = tip(ki([c('S10'), 24], [c('SK'), 21], [c('S9'), 17], [c('EA'), 13], [c('E10'), 11], [c('HO'), 6], [c('GU'), 5], [c('H10'), 3]), { facts: facts('comes', 10, { does: [does('seeks', 0, 3), does('gives', 10)] }), breaks: ['seeks low'] });
 
 /** One of these, with the tip on it, and with the sheet behind it. */
 const tipped = (picture, tip, { held, ...more } = {}) => made({ settings: ON, ...picture, ...more, held: { ...picture.held, tip, ...held } });
@@ -188,6 +188,7 @@ export const HELPED = {
     'tip-loading': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: .41 } }, network: { state: 'loading', part: .41 } }),
     'tip-failed': tipped(third, noTip('failed'), { held: { why: { missing: 'failed', part: 0 } }, network: { state: 'failed', part: 0 } }),
     'tip-late': tipped(third, noTip('late'), { held: { why: { missing: 'late', part: 1 } } }),
+    'tip-weak': tipped(kontra, noTip('weak'), { held: { why: { missing: 'weak', part: 1 } }, stands: true }),
     'tip-single': tipped({ ...third, view: { ...third.view, trick: trick('- - SK S10', 2, 3) }, choices: cards('S9') }, noTip('single'), { held: { lifted: c('S9') } }),
     'tip-turn': tipped({ ...third, view: { ...third.view, turn: 1, hand: cards('HO SU H10 H8 S9'), gap: 4, trick: trick('GU - HK S10', 2, 0) }, choices: [] }, noTip('turn')),
     tip: tipped(third, UNTER),

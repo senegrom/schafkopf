@@ -17,6 +17,8 @@ const FOLLOWS = {
   thrown: ['dealt'], bill: ['dealt'],
 };
 const isCard = move => move < 32, byNumber = (a, b) => a - b;
+/** Customs about which something is to be said in the made-up deals: in some evenings the network breaks them to its harm. */
+const CUSTOMS = ['passes', 'plays', 'calls', 'says Kontra', 'says no to Kontra', 'the player draws', 'leads a plain suit', 'leads a plain suit against one alone', 'takes as the last'];
 /** How much of a deal has been heard and seen. */
 const told = ({ view }) => view.said.length + 4 * view.won.reduce((sum, won) => sum + won, 0) + (view.trick?.cards.filter(card => card !== null).length ?? 0);
 const isQuestion = ({ view }) => ['kontra', 're'].includes(view.phase);
@@ -65,7 +67,7 @@ export async function walk(clock, evening, seen, Deal) {
   async function open() {
     const mine = { settings: { opponent: 'klein' }, network: new MadeUpNetwork(pick(['ready', 'ready', 'ready', 'ready', 'loading', 'failed']), { isDeaf: evening % 4 === 0 }) };
     let page = null;
-    page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? network(mine) : player))], network: mine.network, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal,
+    page = await sitDown(clock, { site, players: [null, ...players.map(player => (player === network ? network(mine) : player))], network: mine.network, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), worse: evening % 5 ? [] : CUSTOMS, Deal,
       onChange: held(state => { if (page) watch(page, state); }), onTip: held(onTip) });
     Object.assign(page, { held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), asks: { at: page.state.at, open: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false, loads: 'network' });
     mine.settings = page.settings;

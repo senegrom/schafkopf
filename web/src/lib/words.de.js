@@ -133,7 +133,7 @@ export const why = ({ reason, suit }, promised) => ({
 })[reason];
 /** Why there is no tip. @param {import('./types.ts').NoTip} none */
 export const noTip = ({ missing, part }) => ({
-  loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange',
+  loading: `Lädt noch: ${loaded(part)}`, failed: 'Kein Tipp: nicht geladen', off: 'Kein Tipp: nicht geladen', late: 'Kein Tipp: dauert zu lange', weak: 'Kein Tipp: da irrt die KI zu oft',
 })[missing];
 
 // Large over the table.
@@ -239,12 +239,13 @@ export const tipFor = move => `${TIP}: ${move}`;
 export const tipHeard = (move, part = null) => `${tipFor(move)}${part === null ? '' : `, ${percentSpoken(part)}`}.`;
 
 // What stands behind a tip.
-/** How the trick would stand with this card. @param {Facts} facts @param {number} suit of the card */
+/** How the trick would stand with this card. Your own partner may always go over it, and takes nothing from you.
+ * @param {Facts} facts @param {number} suit of the card */
 const stands = ({ about, who, count, there }, suit) => {
   const isOne = who.length < 2, above = `${names(who)} ${isOne ? 'kann' : 'können'} noch drüber`;
   return about && {
     comes: `Die ${sau(suit)} muss kommen.`,
-    safe: 'Keiner kann drüber.',
+    safe: 'Kein Gegner kann drüber.',
     higher: count === 1 ? '1 höherer ist noch draußen.' : `${count} höhere sind noch draußen.`,
     ruffed: `${names(who)} ${isOne ? 'hat' : 'haben'} ${['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][suit]} mehr.`,
     top: `${['Höchste Eichel', 'Höchstes Gras', 'Höchstes Herz', 'Höchste Schellen'][suit]}, kann gestochen werden.`,
@@ -260,20 +261,28 @@ const stands = ({ about, who, count, there }, suit) => {
 const also = ({ what, suit, points }, seeks) => ({
   seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${points} ${POINTS}.`, gives: seeks ? `Gibt ${points} ${POINTS} mit.` : `Gibt ihnen ${points} ${POINTS}.`,
   lowest: 'Die kleinste, die sicher reicht.', least: 'Gibt am wenigsten her.', frees: `Macht dich in ${suitName(suit)} frei.`,
-  fresh: `${suitName(suit)} ${suit === 3 ? 'waren' : 'war'} noch nicht da.`,
+  fresh: `${suitName(suit)} ${suit === 3 ? 'wurden' : 'wurde'} noch nicht angespielt.`,
 })[what];
-const does = (/** @type {Facts} */ facts, /** @type {import('./types.ts').Does} */ what) => facts.does.some(one => one.what === what);
-/** What a card does: one sentence for the trick, and at most one for the card. @param {Facts} facts @param {number} card @returns {string[]} */
+/** What a card does: one sentence for the trick, and at most one for the card. That the called Sau has to come says already that her suit was not led yet.
+ * @param {Facts} facts @param {number} card @returns {string[]} */
 export const cardDoes = (facts, card) => {
-  const seeks = does(facts, 'seeks'), other = facts.does.find(({ what }) => what !== 'seeks');
+  const seeks = facts.does.some(({ what }) => what === 'seeks'), other = facts.does.find(({ what }) => what !== 'seeks' && !(what === 'fresh' && facts.about === 'comes'));
   return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3) ?? '', other ? also(other, seeks) : ''].filter(Boolean);
 };
-/** What most would do, where the tip does otherwise, else nothing. @param {Facts} facts @param {boolean} isAgainst you are against whoever plays */
-export const usually = (facts, isAgainst) => {
-  if (facts.about === 'robs') return 'Üblich ist: Dem Mitspieler lässt man den Stich.';
-  if (does(facts, 'seeks') && does(facts, 'gives')) return 'Üblich ist: Man sucht mit einer kleinen Karte.';
-  return isAgainst && does(facts, 'draws') ? 'Üblich ist: Nichtspieler spielen Farbe.' : '';
+/** The customs, by their kinds (customs.js). */
+const DRAWS = 'Wer spielt, zieht Trumpf', PLAIN = 'Nichtspieler spielen Farbe', SEEKS = 'Nichtspieler suchen die Sau', LEAVES = 'Dem Mitspieler lässt man den Stich';
+const PASSES = 'Mit so einem Blatt sagt man Weiter', PLAYS = 'Mit so einem Blatt spielt man';
+/** @type {Record<string, string>} */
+const CUSTOMS = {
+  'the player draws': DRAWS, 'draws in a Wenz': DRAWS, 'draws in a Solo': DRAWS, 'the partner draws': 'Wer mitspielt, zieht auch Trumpf', 'stops drawing': 'Haben die anderen keinen Trumpf mehr, spielt man Farbe',
+  seeks: SEEKS, 'seeks with the Zehn alone': SEEKS, 'seeks low': 'Man sucht mit einer kleinen Karte', 'leads a plain suit': PLAIN, 'leads a plain suit against one alone': PLAIN,
+  'leads a Sau against a Wenz': 'Gegen einen Wenz spielt man eine Sau an', 'runs away': 'Mit vier Karten der gerufenen Farbe läuft man davon', 'runs away low': 'Man läuft mit einer kleinen Karte davon',
+  'leaves the trick': LEAVES, 'leaves a plain trick': LEAVES, smears: 'Dem Mitspieler schmiert man eine Sau oder Zehn', 'gives little': 'Den anderen gibt man keine Augen', 'takes as the last': 'Als Letzter nimmt man viele Augen mit',
+  'takes with the right card': 'Als Letzter nimmt man die Sau, die Zehn oder die kleinste', 'trumps with an Unter': 'Man sticht mit einem Unter', passes: PASSES, 'passes after a player': PASSES, plays: PLAYS, 'plays with four': PLAYS,
+  calls: 'Man ruft die Farbe, von der man am wenigsten hat', 'says Kontra': 'Mit so einem Blatt sagt man Kontra', 'says no to Kontra': 'Mit so einem Blatt sagt man Nein',
 };
+/** What most would do, where the tip breaks this custom. @param {string} custom */
+export const usually = custom => `Üblich ist: ${CUSTOMS[custom]}.`;
 /** The second choice of the KI, if it is nearly as much for it. @param {string} move */
 export const nearly = move => `Fast genauso gern: ${move}.`;
 /** Where the engine has decided: a hand on which nobody calls a Sau; or a card that is better than the KI's own, which is `move`, as counting tells. */
@@ -316,7 +325,7 @@ export const MARKS = [
   { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ oder „mittel“ gegen dich spielt.' },
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'share', name: percent(.57), means: 'So sicher ist sie sich, keine Gewinnchance. Andere Karten müssen nicht schlechter sein.' },
-  { mark: 'sure', name: 'sicher', means: 'Keiner kann mehr drüber, nach allem, was du wissen kannst.' },
+  { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },
   { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
   { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer.' },
 ];
