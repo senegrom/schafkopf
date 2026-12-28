@@ -244,7 +244,7 @@ test('the review says of every state what it is, in the words of the table', () 
     'review-saved': wenz('o≠ o 1.✓ *2.· 3.✓ 4.✓ 5.✓ 6.≠ 7.≠', 'Du 0, sie 14 Augen, Dein Stich: 14', 'Schellen-Sau: Stich sicher.', 'Schellen-Sieben: sticht nicht, kostet am wenigsten Augen.', 'Die KI hätte Schellen-Sieben gespielt.',
       'Mit offenen Karten hätte deine Karte das Spiel gerettet: 71 statt 48 Augen.'),
     'review-counted': ['Du spielst mit der Gras-Sau', 'Spiel 14 · 5 von 8 wie die KI', 'o✓ o✓ 1.· 2.✓ 4.≠ 5.✓ *6.· 7.✓', 'Ihr 24, sie 49 Augen, Dein Stich: 24', 'Gras-Zehn: Resi kann stechen, macht dich in Gras frei.', 'Eichel-Unter: 1 höherer draußen, zieht Trumpf.',
-      'Die KI rechnet durch: Eichel-Unter.', 'Mit offenen Karten beide gleich: 71 Augen, gewonnen.'],
+      'Die KI hat durchgerechnet: Eichel-Unter.', 'Mit offenen Karten beide gleich: 71 Augen, gewonnen.'],
     'review-tout': ['Du spielst ein Herz-Solo-Tout', 'Spiel 15 · 3 von 9 wie die KI', 'o✓ o≠ 1.≠ *2.≠ 3.· 4.≠ 5.✓ 6.✓ 7.≠', 'Du 1, sie 0 Stiche, Stich für Sepp', 'Schellen-Sau: noch nicht sicher, Schellen wurden noch nicht angespielt.',
       'Herz-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Die KI war klar für Herz-Ober.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet.'],
     'review-thrown': ['Zusammengeworfen', 'Spiel 13 · 0 von 1 wie die KI', '*o≠', six, 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau.'],

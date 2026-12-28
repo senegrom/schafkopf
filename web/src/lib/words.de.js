@@ -394,7 +394,7 @@ export const kiSays = (like, by, move, isCard = true) => {
   if (like === 'passed') return 'Die KI hätte „Weiter“ gesagt und nennt darum kein Spiel.';
   if (like === 'same') return 'Wie die KI.';
   if (like === 'far') return `Die KI war klar für ${what}.`;
-  return by === 'counted' ? `Die KI rechnet durch: ${what}.` : `Die KI hätte ${what} ${isCard ? 'gespielt' : 'gesagt'}.`;
+  return by === 'counted' ? `Die KI hat durchgerechnet: ${what}.` : `Die KI hätte ${what} ${isCard ? 'gespielt' : 'gesagt'}.`;
 };
 /** What a card would have come to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all.
  * `isPlayed`: it is the one that you played, and not another that you ask about. In a Tout no Augen are counted.

@@ -229,7 +229,7 @@ test('two cards are set beside each other in short words, each with what the oth
 
 test('the review says what the KI would have done and how clearly, that it has counted, and why it says nothing of a game that it would never have named', () => {
   assert.deepEqual([words.kiSays('same', 'ki', 'Herz-Acht'), words.kiSays('other', 'ki', 'Gras-Unter'), words.kiSays('far', 'ki', 'Herz-Acht'), words.kiSays('other', 'counted', 'Eichel-Unter'), words.kiSays('same', 'counted', 'Eichel-Unter')],
-    ['Wie die KI.', 'Die KI hätte Gras-Unter gespielt.', 'Die KI war klar für Herz-Acht.', 'Die KI rechnet durch: Eichel-Unter.', 'Wie die KI.']);
+    ['Wie die KI.', 'Die KI hätte Gras-Unter gespielt.', 'Die KI war klar für Herz-Acht.', 'Die KI hat durchgerechnet: Eichel-Unter.', 'Wie die KI.']);
   assert.deepEqual([words.kiSays('other', 'ki', 'Ich spiele', false), words.kiSays('far', 'ki', 'Weiter', false)], ['Die KI hätte „Ich spiele“ gesagt.', 'Die KI war klar für „Weiter“.']);
   // Whoever has said yes with such a hand hears that it would have passed, and never which game it would have named.
   assert.equal(words.kiSays('passed', 'ki', 'Wenz', false), 'Die KI hätte „Weiter“ gesagt und nennt darum kein Spiel.');

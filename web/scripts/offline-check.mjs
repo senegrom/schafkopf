@@ -96,16 +96,27 @@ async function open(browser, { offline = false, browserCache = false, opponent =
   return page;
 }
 const started = page => page.waitForSelector(':is(main .hand button, dialog[open] .price)', { timeout: 60000 });
-/** Until the network of the opponents is there, or the one that gives the tips. Where it does not come this says what there is to be seen of it. */
-const isThere = (page, which) => page.waitForSelector(`main[data-${which}="ready"]`, { timeout: 60000 }).catch(async error => {
-  const seen = await page.evaluate(async () => {
-    const { network, ki } = document.querySelector('main').dataset, held = await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys();
-    document.querySelector('.ask button')?.click();
-    await new Promise(done => setTimeout(done, 200));
-    return { network, ki, line: document.querySelector('main > .line').textContent, pieces: held.length, controlled: Boolean(navigator.serviceWorker?.controller) };
-  });
-  throw new Error(`after a minute ${JSON.stringify(seen)}, the server was asked ${JSON.stringify([...count].filter(([name]) => name.startsWith('network/')))}, and the page has said ${JSON.stringify(page.said)}`, { cause: error });
-});
+/** Until the network of the opponents is there, or the one that gives the tips. Where it does not come this says what there is to be seen of it. Now and then
+ * Safari's engine leaves a worker standing on its way, for no reason that shows. The page lets it go after a minute and a half and tries again, which is too long
+ * to wait for here: so then, and then alone, it is loaded once more, but not in silence. */
+async function isThere(page, which) {
+  const isReady = () => page.waitForSelector(`main[data-${which}="ready"]`, { timeout: 60000 });
+  try { await isReady(); } catch (error) {
+    const seen = await page.evaluate(async () => {
+      const { network, ki } = document.querySelector('main').dataset, held = await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys();
+      document.querySelector('.ask button')?.click();
+      await new Promise(done => setTimeout(done, 200));
+      return { network, ki, line: document.querySelector('main > .line').textContent, pieces: held.length, controlled: Boolean(navigator.serviceWorker?.controller) };
+    });
+    const told = `after a minute ${JSON.stringify(seen)}, the server was asked ${JSON.stringify([...count].filter(([name]) => name.startsWith('network/')))}, and the page has said ${JSON.stringify(page.said)}`;
+    if (!WEBKIT || seen[which] !== 'loading' || page.stood) throw new Error(told, { cause: error });
+    page.stood = true;
+    console.log(`${told}; loaded once more`);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await started(page);
+    await isReady();
+  }
+}
 const plays = page => isThere(page, 'network'), advises = page => isThere(page, 'ki');
 /** Until a new version waits, which the page is told to look for. */
 async function looksForNext(page) {

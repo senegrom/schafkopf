@@ -9,7 +9,7 @@ import { Deal, Review } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { lookedBack } from './fixtures/looked-back.js';
 
-const DEALS = Number(process.env.DEALS ?? 200), PLACES = [0, 1, 2, 3], AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], OBER = 4, UNTER = 3, SAU = 7, HERZ = 2;
+const DEALS = Number(process.env.DEALS ?? 200), AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], OBER = 4, UNTER = 3, SAU = 7, HERZ = 2;
 const points = card => AUGEN[card & 7], byName = name => Array.from({ length: 32 }, (_, card) => card).find(card => cardName(card) === name), placeOf = name => NAMES.indexOf(name);
 const SUIT = SUITS.join('|'), CARD = `(?:${SUIT})-[A-Zäöü][a-zäöüß]+`, WHO = NAMES.slice(1).join('|'), ALL = `(?:${WHO})(?:(?:, | und )(?:${WHO}))*`;
 
@@ -104,7 +104,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         if (ki === 'Wie die KI.') assert.deepEqual([asked, like], [advice.move, 'same'], where);
         else if (ki === `Die KI war klar für ${its}.`) assert.deepEqual([asked, isFar], [move, true], where);
         else {
-          assert.equal(ki, advice.by === 'counted' ? `Die KI rechnet durch: ${its}.` : `Die KI hätte ${its} gespielt.`, where);
+          assert.equal(ki, advice.by === 'counted' ? `Die KI hat durchgerechnet: ${its}.` : `Die KI hätte ${its} gespielt.`, where);
           assert.ok(asked !== move || !isFar && move !== advice.move, where);
           if (advice.by === 'counted') assert.ok(step.trick > 3 && advice.move !== advice.shares[0].move, where);
         }

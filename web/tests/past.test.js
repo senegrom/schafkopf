@@ -64,7 +64,7 @@ test('of a card that you ask about everything is said as if it had been played, 
   assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: SU })), ['Schellen-Unter: sticht, Resi kann drüber.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten waren 69 Augen drin, so sind es 66: gewonnen so oder so.']);
   // Whoever played like the KI hears what it would have played as soon as he asks about another.
   assert.deepEqual(says(look(TWELVE, inTrick(1), { asked: card('H8') })).slice(-2), ['Die KI hätte Eichel-Ober gespielt.', 'Mit offenen Karten 60 statt 67 Augen, gewonnen so oder so.']);
-  assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI rechnet durch: Eichel-Ober.', 'Mit offenen Karten 63 statt 71 Augen, gewonnen so oder so.']);
+  assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI hat durchgerechnet: Eichel-Ober.', 'Mit offenen Karten 63 statt 71 Augen, gewonnen so oder so.']);
 });
 
 test('of two answers both stand there, and of many games at most four: yours, the KI\'s, and those that it is most for', () => {
