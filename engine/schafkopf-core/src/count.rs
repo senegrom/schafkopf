@@ -6,20 +6,25 @@ use crate::endgame::Unseen;
 use crate::game::*;
 use crate::open::Table;
 
-/// From which trick on, counted from 0, and over how many deals; at most `MOST`, as the table of positions tells no more of them apart.
+/// From which trick on, counted from 0, and over how many deals; at most `MOST`, as the table of positions tells no more of them apart. `sure`: that another
+/// card is paid more has to be more than chance, and as long as that is open as many deals are drawn again, up to `AGAIN` times in all.
 #[derive(Clone, Copy)]
 pub struct Effort {
     pub from: usize,
     pub deals: usize,
+    pub sure: bool,
 }
 
 pub const MOST: usize = 200;
-/// What the page takes for a network that says who holds which card: from the fourth trick on, which a slow phone counts out in a moment too.
-pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16 };
+const AGAIN: usize = 4;
+/// What the page takes for a network that says who holds which card: from the fourth trick on, which a slow phone counts out in a moment too. Of the cards that
+/// 16 deals alone put in place of the first one in nine was worse than it over 1,200 of them. Where that has to be sure it was one in forty-five, for one or two
+/// deals more on average, and all of them together won as much.
+pub const AT_THE_TABLE: Effort = Effort { from: 3, deals: 16, sure: true };
 /// Fewer deals than that say nothing.
 const TOO_FEW: usize = 4;
 /// What another card has to be paid more than the first in one of them on average.
-const MORE: i32 = 2;
+const MORE: i64 = 2;
 /// So many deals are looked at for each that is counted out, as some do not fit; and so many where the likelier ones are taken.
 const LOOKS: usize = 8;
 const LOOKS_BY_ODDS: usize = 64;
@@ -40,31 +45,62 @@ pub fn best(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -
     let mut rng = Rng(u64::from(game.played) << 32 | u64::from(game.hands[seat]));
     let unseen = Unseen::new(game);
     let deals = effort.deals.clamp(TOO_FEW, MOST);
-    let looks = deals * if odds.is_some() { LOOKS_BY_ODDS } else { LOOKS };
-    let mut fitting = (0..looks).filter_map(|_| game.with_hands(unseen.draw(&mut rng)));
-    let drawn: Vec<(Game, i32)> = match odds {
-        None => fitting.take(deals).map(|deal| (deal, 1)).collect(),
-        Some(odds) => likely(fitting.by_ref().collect(), seat, odds, deals, &mut rng),
-    };
-    let counted: i32 = drawn.iter().map(|(_, times)| times).sum();
-    if counted < TOO_FEW as i32 {
-        return order[0];
-    }
     let room = if game.trick < 4 { 16 } else { 13 };
     let mut table = Table::new(game.contract.expect("a game is played"), room, u32::MAX);
-    let mut paid = vec![0; order.len()];
-    for (deal, times) in &drawn {
-        let start = table.lay(deal);
-        for (paid, card) in paid.iter_mut().zip(order) {
-            let (points, tricks) = table.after(start, *card);
-            *paid += times * deal.paid(seat, points, tricks);
+    let (mut leads, mut counted) = (vec![Lead::default(); order.len()], 0);
+    for _ in 0..if effort.sure { AGAIN.min(MOST / deals) } else { 1 } {
+        for (deal, times) in drawn(game, &unseen, &mut rng, deals, odds) {
+            let start = table.lay(&deal);
+            let mut paid = |card: Card| {
+                let (points, tricks) = table.after(start, card);
+                deal.paid(seat, points, tricks)
+            };
+            let first = paid(order[0]);
+            for (lead, card) in leads[1..].iter_mut().zip(&order[1..]) {
+                lead.add(paid(*card) - first, times);
+            }
+            counted += i64::from(times);
+        }
+        let most = leads.iter().map(|lead| lead.sum).max().expect("two are open");
+        if counted < TOO_FEW as i64 || most < MORE * counted {
+            break;
+        }
+        let best = leads.iter().position(|lead| lead.sum == most).expect("one of them");
+        if !effort.sure || leads[best].is_sure(counted) {
+            return order[best];
         }
     }
-    let most = *paid.iter().max().expect("two are open");
-    if most < paid[0] + MORE * counted {
-        return order[0];
+    order[0]
+}
+
+/// What a card is paid more than the first one over all deals that are drawn; and the same of the squares, which tells how much of it may be chance.
+#[derive(Clone, Copy, Default)]
+struct Lead {
+    sum: i64,
+    squares: i64,
+}
+
+impl Lead {
+    fn add(&mut self, more: i32, times: i32) {
+        let (more, times) = (i64::from(more), i64::from(times));
+        self.sum += times * more;
+        self.squares += times * more * more;
     }
-    order[paid.iter().position(|paid| *paid == most).expect("one of them")]
+
+    /// Whether it is at least one and a half times its own error, over so many deals.
+    fn is_sure(&self, deals: i64) -> bool {
+        4 * self.sum * self.sum * (deals - 1) >= 9 * (deals * self.squares - self.sum * self.sum)
+    }
+}
+
+/// So many deals that fit, each with how often it counts.
+fn drawn(game: &Game, unseen: &Unseen, rng: &mut Rng, deals: usize, odds: Option<&[f32]>) -> Vec<(Game, i32)> {
+    let looks = deals * if odds.is_some() { LOOKS_BY_ODDS } else { LOOKS };
+    let fitting = (0..looks).filter_map(|_| game.with_hands(unseen.draw(rng)));
+    match odds {
+        None => fitting.take(deals).map(|deal| (deal, 1)).collect(),
+        Some(odds) => likely(fitting.collect(), game.turn, odds, deals, rng),
+    }
 }
 
 /// The odds of a network, whose numbers for each card count beside each other alone: 3 x 32 of them, the next to play first.
@@ -134,7 +170,7 @@ mod tests {
         }
     }
 
-    const USUAL: Effort = Effort { from: 4, deals: 16 };
+    const USUAL: Effort = Effort { from: 4, deals: 16, sure: false };
 
     /// With the effort of the table it chooses the card of the table.
     #[test]
@@ -164,7 +200,7 @@ mod tests {
     /// Who sees nothing more than its own hand and the table has the same answer however the other cards lie; and with everything known it is right.
     #[test]
     fn more_effort_and_better_odds_come_closer_to_what_open_cards_pay() {
-        let (mut lost, mut looked) = ([0i64; 4], 0);
+        let (mut lost, mut looked) = ([0i64; 5], 0);
         late(250, 4, |game, order, _| {
             let mut table = Table::new(game.contract.unwrap(), 13, u32::MAX);
             let start = table.lay(game);
@@ -184,6 +220,7 @@ mod tests {
                 best(game, order, USUAL, None),
                 best(game, order, Effort { deals: 64, ..USUAL }, None),
                 best(game, order, USUAL, Some(&sure)),
+                best(game, order, Effort { sure: true, ..USUAL }, None),
             ];
             for (lost, card) in lost.iter_mut().zip(cards) {
                 *lost += most - of(card);
@@ -193,5 +230,39 @@ mod tests {
         assert!(looked > 1_500, "{looked}");
         assert!(lost[1] * 2 < lost[0] && lost[2] <= lost[1] + lost[1] / 20, "{lost:?} points lost in {looked} choices");
         assert!(lost[3] * 2 < lost[1], "{lost:?}: for whoever knows where the cards lie, as far as such a deal is drawn");
+        // The first card is any here, and so another one mostly better. Whoever has to be sure of that finds nearly as many all the same.
+        assert!((lost[0] - lost[4]) * 20 > (lost[0] - lost[1]) * 19, "{lost:?}");
+    }
+
+    /// The first card is the best over 200 deals here. So whatever takes its place over 16 of them does by chance.
+    #[test]
+    fn a_card_that_leads_by_chance_alone_takes_no_place_where_one_has_to_be_sure() {
+        let (mut looked, mut by_chance, mut sure) = (0, 0, 0);
+        late(80, 3, |game, order, rng| {
+            let odds = odds(&std::array::from_fn::<f32, 96, _>(|_| rng.below(1_000) as f32 / 500.0)).unwrap();
+            let first = best(game, order, Effort { deals: MOST, sure: false, ..AT_THE_TABLE }, Some(&odds));
+            let order: Vec<Card> = [first].into_iter().chain(order.iter().copied().filter(|card| *card != first)).collect();
+            looked += 1;
+            by_chance += i32::from(best(game, &order, Effort { sure: false, ..AT_THE_TABLE }, Some(&odds)) != first);
+            sure += i32::from(best(game, &order, AT_THE_TABLE, Some(&odds)) != first);
+        });
+        assert!(
+            looked > 500 && by_chance > 20 && 3 * sure < by_chance,
+            "{by_chance} of {looked} fell by chance, and {sure} where one had to be sure"
+        );
+    }
+
+    /// How much more a card is paid in how many of ten deals.
+    #[test]
+    fn a_lead_is_sure_from_one_and_a_half_times_its_error_on() {
+        let lead = |paid: &[(i32, i32)]| {
+            let mut lead = Lead::default();
+            paid.iter().for_each(|(more, times)| lead.add(*more, *times));
+            lead.is_sure(paid.iter().map(|(_, times)| i64::from(*times)).sum())
+        };
+        // 40 in one of them is 4 on average, with an error of 4; in two 8 and 5.3; in three 12 and 6.1.
+        assert_eq!([1, 2, 3].map(|times| lead(&[(40, times), (0, 10 - times)])), [false, true, true]);
+        // Where it is the same in every deal there is no chance in it, and where it loses as much as it wins nothing else.
+        assert_eq!([lead(&[(2, 10)]), lead(&[(40, 6), (-40, 4)]), lead(&[(40, 8), (-40, 2)])], [true, false, true]);
     }
 }

@@ -21,6 +21,7 @@ const opponent: Player = opponents(() => settings.opponent, { gross: strong(netw
 networks.serve(true);
 networks.seen();
 networks.retry();
+networks.changed();
 networks.stop();
 adviser.look(now, session);
 adviser.want();

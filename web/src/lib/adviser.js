@@ -1,7 +1,9 @@
 /** Your tips: what the KI would do in your place, asked for on request or with every question. A tip is for the position that is on the screen, and what
  * answers another one is dropped. What the KI says is the tip, and nothing here weighs it or keeps it back. It plays nothing, and nothing waits for it but
  * your own time for Kontra. The strong opponents ask the same network: their questions go first, and wait only for an answer that it has begun. */
+
 import { reasonFor } from './reasons.js';
+import { isNear } from './shares.js';
 
 /** @typedef {import('./types.ts').Tip} Tip
  * @typedef {import('./types.ts').State} State
@@ -19,6 +21,8 @@ const NO = 32, PLAY = 33, NAME = 34, RUFSPIEL = 0;
 const SOON = 200;
 /** So long the time for Kontra waits at most for a tip that comes by itself. */
 const MOST = 1000;
+/** Of the reasons why there is no answer those that are said of the network as a whole. */
+const NOT_THERE = ['off', 'loading', 'failed'];
 
 export class Adviser {
   #parts;
@@ -55,8 +59,8 @@ export class Adviser {
       const isUntried = position.tried !== network, missing = needless(state) ?? (network === 'ready' ? position.failure : network);
       this.#tell(tipOf(state, { missing }));
       // With "immer" each position is asked about once, and again as the network stands otherwise: also while it has failed, since only a question
-      // brings it back.
-      if (tips === 'immer' && isUntried && (missing === null || missing === 'failed')) this.#ask();
+      // brings it back. So is one for which you have wished a tip before the network was there.
+      if ((tips === 'immer' || position.isWanted) && isUntried && (missing === null || missing === 'failed')) this.#ask();
     }
     // The time for Kontra begins with the tip that comes by itself. The session answers with another picture, for which this is called again.
     if (position.abort && !position.isWanted && !position.most && network === 'ready' && state.window !== null) {
@@ -95,12 +99,15 @@ export class Adviser {
     /** @param {Partial<Tip>} tip */
     const come = tip => {
       if (position !== this.#position) return;
+      const { state: network } = this.#parts.status();
+      // Why the network had no answer may be true no more: it may have begun anew meanwhile, or be waiting for the other one.
+      if (tip.missing && NOT_THERE.includes(tip.missing) && network !== 'ready') tip.missing = network;
       position.abort = null;
       clearTimeout(position.soon);
       clearTimeout(position.most);
       position.isThere = tip.state === 'there';
-      position.tried = this.#parts.status().state;
-      position.failure = position.tried === 'ready' ? tip.missing ?? null : null;
+      position.tried = network;
+      position.failure = network === 'ready' ? tip.missing ?? null : null;
       if (position.isThere) session.tipped();
       // That was written down, unless another window has the game by now, and then this one has stopped.
       if (position !== this.#position) return;
@@ -152,13 +159,14 @@ function needless({ choices, view: { phase } }) {
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. With "Ich
- * spiele" the KI is asked too which game that would be. Its second choice comes along unless counting would play another card in its place as well. And once the tip
- * stands it is looked up whether a rule of thumb explains it.
+ * spiele" the KI is asked too which game that would be. Its second choice comes along if it is nearly as much for that, unless counting would play another card
+ * in its place as well: that takes a while, and of any other nothing is said. And once the tip stands it is looked up whether a rule of thumb
+ * explains it.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, { advise }, how) {
   const { hands, ...advice } = await advise(seen, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
-  const second = by === 'ki' && other !== undefined && seen.counted([other, first, ...others], hands) === other ? other : null;
+  const second = by === 'ki' && isNear(shares) && seen.counted([other, first, ...others], hands) === other ? other : null;
   if (move < NO) return { advice, facts: seen.facts(move), second, reason: reasonFor(view, seen.question(), { advice, game: null }) };
   const after = move === PLAY ? seen.ifYes() : null;
   const game = after && await advise({ question: () => after, beforeYes: () => null, counted: ([first]) => first }, how);
