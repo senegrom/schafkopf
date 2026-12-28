@@ -58,7 +58,7 @@ function through({ seat, dealt, moves }, decides) {
     return {
       phase, repeats: lies() > 0 && (phase === 'kontra' || phase === 're' && isEarly), dealer: placeOf(3), turn: phase === 'over' ? null : phase === 'say' ? placeOf(nth) : phase === 'name' ? declarer : phase === 'play' ? turn : placeOf(lies()),
       hand, gap: hand.filter(card => order().includes(card)).length, hidden: 0, trumps: trumps(), said: said.map(entry => ({ ...entry })), holder, promised: holder === null ? 0 : 1,
-      yes: isAsked ? (holder === null ? { word: 'spiele', class: 1, least: games(left[0])[0] < NAME + WENZ ? 1 : 4 } : { word: 'auch', class: 4, least: 4 }) : null, game, declarer, partner: isOpen ? partner() : null, stake,
+      yes: isAsked ? (holder === null ? { word: 'spiele', class: 1, least: games(left[0])[0] < NAME + WENZ ? 1 : 4 } : { word: 'auch', class: 4, least: 4 }) : null, game, declarer: game && declarer, partner: isOpen ? partner() : null, stake,
       trick: table && { ...table, cards: [...table.cards], best: bestOf(table.cards, table.led, trumps()) }, last: all.length ? { cards: all.at(-1).cards, led: all.at(-1).led, best: all.at(-1).best } : null, won: [...won], sie: null,
     };
   };
