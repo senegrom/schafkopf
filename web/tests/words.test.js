@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { CUSTOMS } from '../scripts/help-positions.mjs';
 import { SETS } from '../src/cards/sets.js';
 import { NAMED_ANYHOW } from '../src/lib/customs.js';
+import { UNTOLD } from '../src/lib/real.js';
 import { RULES } from '../src/lib/settings.js';
 import * as words from '../src/lib/words.de.js';
 import { card } from './fixtures/cards.js';
@@ -29,8 +30,19 @@ const strength = more => ({ trumps: 0, ober: 0, unter: 0, saus: 0, free: [], ...
 const MISSING = [...codes('Missing').filter(code => code !== 'dropped'), 'weak', 'broken'];
 /** Without the blanks that keep a number at its word. */
 const loose = said => said.replaceAll('\u00a0', ' ');
+/** The line on the sheet for real cards, and all else that is said there. */
+const lineOf = (more, told = {}) => words.realLine({ told: { ...UNTOLD, ...told }, priced: { price: null }, news: null, asks: false, saved: true, ...more });
+const REFUSED = ['tout', 'points', 'runs', 'schwarz', 're'], priceOf = (won, parts, value) => ({ won, parts: parts.map(([what, value, times = 1]) => ({ what, count: 1, value, times })), value, paid: [-20, 20, 20, -20] });
+const PRICES = [[true, []], [false, [['schneider', 10]]], [true, [['schneider', 10], ['schwarz', 10]]]].flatMap(([won, more]) => [[], [['kontra', 0, 2]]].map(doubled => priceOf(won, [['game', 20], ...more, ...doubled], 20)));
+const REAL = [
+  ...REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), ...Object.keys(words.ASKED).map(part => lineOf({ news: { what: 'lacks', part } })),
+  lineOf({ news: { what: 'written' } }), lineOf({ news: { what: 'nothing' } }), lineOf({ saved: false }), ...PRICES.flatMap(price => [lineOf({ priced: { price } }), words.outcome(price)]), ...PRICES.slice(1).map(words.sumOf),
+  ...[true, false].flatMap(is => [words.pointsOf(is), words.stepOf('points', is), words.stepOf('runs', is)]), words.runsFrom(3), words.runsFrom(), words.numberOf('points', 71), words.numberOf('runs', 3),
+  ...PLACES.map(declarer => words.lastWritten({ told: { ...UNTOLD, declarer }, paid: [-20, 20, 20, -20] })),
+];
 /** Everything the functions can say. */
 const SAID = [
+  ...REAL,
   ...SUITS.flatMap(suit => [...codes('About'), null].flatMap(about => [[], [1], [1, 3]].flatMap(who => codes('Does').flatMap(what =>
     words.cardDoes(facts(about, { who, count: who.length, over: suit * 8 + 7, there: 10, does: [does(what, { suit, points: 10 })] }), suit * 8 + 6, 2))))),
   ...CUSTOMS.map(words.usually),
@@ -161,6 +173,24 @@ test('the hand, the game and the three words that double are told in the words o
   assert.deepEqual([words.nearly('Herz-Zehn'), words.countedOut('Eichel-Zehn', 'Eichel-Sieben'), words.givenAway('Gras-Zehn'), words.smeared('Eichel-Neun')],
     ['Fast genauso gern: Herz-Zehn.', 'Die KI allein hätte Eichel-Sieben gespielt. Durchgerechnet ist Eichel-Zehn besser.', 'Als Letzter verschenkt man keine Augen: besser als Gras-Zehn.', 'Als Letzter schmiert man: besser als Eichel-Neun.']);
   assert.deepEqual(['EU', 'GO', 'H9'].map(name => words.wasted(card(name))), ['Der Eichel-Unter wäre dafür zu schade.', 'Der Gras-Ober wäre dafür zu schade.', 'Die Herz-Neun wäre dafür zu schade.']);
+});
+
+test('a game with real cards is told in few and plain words, and nobody there is called "Sie"', () => {
+  assert.deepEqual([words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.KINDS), ...Object.values(words.ASKED), ...Object.values(words.SWITCHES), words.YES, words.WRITE, words.CLOSE], ['Abrechnung', 'am echten Tisch', 'Ich', 'Links', 'Drüben', 'Rechts',
+    'Rufspiel', 'Wenz', 'Solo', 'Sie', 'Wer spielt?', 'Welches Spiel?', 'Mit wem?', 'Wie viele Augen?', 'Alle Stiche?', 'Tout', 'Schwarz', 'Kontra', 'Re', 'Ja', 'Aufschreiben', 'Schließen']);
+  assert.deepEqual(REFUSED.map(part => lineOf({ news: { what: 'cannot', part } })), ['Tout nur bei Wenz und Solo', 'Es gibt nur 120 Augen', 'Mehr Laufende gibt es nicht', 'Schwarz nur bei 0 oder 120 Augen', 'Re gibt es nur nach Kontra']);
+  assert.equal(lineOf({ news: { what: 'cannot', part: 'schwarz' } }, { tout: true }), 'Im Tout zählt Schwarz nicht');
+  assert.deepEqual([lineOf({ news: { what: 'written' } }), lineOf({ news: { what: 'nothing' } }), lineOf({ asks: true, priced: { price: PRICES[0] } }), lineOf({ saved: false }), lineOf({})],
+    ['Aufgeschrieben', 'Noch nichts aufgeschrieben', 'Alle Punkte auf null?', 'Hier wird nichts gespeichert.', '']);
+  assert.deepEqual([priceOf(true, [['game', 20]], 20), priceOf(false, [['game', 50], ['schneider', 10]], 60), priceOf(true, [['game', 50], ['schneider', 10], ['schwarz', 10], ['laufende', 990], ['kontra', 0, 2], ['re', 0, 2]], 4240)].map(price => [words.outcome(price), words.sumOf(price)]),
+    [['Gewonnen, macht 20', ''], ['Schneider verloren, macht 60', '50 + 10'], ['Schwarz gewonnen, macht 4.240', '(50 + 10 + 10 + 990) × 4']]);
+  assert.equal(words.sumOf(priceOf(true, [['game', 20], ['kontra', 0, 2]], 40)), '20 × 2');
+  assert.deepEqual([words.pointsOf(true), words.pointsOf(false), words.runsFrom(2), words.runsFrom(), words.stepOf('points', false), words.stepOf('runs', true), loose(words.numberOf('runs', 3))], ['Augen des Spielers', 'Augen der Spieler', 'Laufende ab 2', 'Laufende', 'Weniger Augen', 'Mehr Laufende', '3 Laufende']);
+  assert.deepEqual([{ told: { ...UNTOLD, declarer: 0 }, paid: [-1080, 360, 360, 360] }, { told: null, paid: [1, 1, 1, -3] }, null].map(words.lastWritten), ['Ich −1.080', '', '']);
+  // "Sie" is a game here, and stands alone.
+  for (const said of [...REAL, words.PRICE, words.REAL_TABLE, ...words.SEATS, ...Object.values(words.ASKED), words.WRITE, words.CLOSE]) assert.doesNotMatch(said, /\b(Sie|Ihnen|Ihre?n?)\b/, said);
+  // On the smallest phone the line has room for one row of so many letters.
+  for (const said of REAL) assert.ok(said.length <= 32, said);
 });
 
 test('what is needed to win is that of the game, and the prices are those of the rules', () => {

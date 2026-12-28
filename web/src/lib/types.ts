@@ -59,6 +59,22 @@ export interface Bill {
   all: (Trick & { points: number })[];
 }
 
+/** A game with real cards as far as it has been told, null where nobody has said anything yet. The places are those at the table where it was played, 0 whoever
+ * holds the phone. `partner` is for a Rufspiel alone. `points` are the Augen of whoever played, and of his partner. `runs` are the Laufende that count, whichever
+ * side had them: none, or as many as `Priced` allows. `schwarz`: one of the two sides took no trick. `all`: whether whoever played a Tout took every trick.
+ * `knocks` are told where there is Klopfen. */
+export interface Told {
+  declarer: Place | null; kind: Game['kind'] | null; partner: Place | null; points: number | null; runs: number;
+  tout: boolean; schwarz: boolean; all: boolean | null; kontra: boolean; re: boolean; knocks?: number;
+}
+/** What of a bill hangs on no card. */
+export type Price = Pick<Bill, 'won' | 'parts' | 'value' | 'paid'>;
+/** What comes of a game that is told: what `cannot` be beside all the rest; or else what it still `lacks`, each the first of it; or else its `price`. `laufende`:
+ * from how many on they count in this game, and how many there can be; null until a game is told, and for a Sie, which has its own. */
+export interface Priced { cannot: keyof Told | null; lacks: keyof Told | null; laufende: [number, number] | null; price: Price | null }
+/** Asks the engine. What is no such thing at all, as a place 4, is thrown as an Error. */
+export declare function price(rules: Rules, game: Told): Priced;
+
 /** Why a card or a game is closed: trump or `suit` is led; the called Sau is sought, or stays in the hand, or alone may be led of its suit; it is
  * your own; no plain card of `suit` is in your hand; you promised more. */
 export interface Why { reason: 'trump' | 'suit' | 'sought' | 'stays' | 'only' | 'own' | 'missing' | 'less'; suit: number | null }
@@ -220,12 +236,46 @@ export interface State {
 /** The deal as it is kept. The totals are by place, and those before this deal. `tipped`: a tip was shown in it. */
 export interface Saved { format: 1; rules: Rules; deal: number; seat: number; totals: number[]; cards: number[]; moves: number[]; tipped?: boolean }
 
-/** Which sheet is open: `more` is what stands behind a tip, and `guide` explains the marks. */
-export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'guide';
+/** An evening with real cards as it is kept: what each place has by now, and the last bills, the newest at the end, each with the game as it was told and what each
+ * place got for it. */
+export interface Evening { format: 1; totals: number[]; bills: Written[] }
+export interface Written { told: Told; paid: number[] }
+/** What is on the sheet for such an evening (real.js): the game that is being told and what comes of it; what can be told beside the rest, of the two numbers on either
+ * side, less first; `news` for a moment, why something cannot be, what is still to be told, that the game was written down, or that there is nothing to take back;
+ * what each place has by now, without this game; the bill that was written last, null if there is none, its game null if that cannot be read any more; `asks`:
+ * whether all of it shall go; and whether the browser keeps it. */
+export interface Real {
+  told: Told; priced: Priced; open: Record<'tout' | 'schwarz' | 'kontra' | 're', boolean> & Record<'points' | 'runs', [boolean, boolean]>;
+  news: { what: 'cannot' | 'lacks'; part: keyof Told } | { what: 'written' | 'nothing' } | null;
+  totals: number[]; last: { told: Told | null; paid: number[] } | null; asks: boolean; saved: boolean;
+}
+export declare class RealEvening {
+  /** `price` asks the engine by the rules of the page. */
+  constructor(parts: { price: (told: Told) => Priced; storage: Storage | null; onChange(real: Real): void });
+  readonly state: Real;
+  /** Tells one part of the game. What does not go with it any more is asked anew, unless it is this that cannot be: then nothing changes, and `news` says why. */
+  tell<Part extends keyof Told>(part: Part, value: Told[Part]): void;
+  /** The next number that can be, above or below. */
+  step(part: 'points' | 'runs', up: boolean): void;
+  /** Adds the game to the totals, and begins anew. */
+  write(): void;
+  /** Takes the last bill back, and lays its game on the sheet again. */
+  back(): void;
+  /** Asks whether all shall go, or does not ask any more. */
+  ask(on: boolean): void;
+  /** All of it goes. */
+  restart(): void;
+  /** Another window has written, says the browser. */
+  changed(event: Pick<StorageEvent, 'key'>): void;
+  dispose(): void;
+}
+
+/** Which sheet is open: `more` is what stands behind a tip, `guide` explains the marks, and `price` is the bill for a game with real cards. */
+export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'guide' | 'price';
 /** Why there is no tip, for the line to say; `part` of the network has come. */
 export interface NoTip { missing: Exclude<Without, 'dropped' | 'single' | 'turn'>; part: number }
-/** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. */
-export interface Held { lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null }
+/** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. `real` is the evening with real cards, once its sheet was opened. */
+export interface Held { lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null; real?: Real }
 
 export interface Button { id: string; words: string; small: string; faint: boolean }
 export interface SeatView { name: string; total: string; tag: string; won: number; next: boolean; words: string; card: number | null; led: boolean; takes: boolean }
