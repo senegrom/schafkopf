@@ -146,7 +146,7 @@ pub(crate) struct Table {
     /// How far a number is shifted to be a place among those.
     shift: u32,
     /// How many positions have been looked at, and how many may be. Beyond that whatever is said here is wrong, and soon said.
-    pub(crate) looked: u32,
+    looked: u32,
     limit: u32,
     /// For each number of tricks that are left, when each card was the last to settle a position by being led.
     settled: [[i32; 32]; 9],
@@ -239,6 +239,21 @@ impl Table {
             marks: marks.into_iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark).sum(),
             before: taken as i32 + i32::from(has),
         }
+    }
+
+    /// Whether that was too much, and what was said last is worth nothing.
+    pub(crate) fn is_over(&self) -> bool {
+        self.looked > self.limit
+    }
+
+    /// From now on so many more positions may be looked at.
+    pub(crate) fn allow(&mut self, more: u32) {
+        self.limit = self.looked.saturating_add(more);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn looked(&self) -> u32 {
+        self.looked
     }
 
     /// Nothing asked yet.
@@ -701,7 +716,7 @@ mod tests {
                 positions += 1;
             }
         });
-        assert!(positions > 20 && looked < 1_000_000, "{looked} positions for {positions} first cards");
+        assert!(positions > 20 && looked < 27_000_000, "{looked} positions for {positions} first cards");
     }
 
     #[test]

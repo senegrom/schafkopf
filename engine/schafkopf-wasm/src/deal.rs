@@ -10,10 +10,10 @@ use schafkopf_core::observe::{observe, CARDS, PLANES};
 use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
-/// What the strong opponents and the tips have counted out in the engine's worker: their cards from the third trick on, each over 64 deals. One card in some
-/// thousands takes more than so many positions, and is counted over fewer. All of these are numbers and no time, so that the same position has the same
-/// answer on every device.
-const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 3_000_000 };
+/// What the strong opponents and the tips have counted out in the engine's worker: their cards from the third trick on, each over 64 deals, or over fewer
+/// where these take more than so many positions, as with one in a hundred cards of the third trick. All of these are numbers and no time, so that the
+/// same position has the same answer on every device.
+const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 4_000_000 };
 
 /// What the table has agreed on, as the page writes it.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
