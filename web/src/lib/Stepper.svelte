@@ -68,7 +68,7 @@
   button:active:not(.faint) { filter: brightness(.88); }
   @media (hover: hover) { button:hover:not(.faint) { filter: brightness(1.12); } }
   svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-  /* An iPhone enlarges the whole page for a field whose words are smaller than 16. */
-  input, b { font: inherit; font-size: max(16px, 1.125em); font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+  /* Larger than the words around it, and so never under 16 on an iPhone, which would enlarge the whole page for a smaller field. */
+  input, b { font: inherit; font-size: 1.125em; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
   input { appearance: none; width: 100%; min-width: 0; min-height: var(--button-high); margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--felt-deep); color: inherit; }
 </style>

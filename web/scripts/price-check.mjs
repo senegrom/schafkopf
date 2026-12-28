@@ -319,7 +319,8 @@ try {
     }
   });
 
-  // In Safari's engine the browser itself asks for the page now and then, while it wakes the worker that has it (offline-check.mjs).
+  // The browser itself may ask for the worker, to see whether there is a newer one. In Safari's engine it asks for the page as well now and then, while it wakes the worker
+  // that has it (offline-check.mjs).
   if (!WEBKIT) await check('it needs no network and no connection: once the page is on the device nothing is asked for, also after it was loaded again in flight mode', async () => {
     const page = await open(), written = [];
     await untilStored(page, (await inventory()).always);
@@ -330,7 +331,7 @@ try {
       await showsPriceOf(page, told, sumUp(written));
       await tap(page, WRITE);
       written.push({ told, paid: costs(told).paid });
-      assert.deepEqual([await kept(page), asked, await page.$eval('main', main => main.dataset.network)], [{ format: 1, totals: sumUp(written), bills: written }, [], 'off']);
+      assert.deepEqual([await kept(page), asked.filter(name => name !== 'sw.js'), await page.$eval('main', main => main.dataset.network)], [{ format: 1, totals: sumUp(written), bills: written }, [], 'off']);
       await page.setOfflineMode(true);
       await page.reload();
       await page.waitForSelector('main .hand button');

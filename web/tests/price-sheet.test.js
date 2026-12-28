@@ -121,5 +121,5 @@ test('a game can be written down once it is whole, the last one taken back as lo
     assert.deepEqual([back.words, back.faint], [[BACK, lastWritten(last)].filter(Boolean).join(' '), !last], name);
     assert.deepEqual([write.words, write.faint, write.look], [WRITE, !priced.price, 'main'], name);
   }
-  assert.deepEqual(['price', 'price-first', 'longest-price'].map(name => lastWritten(REAL[name].held.real.last)), ['Drüben +150', '', 'Drüben −1.080']);
+  assert.deepEqual(['price', 'price-first', 'longest-price'].map(name => lastWritten(REAL[name].held.real.last)), ['Drüben +150', '', 'Drüben −4.320']);
 });

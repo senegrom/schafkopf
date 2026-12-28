@@ -262,7 +262,7 @@ test('"Zurück" takes back the bill that this window shows, and each only once',
   there.tap(...tells(SOLO), ['write']);
   // Here the last one is still the Rufspiel.
   here.tap(['back']);
-  assert.deepEqual([here.state.told, kept(site).totals], [{ ...UNTOLD, ...RUF }, PAID.solo]);
+  assert.deepEqual([here.state.told, kept(site)], [{ ...UNTOLD, ...RUF }, { format: 1, totals: PAID.solo, bills: [{ told: { ...UNTOLD, ...SOLO }, paid: PAID.solo }] }]);
   // Both take the same one back.
   const both = twoWindows({ isSlow: true });
   both.here.tap(...tells(RUF), ['write']);
@@ -369,7 +369,7 @@ test('after the page is gone nothing is shown any more', t => {
 
 /** What was tapped for each picture of the gallery. */
 const TAPS = {
-  price: [], 'price-first': [], 'price-unsaved': [], 'price-asks': [['ask', true]],
+  price: [], 'price-first': [], 'price-unsaved': [], 'price-asks': [...tells(RUF), ['ask', true]],
   'price-ruf': [['tell', 'declarer', 2], ['tell', 'kind', 'ruf'], ['tell', 'partner', 3], ['tell', 'points', 71], ['step', 'runs', true], ['tell', 'kontra', true]],
   'price-wenz': tells({ ...WENZ, runs: 2 }),
   'price-schwarz': [['tell', 'declarer', 1], ['tell', 'kind', 'solo'], ['tell', 'schwarz', true]],
@@ -388,6 +388,7 @@ test('every picture of such an evening in the gallery is one that comes of taps'
     const { held: { real } } = REAL[name], isWritten = name === 'price-written', before = isWritten ? REAL.price.held.real : real, site = browser(), storage = site.window();
     if (before.last) storage.setItem(REAL_KEY, JSON.stringify({ format: 1, totals: before.totals, bills: [before.last] }));
     assert.deepEqual(open(real.saved ? storage : null).tap(...taps).state, real, name);
+    if (before.last) assert.deepEqual(price(before.last.told).price.paid, before.last.paid, `the game before that of ${name}`);
   }
 });
 
