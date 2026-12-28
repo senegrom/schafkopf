@@ -1,7 +1,7 @@
 /** The engine once more, in a worker of its own, for what may take longer than a picture: a card of the strong opponents or of your tip is counted out there, and
  * a deal that is over with open cards. It gets one question after another, those of the table first, then a tip's, then those about a deal that is over. What waits,
- * waits here, so that a question which nobody needs any more never reaches it. One that it has begun ends with the worker as soon as nobody needs it, or somebody
- * comes who goes first: the longest keep a phone busy for seconds, and another worker is there in a moment. */
+ * waits here, so that a question which nobody needs any more never reaches it. One that it has begun ends with the worker as soon as nobody needs it, or the table
+ * or a tip comes before it: the longest keep a phone busy for seconds, and another worker is there in a moment. */
 import { deadline } from './awake.js';
 import { RULES } from './settings.js';
 
@@ -12,8 +12,8 @@ import { RULES } from './settings.js';
  * for the answer.
  * @typedef {{ asked: object, rank: number, patience: number, tries: number, id: number, take: (answer: any) => void, fail: (missing: Missing, why: string) => void }} Asking */
 
-/** The rank of whoever looks back at a deal (`How.rank`). */
-const LOOKS_BACK = 2;
+/** Whose question goes first is `How.rank`, and of a deal that is over what the KI would have played goes before what each card comes to. */
+const TIP = 1, LOOKS_BACK = 3;
 /** The table waits for a card no longer than for its network. The longest counting of a deal that is over takes a slow phone a quarter of a minute. */
 const PATIENCE = 5000, FOR_LONG = 60000;
 /** Whoever looks back at a deal has nobody else to ask, so a second worker tries again what the first one failed at. For a card there is the engine on the page. */
@@ -105,13 +105,13 @@ export class Reckoner {
     });
   }
 
-  /** The worker gets the most urgent question, of equals the first that came. One that it has already it keeps, unless the other goes before it: then that one waits
-   * once more. */
+  /** The worker gets the most urgent question, of equals the first that came. One that it has already it keeps, unless the table or a tip goes before it: then that
+   * one waits once more. */
   #next() {
     const [first, ...others] = this.#waiting;
     if (!first) return;
     const one = others.reduce((one, other) => (other.rank < one.rank ? other : one), first), last = this.#running;
-    if (last && last.rank <= one.rank) return;
+    if (last && (last.rank <= one.rank || one.rank > TIP)) return;
     this.#waiting = this.#waiting.filter(other => other !== one);
     if (last) {
       this.#letGo();
