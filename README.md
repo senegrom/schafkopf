@@ -91,13 +91,15 @@ is. Beside that stands how much the network is for each move, and where a card w
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
 network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
-from playing against itself alone, and has found most of them by itself, so that in whole deals its own first choice keeps to them about so often:
+from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals:
 
-- in words: it passes after somebody who plays 100 %, says no Kontra without a sure trick 100 %, calls the Sau of its shortest suit 86 %, plays with six trumps 85 %;
-- as it leads: a plain suit against one who plays alone 96 %, trumps in its own Solo 94 %, the Unter first in its own Wenz 92 %;
-- as it follows: no trump on a plain trick of its own side 95 %, it takes a rich trick as the last 94 %, lays no Augen on a trick of the other side 93 %, leaves its
-  own side's trick 88 %, smears 87 %;
-- but it passes with three small trumps only 73 %, seeks the called Sau 44 %, and runs away with her 20 %.
+- in words: it passes after somebody who plays, unless its hand is one for a Wenz or a Solo, 100 %, says no Kontra without a sure trick in trumps 100 %, plays with
+  six trumps, or with five if two are high and a Sau is beside them, 90 %, calls the Sau of its shortest suit 89 %;
+- as it leads: a plain suit against one who plays alone 99 %, trumps in its own Solo 98 %, the Unter first in its own Wenz 89 %;
+- as it follows: it takes a rich trick as the last 97 %, puts no trump on a plain trick of its own side except to add Augen 93 %, lays no Augen on a sure trick of the
+  other side 92 %, goes over no sure trick of its own side except to add Augen 88 %, and smears on it 88 %;
+- but it passes with a weak hand, of three trumps or fewer or of four and hardly a high one, only 75 %, seeks the called Sau 42 %, and has run away with her in 2 of
+  9 cases.
 
 ## Licence
 
