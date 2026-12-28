@@ -398,13 +398,17 @@ try {
       await mayAsk(page);
       await tap(page, ASK);
       await until(page, words => document.querySelector('main > .line').textContent === words, weak, 10000);
+      const came = performance.now();
       assert.deepEqual([await words(page, ASK), await isFaint(page), await count(page, '.flag'), await count(page, 'dialog[open]')], [TIP, true, 0, 0], what);
       await atRest(page);
       await page.screenshot({ path: `${pictures}weak-${what}.png` });
       const time = () => page.$eval('main', main => main.querySelector('.time')?.getBoundingClientRect().width ?? null), left = await time();
       await until(page, words => document.querySelector('main > .line').textContent !== words, weak, 5000);
+      assert.ok(performance.now() - came > 1200, `${what}: it can be read, though the pause after the last word ends meanwhile`);
+      await ownPress();
       await tap(page, ASK);
-      assert.deepEqual([await line(page), await time(), await record(page)], [weak, left, before], `${what}: another press says it again, and nothing has happened`);
+      await until(page, words => document.querySelector('main > .line').textContent === words, weak, 1000);
+      assert.deepEqual([await time(), await record(page)], [left, before], `${what}: another press says it again, and nothing has happened`);
       // One plays on as ever.
       const place = placeOf(held.move, what);
       await ownPress();
