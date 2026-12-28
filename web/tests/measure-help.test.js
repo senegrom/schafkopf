@@ -121,7 +121,7 @@ test('what is worse is told by two errors, of a position and of its kind', () =>
   assert.deepEqual([deals, tip.mean, tip.won, book.mean, better.mean], [4, 10, .75, 20, -10]);
   // Four positions that are a little worse, each within its errors, are too much together.
   const little = { mean: -1.5, error: 1 };
-  assert.deepEqual([isWorse(little), isWorse(together([little, little, little, little])), isWorse({ mean: -2.1, error: 1 }), isWorse({ mean: 3, error: 1 })], [false, true, true, false]);
+  assert.deepEqual([isWorse(little), isWorse(together([little, little, little, little])), isWorse({ mean: -2.1, error: 1 }), isWorse({ mean: 3, error: 1 }), isWorse(little, 1)], [false, true, true, false, true]);
   assert.deepEqual(together([{ mean: -4, error: 3 }, { mean: 2, error: 4 }]), { mean: -1, error: 2.5 });
   // Two of one deal that go the same way are no better known than one: 6 and 6 against 0 are 2 each from the mean, and 4.
   assert.deepEqual(grouped([[6, 6], [0]]), { mean: 4, error: Math.sqrt(32) / 3 });
