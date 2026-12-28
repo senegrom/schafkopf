@@ -631,7 +631,7 @@ mod tests {
                 // After this one a network likes all the others, whether they are open or not.
                 let order: Vec<usize> = [action].into_iter().chain(0..ACTIONS).collect();
                 let thinks = [1.0; 96];
-                let hands = Some(&thinks[..]).filter(|_| action % 7 == deal.moves.len() % 7);
+                let hands = (action % 7 == deal.moves.len() % 7).then_some(&thinks[..]);
                 for better in [deal.corrected(action), deal.counted(&order, None).unwrap(), deal.counted(&order, hands).unwrap()] {
                     if better == action {
                         kept += 1;

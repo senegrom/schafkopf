@@ -10,7 +10,7 @@ const PASS = 32, PLAY = 33, RUFE = [34, 35, 36];
 
 /** The large network as it is. No rule of thumb stands beside it, but it does not count: so from the fourth trick on the engine does, over deals that the
  * network itself thinks likely, and another card takes the place of its own where that is paid more. Where the network has no move, neither has this one.
- * @param {(deal: Pick<import('./types.ts').Deal, 'question'>, signal: AbortSignal) => Promise<import('./network-player.js').Said> | null} says
+ * @param {(deal: Pick<import('./types.ts').Deal, 'question'>, signal: AbortSignal) => Promise<import('./types.ts').Said> | null} says
  * @returns {import('./types.ts').Player} */
 export const strong = says => (deal, signal) => says(deal, signal)?.then(({ order, hands }) => deal.counted(order, hands)) ?? NaN;
 

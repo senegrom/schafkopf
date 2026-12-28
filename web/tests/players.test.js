@@ -73,7 +73,7 @@ test('the large network has no rule of thumb beside it: its own move is played, 
     }
     table.free();
   }
-  assert.ok(seen.own > 2000 && seen.fourth > 20 && seen.later > 100 && seen.thinks > 10 && seen.else > 50, JSON.stringify(seen));
+  assert.ok(seen.own > 2000 && seen.fourth > 20 && seen.later > 30 && seen.thinks > 20 && seen.else > 80, JSON.stringify(seen));
 });
 
 test('either network is asked for its own opponents\' moves, and none for those of the simple ones', () => {

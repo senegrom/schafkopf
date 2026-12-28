@@ -5,8 +5,7 @@ import { deadline } from './awake.js';
 
 /** @typedef {{ state: 'off' | 'loading' | 'ready' | 'failed', part: number }} NetworkStatus `part` is how much of its files has come.
  * @typedef {'network' | 'large'} Name which network, as network/files.js calls the small one and the large one.
- * @typedef {{ move: number, order: number[], hands?: Float32Array }} Said its move, all open ones in the order in which it likes them, and who it thinks holds
- * each card, if it learned to say so. */
+ * @typedef {import('./types.ts').Said} Said */
 
 /** Who waits for longer than this gets the careful player's move. A phone needs a second or so for a large network. */
 const PATIENCE = 5000;
