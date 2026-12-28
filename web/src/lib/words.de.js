@@ -443,11 +443,11 @@ export const TIPS_THERE = { immer: 'an', aus: TIPS_WHEN.aus };
 /** Why somebody cannot have played this, or named it as long as no game is `named`, in which he has promised that much; and in which trick, if that is an earlier one.
  * @param {import('./types.ts').Refused} refused @param {number | null} trick @param {Pick<import('./types.ts').View, 'game' | 'promised'> | null} view */
 const refusedThere = ({ place, reason, suit }, trick, view) => {
-  const who = NAMES_THERE[place ?? 0], isYou = place === 0, isNaming = view !== null && !view.game, closed = (/** @type {import('./types.ts').Why['reason']} */ reason) => why({ reason, suit }, view?.promised ?? 0);
+  const who = NAMES_THERE[place ?? 0], isYou = place === 0, has = verb(place ?? 0, 'has'), isNaming = view !== null && !view.game, closed = (/** @type {import('./types.ts').Why['reason']} */ reason) => why({ reason, suit }, view?.promised ?? 0);
   return `${trick === null ? '' : `${trick}. Stich: `}${{
     turn: 'Dann wäre ein anderer dran', yours: 'Die hast du selbst', theirs: 'Die ist nicht in deinem Blatt', fallen: 'Die ist schon gefallen', never: 'So kann es nicht gewesen sein',
-    shown: `${who} ${isYou ? 'hattest' : 'hatte'} ${suit === null ? 'keinen Trumpf' : NONE_OF[suit]}`, kept: `${who} hat die ${sau(suit)} nicht`,
-    trump: `${who} ${isYou ? 'musst' : 'muss'} Trumpf zugeben`, suit: `${who} ${isYou ? 'musst' : 'muss'} ${suitName(suit)} zugeben`, own: isNaming ? (isYou ? closed('own') : `${who} hat sie selbst`) : `${who} ${isYou ? 'hast' : 'hat'} die ${sau(suit)} gerufen`,
+    shown: `${who} ${isYou ? 'hattest' : 'hatte'} ${suit === null ? 'keinen Trumpf' : NONE_OF[suit]}`, kept: `${who} ${has} die ${sau(suit)} nicht`,
+    trump: `${who} ${isYou ? 'musst' : 'muss'} Trumpf zugeben`, suit: `${who} ${isYou ? 'musst' : 'muss'} ${suitName(suit)} zugeben`, own: isNaming ? (isYou ? closed('own') : `${who} hat sie selbst`) : `${who} ${has} die ${sau(suit)} gerufen`,
     missing: isYou ? closed('missing') : `${who} fehlt ${suitName(suit)}`, sought: closed('sought'), stays: closed('stays'), only: closed('only'), less: closed('less'),
   }[reason]}`;
 };

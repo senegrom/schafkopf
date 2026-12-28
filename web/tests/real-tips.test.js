@@ -10,14 +10,18 @@ import { showReal } from '../src/lib/real-screen.js';
 import { moreOf } from '../src/lib/screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { NAMES_THERE } from '../src/lib/words.de.js';
+import { card, cards } from './fixtures/cards.js';
+import { clockFor, settled } from './fixtures/clock.js';
 import { Deal } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
+import { MadeUpNetwork } from './fixtures/made-up-network.js';
+import { leaves, MadeUpReckoner } from './fixtures/made-up-reckoner.js';
 import { networkInNode } from './fixtures/network-in-node.js';
 import { deals, movesOf, sitDownAt, tellAll } from './fixtures/real-game.js';
 import { reckonerInNode } from './fixtures/reckoner-in-node.js';
 import { browser } from './fixtures/storage.js';
 
-const NO = 32, SIE = 59, READY = { state: 'ready', part: 1 }, HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: READY }, { signal } = new AbortController();
+const NO = 32, YES = 33, RUF_GRAS = 35, KONTRA = 57, SIE = 59, READY = { state: 'ready', part: 1 }, HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: READY }, { signal } = new AbortController();
 
 /** A deal in which somebody has a Sie is over before anybody is asked. */
 const isAsked = ({ entries }) => entries.length > 0 && !entries.some(({ move }) => move === SIE);
@@ -85,4 +89,70 @@ test(`and so it is with the network of the page, from all four seats of ${DEALS}
   const seen = await holdToTheStrongOne(await networkInNode('large'), deals(DEALS, 2).filter(({ entries }) => entries.length > 6));
   t.diagnostic(JSON.stringify(seen));
   assert.ok(seen.card > 20 && seen.plays > 5 && seen.kontra > 5, JSON.stringify(seen));
+});
+
+/** The table with your tips from a network whose answers the test gives. */
+function withTips(t, { state = 'ready', isOn = true } = {}) {
+  const clock = clockFor(t), page = sitDownAt(browser().window(), { onChange: () => page.tips?.look(page.table) }), network = new MadeUpNetwork(state), reckoner = new MadeUpReckoner(leaves);
+  Object.assign(page, { clock, network, isOn, heard: [] });
+  page.tips = new RealTips({ advise: adviceFrom({ network, reckoner }), status: () => network.status, isOn: () => page.isOn, onChange: tips => page.heard.push(tips.map(tip => tip && (tip.advice?.move ?? tip.missing ?? tip.state))) });
+  network.onStatus = () => page.tips.look(page.table);
+  return page;
+}
+const HAND = cards('EO HO GU SU H10 H8 G10 S9'), sorted = list => list.toSorted((a, b) => a - b);
+/** Rechts deals, so you lead; and Drüben plays with the Gras-Sau. */
+function youLead(page) {
+  page.table.deals(3);
+  for (const card of HAND) page.table.tap(card);
+  page.table.tell({ place: 2, move: YES });
+  page.table.tell({ place: 2, move: RUF_GRAS });
+}
+
+test('your card and a Kontra beside it are asked about at once, your card first, and what was asked before the next tap is dropped', async t => {
+  const page = withTips(t), { network, table } = page;
+  youLead(page);
+  assert.deepEqual([network.left.map(({ open, rank }) => [open, rank]), page.tips.tips.map(tip => tip?.state)], [[[sorted(HAND), 1], [[NO, KONTRA], 1]], ['none', 'none', 'none']]);
+  const [mine, kontra] = network.left;
+  mine.say({ [card('H8')]: .9, [card('GU')]: .1 });
+  kontra.say({ [NO]: .8, [KONTRA]: .2 });
+  await settled();
+  assert.deepEqual([page.tips.tips.map(tip => tip?.advice?.move ?? tip?.missing), page.tips.tips.slice(0, 2).map(({ at }) => at)], [[card('H8'), NO, 'turn'], table.state.mine.map(({ state }) => state.at)]);
+  // The next tap brings other questions, or none.
+  const before = network.asked.length;
+  table.tap(card('H8'));
+  assert.deepEqual([page.tips.tips.map(tip => tip?.advice ?? null), network.left.map(({ open }) => open)], [[null, null, null], [[NO, KONTRA]]]);
+  table.tell({ place: 1, move: KONTRA });
+  assert.deepEqual([network.asked[before].signal.aborted, network.left.length], [true, 0], 'nobody needs to know any more whether you would have said it');
+});
+
+test('a tip comes by itself as soon as the network is there, and one that came too late can be asked for again', async t => {
+  const page = withTips(t, { state: 'loading' }), { network } = page;
+  youLead(page);
+  assert.deepEqual([page.tips.tips.map(tip => tip.missing), network.asked.length], [['loading', 'loading', 'turn'], 0]);
+  network.stand('ready');
+  assert.equal(network.left.length, 2);
+  network.left[0].fail('late');
+  await settled();
+  assert.deepEqual([page.tips.tips[0].missing, network.left.length], ['late', 1]);
+  page.tips.want(0);
+  assert.equal(network.left.length, 2);
+  network.left.at(-1).say({ [card('EO')]: 1 });
+  await settled();
+  assert.equal(page.tips.tips[0].advice.move, card('EO'));
+});
+
+test('without tips nothing is asked and nothing is said, and as somebody leaves the table what is on its way is dropped', async t => {
+  const page = withTips(t, { isOn: false }), { network, tips, table } = page;
+  youLead(page);
+  assert.deepEqual([network.asked.length, tips.tips], [0, [null, null, null]]);
+  page.isOn = true;
+  tips.look(table);
+  assert.equal(network.left.length, 2);
+  page.isOn = false;
+  tips.look(table);
+  assert.deepEqual([network.left.length, tips.tips, network.asked.every(({ signal }) => signal.aborted)], [0, [null, null, null], true]);
+  page.isOn = true;
+  tips.drop();
+  tips.look(table);
+  assert.deepEqual([network.left.length, tips.tips, page.clock.timers], [0, [null, null, null], 0]);
 });

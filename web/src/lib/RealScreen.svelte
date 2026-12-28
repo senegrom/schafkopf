@@ -102,7 +102,7 @@
 <main class="real" class:help={isOn} data-zone={picture.zone} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-ki={held.ki.state} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={waits} help={isOn} opens={Boolean(view?.said.length)} menu={REAL_TABLE} onsaid={() => { if (view?.said.length) on.sheet('said'); }} onmenu={() => on.sheet('menu')} onleave={on.leave} />
   <Places seats={picture.seats} ondeals={on.deals} onchange={on.change} />
-  <p class="line">{picture.line}</p>
+  <p class="line" style:--letters={picture.line.length}>{picture.line}</p>
   <section class="zone" aria-label={picture.line} onclickcapture={tooSoon}>
     {#if picture.zone === 'keys'}<Keys open={picture.open} chosen={picture.chosen} trumps={view?.trumps ?? []} label={picture.line} onpress={on.tap} />
     {:else if picture.zone === 'games'}<Naming open={picture.open.map(move => move - NAME)} {tout} flags={games} direct onpick={name} ontout={isOn => { tout = isOn; }} onclosed={name} />
@@ -149,7 +149,8 @@
   .real { --around: 494px; --root-card: var(--card); position: fixed; inset: 0 0 auto; display: grid; grid-template: auto auto auto minmax(0, 1fr) auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 95% 75% at 50% 40%, var(--felt-light), var(--felt) 65%, var(--felt-dark));
     touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .help { --flags: var(--flag); }
-  .line { --size: min(var(--size-line), 4.9vw); min-height: 26px; padding-inline: 8px; overflow: hidden; font-size: var(--size); font-weight: 700; line-height: max(26px, var(--size) * 1.6); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+  /* A long sentence is written a little smaller, so that all of it stands there in one row. */
+  .line { --size: min(var(--size-line), 4.9vw, 178vw / max(1, var(--letters))); min-height: 26px; padding-inline: 8px; overflow: hidden; font-size: var(--size); font-weight: 700; line-height: max(26px, var(--size) * 1.6); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
   .mine { --card: min(var(--root-card), max(32px, (var(--high) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--around)) / 1.8)); min-width: 0; }
 
   .zone { container: table / size; position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; margin-inline: 2px; }

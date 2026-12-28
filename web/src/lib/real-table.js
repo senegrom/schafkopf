@@ -191,10 +191,23 @@ export class RealTable {
       const cards = told.slice(0, refused.at).filter(({ move }) => isCard(move)).length;
       return this.#show({ news: { what: 'refused', refused, trick: refused.at === at || !isCard(told[refused.at]?.move) ? null : Math.floor(cards / 4) + 1 }, change: this.state.change });
     }
-    // As many entries as before belong to each answer.
-    let from = 0;
-    const answers = before.answers.map(({ length }) => entries.slice(from, from += length)), isSwapped = isCard(was) && told.some(({ move }) => move === right);
-    this.#set({ hand, answers }, isSwapped ? { what: 'swapped', cards: [was, right] } : { what: 'changed' });
+    const isSwapped = isCard(was) && told.some(({ move }) => move === right);
+    this.#set({ hand, answers: this.#answers({ ...before, hand }, entries) }, isSwapped ? { what: 'swapped', cards: [was, right] } : { what: 'changed' });
+  }
+
+  /** The entries as they were told one by one, each with what comes by itself before it. With another card or another game something else may do that than before. What now comes by
+   * itself at the end stays with the last answer, or it would be lost if the change is taken back.
+   * @param {Dealt} dealt @param {Entry[]} entries @returns {Entry[][]} */
+  #answers(dealt, entries) {
+    const real = this.#begin(dealt, []), /** @type {Entry[][]} */ answers = [], /** @type {Entry[]} */ those = [];
+    for (const entry of entries) {
+      those.push(entry);
+      if (entry.move !== NO && real.open().length > 1) answers.push(those.splice(0));
+      real.play(entry);
+    }
+    real.free();
+    if (those.some(({ move }) => move !== NO)) answers.at(-1)?.push(...those);
+    return answers;
   }
 
   /** @param {Dealt} dealt @param {Entry[]} told @param {number} at @param {number} right */
