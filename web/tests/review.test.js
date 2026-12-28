@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from '../gallery/reviews.js';
 import { advise } from '../src/lib/advise.js';
@@ -662,4 +663,11 @@ test('everything that was taken from the engine is given back, also what a late 
   // One that has asked for a word goes on to ask for its game, and nobody hears of it.
   while (network.left.length) { network.left[0].say({ [network.left[0].open[0]]: 1 }); await settled(); }
   assert.deepEqual([MadeUpDeal.alive, reckoner.left.length, page.now], [0, 0, null]);
+});
+
+test('no module but the review and the reckoner\'s worker names the engine\'s review, and beside them only the page itself takes the engine, for the deal on the table', () => {
+  const src = new URL('../src/', import.meta.url), modules = readdirSync(src, { recursive: true }).map(name => name.replaceAll('\\', '/')).filter(name => /\.(js|ts|svelte)$/.test(name) && !name.startsWith('wasm/'));
+  const saying = what => modules.filter(name => name !== 'lib/reckoner.worker.js' && what.test(readFileSync(new URL(name, src), 'utf8'))).toSorted();
+  assert.deepEqual(saying(/\bReview\b/), ['lib/review.js', 'lib/types.ts']);
+  assert.deepEqual(saying(/wasm\/schafkopf/), ['App.svelte', 'lib/review.js']);
 });
