@@ -25,7 +25,7 @@ function client(t, workers = [{}]) {
     get reached() { return made.at(-1).questions.map(({ planes }) => planes[0]); },
     ask(rank, n, abort = new AbortController()) {
       const asked = question(n);
-      network.ratings(asked, { rank, signal: abort.signal }).then(ratings => best(ratings, asked.mask), ({ missing }) => missing).then(answer => ended.push([n, answer, clock.now]));
+      network.answer(asked, { rank, signal: abort.signal }).then(({ ratings }) => best(ratings, asked.mask), ({ missing }) => missing).then(answer => ended.push([n, answer, clock.now]));
       return abort;
     },
     /** Second by second, so that every promise has its turn. */
@@ -170,11 +170,23 @@ test('any question tries a network again that has failed, once its time has come
 });
 
 test('what is asked stays whole for whoever asks, and nothing of him stays behind', async t => {
-  const { network, pass } = await ready(t), asked = question(7), { signal } = new AbortController(), answer = network.ratings(asked, { rank: TIP, signal });
+  const { network, pass } = await ready(t), asked = question(7), { signal } = new AbortController(), answer = network.answer(asked, { rank: TIP, signal });
   assert.equal(getEventListeners(signal, 'abort').length, 1);
   await pass(100);
-  assert.deepEqual([(await answer).length, asked], [59, question(7)]);
+  assert.deepEqual([(await answer).ratings.length, asked], [59, question(7)]);
   assert.equal(getEventListeners(signal, 'abort').length, 0);
+});
+
+test('each gets with his answer what the large network says of the other hands, and the small one says nothing of them', async t => {
+  const { network, pass } = await ready(t, [{}, {}]), { signal } = new AbortController(), ask = n => network.answer(question(n), { rank: TABLE, signal });
+  const small = ask(3);
+  await pass(100);
+  assert.equal((await small).hands, null);
+  network.start('large');
+  await settled();
+  const answers = [ask(3), ask(4)];
+  await pass(100);
+  assert.deepEqual((await Promise.all(answers)).map(({ hands }) => [hands.length, ...new Set(hands)]), [[96, 2], [96, 3]], 'the second question of all, and the third');
 });
 
 test('it says how it stands, and how much has come by whole hundredths', async t => {

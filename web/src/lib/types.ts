@@ -84,6 +84,12 @@ export interface Facts {
 }
 /** A hand in one game: its trumps, the Ober and the Unter among them, the Sauen beside them, and the plain suits of which it has no card. */
 export interface Strength { trumps: number; ober: number; unter: number; saus: number; free: number[] }
+/** The deal as whoever has the turn knows it, for the engine in the worker (reckoner.js): the cards that he has not seen lie in it as they may, and not as they
+ * do. */
+export interface Position { rules: Rules; cards: number[]; moves: number[] }
+/** What counting makes of a card: the one to be played, and the network's second choice, null where another one is played or counting would not leave that one
+ * either, had it come first. */
+export interface Counted { card: number; second: number | null }
 
 /** One deal. Moves: 0 to 31 a card, suit x 8 + rank (Eichel, Gras, Herz, Schellen; 7 8 9 U O K 10 A); 32 "Weiter" or "Nein"; 33 "Ich spiele"; 34 + n
  * the game n; 57 Kontra or Re; 58 Klopfen. Games n: 0 to 2 Rufspiel (Eichel, Gras, Schellen), 3 Wenz, 4 Geier, 5 to 8 Farbwenz, 9 to 12 Solo, n + 10 the
@@ -120,12 +126,46 @@ export declare class Deal {
   facts(card: number): Facts | null;
   /** Your hand in game n. */
   strength(game: number): Strength;
-  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: in the last tricks another card if
-   * counting finds that it is paid more, and of several the one that comes first. */
+  /** The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: in the last four tricks another card if
+   * counting finds that it is paid more, and of several the one that comes first. It is done in a moment, and stands in where there is no worker. */
   counted(order: number[]): number;
+  /** What the worker needs to do that better, from the third trick on and with `best`; null before that, and where a single card may go. */
+  position(): Position | null;
+  /** The same over more deals, and drawn by `hands`, what a network says of the other hands: for each of the three from the next to play on, a number for each
+   * card, the larger, the likelier. Without them all deals that fit are as likely. It may take a second or two. */
+  best(order: number[], hands: Float32Array | null): Counted;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
    * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
   corrected(move: number): number;
+  free(): void;
+}
+
+/** What a decision was about: for a word the phase in which it was asked for, or a card. */
+export type StepKind = 'say' | 'name' | 'kontra' | 're' | 'tout' | 'card';
+/** A decision of yours in a deal that is over, where more than one move was an answer: before which of the deal's moves it stood, counted from 0; in which trick,
+ * from 0 too, and null for a word; and what you did. */
+export interface Step { at: number; kind: StepKind; trick: number | null; move: number }
+/** What an open card comes to if from there on everybody plays his best and sees all hands: the Augen of your side in the end, whether it takes all tricks or
+ * none, and what that pays you. */
+export interface Reached { card: number; points: number; all: boolean; none: boolean; paid: number }
+/** A deal that is over, with all hands open. Of one that goes on there is none: that is thrown as an Error. No module but review.js and the reckoner's worker
+ * may name this class, for nothing else in the page is to know a hidden card. */
+export declare class Review {
+  private constructor();
+  /** `seat`, `cards` and `moves` are those of `Deal.restore`. */
+  static of(rules: Rules, seat: number, cards: number[], moves: number[]): Review;
+  /** Your decisions in the order of play, [] after a Sie. Below, `step` is the place in this list, from 0. */
+  steps(): Step[];
+  /** The deal as it stood just before your move, to be asked for all that it told you then, and to be freed by whoever asks for it. */
+  at(step: number): Deal;
+  /** What each place held just before your move, sorted as in `View.hand`. */
+  hands(step: number): number[][];
+  /** The Augen that each place had taken by then. */
+  points(step: number): number[];
+  /** The trick to which you played this card as it ended, null for a word. */
+  after(step: number): (Trick & { points: number }) | null;
+  /** What each open card comes to, in any order; null for a word, and where counting it out takes more than `most` positions. */
+  reached(step: number, most: number): Reached[] | null;
   free(): void;
 }
 
@@ -149,6 +189,9 @@ export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
 export type Without = Missing | 'single' | 'turn' | 'passed' | 'broken';
 /** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
 export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
+/** What a network says: a number for each of the 59 moves, the best the highest; and, for the large one alone, who of the other three has each card, as
+ * `Deal.best` wants it. */
+export interface Answer { ratings: Float32Array; hands: Float32Array | null }
 /** The network's worker, which answers one question after another (network-client.js). */
 export declare class NetworkClient {
   constructor(onStatus: (status: NetworkStatus) => void, create?: () => Worker);
@@ -159,25 +202,37 @@ export declare class NetworkClient {
   stop(): void;
   /** Asks at once again for what did not come. */
   retry(): void;
-  /** A number for each of the 59 moves, the best the highest. Without an answer it is an Error that says why as `missing`, at once while the network is not
-   * there; and a network that has failed is tried again at the first question after its time. */
-  ratings(asked: Question, how: How): Promise<Float32Array>;
+  /** Without an answer it is an Error that says why as `missing`, at once while the network is not there; and a network that has failed is tried again at the first
+   * question after its time. */
+  answer(asked: Question, how: How): Promise<Answer>;
+}
+/** The engine once more, in a worker of its own, for whatever may take longer than a picture (reckoner.js). It starts at the first question, or as it is woken for
+ * one that will come soon. Whoever gets no answer gets an Error with `missing`: the worker fails, is too slow or was let go, or nobody waits any more. */
+export declare class Reckoner {
+  constructor(create?: () => Worker);
+  wake(): void;
+  /** `Deal.best` in this position. For a while after the worker has failed that is an Error at once, and then it is tried again. */
+  best(position: Position, order: number[], hands: Float32Array | null, how: How): Promise<Counted>;
+  /** `Review.reached` of a deal that is over, null where it takes too many positions. */
+  reached(kept: { seat: number; cards: number[]; moves: number[] }, step: number, signal: AbortSignal): Promise<Reached[] | null>;
+  /** Lets the worker go. */
+  stop(): void;
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
-export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'counted' | 'facts' | 'strength'>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'position' | 'counted' | 'facts' | 'strength'>;
 /** What of that the KI is asked by, and has counted. */
-export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'counted'>;
+export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'position' | 'counted'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
 export interface Share { move: number; part: number }
 /** What to do, and `by` what: the large network's own first choice, which is always `alone`; or another card, that was `counted` out. */
 export interface Advice { move: number; shares: Share[]; by: 'ki' | 'counted'; alone: number }
-/** One function for the strong opponents and for your tip, so that no tip names a card which they would not play themselves. */
-export type Advise = (seen: Asks, how: How) => Promise<Advice>;
+/** One function for the strong opponents and for your tip, so that no tip names a card which they would not play themselves. `second` is the KI's second choice,
+ * unless counting would play another card in its place, and null where counting has put one in place of the first. */
+export type Advise = (seen: Asks, how: How) => Promise<Advice & { second: number | null }>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
- * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice, unless counting would play another card in its
- * place. */
+ * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is as in `Advise`. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
   advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null;
