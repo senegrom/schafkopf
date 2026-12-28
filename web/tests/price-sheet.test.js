@@ -106,7 +106,7 @@ test('over the buttons stands what it comes to, how that adds up, what each gets
   }
   assert.deepEqual(['price', 'price-ruf', 'price-wenz', 'price-schwarz', 'price-tout-lost', 'price-sie', 'price-lacks', 'price-cannot', 'price-written', 'price-asks', 'price-unsaved', 'longest-price'].map(name => each(foot(name), /<p[^>]*>([^<]*)<\/p>/g)), [
     ['', ''], ['Gewonnen, macht 100', '(20 + 30) × 2'], ['Schneider verloren, macht 80', '50 + 10 + 20'], ['Schwarz gewonnen, macht 70', '50 + 10 + 10'], ['Verloren, macht 360', '(50 + 40) × 4'], ['Gewonnen, macht 520', '(50 + 80) × 4'],
-    ['Mit wem?', ''], ['Schwarz nur bei 0 oder 120 Augen', '(20 + 30) × 2'], ['Aufgeschrieben', ''], [RESTART_QUESTION, ''], ['Hier wird nichts gespeichert.', ''], ['Schwarz gewonnen, macht 800', '(50 + 10 + 10 + 130) × 4'],
+    ['Mit wem?', ''], ['Schwarz nur bei 0 oder 120 Augen', '(20 + 30) × 2'], ['Aufgeschrieben', ''], [RESTART_QUESTION, ''], ['Hier wird nichts gespeichert.', ''], ['Schwarz verloren, macht 800', '(50 + 10 + 10 + 130) × 4'],
   ]);
 });
 

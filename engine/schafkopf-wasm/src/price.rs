@@ -69,10 +69,9 @@ pub fn price(rules: Rules, told: Told) -> Result<Priced, String> {
     if let Some(place) = [declarer, partner].into_iter().flatten().find(|place| *place > 3) {
         return Err(format!("there is no place {place}"));
     }
-    let kind = kind.map(Kind::from);
-    let laufende = kind.filter(|kind| *kind != Kind::Sie).map(engine::laufende).map(|range| [*range.start(), *range.end()]);
-    let found = Priced { laufende, ..Priced::default() };
-    Ok(match engine::price(&rules, &engine::Told { declarer, kind, partner, points, runs, tout, schwarz, all, knocks, kontra, re }) {
+    let told = engine::Told { declarer, kind: kind.map(Kind::from), partner, points, runs, tout, schwarz, all, knocks, kontra, re };
+    let found = Priced { laufende: engine::laufende(&told).map(|counts| [*counts.start(), *counts.end()]), ..Priced::default() };
+    Ok(match engine::price(&rules, &told) {
         engine::Priced::Cannot(detail) => Priced { cannot: Some(code(detail)), ..found },
         engine::Priced::Lacks(detail) => Priced { lacks: Some(code(detail)), ..found },
         engine::Priced::Bill(Bill { won, parts, value, paid, .. }) => {
@@ -135,7 +134,8 @@ mod tests {
             let one = engine::price(&rules, &told(name.into()));
             assert!(matches!(one, engine::Priced::Bill(_)), "{one:?}");
             for suit in [GRAS, HERZ, SCHELLEN] {
-                assert_eq!((engine::price(&rules, &told(kind(suit))), engine::laufende(kind(suit))), (one.clone(), engine::laufende(name.into())));
+                let other = told(kind(suit));
+                assert_eq!((engine::price(&rules, &other), engine::laufende(&other)), (one.clone(), engine::laufende(&told(name.into()))));
             }
         }
     }

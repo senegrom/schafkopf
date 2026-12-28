@@ -170,6 +170,11 @@ test('of the Laufende only those are told that count, from where on the engine p
     assert.ok(paid(counts[1]).price.value > paid(0).price.value && paid(counts[1] - 1).cannot === 'runs' && paid(counts.at(-1) + 1).cannot === 'runs', kind);
   }
   assert.equal(open(null).tap(['step', 'runs', true]).line, 'Welches Spiel?', 'from how many on they count hangs on the game');
+  // Whoever has every trick had the highest trump himself, and alone he has eight cards.
+  for (const how of [{ points: 120, schwarz: true }, { points: 120 }, { tout: true, all: true }]) {
+    const page = open(null).tap(...tells({ declarer: 1, kind: 'solo', ...how, runs: 8 }));
+    assert.deepEqual([page.state.told.runs, page.state.open.runs, page.tap(['step', 'runs', true]).line, page.state.told.runs], [8, [true, false], 'Mehr Laufende gibt es nicht', 8], JSON.stringify(how));
+  }
 });
 
 /** All that can be tapped on the sheet as it stands: what belongs to another game has left its place empty (PriceSheet.svelte). */
@@ -379,7 +384,7 @@ const TAPS = {
   'price-lacks': [...tells({ declarer: 2, kind: 'ruf', points: 71 }), ['write']],
   'price-cannot': [...tells(RUF), ['tell', 'schwarz', true]],
   'price-written': [...tells(RUF), ['write']],
-  'longest-price': tells({ declarer: 2, kind: 'solo', schwarz: true, runs: 13, kontra: true, re: true }),
+  'longest-price': tells({ declarer: 2, kind: 'solo', points: 0, schwarz: true, runs: 13, kontra: true, re: true }),
 };
 test('every picture of such an evening in the gallery is one that comes of taps', t => {
   clockFor(t);

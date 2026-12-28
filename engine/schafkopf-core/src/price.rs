@@ -82,10 +82,20 @@ pub fn price(rules: &Rules, told: &Told) -> Priced {
     ))
 }
 
-/// How many Laufende can be told of a game: from where on they count (R49) to all of its trumps (R51), of which a Solo leaves one to whoever plays it (R12).
-pub fn laufende(kind: Kind) -> RangeInclusive<u8> {
+/// How many Laufende can be told of this game: from where on they count (R49) to all of its trumps (R51), of which a Solo leaves one to whoever plays it
+/// (R12). The highest trump takes its trick, and has Augen: so whoever has all 120, or every trick of a Tout, had it himself, and with it the whole run,
+/// for which one who plays alone has eight cards. None before a game is told, and for a Sie, which has its own.
+pub fn laufende(told: &Told) -> Option<RangeInclusive<u8>> {
+    let kind = told.kind.filter(|kind| *kind != Kind::Sie)?;
     let contract = Contract { kind, tout: false };
-    contract.runs_from()..=contract.trumps().count_ones() as u8 - u8::from(matches!(kind, Kind::Solo(_)))
+    let (all, has_all) = (contract.trumps().count_ones() as u8, if told.tout { told.all == Some(true) } else { told.points == Some(120) });
+    let most = match kind {
+        Kind::Ruf(_) => all,
+        _ if has_all => all.min(8),
+        Kind::Solo(_) => all - 1,
+        _ => all,
+    };
+    Some(contract.runs_from()..=most)
 }
 
 /// The first of what is told that cannot be. What nobody has told is never refused.
@@ -102,7 +112,7 @@ fn refused(rules: &Rules, told: &Told) -> Option<Detail> {
         // Whoever has every trick has every point as well; and in a Tout and a Sie it does not count (R54, R55).
         (Detail::Schwarz, schwarz && (tout || is_sie || !matches!(points, None | Some(0 | 120)))),
         // The eight of a Sie go without saying.
-        (Detail::Runs, runs > 0 && kind.is_some_and(|kind| is_sie || !laufende(kind).contains(&runs))),
+        (Detail::Runs, runs > 0 && kind.is_some() && !laufende(told).is_some_and(|counts| counts.contains(&runs))),
         (Detail::Knocks, knocks > if rules.klopfen { 4 } else { 0 }),
         (Detail::Kontra, kontra && (is_sie || !rules.kontra)),
         (Detail::Re, re && !kontra),
@@ -187,8 +197,7 @@ mod tests {
         let (contract, Bill { points, tricks, .. }, run) = (game.contract.unwrap(), game.bill().unwrap(), game.runs());
         let (is_sie, counts) = (contract.kind == Kind::Sie, run >= contract.runs_from());
         let is_counted = !contract.tout && !is_sie;
-        assert!(!counts || laufende(contract.kind).contains(&run), "a run of {run} in {contract:?}");
-        Told {
+        let told = Told {
             declarer: game.declarer,
             kind: Some(contract.kind),
             partner: game.partner,
@@ -200,7 +209,9 @@ mod tests {
             knocks: game.knocked.iter().filter(|knocked| **knocked).count() as u8,
             kontra: game.kontra.is_some(),
             re: game.re.is_some(),
-        }
+        };
+        assert!(is_sie || !counts || laufende(&told).unwrap().contains(&run), "a run of {run} in {contract:?}, {told:?}");
+        told
     }
 
     /// 500 deals of the careful player at the table of the page, where only what he never says comes by chance; a Sie; and by chance alone every other
@@ -253,6 +264,8 @@ mod tests {
             (Told { schwarz: true, points: Some(120), tout: true, ..solo }, Detail::Schwarz),
             (Told { schwarz: true, ..sie }, Detail::Schwarz),
             (Told { runs: 8, ..sie }, Detail::Runs),
+            (Told { runs: 9, schwarz: true, ..ended(SOLO, 120) }, Detail::Runs),
+            (Told { runs: 9, tout: true, all: Some(true), ..begun(SOLO) }, Detail::Runs),
             (Told { knocks: 1, ..ruf }, Detail::Knocks),
             (Told { kontra: true, ..sie }, Detail::Kontra),
             (Told { re: true, ..ruf }, Detail::Re),
@@ -267,13 +280,24 @@ mod tests {
 
     #[test]
     fn a_game_has_no_more_laufende_than_trumps_for_them() {
-        for (kind, from, most) in [(RUF, 3, 14), (SOLO, 3, 13), (Kind::Wenz, 2, 4), (Kind::Geier, 2, 4), (Kind::Farbwenz(HERZ), 3, 11)] {
-            assert_eq!(laufende(kind), from..=most, "{kind:?}");
-            for runs in 1..20 {
-                let is_refused = price(&everything(), &Told { runs, ..ended(kind, 61) }) == Priced::Cannot(Detail::Runs);
-                assert_eq!(is_refused, !(from..=most).contains(&runs), "{runs} in {kind:?}");
+        for (kind, from, most, own) in
+            [(RUF, 3, 14, 14), (SOLO, 3, 13, 8), (Kind::Wenz, 2, 4, 4), (Kind::Geier, 2, 4, 4), (Kind::Farbwenz(HERZ), 3, 11, 8)]
+        {
+            // `own` is for whoever has shown that he had the highest trump himself.
+            let mut told = vec![(ended(kind, 61), most), (ended(kind, 120), own)];
+            told.extend([(0, most), (120, own)].map(|(points, most)| (Told { schwarz: true, ..ended(kind, points) }, most)));
+            if kind != RUF {
+                told.extend([(false, most), (true, own)].map(|(all, most)| (Told { tout: true, all: Some(all), ..begun(kind) }, most)));
+            }
+            for (told, most) in told {
+                assert_eq!(laufende(&told), Some(from..=most), "{told:?}");
+                for runs in 1..20 {
+                    let is_refused = price(&everything(), &Told { runs, ..told }) == Priced::Cannot(Detail::Runs);
+                    assert_eq!(is_refused, !(from..=most).contains(&runs), "{runs} in {told:?}");
+                }
             }
         }
+        assert_eq!([Told::default(), begun(Kind::Sie)].map(|told| laufende(&told)), [None, None]);
     }
 
     #[test]
