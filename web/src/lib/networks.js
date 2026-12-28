@@ -110,7 +110,7 @@ export class Networks {
   /** You have said so, there; or that it be tried once more. */
   bring() {
     if (this.#back === 'closed') return;
-    [this.#back, this.#isAsked, this.#isGivenUp] = ['needed', true, false];
+    [this.#back, this.#isAsked, this.#isGivenUp] = ['needed', this.large.status.state !== 'ready', false];
     this.#load();
     this.#parts.onChange();
   }
