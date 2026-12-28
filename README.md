@@ -5,8 +5,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
 - `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; the last
-  tricks counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays in the app where one likes it easier, and wherever
-  the network does not come. `engine/schafkopf-ffi` serves many deals at once to
+  tricks counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays
+  in the app where one likes it easier, and wherever the network does not come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
   [the riichi mahjong player](https://github.com/senegrom/mahjong), which joins the network of [Mortal](https://github.com/Equim-chan/Mortal)
@@ -90,7 +90,8 @@ is. Beside that stands how much the network is for each move, and where a card w
 
 After each deal, also one that was thrown in, one can go through one's own decisions once more with all hands open: "Rückblick", on the bill. Of each it says what
 the card did, or how strong the hand was; what the strong opponents would have done in that place, and how clearly; and with how many Augen the deal would have
-ended with open cards.
+ended with open cards. What a card does is found as for a tip, from what the player could know then, but told so that it holds by the open hands too: of somebody
+who might have gone over it, that he was still to come.
 
 What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents
 were it asks the large network. So it is the move that this one rates highest, and from the fifth trick on what counting makes of it. No rule of thumb has a part in
