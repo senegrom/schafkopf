@@ -66,5 +66,5 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
   }
   t.diagnostic(`${said.size} questions: ${JSON.stringify(seen)}`);
   if (DEALS < 200) return;
-  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 300 && seen.late > 400 && seen.counted > 20 && seen.passed > 3, JSON.stringify(seen));
+  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 300 && seen.late > 400 && seen.counted > 20 && seen.passed > 3 && seen.against > 0, JSON.stringify(seen));
 });

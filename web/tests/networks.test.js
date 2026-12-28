@@ -164,6 +164,8 @@ test('a second window that opens just as the first one gets the large network re
     if (isBegun) { second.begin(); await settled(); assert.deepEqual(second.stands, ['ready', 'given up'], name); }
     end(first);
     if (!isBegun) second.begin();
+    // Whatever else another window writes is no news of the mark.
+    site.window().setItem('schafkopf.table.v1', '{}');
     await settled();
     assert.deepEqual([second.stands, second.told], [['ready', stands], second.both], name);
     for (const { networks } of [first, second]) networks.stop();
