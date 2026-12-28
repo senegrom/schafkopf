@@ -5,6 +5,10 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
+// A call to the browser is ten calls deep: with more of them a failure also
+// tells which line of a check it came from.
+Error.stackTraceLimit = 40;
+
 // CHROME_BIN wins; otherwise the usual installs on Linux, Windows and macOS.
 const CHROME = [
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser',
@@ -99,9 +103,16 @@ export const ownPress = (plays = false) => new Promise(done => setTimeout(done, 
  * but the line that runs down over a question. Counted in the page, for a slow
  * machine to come to the same moment as a fast one. A window that has just come
  * to the front now and then draws no frame at all: a second counts as one, and
- * whatever was about to move there never would, so nobody waits for it. */
+ * whatever was about to move there never would, so nobody waits for it. Nor for
+ * what was to move as another window was in front and has not begun five seconds
+ * later: some of that Chrome never begins, however many frames it draws. */
 export const atRest = page => page.evaluate(async () => {
-  const moving = () => document.getAnimations().some(motion => motion.playState === 'running' && !motion.effect.target.matches('.time'));
+  const waiting = new Map(), hasGivenUp = motion => {
+    if (!motion.pending) return false;
+    if (!waiting.has(motion)) waiting.set(motion, performance.now());
+    return performance.now() - waiting.get(motion) > 5000;
+  };
+  const moving = () => document.getAnimations().some(motion => motion.playState === 'running' && !motion.effect.target.matches('.time') && !hasGivenUp(motion));
   for (let still = 0; still < 4;) {
     const isDrawn = await new Promise(done => { requestAnimationFrame(() => done(true)); setTimeout(() => done(false), 1000); });
     still = isDrawn && moving() ? 0 : still + 1;
