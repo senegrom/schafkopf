@@ -78,8 +78,9 @@ const check = (name, body) => run(name, async () => {
 });
 async function open(browser, { offline = false, browserCache = false, opponent = 'einfach', tips = 'aus' } = {}) {
   const page = await browser.newPage();
-  page.errors = [];
+  page.errors = []; page.said = [];
   page.on('pageerror', error => page.errors.push(error.message));
+  page.on('console', message => page.said.push(message.text()));
   // In Safari's engine only the server, which refuses everything, makes the flight mode.
   if (!WEBKIT) {
     await page.setViewport({ width: 390, height: 664, hasTouch: true, isMobile: true });
@@ -94,14 +95,24 @@ async function open(browser, { offline = false, browserCache = false, opponent =
   return page;
 }
 const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
-/** Until the network of the opponents is there, or the one that gives the tips. */
-const plays = page => page.waitForSelector('main[data-network="ready"]', { timeout: 60000 }), advises = page => page.waitForSelector('main[data-ki="ready"]', { timeout: 60000 });
+/** Until the network of the opponents is there, or the one that gives the tips. Where it does not come this says what there is to be seen of it. */
+const isThere = (page, which) => page.waitForSelector(`main[data-${which}="ready"]`, { timeout: 60000 }).catch(async error => {
+  const seen = await page.evaluate(async () => {
+    const { network, ki } = document.querySelector('main').dataset, held = await (await caches.open('schafkopf-network-v1:/schafkopf/')).keys();
+    document.querySelector('.ask button')?.click();
+    await new Promise(done => setTimeout(done, 200));
+    return { network, ki, line: document.querySelector('main > .line').textContent, pieces: held.length, controlled: Boolean(navigator.serviceWorker?.controller) };
+  });
+  throw new Error(`after a minute ${JSON.stringify(seen)}, the server was asked ${JSON.stringify([...count].filter(([name]) => name.startsWith('network/')))}, and the page has said ${JSON.stringify(page.said)}`, { cause: error });
+});
+const plays = page => isThere(page, 'network'), advises = page => isThere(page, 'ki');
 /** Until a new version waits, which the page is told to look for. */
 async function looksForNext(page) {
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
   await page.waitForSelector(NEXT_WAITS, { timeout: 60000 });
 }
-const NEXT_WAITS = `header button[aria-label="${MENU(true)}"]`, LOAD = 'dialog[open] .buttons button:first-child';
+// Whoever has help on is told so there too.
+const NEXT_WAITS = `header :is(${[false, true].map(help => `button[aria-label="${MENU(true, help)}"]`)})`, LOAD = 'dialog[open] .buttons button:first-child';
 /** Your cards as they are read out, and all that is kept of the evening. */
 const evening = page => page.evaluate(() => ({ cards: [...document.querySelectorAll('.hand button')].map(card => card.ariaLabel), record: JSON.parse(localStorage.getItem('schafkopf.table.v1')) }));
 /** Waits until the whole game is on the device. */

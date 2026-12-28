@@ -24,11 +24,14 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
   };
   const opponent = strong({ ratings });
   let at = 0;
+  /** What help may ask of a deal (`Seen` in types.ts): the engine has rules of thumb and players of its own, and none of them is asked for a tip. */
+  const SEEN = ['question', 'ifYes', 'beforeYes', 'counted', 'facts', 'strength'];
+  const asHelpSeesIt = deal => Object.fromEntries(SEEN.map(name => [name, (...given) => deal[name](...given)]));
   /** What the page's adviser tells of the position in which you are. */
   function tipFor(deal) {
     return new Promise(resolve => {
       const adviser = new Adviser({ advise: seen => advise(ratings, seen), status: () => ({ state: 'ready', part: 1 }), when: () => 'immer', onChange: tip => { if (tip?.state === 'there' || tip?.missing) resolve(tip); } });
-      adviser.look({ at: ++at, choices: deal.choices(), view: deal.view(), window: null }, { peek: read => read(deal), hold() {}, tipped() {} });
+      adviser.look({ at: ++at, choices: deal.choices(), view: deal.view(), window: null }, { peek: read => read(asHelpSeesIt(deal)), hold() {}, tipped() {} });
     });
   }
   const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0 };

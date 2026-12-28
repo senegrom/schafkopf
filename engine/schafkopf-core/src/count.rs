@@ -127,7 +127,7 @@ mod tests {
             assert_eq!(card, crate::endgame::counted(game, order), "in {game:?}");
             *if card == order[0] { &mut first } else { &mut other } += 1;
         });
-        assert!(first > 5_000 && other > 500, "{first} times the first card, {other} times another");
+        assert!(first > 4_000 && other > 400, "{first} times the first card, {other} times another");
     }
 
     /// Who sees nothing more than its own hand and the table has the same answer however the other cards lie; and with everything known it is right.

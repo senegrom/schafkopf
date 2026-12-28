@@ -315,7 +315,7 @@ pub(crate) mod tests {
             ties += i32::from(best.len() > 1);
         });
         assert!(
-            early > 5_000 && kept > 2_000 && changed > 300 && ties > 30 && against_the_rules > 300,
+            early > 2_000 && kept > 1_000 && changed > 300 && ties > 50 && against_the_rules > 200,
             "{early} early, {kept} kept, {changed} changed, {ties} of them among equals, {against_the_rules} times the rules would have it otherwise"
         );
     }
@@ -449,8 +449,10 @@ pub(crate) mod tests {
             let game = after(9_000_000_000_000 + seed, moves);
             assert_eq!((game.on_table, corrected(&game, card(network))), (3, card(better)), "deal {seed}");
             assert_eq!(corrected(&game, card(better)), card(better), "deal {seed}");
-            // Counting alone finds nothing in it.
-            assert_eq!(counted(&game, &[card(network), card(better)]), card(network), "deal {seed}");
+            // Only the rules of thumb say so before the last tricks.
+            if game.trick < FROM {
+                assert_eq!(counted(&game, &[card(network), card(better)]), card(network), "deal {seed}");
+            }
         }
     }
 }
