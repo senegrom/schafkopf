@@ -160,8 +160,9 @@ async function photograph(table, kind) {
   for (const found of await page.evaluate(lookAtPictures, `data:image/jpeg;base64,${shot.toString('base64')}`)) wrong.push(`${file}: ${found}`);
 }
 
-/** The screen point for point, but for the line that runs down over a question. */
-async function points(page) {
+/** The screen point for point, but for the line that runs down over a question. A mouse goes aside for it, as the button under it is lighter. */
+async function points({ page, phone }) {
+  if (!phone) await page.mouse.move(1, 1);
   await page.evaluate(() => document.documentElement.classList.add('still'));
   await atRest(page);
   const shot = Buffer.from(await page.screenshot({ type: 'png' }));
@@ -173,7 +174,7 @@ async function points(page) {
  * heard has had its time. */
 async function comesAgain(table, evening, how) {
   const { page, wrong, isThere } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
-  const words = await seen(), before = await points(page);
+  const words = await seen(), before = await points(table);
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
   // Safari's engine now and then gives way when a page is loaded a hundred times within minutes, as nobody does who plays: then once more, but not in silence.
@@ -186,7 +187,7 @@ async function comesAgain(table, evening, how) {
   });
   for (let step = 0; step < 3 && await seen() !== words; step++) { await goOn(page); await isAdvised(page); }
   assert.deepEqual((await record(page)).moves, evening.moves, `${file}: ${how} makes no move`);
-  const after = await points(page);
+  const after = await points(table);
   if (after.equals(before)) return;
   wrong.push(`${file}: ${how} brings another picture, ${await seen()} for ${words}`);
   await writeFile(`${out}${file}-before.png`, before);
@@ -255,8 +256,8 @@ async function pressAllGames({ page, press }, show) {
 }
 
 /** Opens on your turn what lies over the table, with a double tap, whose second half must not close it again; and closes it. Then all is as it was. */
-async function lookAround({ page, press, wrong, where }, show) {
-  const before = await points(page);
+async function lookAround(table, show) {
+  const { press, wrong, where } = table, before = await points(table);
   await press(LEFT, 2);
   await show('last');
   await press(LEFT);
@@ -269,17 +270,18 @@ async function lookAround({ page, press, wrong, where }, show) {
   await show('settings-restart');
   await press('.pair button');
   await press('.buttons button');
-  if (!before.equals(await points(page))) wrong.push(`${where}: the table is another after a look around`);
+  if (!before.equals(await points(table))) wrong.push(`${where}: the table is another after a look around`);
 }
 
 /** Opens what stands behind a tip that is there, and closes it. Then all is as it was, and the tip can be taken. */
-async function lookBehind({ page, press, wrong, where }, show) {
+async function lookBehind(table, show) {
+  const { page, press, wrong, where } = table;
   if (await page.evaluate(() => document.querySelector('.ask button')?.textContent.trim()) !== MORE) return;
-  const before = await points(page);
+  const before = await points(table);
   await press('.ask button');
   await show('more');
   await press('.buttons button');
-  if (!before.equals(await points(page))) wrong.push(`${where}: the table is another after a look behind the tip`);
+  if (!before.equals(await points(table))) wrong.push(`${where}: the table is another after a look behind the tip`);
 }
 
 /** From the bill over all tricks to the next deal. */
