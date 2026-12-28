@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { HELPED, pictures } from '../gallery/pictures.js';
 import { gameOf, moreOf } from '../src/lib/screen.js';
+import { isNear } from '../src/lib/shares.js';
 import { percent } from '../src/lib/words.de.js';
 
 // What the gallery shows is made up, and all that draws or checks a picture rests on it.
@@ -60,7 +61,7 @@ test('the tips there are such as could be given: open moves, shares that make a 
     assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [advice.move === YES, advice.move < NO, advice.move >= NO], name);
     // With a "Weiter" the hand is told as in a Rufspiel.
     if (hand) assert.deepEqual(hand, strengthOf(view.hand, view.game ?? gameOf(advice.move === NO ? 0 : (game ?? advice).move - NAME)), name);
-    assert.ok(held.tip.second === null || advice.by === 'ki' && held.tip.second === advice.shares[1].move, name);
+    assert.equal(held.tip.second, advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, name);
     if (!facts) continue;
     assert.equal(facts.there, points(advice.move) + trick.reduce((sum, card) => sum + points(card), 0), name);
     assert.ok(facts.who.every(place => place > 0 && trick[place] === null) && facts.does.length < 3, name);

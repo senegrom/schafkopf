@@ -182,8 +182,8 @@ export interface Advice { move: number; shares: Share[]; by: 'ki' | 'counted'; a
 export type Advise = (seen: Asks, how: How) => Promise<Advice & { hands: Float32Array | null }>;
 /** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
- * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice, unless counting would play another card in its
- * place. */
+ * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is the KI's second choice if it is nearly as much for that, unless counting
+ * would play another card in its place. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
   advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null;

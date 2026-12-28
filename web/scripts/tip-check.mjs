@@ -1,8 +1,8 @@
 /** Tips in the built game, in Chrome, given by the large network whoever the opponents are. For every kind of decision, in both phones and on its side, a tip is
  * what the strong opponent would do there, and neither plays nor lifts anything; the time for Kontra stands while you look at one; the others move no later for
  * it; and the red button that comes where "Tipp" was takes no press at first, nor does what comes where somebody taps on the table. Whoever has to name a game
- * with a hand on which the KI would have passed has no tip. Help is offered in the first three deals, chosen in its sheet, which says what it costs, and loads
- * the large network beside the one of the table. The pictures are written to test-results/tips. */
+ * with a hand on which the KI all but surely passes has no tip. Help is offered in the first three deals, chosen in its sheet, which says what it costs, and loads
+ * the large network beside the one of the table; and a tip that was asked for before that is there comes by itself. The pictures are written to test-results/tips. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -143,6 +143,8 @@ async function openHelp(page) {
   await ownPress();
 }
 const NEVER = 'dialog[open] .when button:first-child', ON_REQUEST = 'dialog[open] .when button:nth-child(2)';
+/** What the open sheet has a screen reader say. */
+const heardIn = page => words(page, 'dialog[open] [role="status"]');
 /** Where on the screen this move is made. */
 const placeOf = (move, what) => (isCard(move) ? cardButton(move) : move === NO ? LEFT : what === 'name' ? gameButton(move - NAME) : RIGHT);
 
@@ -324,7 +326,7 @@ try {
     assert.deepEqual([await count(page, ASK), (await settingsOf(page)).offered], [0, 3]);
   });
 
-  await check('the sheet for help says what tips cost before they are chosen, and then how much has come, and they hold at once', async () => {
+  await check('the sheet for help says what tips cost before they are chosen, and then how much has come, they hold at once, and one that was asked for before comes by itself', async () => {
     held = {};
     held.promise = new Promise(goOn => { held.goOn = goOn; });
     const page = await open(ASKED.say, { opponent: 'einfach' }), stands = () => words(page, 'dialog[open] .stands');
@@ -344,10 +346,13 @@ try {
       // Until it is there a press says how far it is.
       await tap(page, ASK);
       assert.match(await line(page), new RegExp(noTip({ missing: 'loading', part: 0 }).replace('0', '\\d+')));
+      // Whoever has the sheet open as it comes hears that it is there.
+      await openHelp(page);
+      assert.equal(await heardIn(page), '');
     } finally { held.goOn(); held = null; }
     await page.waitForSelector('main[data-ki="ready"]', { timeout: 60000 });
-    await mayAsk(page);
-    await tap(page, ASK);
+    assert.deepEqual([await stands(), await heardIn(page)], ['', KI.ready()]);
+    await closeSheet(page);
     await says(page, MORE);
     assert.equal(await count(page, `${placeOf(await strongMove(ASKED.say), 'say')} ${FLAG}`), 1);
     // Off again nobody needs the network.
@@ -364,9 +369,12 @@ try {
   await check('where the large network does not come there is no tip and the line says why, though the small one is there and plays', async () => {
     lost = true;
     try {
-      const page = await open(ASKED.say, { tips: 'wunsch' }, { isReady: false });
+      const page = await open(ASKED.say, {}, { isReady: false });
+      await openHelp(page);
+      await tap(page, ON_REQUEST);
       await page.waitForSelector('main[data-ki="failed"]', { timeout: 60000 });
-      assert.deepEqual(await stand(page), ['ready', 'failed']);
+      assert.deepEqual([await stand(page), await words(page, 'dialog[open] .stands'), await heardIn(page)], [['ready', 'failed'], KI.failed(), KI.failed()], 'and it is heard as well');
+      await closeSheet(page);
       await page.waitForSelector(ASK);
       await ownPress();
       assert.equal(await page.$eval(ASK, button => button.getAttribute('aria-disabled')), 'true');
