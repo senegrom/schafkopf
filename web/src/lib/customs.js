@@ -92,11 +92,13 @@ function known({ game, declarer, trumps }, planes) {
 
 /** Before you lead. @param {View} view @param {number[]} open @param {Uint8Array} planes @returns {Found} */
 function leading(view, open, planes) {
-  const { isRuf, isAlone, plays, isPartner, isTrump, side, mayHave } = known(view, planes), { game, hand } = view;
+  const { isRuf, isAlone, plays, isPartner, isTrump, beats, side, mayHave } = known(view, planes), { game, hand } = view;
   const trumps = open.filter(isTrump), plain = open.filter(card => !isTrump(card)), isAgainst = !plays && !isPartner;
   // Nobody who may be on the other side can have a trump any more.
   const isOut = [1, 2, 3].every(place => side(place) || !mayHave(place, isTrump));
   const suit = isRuf ? hand.filter(card => !isTrump(card) && suitOf(card) === game?.suit) : [], isSought = shown(planes, SOUGHT).length > 0;
+  // A single Unter draws nothing while somebody has a higher one.
+  const canDraw = trumps.length > 1 || trumps.some(card => ![1, 2, 3].some(place => mayHave(place, other => isTrump(other) && beats(other, card))));
   const seeks = isAgainst && !isSought && suit.length > 0, runs = isPartner && !isSought && suit.length > 3 ? suit.filter(card => !isSau(card)) : [];
   return {
     'the player draws': isRuf && plays && !isOut && trumps,
@@ -108,7 +110,7 @@ function leading(view, open, planes) {
     'leads a plain suit against one alone': isAlone && isAgainst && plain,
     'runs away': runs,
     'runs away low': { right: empty(runs), among: runs },
-    'draws in a Wenz': game?.kind === 'wenz' && plays && !isOut && trumps,
+    'draws in a Wenz': game?.kind === 'wenz' && plays && !isOut && canDraw && trumps,
     'leads a Sau against a Wenz': game?.kind === 'wenz' && isAgainst && !trumps.length && plain.filter(isSau),
     'draws in a Solo': game?.kind === 'solo' && plays && !isOut && trumps,
     'stops drawing': plays && isOut && plain,
@@ -127,6 +129,8 @@ function following(view, trick, open, planes) {
   const leaves = [...under, ...over.filter(card => points(card) >= WORTH)];
   const lowest = over.filter(card => over.every(other => other === card || beats(other, card)));
   const unter = over.filter(card => isTrump(card) && rankOf(card) === UNTER);
+  /** @type {Is} */
+  const isInDanger = card => after.some(place => mayHave(place, other => beats(other, card)));
   return {
     'leaves the trick': isOurSure && leaves,
     'leaves a plain trick': isOurSure && !isTrump(best) && over.some(isTrump) && leaves,
@@ -134,7 +138,7 @@ function following(view, trick, open, planes) {
     'gives little': isOurs === false && isSure && !over.length && empty(open),
     'takes as the last': isLastToARichOne && over,
     'takes with the right card': isLastToARichOne && { right: fat(over).length ? fat(over) : lowest, among: over },
-    'trumps with an Unter': isAlone && plays && view.game?.kind === 'solo' && after.length > 0 && !isTrump(led) && { right: unter, among: [...unter, ...fat(over).filter(isTrump)] },
+    'trumps with an Unter': isAlone && plays && view.game?.kind === 'solo' && after.length > 0 && !isTrump(led) && { right: unter, among: [...unter, ...fat(over).filter(card => isTrump(card) && isInDanger(card))] },
   };
 }
 
@@ -152,18 +156,20 @@ function strength(hand, suit = HERZ) {
 const callable = hand => CALLABLE.map(suit => hand.filter(card => suitOf(card) === suit && rankOf(card) !== OBER && rankOf(card) !== UNTER))
   .filter(cards => cards.length > 0 && !cards.some(isSau));
 
+/** The classes from the first Tout on, which the engine counts from 1 for a Rufspiel. */
+const TOUTS = 6;
+
 /** @param {View} view @returns {Found} */
-function speaking({ hand, holder }) {
-  const { trumps, ober, unter, saus } = strength(hand), high = ober + unter;
-  if (holder !== null) {
-    const most = Math.max(...[0, 1, 2, 3].map(suit => strength(hand, suit).trumps));
-    return { 'passes after a player': most < 6 && unter < 2 && [PASS], plays: most > 6 && ober > 1 && [PLAY] };
-  }
+function speaking({ hand, holder, yes }) {
+  const { trumps, ober, unter, saus } = strength(hand), high = ober + unter, most = Math.max(...[0, 1, 2, 3].map(suit => strength(hand, suit).trumps));
+  // One may think of a Wenz with two Unter, or with one and three Sauen, and of a Solo with six trumps, or with five and three Ober.
+  const mayPlayAlone = unter > 1 || unter === 1 && hand.filter(isSau).length > 2 || most > 5 || most === 5 && ober > 2;
+  if (holder !== null) return { 'passes after a player': !mayPlayAlone && [PASS], plays: most > 6 && ober > 1 && yes !== null && yes.class < TOUTS && [PLAY] };
   const can = callable(hand).length > 0, isThin = trumps < 4 || !high || trumps === 4 && (!ober || high < 2);
   // Of the four Ober that of Schellen is not enough to play with so few.
   const isFour = trumps === 4 && unter > 0 && saus > 1 && hand.some(card => rankOf(card) === OBER && suitOf(card) <= HERZ);
   return {
-    passes: isThin && unter < 2 && [PASS],
+    passes: isThin && !mayPlayAlone && [PASS],
     plays: can && ober > 0 && (trumps > 5 && unter > 0 || trumps === 5 && high > 1 && saus > 0 || isFour) && [PLAY],
     'plays with four': can && isFour && [PLAY],
   };
@@ -172,8 +178,14 @@ function speaking({ hand, holder }) {
 /** @param {View} view @param {number[]} open @returns {Found} */
 function naming({ hand }, open) {
   const suits = callable(hand), least = Math.min(...suits.map(cards => cards.length)), few = suits.filter(cards => cards.length === least);
-  const withZehn = few.filter(cards => cards.some(isZehn)), right = (withZehn.length ? withZehn : few).map(([card]) => NAME + CALLABLE.indexOf(suitOf(card)));
-  return { calls: { right, among: open.filter(move => move < NAME + CALLABLE.length) } };
+  // The partner's Sau takes the card that is laid to her, so of two suits the one is better whose card is worth more.
+  const most = Math.max(...few.flat().map(points)), higher = few.filter(cards => cards.some(card => points(card) === most));
+  /** @param {number[][]} suits */
+  const moves = suits => suits.map(([card]) => NAME + CALLABLE.indexOf(suitOf(card)));
+  return {
+    calls: { right: moves(few), among: open.filter(move => move < NAME + CALLABLE.length) },
+    'calls by the higher card': { right: moves(higher), among: moves(few) },
+  };
 }
 
 /** @param {View} view @returns {Found} */

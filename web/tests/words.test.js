@@ -123,10 +123,10 @@ test('what a card does is one sentence for the trick and one for the card', () =
 });
 
 test('what is usual is one short sentence for every custom', () => {
-  assert.equal(CUSTOMS.length, 27);
+  assert.equal(CUSTOMS.length, 28);
   assert.deepEqual(['leads a plain suit', 'leaves the trick', 'seeks low', 'seeks', 'the player draws', 'the partner draws', 'plays'].map(words.usually), ['Nichtspieler spielen Farbe', 'Dem Mitspieler lässt man den Stich', 'Man sucht mit einer kleinen Karte',
     'Nichtspieler suchen die Sau', 'Wer spielt, zieht Trumpf', 'Wer mitspielt, zieht auch Trumpf', 'Mit so einem Blatt spielt man'].map(custom => `Üblich ist: ${custom}.`));
-  for (const custom of CUSTOMS) assert.match(words.usually(custom), /^Üblich ist: \p{Lu}[^.]{10,56}\.$/u, custom);
+  for (const custom of CUSTOMS) assert.match(words.usually(custom), /^Üblich ist: \p{Lu}[^.]{10,57}\.$/u, custom);
 });
 
 test('the hand, the game and the three words that double are told in the words of the table', () => {

@@ -76,7 +76,7 @@ behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card
 that everybody has who teaches the game (`web/src/lib/customs.js`), it says what is usual.
 
 A network that learned by playing against itself has habits that nobody would teach. So its tips were measured before the first one was shown
-(`web/scripts/measure-help.mjs`): 27 such customs are held against every move of whole deals that the network plays with itself, and against its tips in a
+(`web/scripts/measure-help.mjs`): 28 such customs are held against every move of whole deals that the network plays with itself, and against its tips in a
 hundred made-up positions, and wherever it moves otherwise both moves are played out. Mostly its own is worth as much. Where it is worth less, by more than
 two errors, the page gives no tip against the custom, up to the fourth trick; from the fifth on the engine counts. Which customs these are stands in
 `web/src/lib/measured.js`, for each network by its checksum. A network that nobody has measured gives no tip against any custom, so whoever publishes

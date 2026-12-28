@@ -84,7 +84,7 @@ const KINDS = [
     { seat: 1, plays: 3, game: 'G', hand: 'GA G10 G8 G7 HK H8 E9 S7', right: 'G8 G7' },
     { seat: 1, plays: 2, game: 'E', hand: 'EA EK E9 E7 SU G9 S10 S8', right: 'E9 E7' },
   ] },
-  { kind: 'passes', rule: 'With three trumps, or with small ones alone, one says Weiter.', asks: 'say', right: 'weiter', positions: [
+  { kind: 'passes', rule: 'With three trumps, or with small ones alone, one says Weiter, unless the hand is one for a Wenz or a Solo.', asks: 'say', right: 'weiter', positions: [
     { seat: 1, hand: 'EU H9 H7 EA E8 GK S10 S9' },
     { seat: 4, said: 'weiter weiter weiter', hand: 'HO HU H8 EA E10 G9 GK S8' },
     { seat: 3, said: 'weiter weiter', hand: 'GU HA H9 H7 EK E9 G8 S10' },
@@ -108,11 +108,15 @@ const KINDS = [
     { seat: 2, said: 'weiter', hand: 'GO SO EU HK GA SA E9 S7' },
     { seat: 4, said: 'weiter weiter weiter', hand: 'EO EU GU HA SA EA G9 E8' },
   ] },
-  { kind: 'calls', rule: 'One calls the Sau of the suit that one has least of, and of two such suits the one whose Zehn one has.', asks: 'name', positions: [
+  { kind: 'calls', rule: 'One calls the Sau of the suit that one has least of.', asks: 'name', positions: [
     { seat: 1, hand: 'EO HO GU HA H8 G10 S9 S7', right: 'G' },
     { seat: 1, hand: 'GO SO HU H10 H7 E9 G8 GK', right: 'E' },
-    { seat: 1, hand: 'EO GU SU HK H9 H7 S10 E7', right: 'S' },
     { seat: 4, hand: 'HO EU HU HA H9 E8 E7 S10', right: 'S' },
+  ] },
+  { kind: 'calls by the higher card', rule: 'Of suits that one has as many of one calls the one with the higher card.', asks: 'name', positions: [
+    { seat: 1, hand: 'EO GU SU HK H9 H7 S10 E7', right: 'S' },
+    { seat: 1, hand: 'EO HO EU H9 H8 EK G9 S8', right: 'E' },
+    { seat: 4, hand: 'GO SO GU HA H7 E9 G10 S7', right: 'G' },
   ] },
   { kind: 'plays alone', rule: 'With the highest trumps and seven or eight of them one plays a Solo, and with three Unter and two Sauen with their Zehner a Wenz.', asks: 'name', positions: [
     { seat: 1, hand: 'EO GO HO EU SA S10 SK S8', right: 'S-Solo S-Solo-Tout' },
@@ -120,7 +124,7 @@ const KINDS = [
     { seat: 1, hand: 'EU GU SU EA E10 GA G10 S9', right: 'Wenz Wenz-Tout' },
     { seat: 1, hand: 'EU GU HU SU SA S10 GA H7', right: 'Wenz Wenz-Tout' },
   ] },
-  { kind: 'draws in a Wenz', rule: 'Whoever plays a Wenz leads his Unter first.', right: 'trump', positions: [
+  { kind: 'draws in a Wenz', rule: 'Whoever plays a Wenz leads his Unter first, if he has the highest or more than one.', right: 'trump', positions: [
     { seat: 1, plays: 1, game: 'Wenz', hand: 'EU GU SA S10 SK GA G10 E9' },
     { seat: 1, plays: 1, game: 'Wenz', hand: 'EU HU EA E10 EK GA SA S9' },
     { seat: 1, plays: 1, game: 'Wenz', hand: 'GU HU SU SA S10 EA E10 GA' },
@@ -167,7 +171,7 @@ const KINDS = [
     { seat: 1, plays: 1, game: 'E-Solo', hand: 'EO HO SO GU EA E9 E7 SA' },
     { seat: 4, plays: 4, game: 'S-Solo', hand: 'EO GO HU SU S10 S9 S8 EA', played: 'GK G9 GA S8' },
   ] },
-  { kind: 'trumps with an Unter', rule: 'Whoever plays a Solo trumps with an Unter and not with the Sau or Zehn, while others still play after him.', positions: [
+  { kind: 'trumps with an Unter', rule: 'Whoever plays a Solo trumps with an Unter and not with the Sau or Zehn, while somebody may still go over her.', positions: [
     { seat: 2, plays: 2, game: 'S-Solo', hand: 'EO HO GU SU SA S10 S8 GA', played: 'EA', right: 'GU SU' },
     { seat: 3, plays: 3, game: 'H-Solo', hand: 'GO SO EU HA H10 H9 H7 SA', played: 'G10 G7', right: 'EU' },
     { seat: 2, plays: 2, game: 'E-Solo', hand: 'EO GO HU EA E10 E9 E8 SK', played: 'HK', right: 'HU' },

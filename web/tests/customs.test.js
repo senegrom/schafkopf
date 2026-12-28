@@ -23,7 +23,7 @@ test('the custom of each kind finds right in its positions what stands there', (
     assert.ok(right.every(move => found.among.includes(move)) && found.among.some(move => !right.includes(move)), `${position.name}: there is a choice`);
     kinds.add(position.kind);
   }
-  assert.equal(kinds.size, 27);
+  assert.equal(kinds.size, 28);
 });
 
 test('a move breaks the customs that are about it and find it wrong, and no others', () => {
@@ -113,8 +113,32 @@ test('what is said hangs on a high trump more or less', () => {
   assert.deepEqual([doubles('EO GO HO H7 GK G9 S9 S8'), doubles('EO GO H7 GK G9 S9 S8 S7'), doubles('SU H7 GK G9 G8 S9 S8 S7')], [{ 'says Kontra': [KONTRA] }, {}, { 'says no to Kontra': [PASS] }], 'two sure tricks are a matter of taste');
 });
 
-test('one calls no Sau of one\'s own', () => {
-  assert.deepEqual(saidIn({ seat: 1, asks: 'name', hand: 'EO HO GU H8 EA G9 G8 S9' }), { calls: [36] });
+test('one calls no Sau of one\'s own, the shortest suit, and of two as short the one with the higher card', () => {
+  const calls = hand => saidIn({ seat: 1, asks: 'name', hand }), HIGHER = 'calls by the higher card';
+  assert.deepEqual(calls('EO HO GU H8 EA G9 G8 S9'), { calls: [36] });
+  assert.deepEqual([calls('EO HO GU H8 H7 EK G9 S9'), calls('EO HO GU H8 EK E7 G9 S9'), calls('EO HO H8 EK E9 G10 G7 HA')], [{ [HIGHER]: [34] }, { calls: [35, 36] }, { [HIGHER]: [35] }]);
+  assert.deepEqual(calls('EO HO GU H8 H7 E9 G7 S8'), {}, 'a Neun is worth no more than a Sieben');
+});
+
+test('a hand for a Wenz or a Solo is none to pass with, and nobody goes up to a Tout by custom', () => {
+  const asks = (hand, more) => Object.keys(saidIn({ seat: 1, asks: 'say', hand, ...more })), later = { seat: 2, said: 'spiele' };
+  assert.deepEqual([asks('GU HA HK E10 E9 EA GA S9'), asks('GU HA HK E10 E9 EK GA S9')], [[], ['passes']], 'one Unter and three Sauen, or two');
+  assert.deepEqual([asks('GO SO SU EA EK GA GK G9'), asks('EO GO HO EA G8 G7 S9 S7')], [[], []], 'six trumps for a Gras-Solo, and five with three Ober');
+  const SOLO = 'EO GO HO HU H10 H9 H8 SA';
+  assert.deepEqual([asks(SOLO, later), asks(SOLO, { seat: 2, said: 'spiele spiele spiele spiele spiele' })], [['plays'], []], 'from a Solo on it would be a Tout');
+});
+
+test('a single Unter draws trumps only if it is the highest, and a Zehn that nobody can go over needs no Unter in her place', () => {
+  const leads = hand => Object.keys(saidIn({ seat: 1, plays: 1, game: 'Wenz', hand }));
+  assert.deepEqual([leads('EU EA E10 GA G10 SA S10 H9'), leads('GU EA E10 GA G10 SA S10 H9'), leads('HU SU E10 GA G10 SA S10 H9')], [['draws in a Wenz'], [], ['draws in a Wenz']]);
+  // You play a Schellen-Solo and may trump an Eichel. Whether somebody after you can still go over the Zehn is seen in the engine's planes.
+  const trumps = cards('EO GO HO SO EU GU HU SU SA S10 SK S9 S8 S7'), hand = cards('HU S10 GK'), view = { phase: 'play', game: { kind: 'solo', suit: 3, tout: false }, declarer: 0, partner: null, holder: 0, yes: null, trumps, hand, trick: { cards: [null, null, null, cards('E9')[0]], led: 3, best: 3 }, won: [2, 1, 1, 0] };
+  const kindsWhere = rest => {
+    const planes = new Uint8Array(228 * 32), mask = Uint8Array.from({ length: 59 }, (_, move) => Number(hand.includes(move)));
+    for (const card of cards(rest)) planes[92 * 32 + card] = 255;
+    return customsIn(view, { planes, mask }).map(({ kind }) => kind);
+  };
+  assert.deepEqual([kindsWhere('SA G9'), kindsWhere('SK G9')], [['trumps with an Unter'], []]);
 });
 
 test('whoever plays draws trumps until none of the others can have one, and stops though his partner has some', () => {

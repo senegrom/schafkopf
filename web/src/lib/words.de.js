@@ -278,8 +278,8 @@ const CUSTOMS = {
   seeks: SEEKS, 'seeks with the Zehn alone': SEEKS, 'seeks low': 'Man sucht mit einer kleinen Karte', 'leads a plain suit': PLAIN, 'leads a plain suit against one alone': PLAIN,
   'leads a Sau against a Wenz': 'Gegen einen Wenz spielt man eine Sau an', 'runs away': 'Mit vier Karten der gerufenen Farbe läuft man davon', 'runs away low': 'Man läuft mit einer kleinen Karte davon',
   'leaves the trick': LEAVES, 'leaves a plain trick': LEAVES, smears: 'Dem Mitspieler schmiert man eine Sau oder Zehn', 'gives little': 'Den anderen gibt man keine Augen', 'takes as the last': 'Als Letzter nimmt man viele Augen mit',
-  'takes with the right card': 'Als Letzter nimmt man die Sau, die Zehn oder die kleinste', 'trumps with an Unter': 'Man sticht mit einem Unter', passes: PASSES, 'passes after a player': PASSES, plays: PLAYS, 'plays with four': PLAYS,
-  calls: 'Man ruft die Farbe, von der man am wenigsten hat', 'says Kontra': 'Mit so einem Blatt sagt man Kontra', 'says no to Kontra': 'Mit so einem Blatt sagt man Nein',
+  'takes with the right card': 'Als Letzter nimmt man Sau oder Zehn, sonst die kleinste', 'trumps with an Unter': 'Man sticht mit einem Unter', passes: PASSES, 'passes after a player': PASSES, plays: PLAYS, 'plays with four': PLAYS,
+  calls: 'Man ruft die Farbe, von der man am wenigsten hat', 'calls by the higher card': 'Bei gleich vielen ruft man die Farbe mit der höheren Karte', 'says Kontra': 'Mit so einem Blatt sagt man Kontra', 'says no to Kontra': 'Mit so einem Blatt sagt man Nein',
 };
 /** What most would do, where the tip breaks this custom. @param {string} custom */
 export const usually = custom => `Üblich ist: ${CUSTOMS[custom]}.`;
