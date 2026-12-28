@@ -177,8 +177,8 @@ try {
       await page.waitForSelector('dialog[open]');
       assert.ok((await page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label'))).startsWith(tipFor('')), what);
       // From the third trick on the worker has counted, and where that has decided, it is told which card the network would have played, and no numbers are.
-      const says = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim())), counted = await page.evaluate(() => window.counted.map(({ card }) => card));
-      assert.deepEqual([by, says.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0, counted], what === 'counted' ? ['counted', true, false, [move]] : ['ki', false, what !== 'say' && what !== 'name', []], what);
+      const told = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim())), counted = await page.evaluate(() => window.counted.map(({ card }) => card));
+      assert.deepEqual([by, told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0, counted], what === 'counted' ? ['counted', true, false, [move]] : ['ki', false, what !== 'say' && what !== 'name', []], what);
       await atRest(page);
       await page.screenshot({ path: `${pictures}${what}-more-${size.join('x')}.png` });
       await closeSheet(page);

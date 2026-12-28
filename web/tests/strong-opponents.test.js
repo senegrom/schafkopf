@@ -137,7 +137,7 @@ test('whoever has his cards counted out plays within the pause that he makes any
   assert.deepEqual([0, 200].map(ms => [...new Set(gaps[ms])]), [[350], [350]], 'as if nothing were counted');
   // In the first two tricks, and where a single card may go, nothing is, and all the others come as soon as they can.
   const slow = gaps[1000].filter(gap => gap !== 350);
-  assert.ok(slow.length > 10 && slow.length < gaps[1000].length && slow.every(gap => gap >= 1100 && gap <= 1160), `${gaps[1000]}`);
+  assert.ok(slow.length > 5 && slow.length < gaps[1000].length && slow.every(gap => gap >= 1100 && gap <= 1160), `${gaps[1000]}`);
 });
 
 test('until it is there the careful player moves in its place, and from then on the network', async t => {

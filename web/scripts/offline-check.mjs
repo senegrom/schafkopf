@@ -184,7 +184,7 @@ try {
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves, await cold.evaluate(() => window.counted.length)], [[], [], [], 0]);
     const deal = dealOf(asked);
     while (deal.turn() !== 0 || !deal.position()) deal.play(deal.plain(.5));
-    const { moves } = deal.record(), open = deal.choices();
+    const { moves } = deal.record(), choices = deal.choices();
     deal.free();
     await cold.evaluate(evening => localStorage.setItem('schafkopf.table.v1', JSON.stringify(evening)), { ...asked, moves });
     await cold.reload({ waitUntil: 'domcontentloaded' });
@@ -195,7 +195,7 @@ try {
     await cold.click('.ask button');
     await until(cold, more => document.querySelector('.flag') && document.querySelector('.ask button').textContent.trim() === more, MORE, 20000);
     const counted = await cold.evaluate(() => window.counted.map(({ card }) => card));
-    assert.ok(counted.length === 1 && open.includes(counted[0]), `${counted} of ${open}`);
+    assert.ok(counted.length === 1 && choices.includes(counted[0]), `${counted} of ${choices}`);
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves], [[], [], moves]);
   });
   // Only Chrome's driver can switch the browser's own cache.

@@ -242,14 +242,16 @@ try {
   });
 
   await check('a card of the strong opponents is counted out within two and a half seconds, also with the processor slowed down six times, and each device finds the same', async () => {
-    const assets = await readdir(new URL('../dist/assets/', import.meta.url)), worker = `${site.url}assets/${assets.find(file => file.startsWith('reckoner.worker-'))}`;
+    const assets = await readdir(new URL('../dist/assets/', import.meta.url)), [counter, engine] = ['reckoner.worker-', 'schafkopf_bg-'].map(name => assets.find(file => file.startsWith(name))), worker = `${site.url}assets/${counter}`;
+    // As below, the script runs in a page of its own. It looks for the engine beside its own address, which is that page's here.
+    replaced.set(engine, await readFile(new URL(`../dist/assets/${engine}`, import.meta.url)));
     const asks = await cardsToCount(), wanted = [];
     for (const { position, order, hands } of asks) wanted.push(await reckonerInNode.best(position, order, hands && Float32Array.from(hands)));
     for (const slowed of [1, 4, 6]) {
       const browser = await launch(), page = await browser.newPage();
       await page.goto(`${site.url}LICENSE.txt`);
       if (slowed > 1) await page.emulateCPUThrottling(slowed);
-      // As above, in a page of its own, where the first one has the engine compiled.
+      // The first card has the engine compiled.
       const { start, found } = await page.evaluate(async (worker, asks) => {
         let heard = () => {};
         window.postMessage = data => heard(data);

@@ -318,6 +318,6 @@ test('the real worker finds the card that the engine on this thread finds, for a
   const begun = performance.now(), order = [...wenz.question().mask.keys()].filter(move => wenz.question().mask[move]);
   assert.deepEqual(await reckoner.best(wenz.position(), order, null, { rank: TABLE, signal }), wenz.best(order, null));
   assert.ok(performance.now() - begun < 5000);
-  assert.deepEqual([await back, threads.length], [null, 3], 'what was broken off for it is counted from the start again');
+  assert.deepEqual([await back, threads.length], [null, 2], 'what was broken off for it is counted from the start again');
   wenz.free();
 });
