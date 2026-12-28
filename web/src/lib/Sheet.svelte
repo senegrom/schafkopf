@@ -73,8 +73,9 @@
   .whole .sheet { height: var(--high); max-height: none; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); border: 0; border-radius: 0; box-shadow: none; }
   .whole .sheet > * { width: min(100%, var(--across)); margin-inline: auto; }
   .whole .content { flex: 0 1 auto; padding: 0 8px; border-radius: 0; }
-  /* Its edge may lie on a broken point, where the covers would not reach all of a shadow as wide as they are. */
-  .aside { flex: 1 0 4.4em; min-height: 0; padding: 3px 8px 0; background-size: 100% 28px, 100% 28px, calc(100% - 4px) 12px, calc(100% - 4px) 12px; background-position-x: 0, 0, 50%, 50%; }
+  .aside { flex: 1 0 4.4em; min-height: 0; padding: 3px 8px 0; }
+  /* The edge between the two may lie on a broken point, where the covers would not reach all of a shadow as wide as they are. */
+  .whole .content, .aside { background-size: 100% 28px, 100% 28px, calc(100% - 4px) 12px, calc(100% - 4px) 12px; background-position-x: 0, 0, 50%, 50%; }
   .whole .buttons { flex-wrap: wrap; gap: 8px; padding: 6px 8px 8px; }
   @media (min-width: 761px) and (min-height: 501px) { .whole { font-size: 1.125rem; } }
   @media (max-height: 600px) and (orientation: landscape) {

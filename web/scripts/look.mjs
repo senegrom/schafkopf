@@ -97,7 +97,8 @@ export async function lookAtEdges(shot) {
   const light = (x, y) => { const [r, g, b] = context.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data; return .299 * r + .587 * g + .114 * b; };
   for (const part of over.querySelectorAll('.content, .list, .aside')) {
     const { left, top, bottom, height } = part.getBoundingClientRect(), { scrollTop } = part, below = part.scrollHeight - part.clientHeight - scrollTop;
-    if (!/auto|scroll/.test(getComputedStyle(part).overflowY) || height < 60) continue;
+    // In the review it is cards that are cut below, up to the very edge, which shows by itself that they go on.
+    if (!/auto|scroll/.test(getComputedStyle(part).overflowY) || height < 60 || part.matches('.whole .content')) continue;
     // The upper corners of a sheet are round, and behind them it is dark. What stands beside a review has its shadow a little further in.
     const x = left + (part.matches('.aside') ? 4.5 : 1.5), middle = light(x, (top + bottom) / 2), edges = [['below', below, bottom - 2], ...(part.matches('.list, .aside') ? [['above', scrollTop, top + 2]] : [])];
     for (const [where, more, y] of edges) {
