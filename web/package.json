@@ -1,0 +1,41 @@
+{
+  "name": "schafkopf-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Bavarian Schafkopf in the browser, one person against three computer players",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "wasm": "wasm-pack build ../engine/schafkopf-wasm --target web --out-dir ../../web/src/wasm --out-name schafkopf && node scripts/drop-engine-names.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --no-tsconfig --fail-on-warnings",
+    "verify": "node scripts/npm-audit.mjs && npm run wasm && npm run lint && npm run check && npm run build && npm run test:unit && npm run test:browser && npm run pictures && npm run deals && npm run check:icons",
+    "check:icons": "node scripts/check-icons.mjs && node scripts/check-icons.mjs --built",
+    "test:unit": "node --test tests/*.test.js",
+    "test:browser": "node scripts/browser-suite.mjs",
+    "pictures": "node scripts/pictures.mjs",
+    "deals": "node scripts/deals.mjs",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "puppeteer-core": "26.3.0",
+    "svelte": "5.61.1",
+    "svelte-check": "4.8.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.4"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24.0.0"
+  }
+}

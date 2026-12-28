@@ -1,0 +1,37 @@
+name: engine build
+on: { push: { branches: [engine-build] } }
+permissions: { contents: read }
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: what
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          import json
+          run = json.load(open('.github/engine-build.json'))['run']
+          print('kind=' + ('wasm' if run[-1] == 'wasm' else 'clippy' if 'clippy' in run else 'release' if '--release' in run else 'test'))
+          EOF
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: 1.98.1, targets: wasm32-unknown-unknown, components: "clippy, rustfmt" }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with: { shared-key: "engine-build-${{ steps.what.outputs.kind }}" }
+      - name: Install pinned wasm-pack
+        if: steps.what.outputs.kind == 'wasm'
+        run: |
+          if ! command -v wasm-pack >/dev/null || [ "$(wasm-pack --version)" != "wasm-pack 0.15.0" ]; then
+            cargo install wasm-pack --version 0.15.0 --locked
+          fi
+      - name: Run the command
+        run: |
+          python3 - <<'EOF'
+          import json, subprocess, sys
+          what = json.load(open('.github/engine-build.json'))
+          sys.exit(subprocess.run(what['run'], cwd=what['in'], stderr=subprocess.STDOUT).returncode)
+          EOF
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.what.outputs.kind == 'wasm'
+        with: { name: engine, path: web/src/wasm, include-hidden-files: true, retention-days: 3 }

@@ -1,0 +1,9 @@
+/target/
+/runs/
+__pycache__/
+node_modules/
+/web/dist/
+/web/src/wasm/
+/web/test-results/
+/private/
+/.claude/

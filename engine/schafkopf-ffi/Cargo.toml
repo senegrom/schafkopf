@@ -1,0 +1,9 @@
+[package]
+name = "schafkopf-ffi"
+version = "0.1.0"
+license = "AGPL-3.0-or-later"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+schafkopf-core = { path = "../schafkopf-core" }

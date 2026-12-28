@@ -1,0 +1,141 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import type { Button as Choice, CardSet, Flag, Held, NetworkStatus, Picture, Settings, State } from './types';
+  import Bar from './Bar.svelte';
+  import BillSheet from './BillSheet.svelte';
+  import Button from './Button.svelte';
+  import Foot from './Foot.svelte';
+  import GuideSheet from './GuideSheet.svelte';
+  import Hand from './Hand.svelte';
+  import HelpSheet from './HelpSheet.svelte';
+  import MoreSheet from './MoreSheet.svelte';
+  import Naming from './Naming.svelte';
+  import SaidSheet from './SaidSheet.svelte';
+  import SettingsSheet from './SettingsSheet.svelte';
+  import Table from './Table.svelte';
+  import TricksSheet from './TricksSheet.svelte';
+  import { setOf } from '../cards/sets.js';
+  import { heard } from './heard.js';
+  import { Shapes } from './faces.js';
+  import { ready, showSet } from './card-pictures.js';
+  import { cameTooSoon, isForTheTable } from './press.js';
+  import { moreOf, moveOf } from './screen.js';
+
+  // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
+  // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, `network` how it stands with the
+  // opponents that are chosen, and `ki` with whoever gives the tips; `on` holds what every press leads to, with the engine's numbers for cards and games.
+  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, ki = { state: 'off', part: 0 }, saved = true, note = '', on }: {
+    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; saved?: boolean; note?: string;
+    on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
+      pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
+      tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void };
+  } = $props();
+
+  // A set that was just chosen takes the place of the last one as soon as its pictures are there.
+  let chosen = $derived(setOf(settings.cards)), isThere = $derived(!chosen.pictures || $ready.includes(chosen.pictures)), last = $state.raw<CardSet | null>(null);
+  $effect.pre(() => { if (isThere) last = chosen; });
+  let cards = $derived(isThere ? chosen : last ?? chosen);
+  showSet(() => cards);
+
+  const NAME_A_GAME = 34;
+  let view = $derived(now.view);
+  let mine = $derived(now.choices.filter(move => move < 32));
+  let games = $derived(view.phase === 'name' && view.turn === 0 ? now.choices.filter(move => move >= NAME_A_GAME).map(move => move - NAME_A_GAME) : null);
+  // The place of your card stays empty until the trick is gone, and where you lead the next one until then, so that no card moves as you press it.
+  let leads = $derived(view.turn === 0 && !view.trick);
+  let played = $derived((now.stage === 'full' || leads ? view.last : view.trick)?.cards[0] ?? null);
+  // Another number with every deal, every card of yours and every turn.
+  let turn = $derived(now.deal * 100 + view.hand.length * 2 + (mine.length ? 1 : 0));
+  // Kontra is asked for twice, before the lead and with the first card.
+  let question = $derived(`${now.deal} ${view.said.length} ${view.trick !== null}`);
+
+  // The flags of the games are on the panel, and not on the button that names the one you have picked.
+  let flagsOfGames = $derived(Object.fromEntries(Object.entries(picture.flags).filter(([move]) => Number(move) >= NAME_A_GAME).map(([move, flag]) => [Number(move) - NAME_A_GAME, flag])));
+  const flagOn = (button: Choice | null): Flag | null => (button && button.id !== 'name' ? picture.flags[moveOf(button.id, now, held) ?? -1] ?? null : null);
+  let more = $derived(held.sheet === 'more' ? moreOf(now, held.tip) : null);
+
+  // The button in the corner comes where the bare table was, with the last word of the others: just where somebody may be tapping to get on. And it changes its
+  // words as the tip comes, which the second half of a double tap is not to open.
+  let corner = $derived(picture.ask?.place === 'corner' ? picture.ask : null), shown = $derived(`${question} ${corner?.id}`);
+  let since = 0, tapped = -Infinity;
+  $effect.pre(() => { void shown; since = performance.now(); });
+  const hurry = () => { tapped = performance.now(); on.hurry(); };
+  const ask = (event: MouseEvent) => { if (corner && !cameTooSoon(event, since) && !isForTheTable(event, since, tapped)) on.press(corner.id); };
+
+  // Going to the last trick and back changes the cards on the table without anybody playing them.
+  let still = $state.raw(false), looked = false;
+  $effect.pre(() => {
+    still = held.last || looked;
+    looked = held.last;
+  });
+
+  // Everything that is said, played and asked is told to a screen reader too, once.
+  let told = $state(''), before: Picture | null = null;
+  $effect.pre(() => {
+    const words = heard(untrack(() => before), picture, view.trumps);
+    before = picture;
+    if (words) told = words;
+  });
+
+  // A button that goes takes the focus with it: it goes on to the cards, where the keys of the game work.
+  let screen: HTMLElement, had = false;
+  $effect.pre(() => { void [picture, held.sheet]; had = Boolean(document.activeElement?.closest('main, dialog')); });
+  $effect(() => { void [picture, held.sheet]; if (had && document.activeElement === document.body) screen.querySelector<HTMLElement>('.hand')?.focus({ preventScroll: true }); });
+</script>
+
+{#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} flags={flagsOfGames} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
+
+<Shapes />
+<main class="screen" class:help={picture.help} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} bind:this={screen}>
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
+  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} onhurry={hurry} />
+  <p class="line">{picture.line}</p>
+  <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
+  <Foot left={picture.left} right={picture.right} ask={corner ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
+    you={picture.seats[0]} onpress={on.press} />
+  {#if corner}<div class="ask" class:above={picture.seats[0].words !== ''}><Button words={corner.words} faint={corner.faint} opens={corner.id !== 'tip'} onpress={ask} /></div>{/if}
+</main>
+<p class="visually-hidden" role="status">{told}</p>
+<!-- A tip often comes just after what it is about: said by a line of its own, neither takes the other's place. -->
+<p class="visually-hidden" role="status">{picture.tip}</p>
+
+{#if held.sheet === 'said'}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} totals={now.totals} ontricks={() => on.sheet('tricks')} onnext={on.next} />{/if}
+{#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
+{#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
+{#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
+
+<style>
+  /* The table takes what the other rows leave, and is lit a little in the middle. */
+  .screen { position: fixed; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 95% 75% at 50% 40%, var(--felt-light), var(--felt) 65%, var(--felt-dark));
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: var(--size-line); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+  /* As long as there are tips the hand has room for their flags above it, so that nothing moves as one comes. */
+  .help { --flags: var(--flag); }
+  /* Where the foot asks something, the button for a tip is above it in the lower right corner of the table: under the card there, which ends so far below the
+     middle, or on a lower table clear of what you have said last (`above`). On a wide screen it is in line with the seats. The table keeps clear of it too, and
+     both reckon with --ask, from the lower edge of the table and by its height, which for the button is that of the row. */
+  .screen { --ends: 52px; --ask: min(64px, 50cqh - var(--ends) - var(--button-high) - 10px); }
+  .ask { --side-button: 88px; --mine: 44px; --ask: min(64px, 50% - var(--ends) - var(--button-high) - 10px); position: absolute; grid-area: 2 / 1 / 3 / 2; z-index: 1; right: max(8px, (100% - 752px) / 2); bottom: var(--ask); width: var(--side-button); }
+  .above { bottom: max(var(--mine), var(--ask)); }
+  @media (max-height: 500.98px) and (orientation: portrait) { .ask { --button-high: 44px; --mine: 36px; } }
+  @media (min-width: 360px) { .screen { --ends: 67px; } .ask { --side-button: 96px; } }
+  @media (min-width: 360px) { .line { min-height: max(28px, var(--size-line) * 1.7); line-height: max(28px, var(--size-line) * 1.7); } }
+  @media (min-width: 761px) and (min-height: 501px) {
+    .line { min-height: max(32px, var(--size-line) * 1.8); line-height: max(32px, var(--size-line) * 1.8); }
+    .ask { --side-button: 130px; }
+  }
+
+  /* On its side: the bar has the line, and the buttons stand in a column beside the table and the hand. */
+  @media (max-height: 500.98px) and (orientation: landscape) {
+    .screen { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
+    .screen > :global(header) { grid-area: 1 / 1 / 2 / 3; margin-inline: calc(-1 * env(safe-area-inset-left, 0px)) calc(-1 * env(safe-area-inset-right, 0px)); }
+    .screen > :global(.table) { grid-area: 2 / 1; }
+    .screen > :global(.hand) { grid-area: 3 / 1; }
+    .screen > :global(footer) { grid-area: 2 / 2 / 4 / 3; }
+    .line { display: none; }
+    .ask { grid-area: 2 / 2 / 4 / 3; inset: 8px 8px auto; width: auto; }
+  }
+</style>
