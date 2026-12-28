@@ -526,19 +526,19 @@ mod tests {
                         assert_eq!(may, found, "seat {seat} of deal {seed}, trick {}", game.trick);
                         sharper += usize::from(may != known);
                     }
-                    for one in 0..3 {
+                    for (one, other) in others.into_iter().enumerate() {
                         let (with, against) = (set(4 + 2 * one) != 0, set(5 + 2 * one) != 0);
                         assert!(!(with && against));
                         let Some(contract) = game.contract else {
                             assert!(!with && !against, "nobody is with anybody before a game is named");
                             continue;
                         };
-                        let is_with = game.declares(others[one]) == game.declares(seat);
+                        let is_with = game.declares(other) == game.declares(seat);
                         assert!((!with || is_with) && (!against || !is_with), "what is sure is so");
                         if !matches!(contract.kind, Kind::Ruf(_)) {
                             assert!(with || against, "where one plays alone all is open");
                             alone += 1;
-                        } else if game.known_partner(seat).is_some() || Some(others[one]) == game.declarer {
+                        } else if game.known_partner(seat).is_some() || Some(other) == game.declarer {
                             assert!(with || against);
                             sure += 1;
                         }
