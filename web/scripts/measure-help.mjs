@@ -1,6 +1,6 @@
 /** Whether a tip is good Schafkopf, measured before it is shown, in two ways. Everybody plays as the opponents of the page do: one of its networks, with the
- * engine at its side. What is worse is told by two errors. Among so many kinds a few look worse by chance: so whatever does is measured once more, on four
- * times as many other deals, and these alone decide.
+ * engine at its side. What is worse is told by two errors. Among so many kinds a few look worse by chance, and others better than they are: so whatever looks
+ * worse, if only by one error, is measured once more on four times as many other deals, and these alone decide.
  *
  * **In positions.** In each position of help-positions.mjs the tip is held against the rule that the position is about. Where it differs, both moves are
  * played out on imagined deals, the same for both. A kind of positions passes if the tips are no worse there than the rule. An imagined deal has the cards
@@ -222,17 +222,18 @@ export function grouped(groups) {
   const count = groups.reduce((sum, group) => sum + group.length, 0), mean = groups.flat().reduce((sum, number) => sum + number, 0) / count;
   return { mean, error: Math.sqrt(groups.reduce((sum, group) => sum + group.reduce((sum, number) => sum + number - mean, 0) ** 2, 0)) / count };
 }
-/** By two errors. */
-export const isWorse = ({ mean, error }) => mean < -2 * error;
+/** By two errors, or by so many. */
+export const isWorse = ({ mean, error }, errors = 2) => mean < -errors * error;
 
 // ---- The work, in this process or in several.
 
 /** The page's network on the processor's own runtime. */
 async function nativeNetwork() {
-  const { InferenceSession, Tensor } = await import('onnxruntime-node'), packed = readFileSync(new URL(`../${FILES[NETWORK].url}`, import.meta.url));
+  const { InferenceSession, Tensor } = await import('onnxruntime-node'), { url, planes: known } = FILES[NETWORK], packed = readFileSync(new URL(`../${url}`, import.meta.url));
   const session = await InferenceSession.create(unpack(new Uint8Array(packed)), { intraOpNumThreads: 1, interOpNumThreads: 1 });
   return { async ratings({ planes, mask }) {
-    const { moves } = await session.run({ planes: new Tensor('uint8', planes, [1, planes.length / 32, 32]), legal: new Tensor('uint8', mask, [1, mask.length]) });
+    // The engine draws more planes than this network has learned from, always at the end.
+    const { moves } = await session.run({ planes: new Tensor('uint8', planes.subarray(0, known * 32), [1, known, 32]), legal: new Tensor('uint8', mask, [1, mask.length]) });
     return moves.data;
   } };
 }
@@ -323,11 +324,11 @@ async function inPositions(deals, processes, say) {
   };
   const all = [...new Set(positions.map(({ kind }) => kind))], told = () => all.map(kind => {
     const own = positions.filter(position => position.kind === kind), others = own.filter(({ isSame }) => !isSame), last = others.map(({ looks }) => looks.at(-1)?.better).filter(Boolean);
-    const better = last.length ? together(last) : null, isKnown = !others.length || last.length > 0;
-    return { kind, rule: own[0].rule, count: own.length, same: own.length - others.length, better, passes: isKnown ? ![better, ...last].some(one => one && isWorse(one)) : null };
+    const better = last.length ? together(last) : null, isKnown = !others.length || last.length > 0, looksWorse = errors => [better, ...last].some(one => one && isWorse(one, errors));
+    return { kind, rule: own[0].rule, count: own.length, same: own.length - others.length, better, passes: isKnown ? !looksWorse(2) : null, isDoubtful: looksWorse(1) };
   });
   if (deals) await look(all, deals);
-  const doubtful = told().filter(({ passes }) => passes === false).map(({ kind }) => kind);
+  const doubtful = told().filter(({ isDoubtful }) => isDoubtful).map(({ kind }) => kind);
   say(`once more: ${doubtful.join(', ') || 'none'}`);
   await look(doubtful, 4 * deals);
   return { kinds: told(), positions: positions.map(({ at: _, ...position }) => position) };
@@ -343,14 +344,15 @@ async function inPlay(played, processes, say) {
   };
   const isAlone = ({ trick }) => trick < 5, told = (deals, kind) => {
     const came = deals.flat().filter(row => row.kind === kind), [alone, counting] = [true, false].map(is => others(deals, row => row.kind === kind && isAlone(row) === is));
-    return { deals: deals.length, count: came.length, same: came.filter(({ better }) => better === null).length, alone, counting, passes: ![alone, counting].some(({ better }) => better && isWorse(better)) };
+    const looksWorse = errors => [alone, counting].some(({ better }) => better && isWorse(better, errors));
+    return { deals: deals.length, count: came.length, same: came.filter(({ better }) => better === null).length, alone, counting, passes: !looksWorse(2), isDoubtful: looksWorse(1) };
   };
   const first = await look(0, played), all = [...new Set(first.flat().map(({ kind }) => kind))], kinds = new Map(all.map(kind => [kind, told(first, kind)]));
-  const doubtful = all.filter(kind => !kinds.get(kind).passes);
+  const doubtful = all.filter(kind => kinds.get(kind).isDoubtful);
   say(`${first.length} deals are played, and once more: ${doubtful.join(', ') || 'none'}`);
   const second = doubtful.length ? await look(first.length / LOT, 4 * played, doubtful) : [];
   for (const kind of doubtful) {
-    const examples = second.flat().filter(row => row.kind === kind && row.better !== null && isAlone(row)).slice(0, 12).map(({ example, share, better }) => ({ example, share, better }));
+    const examples = second.flat().filter(row => row.kind === kind && row.better && isAlone(row)).slice(0, 12).map(({ example, share, better }) => ({ example, share, better }));
     kinds.set(kind, { ...told(second, kind), before: kinds.get(kind), examples });
   }
   // Is the network better the surer it is?
@@ -379,7 +381,7 @@ function written({ network, deals, played, kinds, positions, bySureness }) {
   lines.push('', `## In play, ${played} deals`, ...table(['Kind', 'By the rule', 'Better in tricks 1 to 4 and in words', 'Better from the fifth on', ''], kinds.filter(({ play }) => play).map(({ kind, play: { count, same, alone, counting, passes, before, deals } }) => [
     kind, count ? `${percent(same / count)} of ${count}` : 'never', part(alone), part(counting), `${verdict(passes)}${before ? ` ${deals} deals; before ${[before.alone, before.counting].map(({ better }) => (better ? points(better) : 'none')).join(' and ')}` : ''}`])));
   lines.push(...table(['How sure the network was of a move that is not by the rule, up to the fourth trick', 'Moves', 'Better by'], bySureness.map(({ from, to, count, better }) => [`${percent(from)} to ${percent(to)}`, count, points(better)])));
-  for (const { kind, play } of kinds) if (play?.examples) lines.push('', `${kind}, as it came up:`, '', ...play.examples.map(({ example, share, better }) => `- ${example} (${percent(share)} sure, better by ${better})`));
+  for (const { kind, play } of kinds) if (play?.examples && !play.passes) lines.push('', `${kind}, as it came up where it made a difference:`, '', ...play.examples.map(({ example, share, better }) => `- ${example} (${percent(share)} sure, better by ${better})`));
   return `${lines.join('\n')}\n`;
 }
 

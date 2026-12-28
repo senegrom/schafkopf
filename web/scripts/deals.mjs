@@ -356,8 +356,20 @@ const site = await serveSite(), { check, report } = browserChecks(), kinds = new
 let others = 0;
 /** A case of its own for a deal in a window, which passes if nothing was wrong with any picture. */
 const play = (size, name, how, options) => check(`${name} in ${size.join(' x ')}${options ? ', as it moves' : ''}`, async () => {
-  const table = await sitDown(size, name, options);
-  try { await how(table); } finally { await table.browser.close(); }
+  const through = async isAgain => {
+    const table = await sitDown(size, name, options);
+    try {
+      await how(table);
+      return table;
+    } catch (error) {
+      // Safari's engine now and then crashes where pages are loaded by the hundred within minutes, as nobody does who plays. A window that has crashed
+      // cannot be loaded again: the deal is played once more in a new one, but not in silence.
+      if (!WEBKIT || isAgain || !/crashed/.test(error.message)) throw error;
+      console.log(`${table.where}: ${error.message}; played once more`);
+    } finally { await table.browser.close(); }
+    return through(true);
+  };
+  const table = await through(false);
   for (const kind of table.kinds) kinds.add(kind);
   assert.deepEqual(table.wrong, []);
 });

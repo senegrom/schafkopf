@@ -217,7 +217,7 @@ impl Game {
 
     /// Whether this seat may hold the called Sau, by what everybody has heard and seen: not the declarer, nor whoever said Kontra, nor
     /// anybody who kept it back when it was sought.
-    fn may_be_partner(&self, seat: usize) -> bool {
+    pub fn may_be_partner(&self, seat: usize) -> bool {
         Some(seat) != self.declarer && Some(seat) != self.kontra && !self.cleared[seat]
     }
 
