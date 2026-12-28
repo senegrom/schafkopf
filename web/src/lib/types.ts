@@ -372,10 +372,68 @@ export declare class RealEvening {
   write(): void;
   /** Clears what is told of a game that is not written. Without one it takes the last bill back, and lays its game on the sheet again. */
   back(): void;
+  /** Adds a game that was entered card by card, and leaves the sheet as it is. */
+  add(told: Told): void;
+  /** Takes the last bill of such a game back, and gives back whether there was one. */
+  drop(told: Told): boolean;
   /** Asks whether all shall go, or does not ask any more. Where nothing is written yet it only clears the sheet. */
   ask(on: boolean): void;
   /** All of it goes. */
   restart(): void;
+  /** Another window has written, says the browser. */
+  changed(event: Pick<StorageEvent, 'key'>): void;
+  dispose(): void;
+}
+
+/** A word that hardly ever comes, and is told beside what is asked: that somebody has a Sie; that he plays too, and higher than who plays so far; Kontra, Re, and that it
+ * shall be a Tout. */
+export type Aside = 'sie' | 'higher' | 'kontra' | 're' | 'tout';
+/** What is asked at a real table: who plays, which game, or which card. `place` is whose game or card it is, null for the first of these; `open` is all that can be told, and
+ * `asides` what can be told beside it. */
+export interface RealAsks { what: 'plays' | 'game' | 'card'; place: Place | null; open: Entry[]; asides: { word: Aside; open: Entry[] }[] }
+/** Something that you have to decide yourself, with the deal as it stands then: what is asked, or one of the words beside it. */
+export interface RealMine { about: 'plays' | 'game' | 'card' | Aside; state: State }
+/** A card that lies or lay on the table, and the number of its entry: null where nobody has told it, since no other can have been. */
+export interface RealCard { card: number; at: number | null }
+/** What is being put right: the entry of this number, or one of your own eight cards. `open` is what can take its place. */
+export interface RealChange { at: number | null; place: Place; was: number; open: number[] }
+/** What the line says for a moment: why an entry cannot have been, and in which trick, from 1, if that is an earlier one; that two cards have changed places, or one was put
+ * right; that a card is the only one that it can be; that nobody played; that the last bill was taken back; that you have eight cards already. */
+export type RealNews = { what: 'refused'; refused: Refused; trick: number | null } | { what: 'swapped'; cards: [number, number] } | { what: 'changed' | 'only' | 'thrown' | 'back' | 'eight' };
+/** What is seen of a game with real cards (real-table.js). `at` is another number whenever something else has been told. In the stage `hand` it is asked who deals and which
+ * cards you have, which stand in the order in which they were tapped; `asks` is what is asked after that; and in the end there is the `bill`, of which `isWritten` says whether
+ * the evening has it. `view` is the deal as it stands if what is taken to have been said has been. `tricks` are all of it, the one on the table at the end. `isKept`: whether
+ * the browser keeps it; `newer`: whether a newer version of the page has written there. */
+export interface RealState {
+  at: number; stage: 'hand' | 'asks' | 'over'; deal: number; dealer: Place | null; hand: number[];
+  view: View | null; asks: RealAsks | null; mine: RealMine[]; tricks: { cards: (RealCard | null)[]; led: Place; best: Place }[]; game: number | null;
+  change: RealChange | null; bill: Bill | null; isWritten: boolean; canGoBack: boolean; news: RealNews | null; isKept: boolean; newer: boolean;
+}
+export declare class RealTable {
+  /** `evening` has the totals; `Real` and `rules` are the engine's and the page's; `now` tells the time. */
+  constructor(parts: { Real: typeof Real; rules: Rules; storage: Storage | null; evening: Pick<RealEvening, 'add' | 'drop'>; now: () => number; onChange(state: RealState): void });
+  readonly state: RealState;
+  /** Whether somebody was at this table when the page was closed, in this same evening. */
+  readonly wasOpen: boolean;
+  /** Somebody has come to this table, or gone. */
+  open(isOpen: boolean): void;
+  /** Who deals. */
+  deals(place: Place): void;
+  /** A tap on a card: into your hand or out of it; what is asked; or what takes the place of the one that is being put right. */
+  tap(card: number): void;
+  /** One of the entries that can be told now, with all that is taken to have been before it. */
+  tell(entry: Entry): void;
+  /** Nobody plays. */
+  nobody(): void;
+  /** Back to the last question that somebody has answered, and before the first of them card by card out of your hand; from an empty hand to the deal before this one. */
+  back(): void;
+  /** The entry of this number is to be put right, a card or the game; or one of your own eight cards. */
+  change(at: number): void;
+  changeOwn(card: number): void;
+  /** The next deal, for which the dealer has moved on; `writes`: the evening gets the bill of this one first. */
+  next(writes: boolean): void;
+  /** Reads what help may know of a decision of yours, by the number of its state. */
+  peek<T>(at: State['at'], read: (seen: Seen) => T): T | null;
   /** Another window has written, says the browser. */
   changed(event: Pick<StorageEvent, 'key'>): void;
   dispose(): void;
