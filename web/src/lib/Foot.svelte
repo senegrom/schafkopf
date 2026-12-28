@@ -82,7 +82,7 @@
 
   /* On its side: one button under the other in a column of its own, and you stand among the four at the table. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    footer, .wide { display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
+    footer, .wide { --under-flag: calc(var(--flags) + 2px); display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
     footer:not(.wide) { --button-inner: 6px; }
     .ask { order: -1; margin-bottom: auto; }
     .you { display: none; }

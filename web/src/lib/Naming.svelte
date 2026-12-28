@@ -69,9 +69,12 @@
     @container table (max-height: 240px) { .naming { --row: 48px; --middle: 44px; --sau: 52px; --sign: 25px; padding: 6px; } }
   }
 
-  /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. */
+  /* On its side there are two rows, the Wenz at the end of the first and the Tout at the end of the second. A flag lies within its button there, in place of
+     the sign, for which there is no room beside it. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --size-name: var(--size-small); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
+    .naming { --row: 46px; --middle: 46px; --sau: 46px; --sign: 22px; --under-flag: 2px; --size-name: var(--size-small); --size-game: var(--size-small); grid-template-columns: repeat(20, 1fr); gap: 6px; }
+    button:has(:global(.flag)) { padding-top: calc(var(--flags) + 2px); }
+    button:has(:global(.flag)) i { display: none; }
     h2 { display: none; }
     .solo, .wenz, .sauen { display: contents; }
     .solo button { grid-row: 1; grid-column: span 4; }
@@ -79,6 +82,6 @@
     .wenz button + button { grid-row: 2; grid-column: 16 / -1; }
     .sauen button { grid-row: 2; grid-column: span 5; }
     .sauen i { width: var(--sign); height: var(--sign); }
-    @container table (max-height: 116px) { .naming { --row: 44px; --middle: 44px; --sau: 44px; --sign: 18px; --under-flag: 5px; padding: 7px; } }
+    @container table (max-height: 116px) { .naming { --row: 44px; --middle: 44px; --sau: 44px; --sign: 18px; padding: 7px; } }
   }
 </style>

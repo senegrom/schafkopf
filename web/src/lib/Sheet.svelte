@@ -37,18 +37,19 @@
     animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
   dialog::backdrop { background: #0a1a1299; animation: dim .22s ease-out; }
   .sheet { display: flex; flex-direction: column; max-height: inherit; padding-bottom: env(safe-area-inset-bottom, 0px); border: 1px solid var(--gold); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sheet); box-shadow: 0 -8px 40px #0006; }
-  .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; overflow: auto; overscroll-behavior: contain; }
+  .content { flex: 1 1 auto; min-height: 0; padding: 14px 16px 4px; border-radius: 17px 17px 0 0; }
   .lists { display: flex; flex-direction: column; }
   .lists > :global(*) { flex: none; }
-  /* Where the list goes on beyond its edge a shadow lies there: under covers that move with the list, so that they are over it at either end. It keeps a
-     point away from the edge, as a list may be a part of one longer than its box. */
-  .lists > :global(.list) { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
+  .lists > :global(.list) { flex: 0 1 auto; }
+  /* Where a list, or the whole sheet, goes on beyond its edge a shadow lies there: under covers that move with it, so that they are over it at either end. It
+     keeps a point away from the edge, as a list may be a part of one longer than its box. */
+  .content, .lists > :global(.list) { overflow: auto; overscroll-behavior: contain; background: linear-gradient(var(--sheet) 40%, transparent) top / 100% 28px, linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 28px,
     linear-gradient(#000b, transparent) 0 1px / 100% 12px, linear-gradient(transparent, #000b) 0 calc(100% - 1px) / 100% 12px; background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
   .buttons { flex: none; display: flex; gap: 10px; padding: 8px 16px 14px; }
   .buttons > :global(*) { flex: 1; }
   .tall { width: min(100vw, 560px); }
   .tall .sheet { height: calc(var(--high) - max(44px, var(--size-bar) * 2.4) - env(safe-area-inset-top, 0px)); border: 0; border-radius: 0; }
-  .tall .content { padding: 0 8px; }
+  .tall .content { padding: 0 8px; border-radius: 0; }
   @media (min-width: 360px) { dialog { font-size: min(1.0625rem, 9vw); } }
   @media (min-width: 761px) and (min-height: 501px) {
     dialog:not(.tall) { inset: 0; width: min(100vw, 520px); height: fit-content; margin: auto; font-size: 1.125rem; }
@@ -58,7 +59,7 @@
   @media (max-height: 500.98px) and (orientation: landscape) {
     dialog, .tall { width: 100vw; max-height: none; font-size: 1rem; }
     .sheet, .tall .sheet { flex-direction: row; height: var(--high); max-height: none; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); border: 0; border-radius: 0; }
-    .content, .tall .content { flex: 1; min-width: 0; padding: 8px 14px; }
+    .content, .tall .content { flex: 1; min-width: 0; padding: 8px 14px; border-radius: 0; }
     .buttons { flex-direction: column; justify-content: end; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
     .buttons > :global(*) { flex: none; }
   }

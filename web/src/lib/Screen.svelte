@@ -18,6 +18,7 @@
   import { heard } from './heard.js';
   import { Shapes } from './faces.js';
   import { ready, showSet } from './card-pictures.js';
+  import { cameTooSoon, isForTheTable } from './press.js';
   import { moreOf, moveOf } from './screen.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
@@ -53,6 +54,14 @@
   const flagOn = (button: Choice | null): Flag | null => (button && button.id !== 'name' ? picture.flags[moveOf(button.id, now, held) ?? -1] ?? null : null);
   let more = $derived(held.sheet === 'more' ? moreOf(now, held.tip) : null);
 
+  // The button in the corner comes where the bare table was, with the last word of the others: just where somebody may be tapping to get on. And it changes its
+  // words as the tip comes, which the second half of a double tap is not to open.
+  let corner = $derived(picture.ask?.place === 'corner' ? picture.ask : null), shown = $derived(`${question} ${corner?.id}`);
+  let since = 0, tapped = -Infinity;
+  $effect.pre(() => { void shown; since = performance.now(); });
+  const hurry = () => { tapped = performance.now(); on.hurry(); };
+  const ask = (event: MouseEvent) => { if (corner && !cameTooSoon(event, since) && !isForTheTable(event, since, tapped)) on.press(corner.id); };
+
   // Going to the last trick and back changes the cards on the table without anybody playing them.
   let still = $state.raw(false), looked = false;
   $effect.pre(() => {
@@ -79,12 +88,12 @@
 <Shapes />
 <main class="screen" class:help={picture.help} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
-  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} onhurry={on.hurry} />
+  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} onhurry={hurry} />
   <p class="line">{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
-  <Foot left={picture.left} right={picture.right} ask={picture.ask?.place === 'corner' ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
+  <Foot left={picture.left} right={picture.right} ask={corner ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
     you={picture.seats[0]} onpress={on.press} />
-  {#if picture.ask?.place === 'corner'}{@const { id, words, faint } = picture.ask}<div class="ask" class:above={picture.seats[0].words !== ''}><Button {words} {faint} opens={id !== 'tip'} onpress={() => on.press(id)} /></div>{/if}
+  {#if corner}<div class="ask" class:above={picture.seats[0].words !== ''}><Button words={corner.words} faint={corner.faint} opens={corner.id !== 'tip'} onpress={ask} /></div>{/if}
 </main>
 <p class="visually-hidden" role="status">{told}</p>
 <!-- A tip often comes just after what it is about: said by a line of its own, neither takes the other's place. -->
@@ -106,11 +115,13 @@
   /* As long as there are tips the hand has room for their flags above it, so that nothing moves as one comes. */
   .help { --flags: var(--flag); }
   /* Where the foot asks something, the button for a tip is above it in the lower right corner of the table: under the card there, which ends so far below the
-     middle, or on a lower table clear of what you have said last (`above`). On a wide screen it is in line with the seats. */
-  .ask { --side-button: 88px; --ends: 52px; --mine: 44px; position: absolute; grid-area: 2 / 1 / 3 / 2; z-index: 1; right: max(8px, (100% - 752px) / 2); bottom: min(64px, 50% - var(--ends) - var(--button-high) - 10px); width: var(--side-button); }
-  .above { bottom: max(var(--mine), min(64px, 50% - var(--ends) - var(--button-high) - 10px)); }
+     middle, or on a lower table clear of what you have said last (`above`). On a wide screen it is in line with the seats. The table keeps clear of it too, and
+     both reckon with --ask, from the lower edge of the table and by its height, which for the button is that of the row. */
+  .screen { --ends: 52px; --ask: min(64px, 50cqh - var(--ends) - var(--button-high) - 10px); }
+  .ask { --side-button: 88px; --mine: 44px; --ask: min(64px, 50% - var(--ends) - var(--button-high) - 10px); position: absolute; grid-area: 2 / 1 / 3 / 2; z-index: 1; right: max(8px, (100% - 752px) / 2); bottom: var(--ask); width: var(--side-button); }
+  .above { bottom: max(var(--mine), var(--ask)); }
   @media (max-height: 500.98px) and (orientation: portrait) { .ask { --button-high: 44px; --mine: 36px; } }
-  @media (min-width: 360px) { .ask { --side-button: 96px; --ends: 67px; } }
+  @media (min-width: 360px) { .screen { --ends: 67px; } .ask { --side-button: 96px; } }
   @media (min-width: 360px) { .line { min-height: max(28px, var(--size-line) * 1.7); line-height: max(28px, var(--size-line) * 1.7); } }
   @media (min-width: 761px) and (min-height: 501px) {
     .line { min-height: max(32px, var(--size-line) * 1.8); line-height: max(32px, var(--size-line) * 1.8); }
