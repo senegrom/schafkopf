@@ -1,6 +1,6 @@
 /** Looks back at a deal that is over, with all hands open: what the KI would have done at each of your decisions, by what you knew then, and what every card
  * would have come to if from there on all four had seen everything. The KI gets one question at a time, and so does the reckoner, always first about the step
- * on show. What they find is kept with the deal. The page has the engine's `Review` from here alone, and that is none of a deal that goes on. */
+ * on show. What they find is kept with the deal. No other module of the page is given the engine's `Review`, for all hands are in it. */
 import * as built from '../wasm/schafkopf.js';
 import { found as tipFor, numberOf } from './adviser.js';
 import { isSame } from './deals.js';
@@ -16,12 +16,12 @@ import { RULES } from './settings.js';
  * @typedef {ConstructorParameters<typeof import('./types.ts').Reviewer>[0]} Parts
  * What the KI has said to a step.
  * @typedef {Pick<Judged, 'like' | 'advice' | 'game' | 'hidesSau'>} Said
- * One of your decisions. `step` is what is known of it from the start, and `said` the KI's answer. `isMissed`: the last question brought none; `count`: what its
- * cards come to is still to be counted, or that is done, or was lost; `hasStood`: it has been on show.
+ * One of your decisions. `step` is what is known of it from the start, and `said` the KI's answer. `isMissed`: its last question brought none; `count`: what its
+ * cards come to is still due, done, or lost for this time; `hasStood`: it has been on show.
  * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after'>, said: Said | null, isMissed: boolean,
  *   count: 'due' | 'done' | 'lost', reached: Judged['reached'], hasStood: boolean }} Decision
  * The deal that is open. `net` is the network whose answers these are. `from`: where to begin, at the first step that is far off, or at the first or the last of
- * all; `isLate`: that has waited long enough. `question` and `count` are what is on its way; `isNew`: something was found that is not kept yet; `stands` is how it
+ * all; `isLate`: that has been awaited long enough. `question` and `count` are on their way; `isNew`: something was found that is not kept yet; `stands` is how it
  * stood with the network as the page was told last.
  * @typedef {{ kept: Kept, review: import('./types.ts').Review, over: Judged['view'], bill: import('./types.ts').Bill | null, decisions: Decision[], net: string | null,
  *   from: 'far' | 'first' | 'last', on: number | null, isLate: boolean, timer: ReturnType<typeof setTimeout> | undefined, earlier: Kept | null, later: Kept | null,
