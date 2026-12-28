@@ -82,7 +82,7 @@ export class Reckoner {
     return this.#failures > 0 && Date.now() - this.#failedAt < Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST);
   }
 
-  /** @param {object} asked @param {import('./types.ts').How & { patience: number, tries: number }} how @returns {Promise<any>} */
+  /** @param {object} asked @param {{ rank: number, signal: AbortSignal, patience: number, tries: number }} how @returns {Promise<any>} */
   #ask(asked, { signal, ...how }) {
     if (signal.aborted) return Promise.reject(none('dropped', 'Nobody needs the answer'));
     return new Promise((resolve, reject) => {
