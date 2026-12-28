@@ -253,7 +253,8 @@ export declare class Deals {
 /** The engine once more, in a worker of its own, for whatever takes longer than a picture (reckoner.js). It starts at the first question. */
 export declare class Reckoner {
   constructor(create?: () => Worker);
-  /** `Review.reached` of a kept deal, null where it takes too many positions. If there is no worker, or nobody needs the answer any more, it is an Error. */
+  /** `Review.reached` of a kept deal, null where it takes too many positions. If there is no worker, or nobody needs the answer any more, it is an Error. A question
+   * that is being counted by then ends together with its worker. */
   reached(kept: Kept, step: number, signal: AbortSignal): Promise<Reached[] | null>;
   /** Lets the worker go. */
   stop(): void;

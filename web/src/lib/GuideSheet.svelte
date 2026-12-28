@@ -69,6 +69,7 @@
   /* The longest of the names that are words. */
   [data-mark='opened'] dt { font-size: .8125em; width: 4.4em; line-height: 1.25; }
   .sample > :global(.flag) { width: 36px; margin: 1px; }
+  .sample > :global(.tricks) { justify-self: start; }
   @media (hover: none), (pointer: coarse) { .list > [data-mark='keys'] { display: none; } }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
 </style>

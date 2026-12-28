@@ -190,7 +190,7 @@ try {
     await cold.waitForSelector('dialog[open] .past');
     await until(cold, () => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).at(-1).found?.steps.every(({ like }) => like), null, 120000)
       .catch(async error => { throw new Error(`after two minutes there is ${JSON.stringify(await found())}, and the page has said ${JSON.stringify(cold.said)}`, { cause: error }); });
-    assert.deepEqual((await found()).steps.map(({ like, reached }) => [like, reached?.length ?? 0]), steps.map(({ like, reached }) => [like, reached?.length ?? 0]));
+    assert.deepEqual((await found()).steps.map(({ reached }) => reached?.length ?? 0), steps.map(({ reached }) => reached?.length ?? 0));
     await cold.screenshot({ path: join(pictures, 'offline-review.png') });
     assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });

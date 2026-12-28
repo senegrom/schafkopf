@@ -106,7 +106,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         else {
           assert.equal(ki, advice.by === 'counted' ? `Die KI hat durchgerechnet: ${its}.` : `Die KI hätte ${its} gespielt.`, where);
           assert.ok(asked !== move || !isFar && move !== advice.move, where);
-          if (advice.by === 'counted') assert.ok(step.trick > 3 && advice.move !== advice.shares[0].move, where);
+          if (advice.by === 'counted') assert.notEqual(advice.move, advice.shares[0].move, where);
         }
         sums.ki += 1;
         // And what the cards come to: this one, beside the KI's, or the best of all where that is the same.

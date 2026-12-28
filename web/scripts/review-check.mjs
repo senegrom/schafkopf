@@ -35,10 +35,13 @@ const browser = await launchBrowser(), { ratings } = await networkInNode('large'
 const READY = { state: 'ready', part: 1 }, OFFER = { state: 'off', part: 0, size: FILES.large.bytes };
 /** All that a review draws of one of its steps in words: where the strip stands, and every sentence. */
 const drawn = (review, on, ki) => { const { spoken, says } = pastOf({ ...review, on }, null, ki); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim())]; };
-/** Of this deal each step of the strip, that at which the review begins once all of it is known, and how often you did as the KI; and `without` the KI all of its steps. */
+/** Of this deal each step of the strip, that at which the review begins once all of it is known, and how often you did as the KI, or as `all` steps stand in it; `without` the KI
+ * all of its steps; and its number with the mark of each step, as they are kept. */
 async function wantedOf({ kept }) {
-  const review = await lookedBack(kept, ratings), { columns, count: same } = pastOf(review, null, READY), bare = { ...review, steps: review.steps.map(step => ({ ...step, like: null, advice: null, game: null, counts: true })) };
-  return { same, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)), without: review.steps.map((_, on) => drawn(bare, on, OFFER)) };
+  const review = await lookedBack(kept, ratings), { steps } = review, { columns, count: same } = pastOf(review, null, READY), all = steps.map(step => ({ ...step, counts: true }));
+  const bare = { ...review, steps: all.map(step => ({ ...step, like: null, advice: null, game: null })) };
+  return { same, all: pastOf({ ...review, steps: all }, null, READY).count, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
+    without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like }) => like)] };
 }
 const [twelve, thrown, saved] = await Promise.all([TWELVE, THROWN, SAVED].map(wantedOf));
 
@@ -123,7 +126,7 @@ try {
         if (nth < twelve.steps.length - 1) await tap(page, FORTH);
       }
       assert.equal(await page.$eval(FORTH, button => button.getAttribute('aria-disabled')), 'true', 'no deal came after this one');
-      assert.deepEqual([await kept(page), (await record(page)).moves, page.wrong], [[[TWELVE.kept.deal, TWELVE.steps.map(({ like }) => like)]], TWELVE.kept.moves, []], where);
+      assert.deepEqual([await kept(page), (await record(page)).moves, page.wrong], [[twelve.marks], TWELVE.kept.moves, []], where);
       await page.close();
     }
   });
@@ -168,7 +171,7 @@ try {
     await page.goBack();
     await until(page, () => !document.querySelector('dialog[open]'), null, 5000);
     await until(page, deal => JSON.parse(localStorage.getItem('schafkopf.table.v1')).deal === deal, THROWN.kept.deal + 1, 20000);
-    assert.deepEqual([await kept(page), page.wrong], [[[THROWN.kept.deal, ['far']]], []]);
+    assert.deepEqual([await kept(page), page.wrong], [[thrown.marks], []]);
   });
 
   await check('where the large network is not on the device the review stands there without it, and loads it once somebody says so: refused it can be tried again, on its way one sees how far it is, and it is let go with the review', async () => {
@@ -201,7 +204,7 @@ try {
     } finally { held.goOn(); }
     await isFound(page, TWELVE.kept.deal);
     await stands(page, 'ready');
-    assert.deepEqual([await kept(page), await words(page, '.count')], [[[TWELVE.kept.deal, TWELVE.steps.map(({ like }) => like)]], twelve.same.replace(/8 wie/, '9 wie').replace(/5 von/, '6 von')], 'the first "Weiter" was on show, and so it stays in the strip');
+    assert.deepEqual([await kept(page), await words(page, '.count')], [[twelve.marks], twelve.all], 'every step was on show, and so each stays in the strip');
     await press(page, BACK);
     await isBill(page);
     await stands(page, 'off');
@@ -233,7 +236,7 @@ try {
   });
 
   await check('what was found is kept: after the page was loaded again it is there at once, of the deals before too, and for that no network is needed', async () => {
-    const page = await open(eveningOf(TWELVE), { settings: { tips: 'wunsch' }, deals: [SAVED.kept] }), marks = [SAVED, TWELVE].map(({ kept, steps }) => [kept.deal, steps.map(({ like }) => like)]);
+    const page = await open(eveningOf(TWELVE), { settings: { tips: 'wunsch' }, deals: [SAVED.kept] }), marks = [saved.marks, twelve.marks];
     const earlier = async () => { await press(page, '.column'); await tap(page, '.step.first button'); };
     await lookBack(page);
     await isFound(page, TWELVE.kept.deal);
