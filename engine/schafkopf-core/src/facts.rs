@@ -567,7 +567,8 @@ mod tests {
             Some(About::Ruffed) => (leads, facts.who.iter().all(|seat| game.hands[*seat] & group == 0)),
             Some(About::Under) => {
                 let over = facts.over.unwrap();
-                (leads && (points(card) >= 4 || facts.does.is_empty()), group & bit(over) != 0 && higher(over) && others().any(|seat| game.hands[seat] & bit(over) != 0))
+                let is_out = group & bit(over) != 0 && higher(over) && others().any(|seat| game.hands[seat] & bit(over) != 0);
+                (leads && (points(card) >= 4 || facts.does.is_empty()), is_out)
             }
             Some(About::Top) => (leads, !cards(!game.played & group).any(higher)),
             // Whoever has it keeps it, or his side, unless somebody takes it who was named.
