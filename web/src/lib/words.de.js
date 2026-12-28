@@ -431,7 +431,7 @@ const REVIEW_MARKS = [
   { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: Da irrt die KI zu oft.' },
   { mark: 'opened', name: 'Mit offenen Karten', means: 'So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.' },
   { mark: 'halves', name: 'Goldene und rote Linie', means: 'Mit offenen Karten von hier an gewonnen oder verloren.' },
-  { mark: 'later', name: 'Dunkle Karte im Rückblick', means: 'Kam erst nach deiner.' },
+  { mark: 'later', name: 'Dunkle Karte im Rückblick', means: 'Im Rückblick: Kam erst nach deiner.' },
 ];
 
 // The marks of the table, explained: by `mark` the page draws a sample of each, whose `name` is read out. The keys are for a screen with a mouse alone.

@@ -74,9 +74,10 @@ try {
     await wait(60);
     assert.deepEqual(await shown(page), of(6));
     for (let press = 0; press < 3; press++) await tap(page, back);
-    assert.deepEqual(await shown(page), of(3));
-    assert.deepEqual(await page.$$eval('.step button', buttons => buttons.map(button => [button.textContent.trim(), button.hasAttribute('aria-disabled')])), [[STEPS.back, false], [STEPS.on, true]], 'the last deal that is kept');
-    assert.deepEqual(page.wrong, []);
+    const steps = () => page.$$eval('.step button', buttons => buttons.map(button => [button.textContent.trim(), button.hasAttribute('aria-disabled')]));
+    assert.deepEqual([await shown(page), await steps()], [of(3), [[STEPS.back, false], [STEPS.on, false]]]);
+    for (let press = 0; press < 6; press++) await tap(page, on);
+    assert.deepEqual([await shown(page), await steps(), page.wrong], [of(7), [[STEPS.back, false], [STEPS.on, true]], []], 'no deal came after this one');
   });
 
   await check('a press on another card asks about it, on the same one again about the one that was played, and on a closed one nothing', async () => {

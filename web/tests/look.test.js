@@ -275,7 +275,7 @@ test('the answers to a question stand below, with yours marked and the KI\'s fla
 
 test('back, the button that brings the KI, and a step to either side, faint where there is none', () => {
   const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim()}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`);
-  assert.deepEqual(['review', 'review-say', 'review-off', 'review-failed', 'review-loading'].map(buttons), [
-    ['Zurück', STEPS.back, `${STEPS.on} (faint)`], ['Zurück', `${STEPS.back} (faint)`, STEPS.on], ['Zurück', 'KI laden, 8\u00a0MB', STEPS.back, `${STEPS.on} (faint)`], ['Zurück', 'Nochmal versuchen', STEPS.back, `${STEPS.on} (faint)`],
-    ['Zurück', STEPS.back, `${STEPS.on} (faint)`]]);
+  assert.deepEqual(['review', 'review-say', 'review-thrown', 'review-off', 'review-failed', 'review-loading'].map(buttons), [
+    ['Zurück', STEPS.back, STEPS.on], ['Zurück', `${STEPS.back} (faint)`, STEPS.on], ['Zurück', STEPS.back, `${STEPS.on} (faint)`],
+    ['Zurück', 'KI laden, 8\u00a0MB', STEPS.back, STEPS.on], ['Zurück', 'Nochmal versuchen', STEPS.back, STEPS.on], ['Zurück', STEPS.back, STEPS.on]]);
 });

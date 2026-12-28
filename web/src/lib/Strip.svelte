@@ -35,7 +35,7 @@
 
 <style>
   /* Room for fourteen columns on a small phone, and nobody needs them wider than a finger. */
-  .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 3.4em); justify-content: center; height: max(44px, 3.15em); font-size: min(.875rem, 4.4vw); border-radius: 8px; cursor: pointer; touch-action: none; }
+  .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 3.4em); justify-content: center; height: max(44px, 3.1em); font-size: min(.875rem, 4.4vw); border-radius: 8px; cursor: pointer; touch-action: none; }
   .column { display: grid; grid-template-rows: 2.4em 1fr; }
   .what { display: grid; grid-template-rows: 1.25em 1.15em; place-items: center; margin-inline: 1px; border-radius: .35em; }
   b { font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -51,5 +51,5 @@
   .lost { background: var(--lost); transform: translateY(3px); }
   @media (min-width: 761px) and (min-height: 501px) { .strip { font-size: 1rem; } }
   @media (max-height: 600px) and (orientation: landscape) { .strip { font-size: min(.875rem, 2.4vw); } }
-  @media (max-height: 300px) and (orientation: landscape) { .strip { height: max(40px, 3em); } }
+  @media (max-height: 300px) and (orientation: landscape) { .strip { height: max(40px, 2.9em); } }
 </style>

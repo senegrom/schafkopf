@@ -1,7 +1,7 @@
 import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
-import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from './reviews.js';
+import { endsAt, ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from './reviews.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks, in the review and on either side of what a small card is (lib/print.js). */
 export const SIZES = [24, 28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
@@ -239,11 +239,11 @@ export const HELPED = {
 /** One of the bills with this line of its price open. */
 const opened = (name, price) => { const { state, held, ...bill } = PLAIN[name]; return { ...bill, state, held: { ...held, price } }; };
 /** The review of a deal at one of its decisions: that of a trick, or the first of a kind. `known` goes over what is known of each, by its place and that of the one
- * on show; `asked` is the card that you ask about; and `ends` says whether there is something before and after what is on show. */
+ * on show; `asked` is the card that you ask about; and `ends` is for a deal before which none is kept. */
 const inTrick = nth => ({ steps }) => steps.findIndex(({ trick }) => trick === nth - 1), at = kind => ({ steps }) => steps.findIndex(step => step.kind === kind);
 const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, ends = {}, ...rest } = {}) => {
   const { over, bill, kept } = deal, on = where(deal), steps = deal.steps.map((step, n) => ({ ...step, ...known(n, on), ...(step.kind !== 'card' && UNCOUNTED) }));
-  return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, review: { ...deal, on, steps, ...ends } }, ...rest });
+  return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, review: { ...deal, on, steps, ...endsAt(steps, on), ...ends } }, ...rest });
 };
 /** What is not known of a step, and will not be, or is still to come. */
 const NO_ANSWER = { like: null, advice: null, game: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
@@ -281,7 +281,7 @@ export const LOOKED_BACK = {
     'review-loading': lookBack(TWELVE, inTrick(2), { known: () => ASKED, network: { state: 'loading', part: .41, size: 8 } }),
     'review-failed': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, network: { state: 'failed', part: 0 } }),
     'review-off': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, network: { state: 'off', part: 0, size: 8 }, settings: { opponent: 'einfach' } }),
-    'review-say': lookBack(SAVED, at('say'), { ends: { earlier: false, later: true } }),
+    'review-say': lookBack(SAVED, at('say'), { ends: { earlier: false } }),
     'review-name': lookBack(LOST, at('name')),
     'review-lost': lookBack(LOST, inTrick(3)),
     'review-worse': lookBack(LOST, inTrick(4)),

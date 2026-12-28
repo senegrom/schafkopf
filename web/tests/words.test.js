@@ -249,7 +249,7 @@ test('the marks of the review are explained beside those of the table', () => {
   assert.deepEqual(marks.map(({ mark, name }) => [mark, name]), [['likes', '✓ · ≠'], ['opened', 'Mit offenen Karten'], ['halves', 'Goldene und rote Linie'], ['later', 'Dunkle Karte im Rückblick']]);
   const [likes, opened, halves, later] = marks.map(({ means }) => means);
   assert.equal(likes, `Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: ${words.kiSays('weak', 'ki', '')}`);
-  assert.deepEqual([opened, halves, later], ['So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.', 'Mit offenen Karten von hier an gewonnen oder verloren.', 'Kam erst nach deiner.']);
+  assert.deepEqual([opened, halves, later], ['So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.', 'Mit offenen Karten von hier an gewonnen oder verloren.', 'Im Rückblick: Kam erst nach deiner.'], 'of two dark cards in the list the second says where it is meant');
 });
 
 test('what is needed to win is that of the game, and the prices are those of the rules', () => {

@@ -4,6 +4,7 @@
   import Notice from '../src/lib/Notice.svelte';
   import Cards from './Cards.svelte';
   import { pictures, SIZES } from './pictures.js';
+  import { endsAt } from './reviews.js';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
   // gallery.html?picture=...&cards=... shows one as the game would, with this set of cards; with &size=... all cards of the set. It is no part of the site.
@@ -15,8 +16,12 @@
   on.cards = id => { cards = id; };
   // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, a review whose steps are all known, and the way to another sheet.
   let held = $state.raw(shown?.held);
-  const change = part => { held = { ...held, ...part }; }, look = on => change({ asked: null, review: { ...held.review, on } });
-  Object.assign(on, { look, sheet: sheet => change({ sheet }), price: price => change({ price }), ask: asked => change({ asked }), go: by => { const { on: from, steps } = held.review; if (steps[from + by]) look(from + by); } });
+  const change = part => { held = { ...held, ...part }; }, look = on => change({ asked: null, review: { ...held.review, on, ...endsAt(held.review.steps, on) } });
+  function go(by) {
+    const { on, steps } = held.review, nth = by < 0 ? steps.findLastIndex(({ counts }, nth) => counts && nth < on) : steps.findIndex(({ counts }, nth) => counts && nth > on);
+    if (nth >= 0) look(nth);
+  }
+  Object.assign(on, { look, go, sheet: sheet => change({ sheet }), price: price => change({ price }), ask: asked => change({ asked }) });
 </script>
 
 {#if name === 'cards'}
