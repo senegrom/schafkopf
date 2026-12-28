@@ -100,6 +100,11 @@ export class MadeUpDeal {
   /** The engine alone knows better than a network. */
   counted([first]) { this.#use(); return first; }
   corrected(move) { this.#use(); return move; }
+  /** What it is given to count out elsewhere says nothing of the other hands. */
+  position() {
+    this.#use();
+    return this.#phase === 'play' && this.#tricks.length > 1 && this.#legal().length > 1 ? { rules: this.rules, cards: [], moves: [...this.#moves] } : null;
+  }
   /** Every game is open after a yes. */
   ifYes() {
     this.#use();

@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import init, { Deal, price } from './wasm/schafkopf.js';
   import { setOf } from './cards/sets.js';
-  import { advise } from './lib/advise.js';
+  import { adviceFrom } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
@@ -10,6 +10,7 @@
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { helped, opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
+  import { Reckoner } from './lib/reckoner.js';
   import { RealEvening } from './lib/real.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
@@ -39,11 +40,11 @@
   /** How it stands with the network of the opponents, and with the one for your tips. */
   const bothStand = () => ({ table: networks.table, tips: networks.tips });
   let stands = $state.raw(bothStand());
-  const opponent = opponents(() => settings.opponent, { gross: strong(networks.large), klein: helped(networks.small) });
-
-  // Your tips are what the strong opponents would do in your place, whoever yours are. The adviser is shown every picture, and all else that they hang on, and
-  // tells of each change.
-  const adviser = new Adviser({ advise: (seen, how) => advise(asked => networks.large.answer(asked, how), seen), status: () => networks.tips, when: () => settings.tips, onChange: tell });
+  // What the KI would do: the large network, with the engine that counts its cards out in a worker of its own. The strong opponents do just that, and your tips say
+  // it, whoever your opponents are. The adviser is shown every picture, and all else that they hang on, and tells of each change.
+  const reckoner = new Reckoner(), advise = adviceFrom({ network: networks.large, reckoner });
+  const opponent = opponents(() => settings.opponent, { gross: strong(advise), klein: helped(networks.small) });
+  const adviser = new Adviser({ advise, status: () => networks.tips, when: () => settings.tips, onChange: tell });
   const look = () => { if (now && session) adviser.look(now, session); };
 
   let picture = $derived(now && show(now, held, settings));
@@ -141,8 +142,8 @@
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
-    opponent: (opponent: Settings['opponent']) => { set({ opponent }); networks.serve(opponent === 'gross'); },
-    tips: (tips: Settings['tips']) => { set({ tips }); networks.serve(tips !== 'aus'); },
+    opponent: (opponent: Settings['opponent']) => { set({ opponent }); serve(opponent === 'gross'); },
+    tips: (tips: Settings['tips']) => { set({ tips }); serve(tips !== 'aus'); },
     shares: (shares: boolean) => set({ shares }),
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
@@ -150,6 +151,12 @@
     /** The evening with real cards, which has nothing to do with the one at this table and is only there once somebody has opened its sheet. */
     real: null as RealEvening | null,
   };
+
+  /** The networks that these settings need. Without the large one nobody has a card counted out. */
+  function serve(isChosen = false) {
+    networks.serve(isChosen);
+    if (networks.large.status.state === 'off') reckoner.stop();
+  }
 
   /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */
   const again = async () => {
@@ -161,6 +168,7 @@
     session?.dispose();
     adviser.drop();
     networks.stop();
+    reckoner.stop();
     // Whatever is set in the other window, nothing is loaded here any more.
     session = null;
     // The bill for a game with real cards needs none at this table: what is being told there stays, and the notice waits until its sheet is closed.
@@ -176,7 +184,7 @@
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
     session.hold('away', document.hidden);
-    networks.serve();
+    serve();
   }
 
   /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */
@@ -206,12 +214,12 @@
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
     const away = () => { session?.hold('away', document.hidden); networks.seen(); if (!document.hidden) askAgain(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); networks.stop(); on.real?.dispose(); };
+    const leave = () => { left = true; session?.dispose(); adviser.drop(); store?.close(); networks.stop(); reckoner.stop(); on.real?.dispose(); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
       on.real?.changed(event);
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) networks.serve(); }
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) serve(); }
       else if (session) networks.changed();
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
