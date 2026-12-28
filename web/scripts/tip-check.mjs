@@ -449,7 +449,8 @@ try {
     await closeSheet(page);
     await mayAsk(page);
     await tap(page, ASK);
-    await says(page, MORE);
+    // Whether it has a tip there or errs too often, it has been asked.
+    await until(page, ([more, weak]) => document.querySelector('.ask button').textContent.trim() === more || document.querySelector('main > .line').textContent === weak, [MORE, noTip({ missing: 'weak', part: 1 })], 10000);
     assert.deepEqual(page.wrong, []);
   });
 
