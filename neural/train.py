@@ -30,7 +30,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .arena import ACTIONS, CARDS, CAREFUL, ENGINE, LED, NAMES, NETWORK, ORACLE, PLANES, Arena
+from .arena import ACTIONS, CARDS, CAREFUL, ENGINE, LED, NAMES, NETWORK, ORACLE, PLANES, PLAY, Arena
 from .card import RUNS, GiveWay, Guard, memory, only_one, own_memory, too_little_memory, who_wants_the_card
 from .matches import Place, duel, earlier, meeting
 from .model import SHAPES, Combined, read, save, shape_of
@@ -99,11 +99,16 @@ class Store:
 
 
 @torch.no_grad()
-def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, trace: float, guard: Guard) -> Rollout:
+def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, pushed: float, trace: float, guard: Guard) -> Rollout:
     """Plays `deals` deals with the network at every seat. In a share of them, `led`, the plain player speaks and names in its place, so
-    that there are always games to learn the play of the cards from, even when it has just learned that passing costs nothing."""
-    kinds = np.full((deals, 4), NETWORK)
-    kinds[np.random.default_rng(seed).random(deals) < led] = LED
+    that there are always games to learn the play of the cards from, even when it has just learned that passing costs nothing.
+
+    In a share of the others, `pushed`, somebody says that he plays as soon as he may, whatever his cards are. Else nobody would ever have to
+    name a game with a hand on which the network passes, and it would not know how. That word was not its own, so nothing is learned from it."""
+    chance = np.random.default_rng(seed)
+    is_led = chance.random(deals) < led
+    kinds = np.where(is_led[:, None], LED, NETWORK).repeat(4, 1)
+    push = torch.from_numpy(np.where(~is_led & (chance.random(deals) < pushed), chance.integers(4, size=deals), -1)).cuda()
     arena = Arena(deals, seed, kinds)
     course = []
     store.take()
@@ -115,26 +120,30 @@ def self_play(decide: Asked, store: Store, deals: int, seed: int, led: float, tr
         planes, hidden, legal = (torch.from_numpy(a).cuda(non_blocking=True) for a in arena.observe(tables))
         logits, worth = decide(planes, legal, hidden)
         gumbel = -torch.rand_like(logits).clamp_(1e-20, 1 - 1e-7).log_().neg_().log_()
-        action = (logits + gumbel).argmax(-1)
+        table, seat = (torch.from_numpy(a.astype(np.int64)).cuda() for a in (tables, seats))
+        is_pushed = (push[table] == seat) & (legal[:, PLAY] > 0)
+        push[table] = torch.where(is_pushed, -1, push[table])
+        action = torch.where(is_pushed, PLAY, (logits + gumbel).argmax(-1))
         arena.step(tables, action.cpu().numpy())
         logps = logits.log_softmax(-1)
-        store.add(planes, hidden, legal, action, logps.gather(1, action[:, None]).squeeze(1), worth[:, 0])
+        own = (~is_pushed).nonzero().squeeze(1)
+        store.add(*(column[own] for column in (planes, hidden, legal, action, logps.gather(1, action[:, None]).squeeze(1), worth[:, 0])))
         # Where each of the four sits, seen from the one to move; what the position is worth to them, and what the move played is.
-        round_table = (torch.from_numpy(seats).cuda().long()[:, None] + torch.arange(4, device="cuda")) % 4
+        round_table = (seat[:, None] + torch.arange(4, device="cuda")) % 4
         value = (logps.exp()[:, None] * worth).sum(-1)
         played = worth.gather(2, action[:, None, None].expand(-1, 4, 1)).squeeze(2)
-        course.append((torch.from_numpy(tables.astype(np.int64)).cuda()[:, None], round_table, value, played))
+        course.append((table[:, None], round_table, value, played, own))
     results = arena.results()
 
     # From the payment back through every decision at the table, whoever made it. If the judge were right, nothing would be left over.
     after = torch.from_numpy(results["payment"]).cuda() / SCALE
     carried = torch.zeros_like(after)
     target, gains = [], []
-    for table, round_table, value, played in reversed(course):
+    for table, round_table, value, played, own in reversed(course):
         gain = after[table, round_table] - played + trace * carried[table, round_table]
         after[table, round_table], carried[table, round_table] = value, gain
-        target.append(played + gain)
-        gains.append((played + gain - value)[:, 0])
+        target.append((played + gain)[own])
+        gains.append((played + gain - value)[own, 0])
     return Rollout(*store.take(), torch.cat(target[::-1]), float(torch.cat(gains).std()), results)
 
 
@@ -325,6 +334,7 @@ def main() -> None:
     parser.add_argument("--said-entropy", type=float, default=0.02, help="the same for all that is said: the bidding, the game's name, Kontra and Re")
     parser.add_argument("--led", type=float, default=0.5, help="share of the deals the plain player bids in, at the start")
     parser.add_argument("--led-least", type=float, default=0.05)
+    parser.add_argument("--pushed", type=float, default=0.03, help="share of the deals in which somebody says that he plays, whatever his cards are")
     parser.add_argument("--settled", type=float, default=100, help="the generation from which the rates fall")
     parser.add_argument("--clip", type=float, default=0.2)
     parser.add_argument("--target-kl", type=float, default=0.03)
@@ -475,7 +485,7 @@ def main() -> None:
             for group in optimiser.param_groups:
                 group["lr"] = lr
             # Seeds of deals: a stretch of its own for every generation, and for every run.
-            rollout = self_play(decide, store, args.deals, args.seed * 10**9 + generation * args.deals, led, args.trace, guard)
+            rollout = self_play(decide, store, args.deals, args.seed * 10**9 + generation * args.deals, led, args.pushed, args.trace, guard)
             played = time.perf_counter()
             if generation == 0:
                 # Before the first lesson: nothing changes by it, as every move is still equally likely.
