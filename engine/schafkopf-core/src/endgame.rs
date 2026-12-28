@@ -3,9 +3,10 @@
 //! the others that are open. A few of the deals that fit all that its player knows are drawn, and each is played to its end by everybody at his
 //! best, with all hands open. Another card goes in place of the network's if over these deals it pays more.
 //!
-//! What pays the same is all one to a network that learns from payments alone, but not to whoever sees it: in every trick the last to play gives
-//! no Sau or Zehn away to the others while he has less to give, and keeps none from his own side. And whoever throws a trump away keeps the higher
-//! of two that are worth as much.
+//! Nothing else is ever put in place of the large network's own choice. The small one has two rules of thumb beside it as well (`corrected`), since
+//! what pays the same is all one to a network that learns from payments alone, but not to whoever sees it: in every trick the last to play gives no
+//! Sau or Zehn away to the others while he has less to give, and keeps none from his own side. And whoever throws a trump away keeps the higher of
+//! two that are worth as much.
 
 use std::cmp::Reverse;
 
@@ -21,14 +22,23 @@ const TOO_FEW: usize = 4;
 /// What another card has to be paid more than the network's in one of them on average.
 const MORE: i32 = 2;
 
-/// The card to be played in place of `card`, which a network has chosen for the seat whose turn it is; mostly that card itself. The same position
+/// The card to be played in place of the first of `order`, which are open cards in the order in which a network likes them: mostly that first one
+/// itself, and in the last tricks the one that is paid best, if it is paid more; of several the one that the network likes best. The same position
 /// always has the same answer, and what its player cannot know has no part in it (R38).
-pub fn counted(game: &Game, card: Card) -> Card {
+pub fn counted(game: &Game, order: &[Card]) -> Card {
+    let Some(paid) = paid(game, order) else { return order[0] };
+    let most = *paid.iter().max().expect("a card is open");
+    let at = if most >= paid[0] + MORE * DEALS as i32 { paid.iter().position(|paid| *paid == most) } else { None };
+    order[at.unwrap_or(0)]
+}
+
+/// The same in place of `card` alone, for a network that needs more help than that: by counting, and in every trick by the rules of thumb above.
+pub fn corrected(game: &Game, card: Card) -> Card {
     let open: Vec<Card> = if game.phase == Phase::Play { cards(game.legal() as u32).collect() } else { vec![] };
     if open.len() < 2 || !open.contains(&card) {
         return card;
     }
-    let paid = if game.trick < FROM { None } else { paid(game, &open) };
+    let paid = paid(game, &open);
     let of = |card: Card| paid.as_ref().map_or(0, |paid| paid[open.iter().position(|other| *other == card).expect("an open card")]);
     let best = open.iter().copied().max_by_key(|other| (of(*other), Reverse(missed(game, *other)))).expect("two are open");
     let card = if of(best) >= of(card) + MORE * DEALS as i32 { best } else { card };
@@ -37,8 +47,11 @@ pub fn counted(game: &Game, card: Card) -> Card {
 }
 
 /// What each of these cards pays the seat to move, over all the deals that are drawn; as if there were always as many of them, and nothing if there
-/// are too few.
+/// are too few, or before the last tricks.
 fn paid(game: &Game, open: &[Card]) -> Option<Vec<i32>> {
+    if game.trick < FROM || open.len() < 2 {
+        return None;
+    }
     let seat = game.turn;
     let mut rng = Rng(u64::from(game.played) << 32 | u64::from(game.hands[seat]));
     let (unseen, mut table) = (Unseen::new(game), Table::new(game.contract?));
@@ -560,25 +573,65 @@ mod tests {
         }))
     }
 
+    /// The open cards in the order in which some network may like them.
+    fn in_any_order(game: &Game, rng: &mut Rng) -> Vec<Card> {
+        let mut order: Vec<Card> = cards(game.legal() as u32).collect();
+        for i in (1..order.len()).rev() {
+            order.swap(i, rng.below(i + 1));
+        }
+        order
+    }
+
+    /// No rule of thumb has a part in it: the network's first card stands in the first tricks, whatever it is, and in the last ones for as long as none
+    /// is paid more. Of those that are paid best it is the one that the network likes best.
+    #[test]
+    fn only_counting_puts_another_card_in_place_of_the_first() {
+        let (mut early, mut kept, mut changed, mut ties, mut against_the_rules) = (0, 0, 0, 0, 0);
+        late(400, 0, |game, rng| {
+            let order = in_any_order(game, rng);
+            let (first, card) = (order[0], counted(game, &order));
+            if game.trick < FROM {
+                assert_eq!(card, first, "in {game:?}");
+                early += 1;
+                against_the_rules += i32::from(corrected(game, first) != first);
+                return;
+            }
+            let Some(paid) = paid(game, &order) else { return assert_eq!(card, first) };
+            let most = *paid.iter().max().unwrap();
+            if card == first {
+                assert!(most < paid[0] + 32, "{first} in {game:?}");
+                kept += 1;
+                return;
+            }
+            let best: Vec<Card> = order.iter().zip(&paid).filter(|(_, paid)| **paid == most).map(|(card, _)| *card).collect();
+            assert!(most >= paid[0] + 32 && card == best[0], "{card} for {first} in {game:?}");
+            changed += 1;
+            ties += i32::from(best.len() > 1);
+        });
+        assert!(
+            early > 5_000 && kept > 2_000 && changed > 300 && ties > 30 && against_the_rules > 300,
+            "{early} early, {kept} kept, {changed} changed, {ties} of them among equals, {against_the_rules} times the rules would have it otherwise"
+        );
+    }
+
     /// R38.
     #[test]
     fn what_a_seat_cannot_know_has_no_part_in_its_card() {
         let (mut changed, mut worlds) = (0, 0);
         late(500, 0, |game, rng| {
-            let open: Vec<Card> = cards(game.legal() as u32).collect();
-            let card = open[rng.below(open.len())];
-            let better = counted(game, card);
-            assert!(open.contains(&better));
-            changed += i32::from(better != card);
+            let order = in_any_order(game, rng);
+            let (card, better, helped) = (order[0], counted(game, &order), corrected(game, order[0]));
+            assert!(order.contains(&better) && order.contains(&helped));
+            changed += i32::from(better != card || helped != card);
             let Some(world) = dealt_anew(game, rng) else { return };
-            assert_eq!(counted(&world, card), better, "card {card} in {game:?}");
+            assert_eq!((counted(&world, &order), corrected(&world, card)), (better, helped), "card {card} in {game:?}");
             worlds += 1;
         });
         assert!(changed > 300 && worlds > 2_000, "{changed} cards changed, {worlds} worlds");
     }
 
-    /// In the first tricks a card is changed only for one that leaves the trick to the same seat: from rich to poor or back, by whoever is the last to
-    /// play and knows whose trick it is; or for the lower of two trumps that are worth as much.
+    /// With the rules of thumb a card is changed in the first tricks only for one that leaves the trick to the same seat: from rich to poor or back, by
+    /// whoever is the last to play and knows whose trick it is; or for the lower of two trumps that are worth as much.
     #[test]
     fn in_the_first_tricks_a_card_is_corrected_only_where_it_gives_the_wrong_side_too_much_or_wastes_the_higher_trump() {
         let (mut kept, mut spared, mut given, mut lowered, mut unknown) = (0, 0, 0, 0, 0);
@@ -595,7 +648,7 @@ mod tests {
             };
             let is_trump = |card: Card| contract.trumps() & bit(card) != 0;
             for card in &open {
-                let (other, rich) = (counted(game, *card), points(*card) >= 10);
+                let (other, rich) = (corrected(game, *card), points(*card) >= 10);
                 let Some((holder, above)) = game.best() else {
                     assert_eq!(other, *card, "whoever leads is not corrected");
                     continue;
@@ -619,7 +672,7 @@ mod tests {
             }
             if game.on_table == 3 && game.same_side(game.turn, game.best().unwrap().0).is_none() {
                 unknown += 1;
-                assert!(open.iter().all(|card| points(counted(game, *card)) == points(*card)));
+                assert!(open.iter().all(|card| points(corrected(game, *card)) == points(*card)));
             }
         });
         assert!(
@@ -635,7 +688,7 @@ mod tests {
             "- + - - 3 - - - - SA - - - - GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8 EU H10 HU SU G10 EO HO G9 G7",
         );
         assert_eq!(cards(game.legal() as u32).collect::<Vec<_>>(), [card("E10")]);
-        assert_eq!(counted(&game, card("E10")), card("E10"));
+        assert_eq!((counted(&game, &[card("E10")]), corrected(&game, card("E10"))), (card("E10"), card("E10")));
     }
 
     /// Cards of a network that lost a deal, or gave points away: whoever counts finds a better one.
@@ -650,8 +703,12 @@ mod tests {
             (130, "- + - - 3 - - - - HA - - - - GU H10 H9 EU E8 S9 G9 SA S8 E7 S7 E10 EA EO EK G8 GO GA G7 H8", "SU", "SO"),
         ] {
             let game = after(9_000_000_000_000 + seed, moves);
-            assert_eq!(counted(&game, card(network)), card(better), "deal {seed}");
-            assert_eq!(counted(&game, card(better)), card(better), "deal {seed}");
+            for first in [card(network), card(better)] {
+                // After the network's own card it likes the better one best.
+                let others = cards(game.legal() as u32).filter(|other| *other != first && *other != card(better));
+                let order: Vec<Card> = [first].into_iter().chain((first != card(better)).then(|| card(better))).chain(others).collect();
+                assert_eq!((counted(&game, &order), corrected(&game, first)), (card(better), card(better)), "deal {seed}");
+            }
         }
     }
 
@@ -667,8 +724,10 @@ mod tests {
             (80, "- + - - 1 - - - - G7 - - - - G9 G8 GA HK EO SU", "H8", "HA"),
         ] {
             let game = after(9_000_000_000_000 + seed, moves);
-            assert_eq!((game.on_table, counted(&game, card(network))), (3, card(better)), "deal {seed}");
-            assert_eq!(counted(&game, card(better)), card(better), "deal {seed}");
+            assert_eq!((game.on_table, corrected(&game, card(network))), (3, card(better)), "deal {seed}");
+            assert_eq!(corrected(&game, card(better)), card(better), "deal {seed}");
+            // Counting alone finds nothing in it.
+            assert_eq!(counted(&game, &[card(network), card(better)]), card(network), "deal {seed}");
         }
     }
 }

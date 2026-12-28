@@ -4,7 +4,6 @@
 //! A trick belongs to a side. So it is safe if nobody who may be against him can still be above it, and his own partner takes nothing away by taking
 //! it over. A trick may be called open here where a deeper look would find it safe, and never the other way round.
 
-use crate::bot;
 use crate::cards::*;
 use crate::game::*;
 use crate::rules::*;
@@ -267,9 +266,8 @@ pub fn strength(hand: u32, contract: Contract) -> Strength {
     }
 }
 
-/// The deal as it comes to the naming if the seat to speak says that it plays and all the others pass, none where it cannot say so; and whether nobody
-/// at a table would say it with this hand: it is too thin for a Ruf, and nobody has the game yet.
-pub fn if_yes(game: &Game) -> Option<(Game, bool)> {
+/// The deal as it comes to the naming if the seat to speak says that it plays and all the others pass, none where it cannot say so.
+pub fn if_yes(game: &Game) -> Option<Game> {
     if game.phase != Phase::Say || game.legal() >> PLAY & 1 == 0 {
         return None;
     }
@@ -278,7 +276,7 @@ pub fn if_yes(game: &Game) -> Option<(Game, bool)> {
     while named.phase == Phase::Say {
         named.apply(PASS);
     }
-    Some((named, game.auction.holder.is_none() && bot::is_too_thin(game.hands[game.turn])))
+    Some(named)
 }
 
 #[cfg(test)]
@@ -286,6 +284,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::bot;
 
     const GAMES: Rules = Rules { farbwenz: true, geier: true, kontra: true, partner_re: true, klopfen: false, ruf: 20, solo: 50, extra: 10 };
 
@@ -700,11 +699,11 @@ mod tests {
         // The first has three trumps and the last none; the others could play.
         let hands = ["H9 H8 H7 E8 GK G8 S10 S7", "EO GO HO GU HA H10 HK E7", "EU HU SU SO EA GA SA E9", "E10 EK G10 G9 G7 SK S9 S8"];
         let mut game = dealt(Rules::default(), hands);
-        // What is said, and then who would name a game of which class, and whether he is too thin for it.
-        for (said, class, is_thin) in [("", 1, true), ("-", 1, false), ("+", 4, false), ("-", 4, false)] {
+        // What is said, and then who would name a game of which class.
+        for (said, class) in [("", 1), ("-", 1), ("+", 4), ("-", 4)] {
             play(&mut game, said);
-            let (named, thin) = if_yes(&game).unwrap();
-            assert_eq!((named.phase, named.turn, named.auction.class, thin), (Phase::Name, game.turn, class, is_thin), "seat {}", game.turn);
+            let named = if_yes(&game).unwrap();
+            assert_eq!((named.phase, named.turn, named.auction.class), (Phase::Name, game.turn, class), "seat {}", game.turn);
             assert_eq!(named.hands, game.hands);
         }
         play(&mut game, "-");

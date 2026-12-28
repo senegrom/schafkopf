@@ -192,13 +192,6 @@ pub struct Question {
     mask: Bytes,
 }
 
-#[derive(PartialEq, Debug, Serialize)]
-pub struct IfYes {
-    #[serde(flatten)]
-    question: Question,
-    thin: bool,
-}
-
 #[derive(Clone, PartialEq, Debug, Serialize)]
 pub struct Facts {
     about: Option<String>,
@@ -480,9 +473,13 @@ impl Deal {
     }
 
     /// What whoever has the turn would be asked next if he said that he plays and all the others passed: which game. None where he cannot say it.
-    pub fn if_yes(&self) -> Option<IfYes> {
-        let (named, thin) = facts::if_yes(&self.game)?;
-        Some(IfYes { question: asked(&named), thin })
+    pub fn if_yes(&self) -> Option<Question> {
+        facts::if_yes(&self.game).as_ref().map(asked)
+    }
+
+    /// Whether nobody at a table would say that he plays with the hand of whoever is asked: it is too thin for a Ruf, and nobody has the game yet.
+    pub fn is_thin(&self) -> bool {
+        self.game.phase == Phase::Say && self.game.auction.holder.is_none() && bot::is_too_thin(self.game.hands[self.game.turn])
     }
 
     /// The question to which whoever names his game now has last said that he plays, as it was asked. None where no game is being named.
@@ -502,11 +499,20 @@ impl Deal {
         before
     }
 
-    /// The move to be made in place of the one that a network has chosen: in the last tricks another card if counting finds a better one, and as the
-    /// last to play one that gives the other side less or his own more.
-    pub fn counted(&self, action: usize) -> usize {
+    /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
+    /// last tricks, if counting finds that it is paid more.
+    pub fn counted(&self, order: &[usize]) -> Result<usize, String> {
+        let first = *order.first().ok_or("there is no move")?;
+        let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
+        let open: Vec<Card> = order.iter().filter(|action| is_card(action)).map(|card| *card as Card).collect();
+        Ok(if is_card(&first) { endgame::counted(&self.game, &open).into() } else { first })
+    }
+
+    /// The same for a network that needs the rules of thumb beside it: as the last to play also a card that gives the other side less or his own more,
+    /// and of two trumps that are thrown away the lower.
+    pub fn corrected(&self, action: usize) -> usize {
         if action < PASS {
-            endgame::counted(&self.game, action as Card).into()
+            endgame::corrected(&self.game, action as Card).into()
         } else {
             action
         }
@@ -657,7 +663,10 @@ mod tests {
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
                     assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
-                    assert!((0..ACTIONS).all(|action| world.counted(action) == deal.counted(action)));
+                    assert_eq!(world.is_thin(), deal.is_thin());
+                    assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
+                    let order = deal.choices();
+                    assert!((0..order.len()).all(|at| world.counted(&order[at..]) == deal.counted(&order[at..])));
                 }
                 worlds += 1;
                 other_partner += usize::from(world.game.partner != deal.game.partner);
@@ -674,7 +683,8 @@ mod tests {
             let can_say_it = deal.game.phase == Phase::Say && deal.game.legal() >> PLAY & 1 == 1;
             assert_eq!(deal.before_yes().is_some(), deal.game.phase == Phase::Name);
             let Some(yes) = deal.if_yes() else {
-                assert!(!can_say_it);
+                // Nor is a hand too thin for what nobody asks.
+                assert!(!can_say_it && (deal.game.phase == Phase::Say || !deal.is_thin()));
                 return;
             };
             assert!(can_say_it);
@@ -685,13 +695,14 @@ mod tests {
                 played.play(PASS).unwrap();
             }
             assert_eq!((played.game.phase, played.game.turn), (Phase::Name, deal.game.turn));
-            assert_eq!(yes.question, played.question().unwrap());
+            assert_eq!(yes, played.question().unwrap());
             // And as he names it, what he has said yes to is still known.
             assert_eq!(played.before_yes(), deal.question().ok());
             let is_first = deal.game.auction.holder.is_none();
-            assert_eq!(yes.thin, is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
-            thin += usize::from(yes.thin);
-            good += usize::from(is_first && !yes.thin);
+            let is_thin = deal.is_thin();
+            assert_eq!(is_thin, is_first && bot::is_too_thin(deal.game.hands[deal.game.turn]));
+            thin += usize::from(is_thin);
+            good += usize::from(is_first && !is_thin);
             others += usize::from(!is_first);
         });
         assert!(thin > 200 && good > 200 && others > 200, "{thin} thin, {good} good, {others} against somebody");
@@ -749,14 +760,17 @@ mod tests {
         every_state(|deals, _| {
             let deal = &deals[0];
             for action in 0..ACTIONS {
-                let better = deal.counted(action);
-                if better == action {
-                    kept += 1;
-                    continue;
+                // After this one a network likes all the others, whether they are open or not.
+                let order: Vec<usize> = [action].into_iter().chain(0..ACTIONS).collect();
+                for better in [deal.corrected(action), deal.counted(&order).unwrap()] {
+                    if better == action {
+                        kept += 1;
+                        continue;
+                    }
+                    let open = deal.game.legal();
+                    assert!(action < PASS && open >> action & 1 == 1 && open >> better & 1 == 1, "{action} becomes {better} after {:?}", deal.moves);
+                    changed += 1;
                 }
-                let open = deal.game.legal();
-                assert!(action < PASS && open >> action & 1 == 1 && open >> better & 1 == 1, "{action} becomes {better} after {:?}", deal.moves);
-                changed += 1;
             }
         });
         assert!(kept > 100_000 && changed > 1_000, "{kept} kept, {changed} changed");
@@ -971,8 +985,9 @@ mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.if_yes(), deal.before_yes(), deal.facts(5)), (None, None, None));
-        assert_eq!((deal.counted(5), deal.counted(usize::MAX)), (5, usize::MAX));
+        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5)), (None, false, None, None));
+        assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
+        assert_eq!((deal.counted(&[5, 6]), deal.counted(&[usize::MAX]), deal.counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
         assert_eq!((deal.record().moves, deal.choices(), deal.why(0)), (moves, vec![], None));
     }
 
