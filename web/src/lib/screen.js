@@ -262,8 +262,8 @@ const flagOf = (move, part) => ({ kind: 'tip', words: part === null ? TIP : isCa
 const withoutTout = move => (move >= NAME + WENZ + ALSO_TOUT ? move - ALSO_TOUT : move);
 
 /** A move in the words of its card or button.
- * @param {number} move @param {State} state */
-function wordsOf(move, { view: { phase, yes } }) {
+ * @param {number} move @param {Pick<State, 'view'>} state */
+export function wordsOf(move, { view: { phase, yes } }) {
   if (isCard(move)) return cardName(move);
   switch (move) {
     case PASS: return phase === 'say' ? said({ word: 'weiter' }) : NO;

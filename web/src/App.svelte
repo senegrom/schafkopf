@@ -32,7 +32,7 @@
 
   let settings = $state.raw<Settings>(readSettings(storage)), unwritten: Partial<Settings> = {};
   let now = $state.raw<State | null>(null);
-  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null });
+  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, price: null, decided: false, review: null, asked: null });
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 

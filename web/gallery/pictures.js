@@ -1,6 +1,7 @@
 import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
+import { ERRS, LONG, LOST, SAVED, THIN, THROWN, TOUT, TWELVE } from './reviews.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks and on either side of what a small card is (lib/print.js). */
 export const SIZES = [28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
@@ -39,7 +40,7 @@ const AT = 1;
 function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
   const state = { stage, choices, bill, deal, totals, window, stands, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
-  const set = { ...SET, ...settings }, all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, ...held }, picture = { ...show(state, all, set), ...words };
+  const set = { ...SET, ...settings }, all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, price: null, decided: false, review: null, asked: null, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
   return { state, held: all, hand: hand ?? state.view, picture, settings: set, network: { state: 'ready', part: 1 }, saved: true, note: '', ...rest };
 }
@@ -48,7 +49,7 @@ const called = { phase: 'kontra', trumps: RUF, game: GRAS, declarer: 1, holder: 
 const playing = { ...called, phase: 'play', partner: 2, stake: 2, said: said(RESI, ...PASSED, CALLED, [0, 'kontra']) };
 /** The third trick: Sepp has led and Toni has thrown a card away, and it is your turn. */
 const third = { stage: 'play', view: { ...playing, turn: 0, hand: cards('HO GU SU H10 H8 S9'), gap: 5, won: [1, 0, 1, 0], last: TRICKS[1], trick: trick('- - HK S10', 2, 2) }, choices: cards('HO GU SU H10 H8') };
-const over = { stage: 'bill', view: { ...playing, phase: 'over', turn: null, hand: [], gap: 0, won: [4, 3, 1, 0], last: TRICKS[7] }, held: { sheet: 'bill' } };
+const over = { stage: 'bill', view: { ...playing, phase: 'over', turn: null, hand: [], gap: 0, won: [4, 3, 1, 0], last: TRICKS[7] }, held: { sheet: 'bill', decided: true } };
 const part = (what, value, times = 1, count = 1) => ({ what, count, value, times });
 const BILL = { side: [1, 2], won: false, points: [49, 71], tricks: [4, 4], parts: [part('game', 20), part('kontra', 0, 2)], value: 40, paid: [40, -40, -40, 40], all: TRICKS };
 /** A bill of another game: who played it, and how it went. */
@@ -82,9 +83,9 @@ const PLAIN = {
   'bill-tout': billed({ declarer: 0, trumps: WENZ, won: [7, 1, 0, 0], game: { ...A_WENZ, tout: true } },
     { side: [0], points: [109, 11], tricks: [7, 1], parts: [part('game', 50), part('laufende', 20, 1, 2), part('tout', 0, 2)], value: 140, paid: [-420, 140, 140, 140] }),
   'bill-sie': billed({ declarer: 1, won: [0, 0, 0, 0], last: null, game: A_SIE },
-    { side: [1], won: true, points: [120, 0], tricks: [8, 0], parts: [part('game', 50), part('laufende', 80, 1, 8), part('sie', 0, 4)], value: 520, paid: [-520, 1560, -520, -520], all: [] }),
-  tricks: made({ ...over, bill: BILL, held: { sheet: 'tricks' } }),
-  thrown: made({ stage: 'thrown', deal: 13, totals: [-40, 80, -260, 220], view: { dealer: 1, phase: 'over', said: said([2, 'weiter'], [3, 'weiter'], [0, 'weiter'], [1, 'weiter']) } }),
+    { side: [1], won: true, points: [120, 0], tricks: [8, 0], parts: [part('game', 50), part('laufende', 80, 1, 8), part('sie', 0, 4)], value: 520, paid: [-520, 1560, -520, -520], all: [] }, { held: { sheet: 'bill' } }),
+  tricks: made({ ...over, bill: BILL, held: { ...over.held, sheet: 'tricks' } }),
+  thrown: made({ stage: 'thrown', deal: 13, totals: [-40, 80, -260, 220], view: { dealer: 1, phase: 'over', said: said([2, 'weiter'], [3, 'weiter'], [0, 'weiter'], [1, 'weiter']) }, held: { decided: true } }),
   sie: made({ stage: 'sie', view: { dealer: 3, phase: 'over', declarer: 1, game: A_SIE, hand: cards('HA H10 EA E9 GK G7 SA S8'), gap: 2, sie: RUF.slice(0, 8) } }),
   said: made({ ...third, held: { sheet: 'said' } }),
   'said-early': made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES], held: { sheet: 'said' } }),
@@ -234,6 +235,68 @@ export const HELPED = {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),
   },
 };
+
+/** One of the bills with this line of its price open. */
+const opened = (name, price) => { const { state, held, ...bill } = PLAIN[name]; return { ...bill, state, held: { ...held, price } }; };
+/** The review of a deal at one of its decisions: that of a trick, or the first of a kind. `known` goes over what is known of each, by its place and that of the one
+ * on show; `asked` is the card that you ask about; and `ends` says whether there is something before and after what is on show. */
+const inTrick = nth => ({ steps }) => steps.findIndex(({ trick }) => trick === nth - 1), at = kind => ({ steps }) => steps.findIndex(step => step.kind === kind);
+const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, ends = {}, ...rest } = {}) => {
+  const { over, bill, kept } = deal, on = where(deal), steps = deal.steps.map((step, n) => ({ ...step, ...known(n, on), ...(step.kind !== 'card' && UNCOUNTED) }));
+  return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, review: { ...deal, on, steps, ...ends } }, ...rest });
+};
+/** What is not known of a step, and will not be, or is still to come. */
+const NO_ANSWER = { like: null, advice: null, game: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
+/** As many decisions as fit into the strip, and in every place the longest words that it has to take, though they do not come together. */
+function longest() {
+  const [say] = LONG.steps, shown = LONG.steps[inTrick(4)(LONG)], [own, its] = cards('SO EU'), ends = { [own]: { points: 66, paid: 600 }, [its]: { points: 58, paid: -600 } };
+  const step = {
+    ...shown, move: own, like: 'other', advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
+    facts: { ...shown.facts, [own]: facts('ruffed', 3, { who: [1, 2], does: [does('frees', 0, 3)] }), [its]: facts('takes', 2, { does: [does('lowest')] }) },
+  };
+  const steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : other))];
+  return lookBack({ ...LONG, kept: { ...LONG.kept, deal: 1128 }, over: { ...LONG.over, declarer: 3, stake: 4 }, steps }, () => steps.indexOf(step));
+}
+
+/** What the review brings, by the component that draws it: these pictures come into the gallery with it, once it stands in THERE. */
+export const LOOKED_BACK = {
+  BillSheet: {
+    'bill-open': opened('bill', 0),
+    'bill-schneider': opened('bill-lost', 1),
+    'bill-laufende': opened('bill-lost', 2),
+    'bill-schwarz': opened('longest-bill', 1),
+    'longest-bill-open': opened('longest-bill', 2),
+  },
+  ReviewSheet: {
+    review: lookBack(TWELVE, inTrick(2)),
+    'review-other': lookBack(TWELVE, inTrick(3)),
+    'review-same': lookBack(TWELVE, inTrick(1)),
+    'review-equal': lookBack(TWELVE, inTrick(4)),
+    'review-kontra': lookBack(TWELVE, at('kontra')),
+    'review-card': lookBack(TWELVE, inTrick(3), { asked: c('SU') }),
+    'review-opening': lookBack(TWELVE, () => null, { known: () => ({ ...ASKED, ...TO_COUNT }) }),
+    'review-asked': lookBack(TWELVE, inTrick(2), { known: (n, on) => ({ ...(n >= on && ASKED), ...(n !== on && TO_COUNT) }) }),
+    'review-counting': lookBack(TWELVE, inTrick(2), { known: () => TO_COUNT }),
+    'review-uncounted': lookBack(TWELVE, inTrick(1), { known: (n, on) => (n === on ? UNCOUNTED : {}) }),
+    'review-loading': lookBack(TWELVE, inTrick(2), { known: () => ASKED, network: { state: 'loading', part: .41, size: 8 } }),
+    'review-failed': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, network: { state: 'failed', part: 0 } }),
+    'review-off': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, network: { state: 'off', part: 0, size: 8 }, settings: { opponent: 'einfach' } }),
+    'review-say': lookBack(SAVED, at('say'), { ends: { earlier: false, later: true } }),
+    'review-name': lookBack(LOST, at('name')),
+    'review-lost': lookBack(LOST, inTrick(3)),
+    'review-worse': lookBack(LOST, inTrick(4)),
+    'review-not-best': lookBack(LOST, inTrick(5)),
+    'review-saved': lookBack(SAVED, inTrick(2)),
+    'review-weak': lookBack(ERRS, inTrick(4)),
+    'review-weak-name': lookBack(ERRS, at('name')),
+    'review-counted': lookBack(ERRS, inTrick(6)),
+    'review-tout': lookBack(TOUT, inTrick(2)),
+    'review-thrown': lookBack(THROWN),
+    'review-thin': lookBack(THIN),
+    'review-re': lookBack(LONG, at('re')),
+    'longest-review': longest(),
+  },
+};
 const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet'];
 
-export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component])) };
+export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component] ?? LOOKED_BACK[component])) };

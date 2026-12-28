@@ -119,6 +119,35 @@ export declare class Deal {
   free(): void;
 }
 
+/** What a decision was about: for a word the phase in which it was asked for, or a card. */
+export type StepKind = 'say' | 'name' | 'kontra' | 're' | 'tout' | 'card';
+/** A decision of yours in a deal that is over, where more than one move was an answer: before which of the deal's moves it stood, counted from 0; in which trick,
+ * from 0 too, and null for a word; and what you did. */
+export interface Step { at: number; kind: StepKind; trick: number | null; move: number }
+/** What an open card comes to if from there on everybody plays his best and sees all hands: the Augen of your side in the end, whether it takes all tricks or
+ * none, and what that pays you. */
+export interface Reached { card: number; points: number; all: boolean; none: boolean; paid: number }
+/** A deal that is over, with all hands open. Of one that goes on there is none: that is thrown as an Error. No module but review.js and the reckoner's worker
+ * may name this class, for nothing else in the page is to know a hidden card. */
+export declare class Review {
+  private constructor();
+  /** `seat`, `cards` and `moves` are those of `Deal.restore`. */
+  static of(rules: Rules, seat: number, cards: number[], moves: number[]): Review;
+  /** Your decisions in the order of play, [] after a Sie. Below, `step` is the place in this list, from 0. */
+  steps(): Step[];
+  /** The deal as it stood just before your move, to be asked for all that it told you then, and to be freed by whoever asks for it. */
+  at(step: number): Deal;
+  /** What each place held just before your move, sorted as in `View.hand`. */
+  hands(step: number): number[][];
+  /** The Augen that each place had taken by then. */
+  points(step: number): number[];
+  /** The trick to which you played this card as it ended, null for a word. */
+  after(step: number): (Trick & { points: number }) | null;
+  /** What each open card comes to, null for a word, and where counting it out takes more than `most` positions. */
+  reached(step: number, most: number): Reached[] | null;
+  free(): void;
+}
+
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
  * never, on request or with every question, and `shares` go with them; `offered` is in how many deals the page has offered its help. */
@@ -184,6 +213,75 @@ export declare class Adviser {
   drop(): void;
 }
 
+/** A deal that is over, as it is kept: its number and your place as in `Saved`, the cards as they were dealt, which tell one deal from another, and every move;
+ * what it paid you; whether a tip was shown in it; and what a review has found. */
+export interface Kept { deal: number; seat: number; cards: number[]; moves: number[]; paid: number; tipped: boolean; found: Found | null }
+/** What a review has found, so that it is there at once when the deal is opened again. `net` is the network that was asked, by the beginning of its checksum
+ * as in measured.js: what another one says is asked anew, while what was counted stands. Of each step, in their order, the mark, what the KI would have done
+ * and by whom, its shares in hundredths by move, and the Augen and the pay that each open card comes to. Only review.js reads it. */
+export interface Found {
+  net: string;
+  steps: { like: Like | null; move: number | null; by: Advice['by'] | null; shares: [move: number, hundredths: number][]; reached: [card: number, points: number, paid: number][] | null }[];
+}
+/** The deals that are kept, the last 60 (deals.js). */
+export declare class Deals {
+  constructor(storage: Storage | null);
+  /** In the order in which they were played. */
+  all(): Kept[];
+  /** Keeps a deal that is over, each only once. */
+  add(kept: Kept): void;
+  /** Keeps what was found in it. */
+  found(kept: Kept, found: Found): void;
+}
+/** The engine once more, in a worker of its own, for whatever takes longer than a picture (reckoner.js). It starts at the first question. */
+export declare class Reckoner {
+  constructor(create?: () => Worker);
+  /** `Review.reached` of a kept deal, null where it takes too many positions. If there is no worker, or nobody needs the answer any more, it is an Error. */
+  reached(kept: Kept, step: number, signal: AbortSignal): Promise<Reached[] | null>;
+  /** Lets the worker go. */
+  stop(): void;
+}
+
+/** Your move beside the KI's: the same; another one; another one that the KI gave under 5 in 100 while it gave its own 60 or more, which is never said where
+ * the engine has decided; or the KI errs too often where it moves like this, as with a tip (measured.js), and then nothing is said of yours. */
+export type Like = 'same' | 'other' | 'far' | 'weak';
+/** One of your decisions, as far as the review has come with it. There from the start: the deal as you had it (`view`); every move that was an answer to the
+ * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `points` and `after` as in `Review`.
+ *
+ * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice`, `game` and `hidesSau` are those of a tip, and
+ * null, null and false as long as `like` is null, and where it is 'weak'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
+ * the same and was sure to 99 in 100, unless you had nothing else to decide. `hand` is what you held, for a word: in the game that is named; in the auction in
+ * the one that you have named in the end, else in the one that the KI would name, and until that is known in a Rufspiel.
+ *
+ * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
+export interface Judged extends Step {
+  view: View; open: number[]; facts: Record<number, Facts>; hands: number[][]; points: number[]; after: (Trick & { points: number }) | null;
+  asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; hidesSau: boolean; counts: boolean; hand: { game: Game; strength: Strength } | null;
+  counting: boolean; reached: Reached[] | null;
+}
+/** What the review shows (review.js): a deal that is over, how it stood in the end, with its bill or null if it was thrown in, and all your decisions in the
+ * order of play. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the first that is 'far', else at the
+ * first that counts. `earlier` and `later`: there is a step to go to, in this deal or in one that was kept before or after it. */
+export interface Reviewed { kept: Kept; over: View; bill: Bill | null; steps: Judged[]; on: number | null; earlier: boolean; later: boolean }
+/** Goes through a deal that is over (review.js): asks the KI about every decision and has every card counted out, the step on show first, and tells of each
+ * change; null once it is closed. */
+export declare class Reviewer {
+  /** `net` is the network that is asked, as in `Found`, and `worse` are the customs that it breaks to its harm, as for the tips. */
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: () => string; worse: () => string[] | null; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
+    onChange(reviewed: Reviewed | null): void });
+  /** Whether you had anything to decide in this deal. */
+  has(kept: Kept): boolean;
+  open(kept: Kept): void;
+  /** Another step is looked at, by its place in `steps`. */
+  show(step: number): void;
+  /** To the step before or after, of those that count, and from the first or the last on into the deal before or after. */
+  go(by: -1 | 1): void;
+  /** To be called when the network has changed. */
+  look(): void;
+  /** Nothing more is asked or counted, and what was found is kept. */
+  close(): void;
+}
+
 /** Pictures of one size in columns and rows; `size` is that of the whole sheet. */
 export interface Sheet { url: string; size: [number, number]; wide: number; high: number; gap: number }
 /** What cards/sets.js says of the pictures of a set. */
@@ -212,12 +310,17 @@ export interface State {
 /** The deal as it is kept. The totals are by place, and those before this deal. `tipped`: a tip was shown in it. */
 export interface Saved { format: 1; rules: Rules; deal: number; seat: number; totals: number[]; cards: number[]; moves: number[]; tipped?: boolean }
 
-/** Which sheet is open: `more` is what stands behind a tip, and `guide` explains the marks. */
-export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'guide';
+/** Which sheet is open: `more` is what stands behind a tip, `guide` explains the marks, and `review` looks back at a deal that is over. */
+export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'guide' | 'review';
 /** Why there is no tip, for the line to say; `part` of the network has come. */
 export interface NoTip { missing: Exclude<Without, 'dropped' | 'single' | 'turn'>; part: number }
-/** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. */
-export interface Held { lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null }
+/** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. Once a deal is over: `price` is the line of the bill that is open,
+ * by its place in `Bill.parts`; `decided`: you had something to decide in it, so there is a `review`; and `asked` is the open card that you ask about there in
+ * place of the one you played. */
+export interface Held {
+  lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null;
+  price: number | null; decided: boolean; review: Reviewed | null; asked: number | null;
+}
 
 export interface Button { id: string; words: string; small: string; faint: boolean }
 export interface SeatView { name: string; total: string; tag: string; won: number; next: boolean; words: string; card: number | null; led: boolean; takes: boolean }
