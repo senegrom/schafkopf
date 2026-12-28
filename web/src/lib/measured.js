@@ -9,12 +9,12 @@ const MUCH = 5;
 /** What two errors tell is told. @param {number[]} numbers */
 const isWorse = ([mean, error]) => mean < -2 * error;
 /** Whether a tip against a custom is held back. Whole deals decide where they tell it. Where they do not, one of the positions does, if the network's own move
- * was worse there. And where neither tells it, a move that looks worse, and may be so by much, is no tip: that nobody could tell is no reason to give one.
+ * was worse there. And a move that may be worse by much, for all that whole deals tell, is no tip either: that nobody knows is no reason to give one.
  * @param {{ play: number[] | null, positions: number[][] }} measured */
 export function isHeldBack({ play, positions }) {
   if (!play) return true;
   const [mean, error] = play, isBetter = isWorse([-mean, error]);
-  return isWorse(play) || !isBetter && (positions.some(isWorse) || mean < 0 && mean - 2 * error < -MUCH);
+  return isWorse(play) || !isBetter && (positions.some(isWorse) || mean - 2 * error < -MUCH);
 }
 
 /** The customs that a network breaks to its harm, null for one that nobody has measured yet. @param {string} sha256 of its file */

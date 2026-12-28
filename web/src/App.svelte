@@ -72,8 +72,10 @@
   function update(next: State) {
     const { stage, view, choices } = next, naming = view.phase === 'name' && choices.length > 0;
     const sheet = stage === 'bill' ? held.sheet ?? 'bill' : held.sheet === 'bill' || held.sheet === 'tricks' ? null : held.sheet;
+    // What the line says for a moment stands its time where only a pause has ended, and is no longer true once somebody has moved.
+    const why = now?.at === next.at ? held.why : null;
     now = next;
-    change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why: null, sheet, picked: naming ? held.picked : null, tout: naming && held.tout, price: stage === 'bill' ? held.price : null });
+    change({ lifted: stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) }), why, sheet, picked: naming ? held.picked : null, tout: naming && held.tout, price: stage === 'bill' ? held.price : null });
     // A deal in which help is offered is counted as soon as it is seen, once: whoever closes the page at the bill does not begin anew.
     if (settings.offeredIn !== null && settings.offeredIn !== next.deal) set({ offeredIn: null });
     if (picture?.ask?.id === 'help' && settings.offeredIn === null) set({ offered: settings.offered + 1, offeredIn: next.deal });

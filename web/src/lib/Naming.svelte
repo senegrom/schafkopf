@@ -56,6 +56,10 @@
   .solo, .wenz, .sauen { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
   button { position: relative; display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; min-height: var(--row); padding: var(--under-flag) 2px 2px; border: 1px solid var(--edge); border-radius: 11px; background: var(--button);
     font-size: var(--size-name); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  /* The row above is only 8 away. */
+  .wenz { --above: 7px; }
+  /* No wider than its button, in large text and on a narrow phone too. */
+  .naming :global(.flag) { padding-inline: 3px; font-size: min(var(--size-flag), 3.9vw); }
   .wenz button { min-height: var(--middle); font-size: var(--size-game); }
   .sauen button { min-height: var(--sau); }
   i { width: var(--sign); height: var(--sign); }

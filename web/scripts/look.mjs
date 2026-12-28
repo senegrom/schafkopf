@@ -87,22 +87,21 @@ export function look(large) {
 }
 
 /** Where a photograph of the screen does not show that a list or a sheet goes on beyond its edge, or shows it where it does not, as sentences: a shadow lies
- * there, darker than the sheet further in, beside the words. Runs in the page. */
+ * there, darker than the sheet, between the words. Runs in the page. */
 export async function lookAtEdges(shot) {
-  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = [];
+  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = [], SHEET = [22, 54, 39];
   image.src = shot;
   await image.decode();
   const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
   context.drawImage(image, 0, 0);
-  const light = (x, y) => { const [r, g, b] = context.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data; return .299 * r + .587 * g + .114 * b; };
+  const luma = ([r, g, b]) => .299 * r + .587 * g + .114 * b;
   for (const part of over.querySelectorAll('.content, .list, .aside')) {
-    const { left, top, bottom, height } = part.getBoundingClientRect(), { scrollTop } = part, below = part.scrollHeight - part.clientHeight - scrollTop;
-    // In the review it is cards that are cut below, up to the very edge, which shows by itself that they go on.
+    const { left, top, right, bottom, height } = part.getBoundingClientRect(), { scrollTop } = part, below = part.scrollHeight - part.clientHeight - scrollTop;
+    // In the review it is cards that are cut below, side by side, which shows by itself that they go on.
     if (!/auto|scroll/.test(getComputedStyle(part).overflowY) || height < 60 || part.matches('.whole .content')) continue;
-    // The upper corners of a sheet are round, and behind them it is dark. What stands beside a review has its shadow a little further in.
-    const x = left + (part.matches('.aside') ? 4.5 : 1.5), middle = light(x, (top + bottom) / 2), edges = [['below', below, bottom - 2], ...(part.matches('.list, .aside') ? [['above', scrollTop, top + 2]] : [])];
-    for (const [where, more, y] of edges) {
-      const isDark = light(x, y) < middle - 8;
+    for (const [where, more, y] of [['below', below, bottom - 2], ['above', scrollTop, top + 2]]) {
+      // Words and cards that reach over the edge are lighter, and the round corners of a sheet darker: a quarter of the points is enough to tell.
+      const points = Array.from({ length: 200 }, (_, at) => luma(context.getImageData(Math.floor((left + (at + .5) / 200 * (right - left)) * scale), Math.floor(y * scale), 1, 1).data)).toSorted((a, b) => a - b), isDark = points[50] < luma(SHEET) - 8;
       // A shadow that has only begun to come out from under its cover is no matter.
       if (more > 14 && !isDark || more < 1 && isDark) wrong.push(`"${part.textContent.trim().slice(0, 30)}" ${isDark ? 'seems to go on' : 'goes on'} ${where}, ${isDark ? 'and does not' : 'and nothing shows it'}`);
     }

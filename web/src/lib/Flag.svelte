@@ -17,7 +17,8 @@
   /* As wide as the card, and beyond its ring as soon as it has one. */
   .over { inset: auto 0 100%; }
   :global(:is([data-lifted], :focus-visible)) > .over { bottom: calc(100% + 3px); }
-  .edge { top: calc(var(--flag) / -2 - 1.5px); left: 0; right: 0; width: max-content; margin-inline: auto; padding-inline: 5px; }
+  /* Half above the edge, unless there is less room (`--above`). */
+  .edge { top: max(var(--flag) / -2 - 1.5px, -1 * var(--above, 99px)); left: 0; right: 0; width: max-content; margin-inline: auto; padding-inline: 5px; }
   /* On its side one button stands so close under the other that a flag over its edge would lie on both. */
   @media (max-height: 500.98px) and (orientation: landscape) { .edge { top: 1px; } }
   @keyframes appear { from { opacity: 0; } }
