@@ -116,6 +116,9 @@ test('a card that was told wrongly is put right wherever it lies, with all that 
       page.table.change(at);
       const { change } = page.state;
       assert.deepEqual([change.at, change.place, change.was, change.about, change.open.some(({ move }) => move === was)], [at, place, was, 'card', false], where);
+      // What is dark cannot be it, however it is tried.
+      const dark = pick(Array.from({ length: NO }, (_, move) => move).filter(card => card !== was && !change.open.some(({ move }) => move === card)));
+      if (dark !== undefined) { page.table.tap(dark); assert.deepEqual([page.state.news?.what, page.state.change], ['refused', change], `${where}: ${dark} for ${was} at ${at}`); }
       if (!change.open.length) { page.table.back(); continue; }
       const { move: other } = pick(change.open);
       page.table.tap(other);
@@ -184,6 +187,92 @@ test('a wrong card in your own hand is put right at any time, with what was play
   }
   for (const what of Object.keys(seen)) assert.ok(seen[what] > 40, JSON.stringify(seen));
   assert.ok(games > 10, `${games} other games`);
+});
+
+test('of two cards that were told the wrong way round the right one is light from either of them', async () => {
+  let count = 0;
+  for (const deal of deals(20, 700).filter(isPlayed)) {
+    const page = sitDownAt(browser().window());
+    await tellAll(page, deal);
+    const right = page.kept.dealt, told = page.told.flatMap(({ place, move }, at) => (move < NO && place ? [{ at, move }] : []));
+    for (const [index, one] of told.slice(0, -1).entries()) {
+      const other = told[index + 1];
+      page.table.change(one.at);
+      page.table.tap(other.move);
+      if (page.state.news.what !== 'swapped') { page.table.back(); continue; }
+      page.table.change(other.at);
+      assert.ok(page.state.change.open.some(({ move }) => move === other.move), `deal ${deal.number} from seat ${deal.seat}, entry ${other.at}`);
+      page.table.tap(other.move);
+      assert.deepEqual(page.kept.dealt, right);
+      count += 1;
+    }
+    page.table.dispose();
+  }
+  assert.ok(count > 100, `${count}`);
+});
+
+test('whoever was taken to play by mistake is put right with the game he named, and no card has to be told again', async () => {
+  const seen = { changed: 0, refused: 0 };
+  let yours = 0, among = 0;
+  for (const deal of deals(80, 800).filter(isPlayed)) {
+    const page = sitDownAt(browser().window()), where = `deal ${deal.number} from seat ${deal.seat}`;
+    let left = 3 + deal.number % 25;
+    await tellAll(page, deal, () => { if (!left--) throw new Error('enough'); }).catch(error => { if (error.message !== 'enough') throw error; });
+    const { plays, game } = page.state;
+    if (!plays) { page.table.dispose(); continue; }
+    const right = plain(page.state), before = page.kept.dealt, heard = entries => entries.filter(({ move }) => move !== NO), rest = heard(page.told.slice(game + 1)), named = page.told[game].move;
+    const isAlone = page.told.slice(0, game).filter(({ move }) => move === YES).length === 1;
+    assert.deepEqual([page.told[plays.at], plays.place], [{ place: right.view.declarer, move: YES }, right.view.declarer], where);
+    for (const place of [0, 1, 2, 3].filter(place => place !== plays.place)) {
+      page.table.change(plays.at);
+      assert.deepEqual([page.state.change.about, page.state.change.open.map(({ place }) => place)], ['plays', [0, 1, 2, 3].filter(place => place !== plays.place)]);
+      page.table.tell({ place, move: YES });
+      const { news } = page.state;
+      seen[news.what] += 1;
+      if (news.what === 'refused') { page.table.back(); assert.deepEqual([plain(page.state), page.kept.dealt], [right, before], where); continue; }
+      const now = page.state;
+      assert.deepEqual([now.plays.place, now.view.declarer, page.told[now.game], heard(page.told.slice(now.game + 1))], [place, place, { place, move: named }, rest], where);
+      yours += place === 0;
+      among += !isAlone;
+      // It is a deal like any other, also for a page that is loaded again, and back again it is the first one.
+      assert.deepEqual(plain(sitDownAt(page.storage).state), plain({ ...now, news: null }), where);
+      page.table.change(now.plays.at);
+      page.table.tell({ place: plays.place, move: YES });
+      assert.deepEqual([page.state.news.what, page.state.view.declarer, heard(page.told.slice(page.state.game + 1))], ['changed', plays.place, rest], where);
+      if (isAlone) assert.deepEqual([plain({ ...page.state, news: null }), page.kept.dealt], [right, before], where);
+      else page.table.dispose();
+      if (!isAlone) break;
+    }
+    page.table.dispose();
+  }
+  assert.ok(seen.changed > 60 && seen.refused > 60 && yours > 5 && among > 0, JSON.stringify([seen, yours, among]));
+});
+
+test('of another player who cannot have named this game it is said why, and in which trick he shows it', () => {
+  const page = told(browser().window(), 0, HAND, ...LINKS, 'GO', 'H7', 'HA', 'EO', 'G10', 'G8', 'GA', 'G9'), { at } = page.state.plays;
+  page.table.change(at);
+  // The one opposite has laid the Gras-Sau himself, and nobody calls his own.
+  page.table.tell({ place: 2, move: YES });
+  assert.deepEqual([page.state.news, page.state.change.about], [{ what: 'refused', refused: { at: 13, place: 2, reason: 'own', suit: 1 }, trick: 2, isNaming: false }, 'plays']);
+  page.table.tell({ place: 3, move: YES });
+  assert.deepEqual([page.state.news, page.state.view.declarer, page.state.tricks[0].cards.map(one => one.card)], [{ what: 'changed' }, 3, cards('EO GO H7 HA')]);
+  // You without a card of her suit could not have called her, and it is said of the naming, though a game stands there.
+  const other = told(browser().window(), 0, cards('EO HO GU SU H10 H8 E10 S9'), ...LINKS, 'GO');
+  other.table.change(other.state.plays.at);
+  other.table.tell({ place: 0, move: YES });
+  assert.deepEqual([other.state.news.refused.reason, other.state.news.trick, other.state.news.isNaming, other.state.view.declarer], ['missing', null, true, 1]);
+});
+
+test('a card of yours that the page has played by itself is another one if your hand is', () => {
+  // You have tapped the Eichel-Sau in place of the Herz-Sau: Eichel is led, and she lies there at once.
+  const page = told(browser().window(), 0, cards('EO HO GU SU H8 G10 S9 EA'), ...LINKS, 'E9', 'E8', 'E7'), before = page.told, { cards: lying } = page.state.tricks[0];
+  assert.deepEqual([lying[0], asked(page).slice(0, 3)], [{ card: card('EA'), at: null }, ['asks', 'card', 0]]);
+  page.table.change(lying[0].at, lying[0].card);
+  assert.deepEqual([page.state.change.at, page.state.change.was], [null, card('EA')]);
+  page.table.tap(card('HA'));
+  // All that the others have laid stays, and it is your turn.
+  assert.deepEqual([page.state.news, page.told, asked(page).slice(0, 3), page.state.tricks.length, page.state.view.hand.includes(card('HA'))], [{ what: 'changed' }, before, ['asks', 'card', 0], 1, true]);
+  assert.equal(page.state.tricks[0].cards[0], null);
 });
 
 test('Kontra and Re are put right as cards are, also where nobody was to have said them, and no card has to be told again', async () => {
@@ -299,7 +388,7 @@ test('a card that he cannot have is refused with the reason, and nothing changes
   page.table.tap(card('H9'));
   page.table.change(8);
   page.table.tap(card('S7'));
-  assert.deepEqual(page.state.news, { what: 'refused', refused: { at: 13, place: 2, reason: 'shown', suit: null }, trick: 2 });
+  assert.deepEqual(page.state.news, { what: 'refused', refused: { at: 13, place: 2, reason: 'shown', suit: null }, trick: 2, isNaming: false });
 });
 
 test('a Sie is told with one word before the first one, your own by itself, and nobody plays it out', () => {
@@ -329,7 +418,7 @@ test('the eight cards go into the hand and out of it again, whoever deals can be
   assert.deepEqual([page.state.stage, page.state.view.dealer], ['asks', 2]);
   // As long as nobody has said anything he can be another one.
   page.table.deals(3);
-  assert.equal(page.state.view.dealer, 3);
+  assert.deepEqual([page.state.view.dealer, page.state.hand.length, page.state.news], [3, 8, { what: 'deals', place: 3 }]);
   page.table.nobody();
   assert.deepEqual([page.state.stage, page.state.deal, page.state.dealer], ['hand', 2, 0]);
   page.table.deals(1);
@@ -351,27 +440,26 @@ test('the bill goes into the evening once, and comes off it again with the way b
   page.table.next(true);
   assert.deepEqual([page.evening.state.totals, page.state.stage, page.state.canGoBack], [paid, 'hand', true]);
   page.table.back();
-  assert.deepEqual([page.evening.state.totals, page.state.stage, page.state.isWritten, page.state.news], [nought, 'over', false, { what: 'back' }]);
+  assert.deepEqual([page.evening.state.totals, page.state.stage, page.state.news], [nought, 'over', { what: 'back' }]);
   // Loaded again in between it is the same.
   page.table.next(true);
   const again = sitDownAt(storage);
   again.table.back();
-  assert.deepEqual([again.evening.state.totals, again.state.stage, again.state.isWritten], [nought, 'over', false]);
+  assert.deepEqual([again.evening.state.totals, again.state.stage], [nought, 'over']);
   // Without being written down it touches no total, neither on nor back.
   again.table.next(false);
   assert.deepEqual([again.evening.state.totals, again.state.dealer, again.state.stage], [nought, (4 - WHOLE.seat) % 4, 'hand']);
   again.table.back();
   assert.deepEqual([again.evening.state.totals, again.state.stage, again.state.news], [nought, 'over', null]);
-  // Somebody has put the bill right on its own sheet meanwhile: then this one is not there any more, and it is not written a second time.
+  // Somebody has taken the bill off on its own sheet meanwhile: then it can be written here anew, and the money of this deal is not lost.
   again.table.next(true);
-  again.evening.back();
-  again.evening.tell('kontra', !again.evening.state.told.kontra);
-  again.evening.write();
-  const { totals } = again.evening.state;
-  again.table.back();
-  assert.deepEqual([again.state.isWritten, again.evening.state.totals], [true, totals]);
-  again.table.next(true);
-  assert.deepEqual(again.evening.state.totals, totals);
+  for (const takeOff of [() => again.evening.back(), () => again.evening.restart()]) {
+    takeOff();
+    again.table.back();
+    assert.deepEqual([again.evening.state.totals, again.state.stage, again.state.news], [nought, 'over', null]);
+    again.table.next(true);
+    assert.deepEqual(again.evening.state.totals, paid);
+  }
 });
 
 test('a game that is being told on the sheet of the bill stays there as another one is written down', async t => {

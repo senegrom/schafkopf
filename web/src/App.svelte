@@ -163,7 +163,7 @@
   const onThere = {
     update: () => on.update(), get real() { return evening(); },
     tap: (card: number) => table?.tap(card), tell: (entry: Parameters<RealTable['tell']>[0]) => table?.tell(entry), nobody: () => table?.nobody(), back: () => table?.back(), deals: (place: Place) => table?.deals(place),
-    change: (at: number | null) => { holdThere({ sheet: null, aside: null }); table?.change(at); },
+    change: (at: number | null, card?: number) => { holdThere({ sheet: null, aside: null }); table?.change(at, card); },
     own: (card: number) => { holdThere({ sheet: null, aside: null }); table?.changeOwn(card); },
     next: (writes: boolean) => { holdThere({ sheet: null }); table?.next(writes); },
     lift: (lifted: number | null) => holdThere({ lifted }),

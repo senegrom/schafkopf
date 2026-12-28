@@ -61,15 +61,15 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'there-own-lead': ['Drüben: Gras-Sau', 'Du kommst raus', 'tip', 'Zurück | Kontra (Tipp 71 %) | Genauer | Karte ändern',
       'Tipp: Herz-Acht 7 höhere sind noch draußen. Zieht Trumpf. Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen. Fast genauso gern: Schellen-Unter.'],
     'there-refused': ['Links: Gras-Sau', 'Die hast du selbst', 'keys 17', 'Zurück |  |  | Karte ändern'],
-    'there-instead': ['Links: Gras-Sau', 'Was lag statt Herz-Sieben?', 'keys 21', 'Zurück |  |  | '],
-    'there-instead-refused': ['Links: Gras-Sau', '3. Stich: Drüben hatte keinen Trumpf', 'keys 21', 'Zurück |  |  | '],
+    'there-instead': ['Links: Gras-Sau', 'Was lag statt Herz-Sieben?', 'keys 22', 'Zurück |  |  | '],
+    'there-instead-refused': ['Links: Gras-Sau', '3. Stich: Drüben hatte keinen Trumpf', 'keys 22', 'Zurück |  |  | '],
     'there-instead-kontra': ['Links: Gras-Sau', 'Wer sagt Kontra?', 'who', 'Drüben, Rechts, Ich', 'Zurück |  |  | '],
+    'there-instead-plays': ['Links: Gras-Sau', 'Wer spielt?', 'who', 'Drüben, Rechts, Ich', 'Zurück |  |  | '],
     'there-instead-own': ['Links: Gras-Sau', 'Was hast du statt Herz-Acht?', 'keys 24', 'Zurück |  |  | '],
     'there-instead-game': ['Links: Gras-Sau', 'Was spielt Links?', 'games 12', 'Zurück |  |  | '],
     'there-swapped': ['Links: Gras-Sau', 'Mit Herz-Sau getauscht', 'tip', 'Zurück |  |  | Karte ändern'],
     'there-thrown': ['Spiel 2 · Links gibt', 'Zusammengeworfen', 'keys 32', 'Zurück |  |  | '],
     'there-bill': ['Links: Gras-Sau ×2', '', 'null', 'Zurück |  |  | '],
-    'there-bill-written': ['Links: Gras-Sau ×2', '', 'null', 'Zurück |  |  | '],
     'there-bill-sie': ['Rechts hat einen Sie', '', 'null', 'Zurück |  |  | '],
     'longest-there': ['Drüben: Schellen-Solo-Tout ×4', 'Du bist dran', 'tip', 'Zurück |  |  | Karte ändern'],
     'longest-there-own': ['Du: Schellen-Solo ×2', 'Links: was liegt?', 'keys 24', 'Zurück | Re (36 %) | Tout (9 %) | Karte ändern'],
@@ -118,6 +118,8 @@ test('at his place stands what somebody is, and the card that he has laid into t
   const pressed = name => each(main(drawn(name)).split('class="line')[0], /<button class="seat[^"]*"([^>]*)>/g).map(one => [/aria-label="([^"]*)"/.exec(one)[1], /aria-pressed="(\w+)"/.exec(one)?.[1]]);
   assert.deepEqual(pressed('there-hand'), NAMES_THERE.map((_, at) => [...NAMES_THERE.slice(1), NAMES_THERE[0]][at]).map(name => [name === 'Du' ? 'Du gibst' : `${name} gibt`, String(name === 'Du')]));
   assert.deepEqual([pressed('there-card'), pressed('there-lead')], [[['Drüben: Herz-König, Trumpf, ändern', undefined]], []]);
+  // Who deals can be put right until somebody has said something, but not where it is asked who has said some word.
+  assert.deepEqual([pressed('there-plays'), pressed('there-who-sie'), pressed('there-higher')], [pressed('there-hand'), [], []]);
 });
 
 test('on your turn the card of the KI lies there large, with why, and the shares are on your cards', () => {
@@ -143,12 +145,12 @@ test('everything that was told and can have been wrong is on one sheet, the last
   assert.deepEqual(labels.slice(0, view.hand.length), view.hand.map(card => `Dein Blatt: ${cardName(card, view.trumps.includes(card))}, ändern`));
   assert.deepEqual(labels.slice(view.hand.length), tricks.toReversed().flatMap(({ cards }) => [1, 2, 3, 0].flatMap(place => (cards[place] ? [`${NAMES_THERE[place]}: ${cardName(cards[place].card, view.trumps.includes(cards[place].card))}, ändern`] : []))));
   const words = name => plain(sheet(drawn(name)));
-  assert.ok(words('there-change').includes('Links: Gras-Sau') && words('there-change').includes('Kontra: Keiner') && !words('there-change').includes('Re:'), 'nobody is asked for Re without a Kontra');
+  assert.ok(words('there-change').includes('Es spielt: Links') && words('there-change').includes('Spiel: Gras-Sau') && words('there-change').includes('Kontra: Keiner') && !words('there-change').includes('Re:'), 'nobody is asked for Re without a Kontra');
 });
 
 test('at the end there is the bill with the names of this table, one press writes it down and goes on, and one goes on without', () => {
   const buttons = name => each(sheet(drawn(name)), /<button class="button[^"]*"[^>]*>(.*?)<\/button>/gs).map(html => plain(html).trim().replace(/\s+/g, ' ')), html = plain(sheet(drawn('there-bill')));
-  assert.deepEqual([buttons('there-bill'), buttons('there-bill-written')], [['Zurück', 'Karte ändern', 'Nächstes Spiel ohne Aufschreiben', 'Aufschreiben und nächstes Spiel'], ['Zurück', 'Karte ändern', 'Nächstes Spiel']]);
+  assert.deepEqual(buttons('there-bill'), ['Zurück', 'Karte ändern', 'Nächstes Spiel ohne Aufschreiben', 'Aufschreiben und nächstes Spiel']);
   assert.ok(html.includes('Du und Rechts') && html.includes('Links und Drüben') && !/Resi|Sepp|Toni/.test(html));
 });
 

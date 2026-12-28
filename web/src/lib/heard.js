@@ -30,7 +30,7 @@ export function heardReal(before, now) {
 export function heardThere(before, now) {
   const cardsOf = ({ tricks }) => tricks.flatMap(({ cards, led }) => [0, 1, 2, 3].map(step => (led + step) % 4).filter(place => cards[place]).map(place => ({ place, card: cards[place].card })));
   const was = cardsOf(before.state), all = cardsOf(now.state), isOn = was.every(({ place, card }, at) => all[at]?.place === place && all[at].card === card);
-  const { view } = now.state, isNamed = view?.game && !before.state.view?.game;
+  const { view } = now.state, last = before.state.view, isNamed = view?.game && !(last?.game && last.declarer === view.declarer);
   const news = [isNamed ? `${playsThere(view.declarer, view.game)}.` : '', ...isOn ? all.slice(was.length).map(({ place, card }) => `${now.picture.seats.find(seat => seat.place === place).name}: ${cardName(card, view.trumps.includes(card))}.`) : []].filter(Boolean);
   return [...news, now.picture.line !== before.picture.line || news.length || all.length !== was.length ? now.picture.line : ''].filter(Boolean).join(' ');
 }

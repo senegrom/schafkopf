@@ -34,11 +34,13 @@ const STANDS = 3000;
 // The engine's moves: 0 to 31 a card, "Weiter" or "Nein", "Ich spiele", then the games up to Kontra, and at a real table a Sie.
 const NO = 32, PLAY = 33, KONTRA = 57, SIE = 59, HAND = 8, /** @type {Place[]} */ PLACES = [0, 1, 2, 3];
 const isCard = (/** @type {unknown} */ move) => Number.isInteger(move) && Number(move) >= 0 && Number(move) < NO;
+/** What all four are asked for, and nobody hears it if they all say no. */
+const isQuiet = (/** @type {Real} */ real) => ['kontra', 're', 'tout'].includes(real.view().phase);
 
 /** @type {Dealt} */
 const FIRST = { deal: 1, dealer: null, hand: [], answers: [], isWritten: false };
-/** @type {Pick<RealState, 'view' | 'asks' | 'mine' | 'tricks' | 'game' | 'kontra' | 're' | 'bill'>} */
-const NOTHING = { view: null, asks: null, mine: [], tricks: [], game: null, kontra: null, re: null, bill: null };
+/** @type {Pick<RealState, 'view' | 'asks' | 'mine' | 'tricks' | 'plays' | 'game' | 'kontra' | 're' | 'bill'>} */
+const NOTHING = { view: null, asks: null, mine: [], tricks: [], plays: null, game: null, kontra: null, re: null, bill: null };
 
 export class RealTable {
   /** What is seen (types.ts). @type {RealState} */
@@ -82,7 +84,9 @@ export class RealTable {
 
   /** @param {Place} dealer */
   deals(dealer) {
-    if (!this.#isBehind() && !this.#dealt.answers.length) this.#set({ dealer });
+    if (this.#isBehind() || this.#dealt.answers.length || dealer === this.#dealt.dealer) return;
+    // Where it is asked who plays, somebody may have meant that with his tap.
+    this.#set({ dealer }, this.#way ? { what: 'deals', place: dealer } : null);
   }
 
   /** @param {number} card */
@@ -115,15 +119,23 @@ export class RealTable {
     else if (this.#last) this.#comeBack(this.#last);
   }
 
-  /** @param {number | null} at */
-  change(at) {
+  /** @param {number | null} at @param {number | null} card */
+  change(at, card = null) {
     if (this.#isBehind()) return;
     const told = this.#dealt.answers.flat(), entry = at === null ? null : told[at];
+    // Your own card that was the only one you could play is wrong if your hand is.
+    if (!entry && card !== null && this.#dealt.hand.includes(card)) return this.changeOwn(card);
     if (at === null || !entry) return this.#show({ news: { what: 'only' } });
-    const { place, move: was } = entry, real = this.#begin(this.#dealt, told.slice(0, at)), { phase } = real.view(), open = real.open().filter(({ place: other, move }) => other !== place || move !== was);
+    const { place, move: was } = entry;
+    if (was === PLAY) return this.#show({ change: { at, place, was, about: 'plays', open: PLACES.filter(other => other !== place).map(place => ({ place, move: PLAY })) } });
+    const real = this.#begin(this.#dealt, told.slice(0, at)), { phase } = real.view(), open = real.open().filter(({ place: other, move }) => other !== place || move !== was);
     real.free();
+    if (!isCard(was)) return this.#show({ change: { at, place, was, about: phase === 'kontra' || phase === 're' ? phase : 'game', open } });
     // Yours was perhaps one that you have never told the page that you have.
-    this.#show({ change: { at, place, was, about: isCard(was) ? 'card' : phase === 'kontra' || phase === 're' ? phase : 'game', open: place === 0 && isCard(was) ? [...open, ...this.#others] : open } });
+    if (place === 0) open.push(...this.#others);
+    // And with one that was told elsewhere it may have changed places.
+    const elsewhere = told.filter(({ move }) => isCard(move) && move !== was && !open.some(other => other.move === move)).map(({ move }) => ({ place, move }));
+    this.#show({ change: { at, place, was, about: 'card', open: [...open, ...elsewhere.filter(other => !this.#withEntry(this.#dealt, told, at, other).refused)] } });
   }
 
   /** @param {number} card */
@@ -142,7 +154,7 @@ export class RealTable {
   next(writes) {
     if (this.#isBehind()) return;
     const told = this.#told(this.#way);
-    if (writes && told && !this.#dealt.isWritten) {
+    if (writes && told) {
       this.#parts.evening.add(told);
       this.#dealt = { ...this.#dealt, isWritten: true };
     }
@@ -186,10 +198,11 @@ export class RealTable {
    * @param {Entry} entry */
   #putRight(entry) {
     const { at, place, was } = /** @type {import('./types.ts').RealChange} */ (this.state.change), before = this.#dealt, told = before.answers.flat(), right = entry.move;
-    const isOwn = at === null || place === 0 && isCard(right) && !before.hand.includes(right), { hand, entries, refused } = isOwn ? this.#withOwn(before, told, was, right) : { hand: before.hand, ...this.#withEntry(before, told, at, entry) };
+    const isOwn = at === null || place === 0 && isCard(right) && !before.hand.includes(right), player = at !== null && was === PLAY && right === PLAY ? entry.place : null;
+    const { hand, entries, refused } = isOwn ? this.#withOwn(before, told, was, right) : { hand: before.hand, ...player !== null ? this.#withPlayer(before, told, player) : this.#withEntry(before, told, Number(at), entry) };
     if (refused) {
       const cards = told.slice(0, refused.at).filter(({ move }) => isCard(move)).length;
-      return this.#show({ news: { what: 'refused', refused, trick: refused.at === at || !isCard(told[refused.at]?.move) ? null : Math.floor(cards / 4) + 1 }, change: this.state.change });
+      return this.#show({ news: { what: 'refused', refused, trick: refused.at === at || !isCard(told[refused.at]?.move) ? null : Math.floor(cards / 4) + 1, isNaming: told[refused.at]?.move > PLAY && told[refused.at].move < KONTRA }, change: this.state.change });
     }
     const isSwapped = isCard(was) && told.some(({ move }) => move === right);
     this.#set({ hand, answers: this.#answers({ ...before, hand }, entries) }, isSwapped ? { what: 'swapped', cards: [was, right] } : { what: 'changed' });
@@ -218,6 +231,35 @@ export class RealTable {
     return { entries, refused };
   }
 
+  /** With another one who plays: he names the same game, and whoever else wanted to play still did, if it can have been so. Of the rest nothing changes but the noes that nobody hears.
+   * @param {Dealt} dealt @param {Entry[]} told @param {Place} place */
+  #withPlayer(dealt, told, place) {
+    const named = told.findIndex(isNamed), before = this.#begin(dealt, []), phases = told.map(entry => { const { phase } = before.view(); before.play(entry); return phase; });
+    before.free();
+    const others = told.slice(0, named).filter(({ place: other, move }) => move === PLAY && other !== place && other !== told[named].place).map(({ place }) => place);
+    const played = (/** @type {(Place | null)[]} */ others) => {
+      const real = this.#begin(dealt, []), left = new Set(others);
+      const say = (/** @type {Entry} */ entry, /** @type {number} */ at) => { const refused = real.play(entry); return refused && { ...refused, at }; };
+      /** @type {Refused | null} */
+      let refused = null;
+      while (!refused && real.view().phase === 'say') {
+        const { place: who } = /** @type {Entry} */ (real.open().find(({ move }) => move === NO));
+        refused = say({ place: who, move: who === place || left.delete(who) ? PLAY : NO }, named);
+      }
+      refused ??= say({ place, move: told[named].move }, named);
+      for (let at = named + 1; !refused && at < told.length; at++) {
+        if (told[at].move === NO) continue;
+        while (isQuiet(real) && real.view().phase !== phases[at]) real.play(/** @type {Entry} */ (real.open().find(({ move }) => move === NO)));
+        refused = say(told[at], at);
+      }
+      const entries = real.entries();
+      real.free();
+      return { entries, refused };
+    };
+    const first = played(others);
+    return first.refused && others.length ? played([]) : first;
+  }
+
   /** With another card in your own hand, and in its place wherever it was entered.
    * @param {Dealt} dealt @param {Entry[]} told @param {number} was @param {number} right */
   #withOwn(dealt, told, was, right) {
@@ -243,13 +285,13 @@ export class RealTable {
     this.#set({ ...FIRST, deal: deal + 1, dealer: /** @type {Place} */ (((dealer ?? 0) + 1) % 4) }, news);
   }
 
-  /** Back to the deal before this one, with its bill off the evening again; and of one that was thrown in, to the question who plays.
+  /** Back to the deal before this one, with its bill off the evening again, unless somebody has taken it off there already: either way it can be written anew. And of one that was thrown in, to the question who plays.
    * @param {Dealt} last */
   #comeBack(last) {
     const way = this.#follow(last), told = this.#told(way), isThrown = way?.view.phase === 'over' && !told, isTakenBack = last.isWritten && told !== null && this.#parts.evening.drop(told);
     this.#leave(way);
     this.#last = null;
-    this.#set({ ...last, answers: isThrown ? last.answers.slice(0, -1) : last.answers, isWritten: last.isWritten && !isTakenBack }, isTakenBack ? { what: 'back' } : null);
+    this.#set({ ...last, answers: isThrown ? last.answers.slice(0, -1) : last.answers, isWritten: false }, isTakenBack ? { what: 'back' } : null);
   }
 
   // ---- What comes of it.
@@ -312,8 +354,8 @@ export class RealTable {
 
   /** @returns {RealState} */
   #picture() {
-    const { deal, dealer, hand, answers, isWritten } = this.#dealt, way = this.#way, at = this.#count * PLACES.length;
-    const rest = { at, deal, dealer, hand, isWritten, canGoBack: answers.length + hand.length > 0 || this.#last !== null, change: null, news: null, isKept: this.#isKept, newer: this.#newer };
+    const { deal, dealer, hand, answers } = this.#dealt, way = this.#way, at = this.#count * PLACES.length;
+    const rest = { at, deal, dealer, hand, canGoBack: answers.length + hand.length > 0 || this.#last !== null, change: null, news: null, isKept: this.#isKept, newer: this.#newer };
     if (!way) return { stage: 'hand', ...rest, ...NOTHING };
     const { real, view, entries, open, asides, mine } = way, plays = asides.get('plays') ?? [], told = answers.flat();
     const all = { tricks: tricksOf(entries, told.length, view), ...wordsOf(told) };
@@ -408,10 +450,13 @@ function viewOf(real) {
  * @param {Real} real @param {number} at @param {number} deal @returns {import('./types.ts').State} */
 const stateOf = (real, at, deal) => ({ stage: 'play', view: real.view(), choices: real.choices(), bill: null, deal, totals: [0, 0, 0, 0], window: null, stands: false, anew: false, at });
 
-/** Where the game was named, and what came of the questions for Kontra and Re that were asked until the second card: who has said it, or the last one to which nobody did.
- * @param {Entry[]} told @returns {Pick<RealState, 'game' | 'kontra' | 're'>} */
+const isNamed = (/** @type {Entry} */ { move }) => move > PLAY && move < KONTRA;
+
+/** Who has said that he plays and named the game, and where; and what came of the questions for Kontra and Re that were asked until the second card: who has said it, or the last one to which nobody did.
+ * @param {Entry[]} told @returns {Pick<RealState, 'plays' | 'game' | 'kontra' | 're'>} */
 function wordsOf(told) {
-  const named = told.findIndex(({ move }) => move > PLAY && move < KONTRA), /** @type {Pick<RealState, 'game' | 'kontra' | 're'>} */ words = { game: named < 0 ? null : named, kontra: null, re: null };
+  const named = told.findIndex(isNamed), /** @type {Pick<RealState, 'plays' | 'game' | 'kontra' | 're'>} */ words = { plays: null, game: named < 0 ? null : named, kontra: null, re: null };
+  if (named >= 0) words.plays = { at: told.findLastIndex(({ place, move }, at) => at < named && move === PLAY && place === told[named].place), place: told[named].place };
   for (let at = named + 1, cards = 0; named >= 0 && at < told.length && cards < 2; at++) {
     const { place, move } = told[at], word = words.kontra && words.kontra.place !== null ? 're' : 'kontra';
     if (isCard(move)) cards += 1;

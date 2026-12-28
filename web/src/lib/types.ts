@@ -397,23 +397,23 @@ export interface RealAsks { what: 'plays' | 'game' | 'card'; place: Place | null
 export interface RealMine { about: 'plays' | 'game' | 'card' | Aside; state: State }
 /** A card that lies or lay on the table, and the number of its entry: null where nobody has told it, since no other can have been. */
 export interface RealCard { card: number; at: number | null }
-/** The answer to the question who says Kontra, or Re: the number of its entry, and who it was, null for nobody. */
+/** The answer to the question who plays, or who says Kontra, or Re: the number of its entry, and who it was, null for nobody. */
 export interface RealWord { at: number; place: Place | null }
-/** What is being put right: the entry of this number, a card, the game, or who has said Kontra or Re; or one of your own eight cards. `was` is its move, and `open` what can
+/** What is being put right: the entry of this number, a card, the game, who plays, or who has said Kontra or Re; or one of your own eight cards. `was` is its move, and `open` what can
  * take its place. */
-export interface RealChange { at: number | null; place: Place | null; was: number; about: 'card' | 'game' | 'kontra' | 're'; open: Entry[] }
-/** What the line says for a moment: why an entry cannot have been, and in which trick, from 1, if that is an earlier one; that two cards have changed places, or one was put
- * right; that a card is the only one that it can be; that nobody played; that the last bill was taken back; that you have eight cards already. */
-export type RealNews = { what: 'refused'; refused: Refused; trick: number | null } | { what: 'swapped'; cards: [number, number] } | { what: 'changed' | 'only' | 'thrown' | 'back' | 'eight' };
+export interface RealChange { at: number | null; place: Place | null; was: number; about: 'card' | 'game' | 'plays' | 'kontra' | 're'; open: Entry[] }
+/** What the line says for a moment: why an entry cannot have been, in which trick, from 1, if that is an earlier one, and whether it is the one that names the game; that two cards have changed places, or one was put
+ * right; that a card is the only one that it can be; that nobody played; that the last bill was taken back; that you have eight cards already; who deals, if that has changed as it was asked who plays. */
+export type RealNews = { what: 'refused'; refused: Refused; trick: number | null; isNaming?: boolean } | { what: 'deals'; place: Place } | { what: 'swapped'; cards: [number, number] } | { what: 'changed' | 'only' | 'thrown' | 'back' | 'eight' };
 /** What is seen of a game with real cards (real-table.js). `at` is another number whenever something else has been told. In the stage `hand` it is asked who deals and which
- * cards you have, which stand in the order in which they were tapped; `asks` is what is asked after that; and in the end there is the `bill`, of which `isWritten` says whether
- * the evening has it. `view` is the deal as it stands if what is taken to have been said has been. `tricks` are all of it, the one on the table at the end; and of the words that can
- * be put right `game` is the number of the entry that names it, and `kontra` and `re` who has said them, or that nobody has. `isKept`: whether the browser keeps it; `newer`: whether a
+ * cards you have, which stand in the order in which they were tapped; `asks` is what is asked after that; and in the end there is the `bill`.
+ * `view` is the deal as it stands if what is taken to have been said has been. `tricks` are all of it, the one on the table at the end; and of the words that can
+ * be put right `plays` is who has the game, `game` the number of the entry that names it, and `kontra` and `re` who has said them, or that nobody has. `isKept`: whether the browser keeps it; `newer`: whether a
  * newer version of the page has written there. */
 export interface RealState {
   at: number; stage: 'hand' | 'asks' | 'over'; deal: number; dealer: Place | null; hand: number[];
-  view: View | null; asks: RealAsks | null; mine: RealMine[]; tricks: { cards: (RealCard | null)[]; led: Place; best: Place }[]; game: number | null; kontra: RealWord | null; re: RealWord | null;
-  change: RealChange | null; bill: Bill | null; isWritten: boolean; canGoBack: boolean; news: RealNews | null; isKept: boolean; newer: boolean;
+  view: View | null; asks: RealAsks | null; mine: RealMine[]; tricks: { cards: (RealCard | null)[]; led: Place; best: Place }[]; plays: RealWord | null; game: number | null; kontra: RealWord | null; re: RealWord | null;
+  change: RealChange | null; bill: Bill | null; canGoBack: boolean; news: RealNews | null; isKept: boolean; newer: boolean;
 }
 /** Asks for your tips at a real table (real-tips.js): in place of the settings `isOn` says whether there are any. */
 export declare class RealTips {
@@ -431,7 +431,7 @@ export declare class RealTable {
   readonly wasOpen: boolean;
   /** Somebody has come to this table, or gone. */
   open(isOpen: boolean): void;
-  /** Who deals. */
+  /** Who deals, as long as nobody has said anything. */
   deals(place: Place): void;
   /** A tap on a card: into your hand or out of it; what is asked; or what takes the place of the one that is being put right. */
   tap(card: number): void;
@@ -441,8 +441,9 @@ export declare class RealTable {
   nobody(): void;
   /** Back to the last question that somebody has answered, and before the first of them card by card out of your hand; from an empty hand to the deal before this one. */
   back(): void;
-  /** The entry of this number is to be put right; or one of your own eight cards. Where nobody has told it there is no number, and nothing to be put right. */
-  change(at: number | null): void;
+  /** The entry of this number is to be put right; or one of your own eight cards. Where nobody has told it there is no number, and nothing to be put right, unless it
+   * is `card` of your own hand. */
+  change(at: number | null, card?: number | null): void;
   changeOwn(card: number): void;
   /** The next deal, for which the dealer has moved on; `writes`: the evening gets the bill of this one first. */
   next(writes: boolean): void;

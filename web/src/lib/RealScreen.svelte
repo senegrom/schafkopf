@@ -30,7 +30,7 @@
   // stand under the bill; `isPaid` says that the large network is loaded for the other table as well, `waits` that there is a new version, and `note` why it could not be loaded.
   let { state: now, held, settings, ledger, isPaid = false, waits = false, note = '', on }: {
     state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips'>; ledger: Ledger; isPaid?: boolean; waits?: boolean; note?: string;
-    on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null): void; own(card: number): void; next(writes: boolean): void;
+    on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void;
       lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; update(): void; leave(): void;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> };
   } = $props();
@@ -139,8 +139,8 @@
       <div class="after">
         <Button words={BACK} onpress={on.back} />
         <Button words={CHANGE} opens onpress={() => on.sheet('change')} />
-        {#if now.isWritten}<div class="whole"><Button words={NEXT_DEAL} main onpress={() => on.next(false)} /></div>
-        {:else}<Button words={NEXT_DEAL} small={NOT_WRITTEN} onpress={() => on.next(false)} /><Button words={WRITE} small={AND_ON} main onpress={() => on.next(true)} />{/if}
+        <Button words={NEXT_DEAL} small={NOT_WRITTEN} onpress={() => on.next(false)} />
+        <Button words={WRITE} small={AND_ON} main onpress={() => on.next(true)} />
       </div>
     {/snippet}
   </BillSheet>
@@ -188,7 +188,6 @@
   /* The place of a button that is not there now is as high, and the others stay where they are. */
   footer > div { display: grid; align-self: stretch; align-content: center; }
   .after { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .whole { grid-column: 1 / -1; }
 
   @media (min-width: 360px) { .real { --around: 510px; } }
   @media (max-height: 640px) and (orientation: portrait) { .real { --foot-high: 60px; --button-high: 48px; } }

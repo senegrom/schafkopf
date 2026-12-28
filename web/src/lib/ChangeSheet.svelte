@@ -4,20 +4,20 @@
   import Chip from './Chip.svelte';
   import Sheet from './Sheet.svelte';
   import { onePress } from './press.js';
-  import { CANCEL, NAMES_THERE, playsThere, saidThere, wrongThere, WRONG, YOUR_HAND } from './words.de.js';
+  import { CANCEL, gameThere, NAMES_THERE, playerThere, saidThere, wrongThere, WRONG, YOUR_HAND } from './words.de.js';
 
-  // Everything that was told of this deal and can have been wrong: the cards that you still have; the game, and who has said Kontra and Re, also where nobody has; and every card that lies or lay on
+  // Everything that was told of this deal and can have been wrong: the cards that you still have; who plays, and which game; who has said Kontra and Re, also where nobody has; and every card that lies or lay on
   // the table, the last trick first, as it is the last taps that go wrong. A tap on one of them says that this is the one, and then it is asked what it was. The white ring is on the card that has
   // taken the trick.
-  let { state: now, onchange, onown, onclose }: { state: RealState; onchange: (at: number | null) => void; onown: (card: number) => void; onclose: () => void } = $props();
+  let { state: now, onchange, onown, onclose }: { state: RealState; onchange: (at: number | null, card?: number) => void; onown: (card: number) => void; onclose: () => void } = $props();
 
   const ROUND = [1, 2, 3, 0];
-  let { view, tricks, game, kontra, re } = $derived(now), hand = $derived(view?.hand ?? []), isTrump = $derived((card: number) => view?.trumps.includes(card) ?? false);
+  let { view, tricks, plays, game, kontra, re } = $derived(now), hand = $derived(view?.hand ?? []), isTrump = $derived((card: number) => view?.trumps.includes(card) ?? false);
   let rows = $derived(tricks.map((trick, index) => ({ ...trick, number: index + 1 })).slice().reverse());
 </script>
 
 {#snippet lay(place: number, { card, at }: RealCard, takes: boolean)}
-  <button aria-label={wrongThere(NAMES_THERE[place], card, isTrump(card))} onclick={onePress(() => onchange(at))}><Chip {card} trump={isTrump(card)} {takes} /></button>
+  <button aria-label={wrongThere(NAMES_THERE[place], card, isTrump(card))} onclick={onePress(() => onchange(at, card))}><Chip {card} trump={isTrump(card)} {takes} /></button>
 {/snippet}
 
 <Sheet title={WRONG} lists {onclose}>
@@ -28,9 +28,10 @@
       <div class="own">{#each hand as card (card)}<button aria-label={wrongThere(YOUR_HAND, card, isTrump(card))} onclick={onePress(() => onown(card))}><Chip {card} trump={isTrump(card)} /></button>{/each}</div>
     </section>
   {/if}
-  {#if game !== null && view?.game && view.declarer !== null}
+  {#if plays && plays.place !== null && game !== null && view?.game}
     <div class="said">
-      <Button words={playsThere(view.declarer, view.game)} onpress={() => onchange(game)} />
+      <Button words={playerThere(plays.place)} onpress={() => onchange(plays.at)} />
+      <Button words={gameThere(view.game)} onpress={() => onchange(game)} />
       {#if kontra}<Button words={saidThere('kontra', kontra.place)} onpress={() => onchange(kontra.at)} />{/if}
       {#if re}<Button words={saidThere('re', re.place)} onpress={() => onchange(re.at)} />{/if}
     </div>

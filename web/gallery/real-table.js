@@ -64,13 +64,13 @@ export const THERE = {
   'there-instead-refused': there({ taps: [...START, ...FIRST, ...SECOND, ...THIRD, ...FOURTH, { change: 8 }, c('E7')] }),
   'there-instead-own': there({ taps: [...START, ...FIRST, { own: c('H8') }] }),
   'there-instead-game': there({ taps: [...START, ...FIRST, { change: 4 }] }),
+  'there-instead-plays': there({ taps: [...START, ...FIRST, { change: 'plays' }] }),
   'there-instead-kontra': there({ taps: [...START, ...FIRST, ...SECOND, { change: 'kontra' }] }),
   'there-swapped': there({ taps: [...START, ...FIRST, { change: 8 }, c('HA')] }),
   'there-change': there({ taps: [...START, ...FIRST, ...SECOND, THIRD[0]], held: { sheet: 'change' } }),
   'there-change-late': there({ taps: WHOLE.slice(0, -3), held: { sheet: 'change' } }),
   'there-thrown': there({ taps: [nobody] }),
   'there-bill': there({ taps: WHOLE }),
-  'there-bill-written': there({ taps: [...WHOLE, { next: true }], isWritten: true }),
   'there-bill-sie': there({ hand: cards('HA H10 HK EA E9 GK G7 SA'), taps: [say(RECHTS, SIE)] }),
   'there-said': there({ taps: [...START, FIRST[0], say(ICH, KONTRA)], held: { sheet: 'said' } }),
   'there-more': there({ taps: START, tips: [SAYS_KONTRA], held: { sheet: 'more' } }),
@@ -85,21 +85,18 @@ export const THERE = {
 
 /** What the page would hand to its screen: `engine` is the built one. */
 export function laid(name, { Real, price }) {
-  const { dealer, hand, taps, held, tips, ki: stands, settings, totals, isKept = true, isWritten = false, waits = false, note = '' } = THERE[name];
+  const { dealer, hand, taps, held, tips, ki: stands, settings, totals, isKept = true, waits = false, note = '' } = THERE[name];
   const evening = new RealEvening({ price: told => price(RULES, told), storage: null, onChange: () => {} });
-  // It never drops a bill, so that one which was written stays so on the way back to its deal.
-  const table = new RealTable({ Real, rules: RULES, storage: null, evening: { add: told => evening.add(told), drop: () => false }, now: () => 0, onChange: () => {} });
+  const table = new RealTable({ Real, rules: RULES, storage: null, evening, now: () => 0, onChange: () => {} });
   if (dealer !== null) table.deals(dealer);
   for (const card of hand) table.tap(card);
   for (const tap of taps) {
     if (typeof tap === 'number') table.tap(tap);
     else if (tap === nobody) table.nobody();
-    else if (tap.change !== undefined) table.change(tap.change === 'kontra' ? table.state.kontra.at : tap.change);
+    else if (tap.change !== undefined) table.change(table.state[tap.change]?.at ?? tap.change);
     else if (tap.own !== undefined) table.changeOwn(tap.own);
-    else if (tap.next !== undefined) table.next(tap.next);
     else table.tell(tap);
   }
-  if (isWritten) table.back();
   const state = { ...table.state, isKept };
   return { state, held: { lifted: null, aside: null, sheet: null, more: 0, ki: stands, ...held, tips: tips.map((tip, index) => ({ ...tip, at: state.mine[index].state.at })) }, settings, ledger: { ...evening.state, totals, saved: isKept }, isPaid: false, waits, note };
 }

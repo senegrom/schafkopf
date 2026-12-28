@@ -439,6 +439,10 @@ export const ASIDES = { sie: 'Sie', higher: 'Höheres Spiel', kontra: said({ wor
 export const NOBODY = 'Keiner';
 export const CHANGE = 'Karte ändern';
 export const WRONG = 'Welche stimmt nicht?';
+/** Who plays, and which game, on the two buttons that put it right. @param {number} place */
+export const playerThere = place => `Es spielt: ${SEATS[place]}`;
+/** @param {Game} game */
+export const gameThere = game => `Spiel: ${game.kind === 'ruf' ? sau(game.suit) : gameName(game)}`;
 /** Who has said Kontra or Re, on the button that puts it right: "Kontra: Drüben", "Kontra: Keiner". @param {'kontra' | 're'} word @param {number | null} place */
 export const saidThere = (word, place) => `${ASIDES[word]}: ${place === null ? NOBODY : SEATS[place]}`;
 export const YOUR_HAND = 'Dein Blatt';
@@ -448,21 +452,22 @@ export const NOT_WRITTEN = 'ohne Aufschreiben';
 /** The deal that is being told goes, and the next one comes. */
 export const LEFT_OUT = 'dieses weglassen';
 export const TIPS_THERE = { immer: 'an', aus: TIPS_WHEN.aus };
-/** Why somebody cannot have played this, or named it as long as no game is `named`, in which he has promised that much; and in which trick, if that is an earlier one.
- * @param {import('./types.ts').Refused} refused @param {number | null} trick @param {Pick<import('./types.ts').View, 'game' | 'promised'> | null} view */
-const refusedThere = ({ place, reason, suit }, trick, view) => {
-  const who = NAMES_THERE[place ?? 0], isYou = place === 0, has = verb(place ?? 0, 'has'), isNaming = view !== null && !view.game, closed = (/** @type {import('./types.ts').Why['reason']} */ reason) => why({ reason, suit }, view?.promised ?? 0);
+/** Why somebody cannot have played this, or named it, in which he has promised that much; and in which trick, if that is an earlier one.
+ * @param {Extract<import('./types.ts').RealNews, { what: 'refused' }>} news @param {Pick<import('./types.ts').View, 'game' | 'promised'> | null} view */
+const refusedThere = ({ refused: { place, reason, suit }, trick, isNaming = false }, view) => {
+  const who = NAMES_THERE[place ?? 0], isYou = place === 0, has = verb(place ?? 0, 'has'), isName = isNaming || view !== null && !view.game, closed = (/** @type {import('./types.ts').Why['reason']} */ reason) => why({ reason, suit }, view?.promised ?? 0);
   return `${trick === null ? '' : `${trick}. Stich: `}${{
     turn: 'Dann wäre ein anderer dran', yours: 'Die hast du selbst', theirs: 'Die ist nicht in deinem Blatt', fallen: 'Die ist schon gefallen', never: 'So kann es nicht gewesen sein',
     shown: `${who} ${isYou ? 'hattest' : 'hatte'} ${suit === null ? 'keinen Trumpf' : NONE_OF[suit]}`, kept: `${who} ${has} die ${sau(suit)} nicht`,
-    trump: `${who} ${isYou ? 'musst' : 'muss'} Trumpf zugeben`, suit: `${who} ${isYou ? 'musst' : 'muss'} ${suitName(suit)} zugeben`, own: isNaming ? (isYou ? closed('own') : `${who} hat sie selbst`) : `${who} ${has} die ${sau(suit)} gerufen`,
+    trump: `${who} ${isYou ? 'musst' : 'muss'} Trumpf zugeben`, suit: `${who} ${isYou ? 'musst' : 'muss'} ${suitName(suit)} zugeben`, own: isName ? (isYou ? closed('own') : `${who} hat sie selbst`) : `${who} ${has} die ${sau(suit)} gerufen`,
     missing: isYou ? closed('missing') : `${who} fehlt ${suitName(suit)}`, sought: closed('sought'), stays: closed('stays'), only: closed('only'), less: closed('less'),
   }[reason]}`;
 };
 /** What the line says there for a moment. @param {NonNullable<import('./types.ts').RealNews>} news @param {import('./types.ts').View | null} view */
 export const newsThere = (news, view) => {
   switch (news.what) {
-    case 'refused': return refusedThere(news.refused, news.trick, view);
+    case 'refused': return refusedThere(news, view);
+    case 'deals': return dealsThere(news.place);
     case 'swapped': return `Mit ${cardName(news.cards[1])} getauscht`;
     default: return { changed: 'Geändert', only: 'Dann stimmt eine frühere nicht', thrown: THROWN, back: TAKEN_BACK, eight: 'Du hast schon acht' }[news.what];
   }

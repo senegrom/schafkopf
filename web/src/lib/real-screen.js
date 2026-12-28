@@ -23,7 +23,7 @@ export function showReal(state, held) {
   const isThere = main !== null && tip?.at === main.state.at && tip.advice !== null, all = isThere && tip.advice && !state.change ? flagsOf(main.state, tip.advice, true) : { flags: {}, tip: '' };
   return {
     bar: bar(state), stake: view && view.stake > 1 ? times(view.stake) : '', line: line(state, held), zone,
-    seats: ROUND.map(place => seatOf(place, state)),
+    seats: ROUND.map(place => seatOf(place, state, held.aside !== null)),
     open: openIn(state, zone), chosen: state.stage === 'hand' ? state.hand : null,
     who: zone === 'who' ? answers(state, held) : [], says: zone === 'who' || zone === 'tip' ? saysOf(state, held) : null,
     flags: zone === 'who' ? {} : all.flags, tip: state.mine.map((_, index) => heardOf(state, held, index)).filter(Boolean).join(' '),
@@ -58,7 +58,7 @@ function bar({ deal, dealer, view }) {
 /** @param {RealState} state @param {Held} held */
 function line({ stage, dealer, hand, asks, change, news, view }, { aside, tips, ki }) {
   if (news) return newsThere(news, view);
-  if (change) return change.about === 'card' ? ASKED_THERE.instead(change.was, change.at === null) : change.about === 'game' ? ASKED_THERE.game(change.place ?? 0) : ASKED_THERE.who[change.about];
+  if (change) return change.about === 'plays' ? ASKED_THERE.plays : change.about === 'card' ? ASKED_THERE.instead(change.was, change.at === null) : change.about === 'game' ? ASKED_THERE.game(change.place ?? 0) : ASKED_THERE.who[change.about];
   if (stage === 'hand') return dealer === null ? ASKED_THERE.dealer : ASKED_THERE.hand(8 - hand.length);
   if (!asks) return '';
   if (aside) return ASKED_THERE.who[aside];
@@ -70,14 +70,15 @@ function line({ stage, dealer, hand, asks, change, news, view }, { aside, tips, 
 }
 
 /** Somebody at the table: what he is, and what he has laid into this trick, or as long as nobody has led to it into the last one.
- * @param {Place} place @param {RealState} state @returns {Picture['seats'][number]} */
-function seatOf(place, { stage, dealer, view, asks, change, tricks }) {
+ * @param {Place} place @param {RealState} state @param {boolean} isAside whether it is asked who has said some word @returns {Picture['seats'][number]} */
+function seatOf(place, { stage, dealer, view, asks, change, tricks }, isAside) {
   const trick = tricks.at(-1), card = trick?.cards[place] ?? null, isOld = trick?.cards.every(Boolean) ?? false;
   const role = view?.game ? tagOf(place, view) : place === view?.holder ? tag(place, 'plays') : place === dealer ? tag(place, 'deals') : '';
   return {
     place, name: NAMES_THERE[place], tag: role, won: view?.won[place] ?? 0, next: change ? change.place === place : stage === 'hand' ? dealer === null : asks?.place === place,
     card, isTrump: card !== null && (view?.trumps.includes(card.card) ?? false), led: card !== null && trick?.led === place, takes: card !== null && trick?.best === place, isOld,
-    deals: stage === 'hand' ? place === dealer : null, isChanged: card !== null && change !== null && card.at === change.at,
+    // As long as nobody has said anything it can be put right who deals.
+    deals: stage === 'hand' || asks?.what === 'plays' && !isAside ? place === dealer : null, isChanged: card !== null && change !== null && card.at === change.at && card.card === change.was,
   };
 }
 

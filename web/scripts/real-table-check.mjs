@@ -14,7 +14,7 @@ import { TABLE_KEY } from '../src/lib/real-table.js';
 import { REAL_KEY } from '../src/lib/real.js';
 import { showReal } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
-import { cardName, HELP, LEAVE, LOADS_ONCE, NOT_SAVED, PRICE, REAL_TABLE, saidThere, times, TIPS_THERE, WHOLE, WRONG } from '../src/lib/words.de.js';
+import { cardName, HELP, LEAVE, LOADS_ONCE, NOT_SAVED, playerThere, PRICE, REAL_TABLE, saidThere, times, TIPS_THERE, WHOLE, WRONG } from '../src/lib/words.de.js';
 import { Real } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
@@ -307,6 +307,32 @@ try {
     assert.deepEqual(await putRight(other, async () => { await tap(page, `.places > li:nth-child(${ROUND.indexOf(place) + 1}) button`); table.change(at); }), [2, card]);
     // And the same one from the sheet, which takes one tap more.
     assert.deepEqual(await putRight(card, async () => { await openChange(page); await page.$$eval('dialog[open] table button', (all, name) => { all.find(one => one.getAttribute('aria-label').includes(name)).dataset.meant = 'yes'; }, cardName(other)); await tap(page, '[data-meant]'); table.change(at); }), [3, other]);
+    assert.deepEqual(page.table.kept.dealt, before);
+    // Somebody else plays, with the same game and all cards that lie there; and back again.
+    const { plays } = table.state, putPlayer = async place => {
+      await openChange(page);
+      await press(page, playerThere(table.state.plays.place));
+      table.change(table.state.plays.at);
+      await page.waitForSelector('.who button');
+      await settle();
+      const entry = { place, move: NAME - 1 };
+      await tap(page, whoButton(pictureOf(page), `tell-${place}`));
+      table.tell(entry);
+      assert.deepEqual([table.state.change, table.state.plays?.place], [null, place], JSON.stringify(table.state.news));
+      await until(page, ([key, dealt]) => JSON.stringify(JSON.parse(localStorage.getItem(key)).dealt) === dealt, [TABLE_KEY, JSON.stringify(page.table.kept.dealt)], 8000);
+      await settle();
+    };
+    const instead = [1, 2, 3, 0].find(place => {
+      if (place === plays.place) return false;
+      table.change(table.state.plays.at);
+      table.tell({ place, move: NAME - 1 });
+      const isRight = !table.state.change;
+      if (isRight) { table.change(table.state.plays.at); table.tell({ place: plays.place, move: NAME - 1 }); } else table.back();
+      return isRight && JSON.stringify(page.table.kept.dealt) === JSON.stringify(before);
+    });
+    assert.notEqual(instead, undefined);
+    await putPlayer(instead);
+    await putPlayer(plays.place);
     assert.deepEqual(page.table.kept.dealt, before);
     // A Kontra that was forgotten.
     await openChange(page);

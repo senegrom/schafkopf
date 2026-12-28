@@ -6,9 +6,9 @@
   import { dealsThere, wrongThere } from './words.de.js';
 
   // The four at a real table, in the order in which they play: what each is in this deal, how many tricks he has, and the card that he has laid into this one. As long as nobody has led to
-  // the next one the last trick stays, darker. The gold edge is on whoever is asked for. Before the first word a tap on somebody says that he deals, and later one on his card that it was
+  // the next one the last trick stays, darker. The gold edge is on whoever is asked for. Until somebody has said something a tap on somebody says that he deals, and later one on his card that it was
   // another one.
-  let { seats, ondeals, onchange }: { seats: RealSeat[]; ondeals: (place: Place) => void; onchange: (at: number | null) => void } = $props();
+  let { seats, ondeals, onchange }: { seats: RealSeat[]; ondeals: (place: Place) => void; onchange: (at: number | null, card: number) => void } = $props();
 </script>
 
 {#snippet inside({ name, tag, won, card, isTrump, led, takes }: RealSeat)}
@@ -22,7 +22,7 @@
     {@const { place, name, card, next, isOld, isChanged, deals } = seat}
     <li class:next class:old={isOld} class:changed={isChanged}>
       {#if deals !== null}<button class="seat" aria-label={dealsThere(place)} aria-pressed={deals} onclick={onePress(() => ondeals(place))}>{@render inside(seat)}</button>
-      {:else if card}<button class="seat" aria-label={wrongThere(name, card.card, seat.isTrump)} onclick={onePress(() => onchange(card.at))}>{@render inside(seat)}</button>
+      {:else if card}<button class="seat" aria-label={wrongThere(name, card.card, seat.isTrump)} onclick={onePress(() => onchange(card.at, card.card))}>{@render inside(seat)}</button>
       {:else}<div class="seat">{@render inside(seat)}</div>{/if}
     </li>
   {/each}

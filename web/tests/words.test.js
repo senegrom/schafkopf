@@ -42,8 +42,8 @@ const REAL = [
 const REFUSALS = [...codes('reason'), 'turn', 'yours', 'theirs', 'fallen', 'shown', 'kept', 'never'], PLAYED = { game: GAMES[1], promised: 1 }, NAMING = { game: null, promised: 4 };
 const refused = (reason, { place = 1, suit = 1, trick = null, view = PLAYED } = {}) => words.newsThere({ what: 'refused', refused: { at: 3, place, reason, suit }, trick }, view);
 const THERE = [
-  ...REFUSALS.flatMap(reason => PLACES.flatMap(place => [...SUITS, ...(reason === 'shown' ? [null] : [])].flatMap(suit => [refused(reason, { place, suit }), refused(reason, { place, suit, trick: 8 }), refused(reason, { place, suit, view: NAMING })]))),
-  ...['changed', 'only', 'thrown', 'back', 'eight'].map(what => words.newsThere({ what }, null)), ...PLACES.flatMap(place => [words.ASKED_THERE.game(place), words.dealsThere(place), ...GAMES.map(game => words.playsThere(place, game))]), ...PLACES.slice(1).map(words.ASKED_THERE.card),
+  ...REFUSALS.flatMap(reason => PLACES.flatMap(place => [...SUITS, ...(reason === 'shown' ? [null] : [])].flatMap(suit => [refused(reason, { place, suit }), refused(reason, { place, suit, trick: 8 }), refused(reason, { place, suit, view: NAMING }), words.newsThere({ what: 'refused', refused: { at: 3, place, reason, suit }, trick: null, isNaming: true }, PLAYED)]))),
+  ...['changed', 'only', 'thrown', 'back', 'eight'].map(what => words.newsThere({ what }, null)), ...PLACES.flatMap(place => [words.ASKED_THERE.game(place), words.newsThere({ what: 'deals', place }, null), words.playerThere(place), ...GAMES.map(game => words.playsThere(place, game))]), ...GAMES.slice(0, -1).map(words.gameThere), ...PLACES.slice(1).map(words.ASKED_THERE.card),
   ...Array.from({ length: 32 }, (_, card) => [words.newsThere({ what: 'swapped', cards: [0, card] }, null), words.ASKED_THERE.instead(card, false), words.ASKED_THERE.instead(card, true)]).flat(), ...[8, 1].map(words.ASKED_THERE.hand), words.LOADS_ONCE(55e6), words.wrongThere('Links', 9, true),
 ];
 /** Everything the functions can say. */
