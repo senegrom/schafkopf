@@ -157,8 +157,8 @@ const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing 
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, { advise }, how) {
-  const advice = await advise(seen, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
-  const second = by === 'ki' && other !== undefined && seen.counted([other, first, ...others]) === other ? other : null;
+  const { hands, ...advice } = await advise(seen, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
+  const second = by === 'ki' && other !== undefined && seen.counted([other, first, ...others], hands) === other ? other : null;
   if (move < NO) return { advice, facts: seen.facts(move), second, reason: reasonFor(view, seen.question(), { advice, game: null }) };
   const after = move === PLAY ? seen.ifYes() : null;
   const game = after && await advise({ question: () => after, beforeYes: () => null, counted: ([first]) => first }, how);

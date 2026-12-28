@@ -42,7 +42,7 @@
 
   // Your tips are what the strong opponents would do in your place, whoever yours are. The adviser is shown every picture, and all else that they hang on, and
   // tells of each change.
-  const adviser = new Adviser({ advise: (seen, how) => advise(asked => networks.large.ratings(asked, how), seen), status: () => networks.tips, when: () => settings.tips, onChange: tell });
+  const adviser = new Adviser({ advise: (seen, how) => advise(asked => networks.large.answer(asked, how), seen), status: () => networks.tips, when: () => settings.tips, onChange: tell });
   const look = () => { if (now && session) adviser.look(now, session); };
 
   let picture = $derived(now && show(now, held, settings));
