@@ -31,6 +31,7 @@ const site = await serveSite({ async intercept(name) {
   return lost ? { status: 503 } : undefined;
 } });
 const browser = await launchBrowser(), advise = adviceFrom({ network: await networkInNode('large'), reckoner: reckonerInNode }), strong = strongBy(advise), { signal } = new AbortController();
+const isCounted = evening => { const deal = dealOf(evening); try { return deal.position() !== null; } finally { deal.free(); } };
 const adviceFor = evening => { const deal = dealOf(evening); return advise(deal, { rank: 1, signal }).finally(() => deal.free()); }, strongMove = async evening => (await adviceFor(evening)).move;
 
 // ---- The deals: the hands by seat, from the one who speaks first, your seat, and what has been said and played.
@@ -187,9 +188,11 @@ try {
       await tap(page, ASK);
       await page.waitForSelector('dialog[open]');
       assert.ok((await page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label'))).startsWith(tipFor('')), what);
-      // From the third trick on the worker has counted, and where that has decided, it is told which card the network would have played, and no numbers are.
-      const told = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim())), counted = await page.evaluate(() => window.counted.map(({ card }) => card));
-      assert.deepEqual([by, told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0, counted], what === 'counted' ? ['counted', true, false, [move]] : ['ki', false, what !== 'say' && what !== 'name', []], what);
+      // Where counting has decided, it is told which card the network would have played, and no numbers are.
+      const isDecided = what === 'counted', told = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim()));
+      assert.deepEqual([by === 'counted', told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0], [isDecided, isDecided, !isDecided && what !== 'say' && what !== 'name'], what);
+      // From the third trick on every card comes from the worker that counts, whether it is the network's or not.
+      assert.deepEqual(await page.evaluate(() => window.counted.map(({ card }) => card)), isCounted(before) ? [move] : [], what);
       await atRest(page);
       await page.screenshot({ path: `${pictures}${what}-more-${size.join('x')}.png` });
       await closeSheet(page);
