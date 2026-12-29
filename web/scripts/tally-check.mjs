@@ -17,7 +17,6 @@ import { sitDownAt, tellHand } from '../tests/fixtures/real-game.js';
 import { browser as storageOf } from '../tests/fixtures/storage.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { cardButton, dealOf, isCard, LEFT, middle, NO, record, RIGHT } from './game-page.mjs';
-import { look } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url)), pictures = `${results}tally/`;
@@ -79,6 +78,17 @@ const FIELD = '.tally', OPEN = 'dialog[open]', DONE = `${OPEN} .buttons button:l
 const isOut = sheetOf(OUT), isClosed = page => until(page, () => !document.querySelector('dialog[open]'));
 /** What the fields in sight are called, and what stands at the names. */
 const seen = page => page.evaluate(() => [[...document.querySelectorAll('.tally')].filter(one => one.checkVisibility()).map(one => one.getAttribute('aria-label')), [...document.querySelectorAll('.free')].filter(one => one.checkVisibility()).map(one => one.getAttribute('aria-label'))]);
+/** What of the words in the fields does not fit into them. This is the machine's own font, which is wider than those of the phones; all else of the table is looked over with these in the gallery
+ * (pictures.mjs) and through whole deals (deals.mjs). */
+const cut = page => page.evaluate(() => [...document.querySelectorAll('.tally')].filter(one => one.checkVisibility()).flatMap(field => {
+  const { left, top, right, bottom } = field.getBoundingClientRect(), walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT), found = [];
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    for (const box of range.getClientRects()) if (box.left < left || box.right > right || box.top < top - 3 || box.bottom > bottom + 3) found.push(text.textContent);
+  }
+  return found;
+}));
 /** The same as the engine has it from the record that the page keeps. */
 async function known(page) {
   const evening = await record(page), deal = dealOf(evening);
@@ -118,7 +128,7 @@ try {
       await until(page, wanted => JSON.stringify([...document.querySelectorAll('.free')].filter(one => one.checkVisibility()).map(one => one.getAttribute('aria-label'))) === wanted, JSON.stringify(now.seen[1]), 5000);
       assert.deepEqual(await seen(page), now.seen, `turn ${turns}`);
       await atRest(page);
-      assert.deepEqual(await page.evaluate(look, false), [], `turn ${turns}`);
+      assert.deepEqual(await cut(page), [], `turn ${turns}`);
       await page.screenshot({ path: `${pictures}${name}-${turns}.png` });
       // Lifted, a card says what it does. The only one that may go is lifted by the game, and says so.
       if (Object.keys(now.does).length > 1) {
