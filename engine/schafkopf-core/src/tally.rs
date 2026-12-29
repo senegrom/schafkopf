@@ -174,7 +174,8 @@ impl Known {
     pub fn sau_to_come(&self, led: u32) -> Option<Card> {
         let (game, sau) = (self.game(), self.hidden_sau());
         let still_plays = |seat: usize| game.tricks[game.trick].cards[seat].is_none();
-        let comes = sau & led != 0 && game.declarer != Some(self.seat) && !self.ran_away() && (0..4).all(|seat| !self.partners[seat] || still_plays(seat));
+        let comes =
+            sau & led != 0 && game.declarer != Some(self.seat) && !self.ran_away() && (0..4).all(|seat| !self.partners[seat] || still_plays(seat));
         game.called().filter(|_| comes)
     }
 
@@ -438,7 +439,10 @@ mod tests {
                 }
                 Some(About::Comes) if sau_comes => {
                     let over_her = above(game.called().unwrap());
-                    let with = (1..4 - game.on_table).filter(|step| could(*step, Some(true)) & over_her != 0).map(|step| (seat + step) % 4).collect::<Vec<_>>();
+                    let with = (1..4 - game.on_table)
+                        .filter(|step| could(*step, Some(true)) & over_her != 0)
+                        .map(|step| (seat + step) % 4)
+                        .collect::<Vec<_>>();
                     assert_eq!(who, with, "card {card}, {how}")
                 }
                 Some(About::Comes | About::Misses) => {}
@@ -490,7 +494,13 @@ mod tests {
             });
         }
         assert!(
-            tricks.iter().all(|count| *count > 20) && seen.cards > 500 && seen.sure > 100 && seen.open > 50 && seen.sharper > 20 && seen.comes > 4 && seen.robs > 3,
+            tricks.iter().all(|count| *count > 20)
+                && seen.cards > 500
+                && seen.sure > 100
+                && seen.open > 50
+                && seen.sharper > 20
+                && seen.comes > 4
+                && seen.robs > 3,
             "{tricks:?} by trick, {seen:?}"
         );
     }

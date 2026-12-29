@@ -264,7 +264,7 @@ const canBeAbove = (who, four) => can(who, 'noch drüber', four);
 const stands = ({ about, who, count, over, there }, suit, four) => {
   const above = canBeAbove(who, four);
   return about && {
-    comes: `Die ${sau(suit)} muss kommen.`,
+    comes: `Die ${sau(over === null ? suit : over >> 3)} muss kommen.`,
     safe: 'Kein Gegner kann drüber.',
     higher: count === 1 ? '1 höherer ist noch draußen.' : `${count} höhere sind noch draußen.`,
     ruffed: `${lack(who, suit, four)} mehr.`,
@@ -279,9 +279,9 @@ const stands = ({ about, who, count, over, there }, suit, four) => {
   }[about];
 };
 /** What else it does. `holder` is the place that has the trick, if there is one yet.
- * @param {Facts['does'][number]} one @param {boolean} seeks @param {Facts['who']} who @param {number | null} holder @param {string[]} four */
-const also = ({ what, suit, points }, seeks, who, holder, four) => ({
-  seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${some(points, POINTS)}.`, gives: seeks ? `Gibt ${some(points, POINTS)} mit.` : `Gibt ${four[holder ?? 0]} ${some(points, POINTS)}.`,
+ * @param {Facts['does'][number]} one @param {boolean} comes that the called Sau has to come @param {Facts['who']} who @param {number | null} holder @param {string[]} four */
+const also = ({ what, suit, points }, comes, who, holder, four) => ({
+  seeks: '', draws: 'Zieht Trumpf.', runs: 'Läuft davon.', smears: `Schmiert ${some(points, POINTS)}.`, gives: comes ? `Gibt ${some(points, POINTS)} mit.` : `Gibt ${four[holder ?? 0]} ${some(points, POINTS)}.`,
   adds: who.length ? `${some(points, POINTS)} dazu, ${can(who, 'den Stich noch holen', four)}.` : `${some(points, POINTS)} für ${four[holder ?? 0]}.`,
   lowest: 'Die kleinste, die sicher reicht.', least: `Kostet am wenigsten ${POINTS}.`, frees: `Macht dich in ${suitName(suit)} frei.`,
   fresh: `${suitName(suit)} ${suit === 3 ? 'wurden' : 'wurde'} noch nicht angespielt.`,
@@ -290,7 +290,7 @@ const also = ({ what, suit, points }, seeks, who, holder, four) => ({
  * @param {Facts} facts @param {number} card @param {number | null} holder the place that has the trick before it, if there is one @returns {string[]} */
 export const cardDoes = (facts, card, holder, four = NAMES) => {
   const seeks = facts.does.some(({ what }) => what === 'seeks'), other = facts.does.find(({ what }) => what !== 'seeks' && !(what === 'fresh' && facts.about === 'comes'));
-  return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3, four) ?? '', other ? also(other, seeks, facts.who, holder, four) : ''].filter(Boolean);
+  return [seeks ? `Sucht die ${sau(card >> 3)}, sie muss kommen.` : stands(facts, card >> 3, four) ?? '', other ? also(other, facts.about === 'comes', facts.who, holder, four) : ''].filter(Boolean);
 };
 /** The second choice of the KI, if it is nearly as much for it. @param {string} move */
 export const nearly = move => `Fast genauso gern: ${move}.`;
@@ -383,11 +383,13 @@ export const HAS = { free: 'frei', has: 'hat', may: 'vielleicht' };
 /** What a lifted card does, in the line and after its name, and nothing where there is nothing to be said: "Herz-Ober: Stich sicher". All of it is so by what you can know.
  * @param {number} card @param {Facts} facts */
 export const liftedDoes = (card, { about, who, count, over, does }, four = NAMES) => {
-  const above = who.length === 1 ? `${four[who[0]]} kann drüber` : 'noch nicht sicher', seeks = does.some(({ what }) => what === 'seeks');
+  const one = who.length === 1 ? four[who[0]] : '', above = one ? `${one} kann drüber` : 'noch nicht sicher', seeks = does.some(({ what }) => what === 'seeks');
+  // Behind the name of another suit, or of its Sau, it has to be said which one comes.
+  const comes = over === null || over >> 3 === card >> 3 ? 'die Sau muss kommen' : `die ${sau(over >> 3)} kommt`;
   const stand = about && {
-    comes: seeks ? 'sucht die Sau' : 'die Sau muss kommen', safe: 'Stich sicher', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`,
-    ruffed: who.length === 1 ? `${four[who[0]]} kann stechen` : 'kann gestochen werden', under: `${RANKS[(over ?? 0) & 7]} noch draußen`, top: 'noch nicht sicher', takes: 'Stich sicher', open: above, misses: 'sticht nicht',
-    ours: 'gehört euch', oursOpen: above, robs: 'schon euer Stich',
+    comes: seeks ? 'sucht die Sau' : comes, safe: 'Stich sicher', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`,
+    ruffed: one ? `${one} kann stechen` : 'kann gestochen werden', under: `${RANKS[(over ?? 0) & 7]} noch draußen`, top: one ? `${one} kann stechen` : 'noch nicht sicher', takes: 'Stich sicher', open: above, misses: 'sticht nicht',
+    ours: 'gehört euch', oursOpen: above, robs: who.length ? above : 'schon euer Stich',
   }[about];
   return stand ? `${cardName(card)}: ${stand}` : again(card);
 };
@@ -479,7 +481,7 @@ export const inShort = ({ about, who, count, over, does }, card, holder = null, 
   };
   const says = (/** @type {Facts['does'][number]} */ one) => {
     if (one.what === 'fresh') return 'neue Farbe';
-    const words = one.what === 'adds' && who.length ? `${some(one.points, POINTS)} dazu, ${later}` : also(one, seeks, who, holder, NAMES).slice(0, -1);
+    const words = one.what === 'adds' && who.length ? `${some(one.points, POINTS)} dazu, ${later}` : also(one, about === 'comes', who, holder, NAMES).slice(0, -1);
     return words.charAt(0).toLowerCase() + words.slice(1);
   };
   return [seeks ? 'sucht die Sau' : about ? stand[about] : '', ...others.filter(({ what }, nth) => !nth || what === 'frees').map(says)].filter(Boolean);

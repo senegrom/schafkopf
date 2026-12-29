@@ -115,6 +115,12 @@ async function choose(page, wanted) {
   await press(page, DONE);
   await isClosed(page);
 }
+/** The setting as another window of this page writes it: here only the news of that comes. */
+const elsewhere = (page, tally) => page.evaluate(tally => {
+  const key = 'schafkopf.settings.v1', newValue = JSON.stringify({ ...JSON.parse(localStorage.getItem(key)), tally });
+  localStorage.setItem(key, newValue);
+  window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }));
+}, tally);
 const points = async page => { await atRest(page); return Buffer.from(await page.screenshot({ type: 'png' })); };
 
 try {
@@ -170,7 +176,8 @@ try {
       await openHelp(page);
       await choose(page, false);
       const now = await points(page);
-      assert.deepEqual([await html() === drawn, now.equals(before), (await record(page)).moves, page.wrong], [true, true, moves, []]);
+      assert.equal(await html(), drawn);
+      assert.deepEqual([now.equals(before), (await record(page)).moves, page.wrong], [true, moves, []]);
     }
   });
 
@@ -251,6 +258,17 @@ try {
     }
     const page = await open(after(10), { settings: { tally: true } });
     await isYours(page);
+    // If it is switched off in another window meanwhile, the sheet is closed too, and does not hold the game unseen.
+    await press(page, FIELD);
+    await isOut(page);
+    await elsewhere(page, false);
+    await isClosed(page);
+    await press(page, 'header .menu');
+    await page.waitForSelector(OPEN);
+    await press(page, DONE);
+    await isClosed(page);
+    await elsewhere(page, true);
+    await page.waitForSelector(FIELD);
     await ownPress();
     const tapAfter = ms => page.evaluate(async ms => {
       const press = element => { const { x, y, width, height } = element.getBoundingClientRect(); element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x + width / 2, clientY: y + height / 2 })); };
@@ -365,6 +383,25 @@ try {
       await page.screenshot({ path: `${pictures}there-out-${device.width}.png` });
       await press(page, DONE);
       await isClosed(page);
+      // Where the deal is told on the sheet for the bill, D lays nothing over it.
+      if (device === PHONE) {
+        await press(page, 'footer > div:nth-child(2) button');
+        await page.waitForSelector(OPEN);
+        const title = () => page.$$eval(OPEN, all => all.map(one => one.getAttribute('aria-label'))), before = await title();
+        await page.keyboard.press('d');
+        await wait(300);
+        assert.deepEqual(await title(), before);
+        await page.keyboard.press('Escape');
+        await isClosed(page);
+        // Switched off in another window the sheet goes with what it shows, and the table goes on.
+        await page.keyboard.press('d');
+        await isOut(page);
+        await elsewhere(page, false);
+        await isClosed(page);
+        await elsewhere(page, true);
+        await page.waitForSelector(`.zone ${FIELD}`);
+        assert.equal(await count(page, OPEN), 0);
+      }
       // Off again there is neither a field nor the button.
       await press(page, 'header .menu');
       await page.waitForSelector(`${OPEN} label input`);

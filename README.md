@@ -52,7 +52,7 @@ in the page:
 
 Neither of them counts, so in the page the engine does: it draws deals that fit what the player knows, plays each to its end with all hands open, and takes
 another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
-(`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the third trick,
+(`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the second trick,
 and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance:
 one and a half times its own error over these deals. Held against 1,200 deals each, 2 of 248 cards that so took the place of the network's own were worse than
 it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing else ever takes the place of what the large one rates highest
@@ -65,17 +65,21 @@ it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing 
 | from the fourth trick on, over 64 deals | over 16 | 0.37 | 0.05 |
 | from the third trick on, over 64 deals | from the fourth over 64 | 0.43 | 0.05 |
 | both of these together | from the fourth over 16 | 0.76 | 0.06 |
+| from the second trick on, over 64 deals | from the third over 64 | 0.14 | 0.02 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
 | the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
-next to nothing.
+next to nothing. The sixth is from 36,327 deals of the same kind, with that rule on both sides.
 
-Most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone, but there one in some thousands takes more than a
-second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents think within the pause that they make
-anyway. The effort is a number of deals, and of positions for the one card in a hundred of the third trick that would take too long, but never a time: the
-same position has the same answer on every device. Where the worker does not come, the engine on the page counts from the fourth trick on, over 16 deals, and
-over 64 where another card leads in these.
+From the third trick on most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone. One of the second takes three
+times as long, a few hundredths of a second and a quarter of one, and on such a phone the slowest of either trick take more than a second. So the engine that
+counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents mostly think within the pause that they make anyway. The effort is a
+number of deals, and of positions for whatever would take too long, but never a time: the same position has the same answer on every device. One card in a
+hundred of the third trick comes to that end and is counted over fewer deals, and three in ten of the second. It is the same end for both, so nobody waits
+longer for a card of the second trick than for the slowest of the third. By what the cards are worth over a thousand other deals each, four fifths of what
+counting the second trick would bring without any end are left with it. Where the worker does not come, the engine on the page counts from the fourth trick on,
+over 16 deals, and over 64 where another card leads in these.
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
 give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
@@ -115,7 +119,7 @@ app. Without `--held` and `--thin` neither of these two is done.
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
-A tip is the move that the large network rates highest, whoever your opponents are, and from the third trick on what counting makes of it. The strong ones move
+A tip is the move that the large network rates highest, whoever your opponents are, and from the second trick on what counting makes of it. The strong ones move
 by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip or holds it back. It is made of
 what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays, with a hand on which the
 network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand. And whoever is asked for a Kontra or a Re once
@@ -147,7 +151,7 @@ from playing against itself alone, and has found most of them by itself, so that
 
 "Mitzählen", under "Hilfe", does what a good player does in his head: in the lower corners of the table stand the trumps that the others still have, each at its place, the Augen of both
 sides and what they lack, how many cards of each plain suit are out, with Sau, Zehn and König, and who can have the called Sau; at a name what somebody has none of any more; and in the line
-what a lifted card does, and for a moment what has just become certain. "Noch draußen", one press on a field or D, has every card that is out, with who has it where that is
+what a lifted card does, and for a moment what has just become certain, but never in place of who takes a full trick, and once it is one's turn for two seconds at most. "Noch draußen", one press on a field or D, has every card that is out, with who has it where that is
 certain, and who can have what. It is off until it is chosen, and nobody plays a millisecond later for it. At the real table it is the same sheet, and on one's own turn the same fields where no tip is.
 
 All of that is certain, and nothing in it is how one usually plays. It follows from the rules, from one's own cards and from what everybody has said and played, down to who must have
@@ -156,27 +160,41 @@ every one of them is certain, and there is no other way to be. The tests go thro
 all have in common is told. In the page every word of it is held to all four hands as they lie, and to others that would fit (`web/tests/counting.test.js`).
 
 "Die KI schätzt" stands apart from that: who the large network thinks has which card. It says so with every answer, for its own use as it counts cards out. It is asked by what one knows oneself, on
-one's own turn alone, where it is on the device, and what it says is fitted to what is certain (`web/src/lib/reading.js`). Whether it can be believed was measured first, in 1,800 whole deals
+one's own turn alone, where it is on the device, and what it says is fitted to what is certain (`web/src/lib/reading.js`). Whether it can be believed was measured first, in 2,400 whole deals
 (`web/scripts/measure-reading.mjs`). Of all cards that it gives somebody with so much in a hundred, so many are with him:
 
 | it says | against `stark` | against `mittel` | against `einfach` |
 |---|---|---|---|
 | 45 to 60 %, on average 51 | 51 | 48 | 45 |
-| 60 to 80 %, on average 68 | 69 | 62 | 55 |
-| 80 to 95 %, on average 87 | 87 | 77 | 73 |
+| 60 to 80 %, on average 68 | 69 | 62 | 57 |
+| 80 to 95 %, on average 87 | 87 | 77 | 70 |
 
-It has learned from players like itself, and knows those well. How the cards of the others lie it takes for clearer than it is. So what it says of them is held back by as much as half of these
-deals have shown, and in the other half, from which these numbers are, it keeps what it says then:
+It has learned from players like itself, and knows those well. How the cards of the others lie it takes for clearer than it is. So what it says of them is held back by as much as 900 of these
+deals have shown, and in all the others, from which these numbers are, it keeps what it says then:
 
 | it says | against `stark` | against `mittel` | against `einfach` |
 |---|---|---|---|
-| 45 to 60 %, on average 51 | 51 | 51 | 50 |
-| 60 to 80 %, on average 68 | 69 | 68 | 67 |
-| 80 to 95 %, on average 87 | 87 | 84 | 87 |
+| 45 to 60 %, on average 51 | 51 | 51 | 51 |
+| 60 to 80 %, on average 68 | 69 | 68 | 68 |
+| 80 to 95 %, on average 87 | 87 | 84 | 89 |
 
 These are right to 0.4, 0.7 and 0.8 against the strong ones, and to twice that against the others. Is it better than what is certain alone, by which a card is as likely with each who can have it? In nats
-a card, less being better, that is 1.03 by what is certain and 0.90 by the network against the strong ones, 1.03 and 0.94 against `mittel`, 1.04 and 0.99 against `einfach`, and in every trick it is ahead. With
-real cards nobody has measured it: there it is held back the most, and the sheet says that it is a rough guess.
+a card, less being better, that is 1.03 by what is certain and 0.90 by the network against the strong ones, 1.03 and 0.94 against `mittel`, 1.04 and 0.99 against `einfach`, and in every trick it is ahead.
+
+It can be right on the whole and wrong of one sort of card, and so it was: where the opponents of `einfach` have their Ober it is wrong more often than right. Held back like all the rest, of
+what it gave 60 to 80 % only 44 in a hundred were so, and of what it gave more than that 21. So against them it says nothing of the Ober but what is certain, and of the Zehner half as much as of the others. By sorts of cards, of a hundred
+that are shown with 60 to 80 %, on average 68, and with 80 % or more, on average 91, so many are so:
+
+| | against `stark` | against `mittel` | against `einfach` |
+|---|---|---|---|
+| Ober | 71, 94 | 71, 88 | 56, hardly ever shown |
+| Unter | 67, 91 | 64, 80 | 71, 87 |
+| Sauen | 72, 93 | 61, 91 | 66, 93 |
+| Zehner | 68, 89 | 67, 88 | 65, 93 |
+| Könige | 68, 91 | 72, 95 | 69, 89 |
+
+Against the strong ones these are right to about 2, against the others to 2 to 5, and to 8 for the 50 Ober that were shown with 60 to 80 %, for which the hands themselves leave little else. With real cards nobody has
+measured it: there it is held back the most, as against `einfach`, the Ober too, and the sheet says that it is a rough guess.
 
 ## Looking back
 
@@ -186,7 +204,7 @@ and by which rule of thumb, if there is one; and with how many Augen the deal wo
 who might have gone over it, that he was still to come.
 
 What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents
-were it asks the large network. So it is the move that this one rates highest, and from the third trick on what counting makes of it. No rule of thumb has a part in
+were it asks the large network. So it is the move that this one rates highest, and from the second trick on what counting makes of it. No rule of thumb has a part in
 that here either: one stands there only as behind a tip, for what the network itself has done by it, and never about what the player did. A mark for something quite
 else is no reproach: that the network was sure does not say that it was right. A card that is worth the same as its own, with nobody else's between them, counts as
 that one. Of a game that somebody names with a hand on which it would have passed it says nothing, as there is no tip, and it is no measure for a Tout, which it hardly

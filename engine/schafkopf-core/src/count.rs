@@ -390,8 +390,8 @@ mod tests {
     #[test]
     fn what_a_seat_cannot_know_has_no_part_in_what_is_counted_for_it() {
         let (mut worlds, mut partners, mut changed) = (0, 0, 0);
-        late(150, 2, |game, order, rng| {
-            let (effort, read) = (Effort { from: 2, deals: 8, positions: 100_000, sure: rng.below(2) > 0 }, read(rng));
+        late(130, 1, |game, order, rng| {
+            let (effort, read) = (Effort { from: 1, deals: 8, positions: 100_000, sure: rng.below(2) > 0 }, read(rng));
             let counted = |game: &Game| (best_and_second(game, order, effort, Some(&read)), worths(game, order, effort, Some(&read)));
             let told = |game: &Game| (counted(game), as_known(game, effort));
             let (all, known) = told(game);

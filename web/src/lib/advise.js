@@ -11,7 +11,7 @@ import { isNear, shares } from './shares.js';
 const NO = 32, PLAY = 33, HARDLY = .01;
 
 /** What is made here of a network's numbers, by a number that goes up with every change of it: in this file, or in how the engine counts (count.rs, deal.rs). */
-const WAY = 1;
+const WAY = 2;
 /** The name under which the answers of the KI are kept for whoever looks back at a deal (review.js): of the network, and of what is made of its numbers. Else a review would go
  * on showing what an earlier version has said. @param {{ sha256: string }} file the network's in network/files.js */
 export const kiName = ({ sha256 }) => `${sha256.slice(0, 12)} ${WAY}`;
@@ -24,7 +24,7 @@ export async function ranked(answer, asked) {
   return { all: shares(ratings, mask), hands };
 }
 
-/** The large network's own first choice. One thing alone can put another move in its place, from the third trick on: the engine counts out what each of the open
+/** The large network's own first choice. One thing alone can put another move in its place, from the second trick on: the engine counts out what each of the open
  * cards is paid over many deals that fit what its player knows, the likelier ones by what the network says of the other hands. It does so in a worker of its own.
  * Where that one does not come, the engine on the page counts out the last tricks, over fewer deals, as it can do that in a moment (`Deal.counted`).
  *
