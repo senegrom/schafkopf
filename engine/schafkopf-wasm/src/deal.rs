@@ -7,6 +7,7 @@ use std::fmt::Debug;
 use schafkopf_core::count::{self, Effort};
 use schafkopf_core::facts::Does;
 use schafkopf_core::observe::{observe, CARDS, PLANES};
+use schafkopf_core::tally::{self, Known};
 use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
@@ -273,6 +274,34 @@ pub struct Strength {
     free: Vec<u8>,
 }
 
+/// What one can keep count of, by place.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct Tally {
+    out: Vec<Card>,
+    sorts: Vec<Sort>,
+    may: [Vec<Card>; 4],
+    left: [u32; 4],
+    free: [Vec<Option<u8>>; 4],
+    taken: Option<[u32; 4]>,
+    sides: Option<[Side; 2]>,
+    sau: Option<Vec<usize>>,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct Sort {
+    suit: Option<u8>,
+    out: Vec<Card>,
+    has: [String; 4],
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize)]
+pub struct Side {
+    places: Vec<usize>,
+    points: u32,
+    lacks: u32,
+    won: bool,
+}
+
 pub struct Deal {
     pub(super) game: Game,
     pub(super) seat: usize,
@@ -480,13 +509,41 @@ impl Deal {
         Ok(Strength { trumps, ober, unter, saus, free })
     }
 
-    /// What a card does that the person may play now, or may pick while Kontra is asked for; none for any other.
-    pub fn facts(&self, card: usize) -> Option<Facts> {
+    /// What the person can keep count of, from the first card on, but not while something is asked; and in the end what was certain by then.
+    pub fn tally(&self) -> Option<Tally> {
+        let tally::Tally { out, sorts, may, left, free, taken, sides, sau } = self.known()?.tally();
+        let sorted = |set: u32| in_order(set, self.order());
+        let places = |seats: Vec<usize>| (0..4).filter(|place| seats.contains(&((self.seat + place) % 4))).collect::<Vec<_>>();
+        let mut free = free;
+        free.rotate_left(self.seat);
+        let sort = |tally::Sort { suit, out, has }| Sort { suit, out: sorted(out), has: self.by_place(has).map(code) };
+        let side = |tally::Side { seats, points, lacks, won }| Side { places: places(seats), points, lacks, won };
+        Some(Tally {
+            out: sorted(out),
+            sorts: sorts.into_iter().map(sort).collect(),
+            may: self.by_place(may).map(sorted),
+            left: self.by_place(left),
+            free,
+            taken: taken.map(|taken| self.by_place(taken)),
+            sides: sides.map(|sides| sides.map(side)),
+            sau: sau.map(places),
+        })
+    }
+
+    fn known(&self) -> Option<Known> {
+        Known::of(&self.game, self.seat, &self.moves)
+    }
+
+    /// What a card does that the person may play now, or may pick while Kontra is asked for; none for any other. `counts`: by all that can be concluded, as in
+    /// `tally`, wherever there is one.
+    pub fn facts(&self, card: usize, counts: bool) -> Option<Facts> {
         if !self.is_asked() || card >= PASS {
             return None;
         }
-        let facts::Facts { about, who, count, over, ours, there, does } =
-            facts::of_card(self.after_no().as_ref().unwrap_or(&self.game), card as Card)?;
+        let facts::Facts { about, who, count, over, ours, there, does } = match if counts { self.known() } else { None } {
+            Some(known) => facts::of_card_known(&self.game, card as Card, &known)?,
+            None => facts::of_card(self.after_no().as_ref().unwrap_or(&self.game), card as Card)?,
+        };
         let who = who.into_iter().map(|seat| self.place(seat)).collect();
         Some(Facts { about: about.map(code), who, count, over, ours, there, does: does.into_iter().map(Deed::from).collect() })
     }
@@ -745,7 +802,11 @@ pub(super) mod tests {
                 let Some(world) = another_world(deal, rng) else { continue };
                 assert_eq!(world.view(), deal.view(), "seat {} after {:?}", deal.seat, deal.moves);
                 assert_eq!((world.choices(), world.turn(), world.bill()), (deal.choices(), deal.turn(), deal.bill()));
-                assert!((0..ACTIONS).all(|action| (world.why(action), world.facts(action)) == (deal.why(action), deal.facts(action))));
+                assert!((0..ACTIONS).all(|action| (world.why(action), world.facts(action, false)) == (deal.why(action), deal.facts(action, false))));
+                assert_eq!(world.tally(), deal.tally(), "seat {} after {:?}", deal.seat, deal.moves);
+                if deal.is_asked() && deal.moves.len() % 4 == 0 {
+                    assert!((0..PASS).all(|card| world.facts(card, true) == deal.facts(card, true)), "seat {} after {:?}", deal.seat, deal.moves);
+                }
                 assert!((0..NAMES).all(|name| (world.sorted(name), world.strength(name)) == (deal.sorted(name), deal.strength(name))));
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
@@ -845,7 +906,7 @@ pub(super) mod tests {
             for deal in deals {
                 let choices = deal.choices();
                 for card in 0..ACTIONS {
-                    let facts = deal.facts(card);
+                    let facts = deal.facts(card, false);
                     assert_eq!(facts.is_some(), card < PASS && choices.contains(&card), "{card} at seat {} after {:?}", deal.seat, deal.moves);
                     let Some(Facts { about, who, does, .. }) = facts else { continue };
                     // Nobody is told of himself, and the others come in the order in which they play.
@@ -869,7 +930,7 @@ pub(super) mod tests {
             [vec![PLAY, PASS, PASS, PASS, RUF_GRAS, PASS, PASS, PASS, PASS], cards("GO"), vec![PASS, PASS, PASS, KONTRA], vec![PASS; 4]].concat();
         let moves = [before, cards("H7 HA EO G10 G8 GA G9 HK S10")].concat();
         let deal = Deal::restore(Rules::default(), 3, &table(hands), &moves).unwrap();
-        let facts = |name: &str| deal.facts(cards(name)[0]);
+        let facts = |name: &str| deal.facts(cards(name)[0], false);
         let expected = Facts { about: Some("open".into()), who: vec![1], count: 0, over: None, ours: Some(false), there: 16, does: vec![] };
         assert_eq!(facts("GU"), Some(expected));
         let least = Deed { what: "least", suit: None, points: 0 };
@@ -877,10 +938,37 @@ pub(super) mod tests {
             facts("H8"),
             Some(Facts { about: Some("misses".into()), who: vec![], count: 0, over: None, ours: Some(false), there: 14, does: vec![least] })
         );
-        assert_eq!((facts("S9"), facts("EO"), deal.facts(PASS), deal.facts(usize::MAX)), (None, None, None, None), "closed, played, and no cards");
+        assert_eq!(
+            (facts("S9"), facts("EO"), deal.facts(PASS, true), deal.facts(usize::MAX, false)),
+            (None, None, None, None),
+            "closed, played, and no cards"
+        );
         let expected = Strength { trumps: 5, ober: 1, unter: 2, saus: 0, free: vec![EICHEL, GRAS] };
         assert_eq!(deal.strength(RUF_GRAS - NAME), Ok(expected), "what is left of the hand");
         assert!(deal.strength(NAMES).is_err());
+
+        // The same position counted: four trumps are out, and seat 2, the last by place, has none.
+        let Tally { out, sorts, may, left, free, taken, sides, sau } = deal.tally().unwrap();
+        assert_eq!(names(&out), "SO EU HU H9 EA E10 EK E9 E8 E7 GK G7 SA SK S8 S7");
+        let told = |Sort { suit, out, has }: &Sort| (*suit, names(out), has.join(" "));
+        let expected = [
+            (None, "SO EU HU H9", "has may may free"),
+            (Some(EICHEL), "EA E10 EK E9 E8 E7", "free may may may"),
+            (Some(GRAS), "GK G7", "free may may may"),
+            (Some(SCHELLEN), "SA SK S8 S7", "has may may may"),
+        ];
+        assert_eq!(sorts.iter().map(told).collect::<Vec<_>>(), expected.map(|(suit, out, has)| (suit, out.into(), has.into())));
+        assert_eq!(
+            may.each_ref().map(|cards| names(cards)),
+            ["HO GU SU H10 H8 S9", &names(&out), &names(&out), "EA E10 EK E9 E8 E7 GK G7 SA SK S8 S7"]
+        );
+        assert_eq!((left, free, taken, sau), ([6, 6, 5, 5], [vec![], vec![], vec![], vec![None]], Some([17, 0, 21, 0]), None));
+        let side = |places: [usize; 2], points, lacks| Side { places: places.to_vec(), points, lacks, won: false };
+        assert_eq!(sides, Some([side([0, 3], 17, 43), side([1, 2], 21, 40)]));
+        // While a Kontra is asked for there is nothing to keep count of, nor before a card lies.
+        for moves in [&moves[..9], &moves[..10], &moves[..5]] {
+            assert_eq!(Deal::restore(Rules::default(), 3, &table(hands), moves).unwrap().tally(), None);
+        }
     }
 
     #[test]
@@ -1116,7 +1204,7 @@ pub(super) mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.before_lead(), deal.facts(5)), (None, false, None, None, None));
+        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.before_lead(), deal.facts(5, false)), (None, false, None, None, None));
         assert_eq!(deal.position(), None);
         assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
         let counted = |order: &[usize]| deal.counted(order, None);

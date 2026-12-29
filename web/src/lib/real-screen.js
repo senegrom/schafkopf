@@ -1,9 +1,10 @@
 /** What is drawn of a game with real cards: one pure function from what has been told (real-table.js), the tips, and what the page itself knows, to the words and signs on the screen;
  * and where each card has its place among those that one taps on. */
+import { fieldsOf } from './counting.js';
 import { canEndEarly } from './real-table.js';
 import { flagsOf, moreOf, tagOf } from './screen.js';
 import {
-  ASIDES, ASKED_THERE, BACK, CHANGE, dealing, EARLY, LINE, MORE, NAMES_THERE, newsThere, NOBODY, noTip, percent, percentSpoken, playsThere, REAL_TABLE, SEATS, tag, times, TIP, TIP_ASKED, tipPercent, tipSpoken, wants,
+  ASIDES, ASKED_THERE, BACK, CHANGE, dealing, EARLY, LINE, MORE, NAMES_THERE, newsThere, NOBODY, noTip, OUT, percent, percentSpoken, playsThere, REAL_TABLE, SEATS, tag, times, TIP, TIP_ASKED, tipPercent, tipSpoken, wants,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').RealState} RealState
@@ -21,16 +22,23 @@ const isCard = (/** @type {number} */ move) => move < NO;
 /** @param {RealState} state @param {Held} held @returns {Picture} */
 export function showReal(state, held) {
   const { asks, view } = state, zone = zoneOf(state, held), tip = held.tips[0] ?? null, main = asks && state.mine[0]?.about === asks.what ? state.mine[0] : null;
+  const says = zone === 'who' || zone === 'tip' ? saysOf(state, held) : null;
   const isThere = main !== null && tip?.at === main.state.at && tip.advice !== null, all = isThere && tip.advice && !state.change ? flagsOf(main.state, tip.advice, true) : { flags: {}, tip: '' };
   return {
     bar: bar(state), stake: view && view.stake > 1 ? times(view.stake) : '', line: line(state, held), zone,
     seats: ROUND.map(place => seatOf(place, state, held.aside !== null)),
     open: openIn(state, zone), chosen: state.stage === 'hand' ? state.hand : null,
-    who: zone === 'who' ? answers(state, held) : [], says: zone === 'who' || zone === 'tip' ? saysOf(state, held) : null,
+    who: zone === 'who' ? answers(state, held) : [], says,
+    // On your own turn nothing is told, and without tips that room is free.
+    fields: zone === 'tip' && !says && held.tally && view ? fieldsOf(held.tally, view, NAMES_THERE) : null,
     flags: zone === 'who' ? {} : all.flags, tip: state.mine.map((_, index) => heardOf(state, held, index)).filter(Boolean).join(' '),
     foot: foot(state, held, zone),
   };
 }
+
+/** Whether there is anything to look at in "Noch draußen": while something is asked, and not at the bill nor while the deal is told on the sheet for it.
+ * @param {Pick<RealState, 'stage' | 'isEarly'>} state @param {Pick<Held, 'tally'>} held */
+export const canCount = ({ stage, isEarly }, { tally }) => tally !== null && stage === 'asks' && !isEarly;
 
 /** What lies between what is asked and your hand: the cards to tap on, the games, who it was, or on your own turn what the KI would do.
  * @param {RealState} state @param {Held} held @returns {Picture['zone']} */
@@ -141,7 +149,7 @@ function answers(state, held) {
 }
 
 /** Four places, each for one thing alone: the way back, what can be told beside the question, which once the words are said is that the deal is over, what stands behind the tip where it is not in
- * sight, and the way to put a card right.
+ * sight, or once cards lie all that is still out, if you keep count of it, and the way to put a card right.
  * @param {RealState} state @param {Held} held @param {Picture['zone']} zone @returns {(Button | null)[]} */
 function foot(state, held, zone) {
   const { asks, change, canGoBack, stage } = state, back = { id: 'back', words: BACK, entry: null, flag: null, faint: !canGoBack && !change && !held.aside };
@@ -151,7 +159,8 @@ function foot(state, held, zone) {
     return { id: `aside-${word}`, words: ASIDES[word], entry: open.length === 1 ? open[0] : null, flag: own ? flagOn(state, held, index, own.move) : null };
   });
   const early = canEndEarly(state) ? { id: 'early', words: EARLY, entry: null, flag: null } : null;
-  return [back, asides[0] ?? early, asides[1] ?? more(state, held, zone), stage === 'asks' ? { id: 'change', words: CHANGE, entry: null, flag: null } : null];
+  const out = canCount(state, held) ? { id: 'out', words: OUT, entry: null, flag: null } : null;
+  return [back, asides[0] ?? early, asides[1] ?? more(state, held, zone) ?? out, stage === 'asks' ? { id: 'change', words: CHANGE, entry: null, flag: null } : null];
 }
 
 /** What stands behind a tip that is not told at length on the screen, for want of room; and the button that asks once more for one that came too late.

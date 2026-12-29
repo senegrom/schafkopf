@@ -13,7 +13,7 @@ const HAND = cards('EO HO GU SU H10 H8 G10 S9');
 const lay = names => cards(names);
 
 const START = [say(LINKS, YES), game(LINKS, 1)], FIRST = lay('GO H7 HA EO'), SECOND = lay('G10 G8 GA G9'), THIRD = lay('HK S10 HO H9'), FOURTH = lay('S9 HU SK S8'), LATER = lay('EU EA E9 H8 SO G7 EK SU');
-const ON = { realTips: true }, OFF = { realTips: false }, READY = { state: 'ready', part: 1 }, LOADING = { state: 'loading', part: .41 };
+const ON = { realTips: true, tally: false }, OFF = { realTips: false, tally: false }, COUNT = { realTips: true, tally: true }, COUNT_ALONE = { realTips: false, tally: true }, READY = { state: 'ready', part: 1 }, LOADING = { state: 'loading', part: .41 };
 const SIX = { trumps: 6, ober: 2, unter: 2, saus: 0, free: [0] };
 
 /** `taps` is all that is told, `held` what the screen knows beside it, and `tips` what the KI says to each of your decisions. */
@@ -88,6 +88,13 @@ export const THERE = {
   'there-menu': there({ taps: START, held: { sheet: 'menu' } }),
   'there-menu-early': there({ taps: [...START, ...FIRST], held: { sheet: 'menu' } }),
   'there-menu-off': there({ taps: START, held: { sheet: 'menu' }, settings: OFF }),
+  'there-menu-tally': there({ taps: START, held: { sheet: 'menu' }, settings: COUNT }),
+  'there-tally': there({ taps: [...START, ...FIRST, ...SECOND, ...THIRD.slice(0, 2)], settings: COUNT_ALONE }),
+  'there-tally-tips': there({ taps: [...START, ...FIRST, ...SECOND, ...THIRD.slice(0, 2)], tips: [UNTER], settings: COUNT }),
+  'there-tally-card': there({ taps: [...START, ...FIRST, ...SECOND, THIRD[0]], settings: COUNT }),
+  'there-out': there({ taps: [...START, ...FIRST, ...SECOND, THIRD[0]], held: { sheet: 'out' }, settings: COUNT }),
+  'there-out-guess': there({ taps: [...START, ...FIRST, ...SECOND, ...THIRD.slice(0, 2)], tips: [UNTER], settings: COUNT, canGuess: true,
+    held: { sheet: 'out', guess: { at: 1, state: 'there', missing: null, parts: [[.71, .66], [.18, .24], [.11, .1]].map(row => Array.from({ length: 32 }, (_, card) => row[card % 2])) } } }),
   'there-menu-loading': there({ taps: START, held: { sheet: 'menu' }, ki: LOADING }),
   'there-menu-failed': there({ held: { sheet: 'menu' }, ki: { state: 'failed', part: 0, isGivenUp: true }, isKept: false }),
   'there-menu-update': there({ held: { sheet: 'menu' }, waits: true, note: PAGE.otherWindows }),
@@ -97,7 +104,7 @@ export const THERE = {
 
 /** What the page would hand to its screen: `engine` is the built one. */
 export function laid(name, { Real, price }) {
-  const { dealer, hand, taps, held, tips, ki: stands, settings, totals, isKept = true, waits = false, note = '' } = THERE[name];
+  const { dealer, hand, taps, held, tips, ki: stands, settings, totals, isKept = true, waits = false, note = '', canGuess = false } = THERE[name];
   const evening = new RealEvening({ price: told => price(RULES, told), storage: null, onChange: () => {} });
   const table = new RealTable({ Real, rules: RULES, storage: null, evening, now: () => 0, onChange: () => {} });
   if (dealer !== null) table.deals(dealer);
@@ -112,5 +119,5 @@ export function laid(name, { Real, price }) {
     else table.tell(tap);
   }
   const state = { ...table.state, isKept };
-  return { state, held: { lifted: null, aside: null, sheet: null, more: 0, ki: stands, ...held, tips: tips.map((tip, index) => ({ ...tip, at: state.mine[index].state.at })) }, settings, ledger: { ...evening.state, totals, saved: isKept }, isPaid: false, waits, note };
+  return { state, held: { lifted: null, aside: null, sheet: null, more: 0, ki: stands, tally: settings.tally ? table.tally() : null, guess: null, ...held, tips: tips.map((tip, index) => ({ ...tip, at: state.mine[index].state.at })) }, settings, ledger: { ...evening.state, totals, saved: isKept }, isPaid: false, canGuess, waits, note };
 }

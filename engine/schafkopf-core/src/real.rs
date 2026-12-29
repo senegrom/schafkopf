@@ -70,6 +70,26 @@ impl Real {
         Real { own, entries: vec![], asked: vec![], told, game }
     }
 
+    /// A deal of the program as this seat knows it after these moves, for whoever asks what follows from that (`tally`). Nothing was entered of it.
+    pub(crate) fn seen(game: &Game, seat: usize, moves: &[usize]) -> Option<Real> {
+        // Nobody knows of another which four cards he had first.
+        let mut packets = game.dealt.map(|hand| [hand, 0]);
+        packets[seat] = [game.first[seat], game.dealt[seat] & !game.first[seat]];
+        let (own, mut told, mut again) = (Own { rules: game.rules, seat, packets: packets[seat] }, Told::default(), Game::with(game.rules, packets));
+        for action in moves {
+            // Whose turn it is and what is asked everybody hears.
+            told = told.and_move(again.phase, again.turn, *action);
+            again.apply(*action);
+        }
+        let game = own.imagined(&told, [0; 4])?;
+        Some(Real { own, entries: vec![], asked: vec![], told, game })
+    }
+
+    /// The deal in another way that fits all of it, in which none of these cards is with that seat; if there is any.
+    pub(crate) fn imagined_without(&self, not: [u32; 4]) -> Option<Game> {
+        self.own.imagined(&self.told, not)
+    }
+
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }
@@ -301,15 +321,21 @@ impl Told {
             (Phase::Kontra | Phase::Re, None) => told.moves.extend([PASS; 4]),
             (Phase::Kontra | Phase::Re, Some(seat)) => told.moves.extend((0..=seat).map(|other| if other == seat { KONTRA } else { PASS })),
             _ if action == SIE => (told.contract, told.declarer) = (Some(Contract { kind: Kind::Sie, tout: false }), seat),
-            _ => {
-                told.moves.push(action);
-                if phase == Phase::Name {
-                    (told.contract, told.declarer) = (Some(Contract::named(action - NAME)), seat);
-                }
-                told.plays.extend(seat.filter(|_| phase == Phase::Play).map(|seat| (seat, action as Card)));
-            }
+            (_, Some(seat)) => told = told.and_move(phase, seat, action),
+            _ => told.moves.push(action),
         }
         told
+    }
+
+    /// The same of a single move of the engine, a no that nobody hears among them.
+    fn and_move(mut self, phase: Phase, seat: usize, action: usize) -> Told {
+        self.moves.push(action);
+        match phase {
+            Phase::Name => (self.contract, self.declarer) = (Some(Contract::named(action - NAME)), Some(seat)),
+            Phase::Play => self.plays.push((seat, action as Card)),
+            _ => {}
+        }
+        self
     }
 
     /// The Sau that was called, none for 0.
@@ -426,7 +452,7 @@ fn lay(card: Card, places: &mut [Place], tried: &mut u32) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::HashMap;
 
     use super::*;
@@ -443,7 +469,7 @@ mod tests {
     }
 
     /// The cards of a deal, every move of it, and how it ended.
-    struct Recorded {
+    pub(crate) struct Recorded {
         rules: Rules,
         packets: [[u32; 2]; 4],
         moves: Vec<usize>,
@@ -494,7 +520,7 @@ mod tests {
 
     /// So many deals one after another, and then those alone of a kind that has not come up twenty times yet, until each of them has: every game there is,
     /// a Sie, one that is thrown in, and four things that can happen.
-    fn of_every_kind(count: u64) -> Vec<(u64, Recorded)> {
+    pub(crate) fn of_every_kind(count: u64) -> Vec<(u64, Recorded)> {
         let (mut deals, mut times) = (vec![], HashMap::<String, i32>::new());
         for seed in 0.. {
             if seed >= count && times.len() == NAMES + 6 && times.values().all(|times| *times >= 20) {
@@ -511,7 +537,7 @@ mod tests {
     }
 
     /// Of so many more the deals in which the partner has shown himself before she lay on the table, by Re or by running away.
-    fn of_a_shown_partner(count: u64) -> impl Iterator<Item = (u64, Recorded)> {
+    pub(crate) fn of_a_shown_partner(count: u64) -> impl Iterator<Item = (u64, Recorded)> {
         let is_shown = |over: &Game| over.ran_away.is_some() || over.re.is_some_and(|seat| Some(seat) == over.partner);
         (1_000_000..1_000_000 + count).map(|seed| (seed, recorded(seed))).filter(move |(_, deal)| is_shown(&deal.over))
     }
@@ -537,7 +563,7 @@ mod tests {
 
     /// Enters it as this seat hears and sees it, and shows what one has of it before each entry and after the last, beside the deal as it is and the entry
     /// that comes next.
-    fn enter_all(deal: &Recorded, seat: usize, mut look: impl FnMut(&Real, &Game, Option<Entry>)) {
+    pub(crate) fn enter_all(deal: &Recorded, seat: usize, mut look: impl FnMut(&Real, &Game, Option<Entry>)) {
         let (mut real, mut game) = (Real::begin(deal.rules, seat, deal.packets[seat]), Game::with(deal.rules, deal.packets));
         let mut moves = deal.moves.iter();
         for (entry, count) in heard(deal) {
@@ -596,7 +622,7 @@ mod tests {
     }
 
     /// The deal in every way in which these cards can lie.
-    fn every_world(real: &Real) -> Vec<Game> {
+    pub(crate) fn every_world(real: &Real) -> Vec<Game> {
         let (out, [one, two, _]) = unseen(real);
         let hands = |from: u32, count: u32| {
             let all = std::iter::successors(Some(from), move |some: &u32| some.checked_sub(1).map(|less| less & from));
@@ -608,14 +634,14 @@ mod tests {
 
     /// The cards that could change places with this one and nobody would notice. What may be played hangs on the suit that a card is of, or that it is trump, on
     /// the called Sau, and on what is an Ober or Unter: whoever plays needs another card of his suit, and a Sie is laid open.
-    fn alike(real: &Real, card: Card) -> u32 {
+    pub(crate) fn alike(real: &Real, card: Card) -> u32 {
         let (contract, sau) = (real.game.contract.unwrap(), real.game.called().map_or(0, bit));
         let sort = |card: Card| (contract.group(card), bit(card) & (OBERS | UNTERS) == 0, bit(card) & sau);
         cards(u32::MAX).filter(|other| sort(*other) == sort(card)).map(bit).sum()
     }
 
     /// One deal for each way in which these cards can be shared out by their sorts, none if there are too many ways.
-    fn a_world_of_every_sort(real: &Real) -> Option<Vec<Game>> {
+    pub(crate) fn a_world_of_every_sort(real: &Real) -> Option<Vec<Game>> {
         let (mut out, counts) = unseen(real);
         let mut shares = vec![[0; 3]];
         while out != 0 {

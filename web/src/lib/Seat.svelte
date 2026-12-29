@@ -1,15 +1,17 @@
 <script lang="ts">
   import type { SeatView } from './types';
+  import Free from './Free.svelte';
   import Tricks from './Tricks.svelte';
 
-  // One of the four: who it is, how the evening goes for them, what they are in this deal, and the tricks they have. The gold edge is on whoever
+  // One of the four: who it is, how the evening goes for them, what they are in this deal, and the tricks they have. Once somebody surely has
+  // none of a suit, and you keep count of it, that stands in place of the total. The gold edge is on whoever
   // speaks or plays next. On a phone on its side there is no box, and these four stand around the card (Table).
   let { seat }: { seat: SeatView } = $props();
 </script>
 
 <section class="seat" class:next={seat.next} aria-label={seat.name}>
   <strong>{seat.name}</strong>
-  <span class="total">{seat.total}</span>
+  {#if seat.free}<span class="total"><Free {...seat.free} /></span>{:else}<span class="total">{seat.total}</span>{/if}
   <span class="tag">{seat.tag}</span>
   <Tricks won={seat.won} />
 </section>
