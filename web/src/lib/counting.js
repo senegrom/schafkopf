@@ -27,10 +27,12 @@ export function fieldsOf(tally, { trumps, game }, four = NAMES) {
   const court = [OBER, UNTER].map(rank => ({ by: /** @type {const} */ ('suit'), head: rank, slots: trumps.filter(card => (card & 7) === rank).map(slot) })), rest = trumps.filter(card => ![OBER, UNTER].includes(card & 7));
   const rows = [...court, { by: /** @type {const} */ ('rank'), head: rest.length ? rest[0] >> 3 : 0, slots: rest.map(slot) }].filter(({ slots }) => slots.length);
   const whose = sau && game && game.suit !== null ? /** @type {[string, string]} */ ([sauOf(game.suit), sauWith(sau, four)]) : null;
+  /** @type {[string, string]} */
+  const spoken = [[`${OUT}:`, outSpoken(null, trump.out), augenSpoken(tally, four)].filter(Boolean).join(' '), [`${OUT}:`, ...plain.map(({ suit, out }) => outSpoken(suit, out)), whose ? `${whose.join(' ')}.` : ''].filter(Boolean).join(' ')];
   return {
     trumps: trumpsOut(trump.out.length), rows, augen: augen(tally, four), brief: sides ? bothHave(sides, four) : taken ? eachHas(taken, [0], four) : '', sau: whose,
     suits: plain.map(({ suit, out }) => ({ suit: suit ?? 0, out: out.length, slots: [SAU, ZEHN, KOENIG].map(rank => slot((suit ?? 0) * 8 + rank)) })),
-    spoken: [[`${OUT}:`, outSpoken(null, trump.out), augenSpoken(tally, four)], [`${OUT}:`, ...plain.map(({ suit, out }) => outSpoken(suit, out)), whose ? `${whose.join(' ')}.` : '']].map(parts => parts.filter(Boolean).join(' ')),
+    spoken,
   };
 }
 
@@ -53,10 +55,11 @@ export function outOf(tally, { game }, four = NAMES) {
 export function newsOf(before, now, { game }) {
   if (!before || !now || now.left[0] < 2 || before.out.length < now.out.length) return [];
   /** @type {News[]} */
-  const news = now.sorts.flatMap(({ suit, out }, at) => {
-    if (!out.length) return before.sorts[at].out.length ? [{ what: 'gone', suit }] : [];
+  const news = [];
+  now.sorts.forEach(({ suit, out }, at) => {
     const places = OTHERS.filter(place => now.free[place].includes(suit) && !before.free[place].includes(suit));
-    return places.length ? [{ what: 'free', places, suit }] : [];
+    if (out.length && places.length) news.push({ what: 'free', places, suit });
+    else if (!out.length && before.sorts[at].out.length) news.push({ what: 'gone', suit });
   });
   if (now.sau?.length === 1 && before.sau && before.sau.length > 1 && game && game.suit !== null) news.push({ what: 'sau', place: /** @type {Place} */ (now.sau[0]), suit: game.suit });
   return news;

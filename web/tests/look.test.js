@@ -141,7 +141,7 @@ test('the menu says that help is on, and the settings lead to it', () => {
 
 test('the sheet for help has one of three choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
   const look = name => {
-    const html = sheet(drawn(pictures[name])), [shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
+    const html = sheet(drawn(pictures[name])), [, shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
     return { when: each(html, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true'), line: /<p class="stands[^>]*>([^<]*)</.exec(html)[1], shares: [isChecked(shares), isDisabled(shares)], twice: [isChecked(twice), isDisabled(twice)] };
   };
   const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
@@ -189,7 +189,7 @@ test('every mark is explained beside a sample of it, which is not read out: thos
     marks.forEach(({ mark, name, means }, index) => {
       const entry = entries[index], isDrawn = entry.includes('aria-hidden="true"');
       assert.ok(plain(entry).includes(name) && plain(entry).endsWith(means), mark);
-      assert.equal(isDrawn, !['ki', 'sure', 'opened', 'prices', 'keys'].includes(mark), mark);
+      assert.equal(isDrawn, !['trumps', 'suits', 'lacks', 'ki', 'sure', 'opened', 'prices', 'keys'].includes(mark), mark);
     });
     // Every move that is not the KI's has a dark flag, and its own a light one with its share.
     const flag = mark => { const entry = entries[marks.findIndex(one => one.mark === mark)], [, classes, words] = /<span class="(flag[^"]*)"><span aria-hidden="true">([^<]*)</.exec(entry); return [classes.includes('share'), words]; };

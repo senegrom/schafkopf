@@ -22,7 +22,7 @@ const shown = name => laid(name, { Real, price }), pictureOf = name => { const {
 const drawn = name => { const { settings, ...rest } = shown(name); return render(RealScreen, { props: { ...rest, settings: { ...settings, cards: SETS[0].id }, on } }).body; };
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found), plain = html => html.split(/<[^>]*>/).join('');
 const main = html => html.slice(html.indexOf('<main'), html.indexOf('</main>')), sheet = html => html.slice(html.indexOf('<dialog'));
-const HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: { state: 'off', part: 0 } };
+const HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: { state: 'off', part: 0 }, tally: null, guess: null };
 
 /** What stands on a button, and on its flag. */
 const button = one => one && `${one.words}${one.flag ? ` (${one.flag.words})` : ''}${one.faint ? ' -' : ''}`;
@@ -60,6 +60,9 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'there-turn-counted': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern', 'Tipp: Schellen-Unter Sticht nicht. Kostet am wenigsten Augen. Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Schellen-Unter mehr.'],
     'there-own-lead': ['Drüben: Gras-Sau', 'Du kommst raus', 'tip', 'Zurück | Kontra (Tipp 71 %) | Genauer | Karte ändern',
       'Tipp: Herz-Acht 7 höhere sind noch draußen. Zieht Trumpf. Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen. Fast genauso gern: Schellen-Unter.'],
+    'there-tally': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus | Noch draußen | Karte ändern'],
+    'there-tally-tips': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus | Noch draußen | Karte ändern', 'Tipp: Gras-Unter Sticht, Links kann noch drüber, 16 Augen.'],
+    'there-tally-card': ['Links: Gras-Sau', 'Rechts: was liegt?', 'keys 17', 'Zurück | Schon aus | Noch draußen | Karte ändern'],
     'there-refused': ['Links: Gras-Sau', 'Die hast du selbst', 'keys 17', 'Zurück | Schon aus |  | Karte ändern'],
     'there-instead': ['Links: Gras-Sau', 'Was lag statt Herz-Sieben?', 'keys 22', 'Zurück |  |  | '],
     'there-instead-refused': ['Links: Gras-Sau', '3. Stich: Drüben hatte keinen Trumpf', 'keys 22', 'Zurück |  |  | '],

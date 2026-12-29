@@ -232,7 +232,7 @@ const button = (id, words, small = '', faint = false) => ({ id, words, small, fa
 /** What help adds: the button for a tip, or the offer of help where that would stand; and once the tip is there, its flag, and what is heard of it.
  * @param {State} state @param {Held} held @param {Help} settings @param {Pick<Picture, 'left' | 'wide'>} buttons
  * @returns {Pick<Picture, 'help' | 'flagged' | 'ask' | 'flags' | 'tip'>} */
-function helpOf(state, held, { tips, shares, tally, offered, offeredIn }, { left, wide }) {
+function helpOf(state, held, { tips, shares, tally = false, offered, offeredIn }, { left, wide }) {
   // The deal in which it is offered for the last time has been counted already.
   const isOffered = left?.id === 'pass' && (offered < OFFERS || offeredIn === state.deal);
   if (tips === 'aus') return { help: tally, flagged: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
