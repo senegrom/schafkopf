@@ -232,9 +232,10 @@ try {
   await check('a press on a field opens all that is still out, whoever has the turn, and nobody plays until it is closed; one that was meant for the table does not', async () => {
     for (const device of [SMALL, SIDE]) {
       const page = await open(after(8), { settings: { tally: true, pace: 'ruhig' }, device });
-      await page.waitForSelector(FIELD);
+      const field = device === SIDE ? `${FIELD}.small` : FIELD;
+      await page.waitForSelector(field);
       const { moves } = await record(page), { tally, view } = await known(page), { rows, augen, names } = outOf(tally, view);
-      await tap(page, device === SIDE ? `${FIELD}.small` : FIELD);
+      await tap(page, field);
       await isOut(page);
       await atRest(page);
       await page.screenshot({ path: `${pictures}out-${device.width}.png` });
