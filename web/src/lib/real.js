@@ -3,7 +3,11 @@
  *
  * The totals and the last bills lie in the browser's storage, beside the evening of the game and apart from it. More than one window may have them open: each change is
  * made to what lies there at that moment and written in the same step, so that no window takes away what another one has written. What cannot be written stays
- * here, and is made again as soon as it can. */
+ * here, and is made again as soon as it can.
+ *
+ * A deal of the real table that has ended early (real-table.js) is told on the same sheet, with all that is known of it there already, and what is told beside that is
+ * kept too. What was being told by hand waits meanwhile. The bill of such a deal has the deal's name, by which it is found again: written once more, it takes the
+ * place of the one before. */
 
 /** @typedef {import('./types.ts').Told} Told
  * @typedef {import('./types.ts').Ledger} Ledger
@@ -13,7 +17,8 @@
  * @typedef {ConstructorParameters<typeof import('./types.ts').RealEvening>[0]} Parts
  * What was said of the Augen: how many there were; or only that whoever played has won (true) or lost (false), which is all that a first tap on either side says; or nothing.
  * @typedef {number | boolean | null} Said
- * @typedef {{ told: Told, said: Said }} Game */
+ * One that lies on the sheet again after its bill was taken back is still the game of the same deal.
+ * @typedef {{ told: Told, said: Said, deal?: string }} Game */
 
 export const REAL_KEY = 'schafkopf.real.v1';
 const FORMAT = 1;
@@ -45,6 +50,9 @@ export class RealEvening {
 
   #parts;
   #game = NO_GAME;
+  /** The deal at the real table that the sheet is about, null for a game that is told by hand; and such a one while it waits. @type {Ledger['early']} */
+  #early = null;
+  #byHand = NO_GAME;
   /** The game as it was before the number that is being typed. @type {Game | null} */
   #before = null;
   /** What this window last found in the storage, or wrote there. */
@@ -81,31 +89,54 @@ export class RealEvening {
     else if (part === 'runs' && this.#game.told.kind === null) this.#show({ news: { what: 'lacks', part: 'kind' } });
   }
 
+  /** Gives back whether the game is written down now. */
   write() {
-    const { told, priced: { lacks, price } } = this.state;
+    this.#lookAgain();
+    const { told, priced: { lacks, price }, asks } = this.state, early = this.#early, last = this.#last, deal = early?.deal ?? this.#game.deal;
     if (lacks) this.#show({ news: { what: 'lacks', part: lacks } });
-    if (!price) return;
-    this.#add({ told, paid: price.paid });
-    this.#lay(NO_GAME, { news: { what: 'written' }, ...this.#look() });
+    if (!price) return false;
+    // Somebody may have told by hand what the real table has as well.
+    if (asks !== 'twice' && last && Boolean(last.deal) !== Boolean(deal) && isSame(last.told, told)) {
+      this.#show({ asks: 'twice' });
+      return false;
+    }
+    this.#add({ told, paid: price.paid, deal });
+    if (early) this.#lookAgain();
+    else this.#lay(NO_GAME, { news: { what: 'written' }, ...this.#look() });
+    return true;
   }
 
   /** A game that was entered card by card (real-table.js). Whatever is being told here stays on the sheet.
-   * @param {Told} told */
-  add(told) {
+   * @param {Told} told @param {string} deal */
+  add(told, deal) {
     const { price } = this.#parts.price(told);
-    if (price) this.#add({ told, paid: price.paid });
+    if (price) this.#add({ told, paid: price.paid, deal });
     this.#lookAgain();
   }
 
-  /** Takes the last bill of such a game back, if there is one that is the same.
-   * @param {Told} told */
-  drop(told) {
-    const { price } = this.#parts.price(told), bill = { told, paid: price?.paid ?? [] };
+  /** Takes the bill of such a deal back, whatever it says by now; or without a name for the deal the last one that says the same.
+   * @param {Told | null} told @param {string} [deal] */
+  drop(told, deal) {
     this.#lookAgain();
-    if (!this.#all.bills.some(other => isSame(other, bill))) return false;
-    this.#changes.push(kept => without(kept, bill));
+    const paid = told && this.#parts.price(told).price?.paid, bill = this.#all.bills.findLast(other => (deal ? other.deal === deal : isSame(other, { told, paid })));
+    if (!bill) return false;
+    // What was put right by hand after such a deal was written is what its sheet says from then on.
+    this.#changes.push(kept => {
+      const left = without(kept, bill), { early } = left;
+      return deal && early?.known?.deal === deal ? { ...left, early: { ...early, told: bill.told } } : left;
+    });
     this.#lookAgain();
     return true;
+  }
+
+  /** Lays a deal that has ended early on the sheet, as far as it was told here before if it still stands as it did then; or with null again what is told by hand.
+   * @param {Ledger['early']} early */
+  lay(early) {
+    if (isSame(this.#early, early)) return;
+    if (!this.#early) this.#byHand = this.#game;
+    this.#early = early;
+    const looked = this.#look(), kept = this.#all.early, told = early && kept && isSame(kept.known, early) ? this.#read(kept.told, false) : null;
+    this.#lay(early ? { told: told ?? early.told, said: told && saidOf(told.points) } : this.#byHand, looked);
   }
 
   back() {
@@ -113,7 +144,7 @@ export class RealEvening {
     const bill = this.#last, told = this.state.last?.told;
     if (!bill) return this.#show({ news: { what: 'nothing' } });
     this.#changes.push(kept => without(kept, bill));
-    this.#lay(told ? { told, said: saidOf(told.points) } : NO_GAME, { news: { what: 'back' }, ...this.#look() });
+    this.#lay(told ? { told, said: saidOf(told.points), deal: bill.deal } : NO_GAME, { news: { what: 'back' }, ...this.#look() });
   }
 
   /** @param {boolean} on */
@@ -138,9 +169,16 @@ export class RealEvening {
     clearTimeout(this.#timer);
   }
 
-  /** @param {Written} bill */
-  #add(bill) {
-    this.#changes.push(({ totals, bills }) => ({ totals: totals.map((total, place) => total + bill.paid[place]), bills: [...bills, bill].slice(-BILLS) }));
+  /** The bill of a deal that has one already takes its place, and is no more to be written from the sheet.
+   * @param {Written} bill */
+  #add({ deal, ...bill }) {
+    const written = deal ? { ...bill, deal } : bill, isIt = (/** @type {Game} */ game) => deal !== undefined && game.deal === deal;
+    this.#changes.push(kept => {
+      const before = kept.bills.find(other => deal !== undefined && other.deal === deal), { totals, bills } = before ? without(kept, before) : kept;
+      return { ...kept, totals: totals.map((total, place) => total + bill.paid[place]), bills: [...bills, written].slice(-BILLS) };
+    });
+    if (isIt(this.#byHand)) this.#byHand = NO_GAME;
+    if (isIt(this.#game)) this.#game = NO_GAME;
   }
 
   /** What was found in the storage last, with what has changed here since. */
@@ -163,8 +201,10 @@ export class RealEvening {
   }
 
   /** The game with this told as well, of the Augen perhaps only who has won. What does not go with it any more is asked anew. Null if it is this that cannot be.
-   * @param {Game} before @param {keyof Told} part @param {Told[keyof Told]} value @returns {Game | null} */
-  #with({ told: before, said }, part, value) {
+   * @param {Game} game @param {keyof Told} part @param {Told[keyof Told]} value @returns {Game | null} */
+  #with(game, part, value) {
+    const { told: before } = game;
+    let { said } = game;
     /** @type {Told} */
     let told = { ...before, [part]: value };
     if (part === 'points') {
@@ -177,15 +217,15 @@ export class RealEvening {
       // Augen that nobody has counted come and go with the Schwarz.
       if (told.schwarz !== before.schwarz) told = { ...told, points: augenOf(said, told.schwarz) };
       const { cannot } = this.#parts.price(told);
-      if (!cannot) return { told, said };
+      if (!cannot) return { ...game, told, said };
       if (cannot === part) return null;
       told = { ...told, [cannot]: UNTOLD[cannot] };
     }
   }
 
-  /** Takes off the sheet what is told of a game and not written. */
+  /** Takes off the sheet what is told of a game and not written, but for what the real table knows. */
   #empty() {
-    this.#lay(NO_GAME, { news: { what: 'cleared' } });
+    this.#lay(this.#early ? { told: this.#early.told, said: null } : NO_GAME, { news: { what: 'cleared' } });
   }
 
   /** Another game on the sheet, or the same one told further.
@@ -193,7 +233,9 @@ export class RealEvening {
   #lay(game, change) {
     this.#game = game;
     this.#before = null;
-    this.#show(change);
+    const known = this.#early;
+    if (known) this.#changes.push(kept => ({ ...kept, early: { known, told: game.told } }));
+    this.#show({ ...change, ...known ? this.#look() : {} });
   }
 
   /** Another picture. With it goes what was only said for a moment, and a question that nobody has answered.
@@ -205,13 +247,13 @@ export class RealEvening {
     this.#parts.onChange(this.state);
   }
 
-  /** @param {Omit<Ledger, 'told' | 'begun' | 'priced' | 'open'>} rest @returns {Ledger} */
+  /** @param {Omit<Ledger, 'told' | 'begun' | 'priced' | 'open' | 'early'>} rest @returns {Ledger} */
   #picture(rest) {
-    const game = this.#game, { told } = game, priced = this.#parts.price(told), parts = /** @type {(keyof Told)[]} */ (Object.keys(UNTOLD));
+    const game = this.#game, early = this.#early, { told } = game, from = early?.told ?? UNTOLD, priced = this.#parts.price(told), parts = /** @type {(keyof Told)[]} */ (Object.keys(UNTOLD));
     const can = (/** @type {keyof Told} */ part, /** @type {Told[keyof Told]} */ value = true) => value !== null && this.#with(game, part, value) !== null;
     /** @returns {[boolean, boolean]} */
     const either = (/** @type {'points' | 'runs'} */ part) => [can(part, beside(game, part, false, priced.laufende)), can(part, beside(game, part, true, priced.laufende))];
-    return { ...rest, told, begun: parts.some(part => told[part] !== UNTOLD[part]), priced,
+    return { ...rest, early, told, begun: parts.some(part => told[part] !== from[part]), priced,
       open: { tout: can('tout'), schwarz: can('schwarz'), kontra: can('kontra'), re: can('re'), points: either('points'), runs: either('runs') } };
   }
 
@@ -245,11 +287,12 @@ export class RealEvening {
     return { totals: kept.totals, last: this.#last && { ...this.#last, told: this.#read(this.#last.told) }, saved, newer };
   }
 
-  /** The game of a bill that is kept, if the engine finds one in it.
+  /** The game of a bill that is kept, if the engine finds one in it; or one that is still being told, if it can have been.
    * @param {Told} told */
-  #read(told) {
+  #read(told, isWhole = true) {
     try {
-      return this.#parts.price(told).price && told;
+      const { price, cannot } = this.#parts.price(told);
+      return (isWhole ? price : !cannot) ? told : null;
     } catch {
       return null;
     }
@@ -294,15 +337,17 @@ function parsed(text) {
 function sound(record) {
   const isFour = (/** @type {any} */ numbers) => Array.isArray(numbers) && numbers.length === 4 && numbers.every(Number.isSafeInteger);
   if (record?.format !== FORMAT || !isFour(record.totals)) return NOTHING;
-  return { totals: record.totals, bills: Array.isArray(record.bills) ? record.bills.filter((/** @type {any} */ bill) => isFour(bill?.paid)).slice(-BILLS) : [] };
+  const { early } = record;
+  return { ...typeof early === 'object' && early ? { early } : {}, totals: record.totals, bills: Array.isArray(record.bills) ? record.bills.filter((/** @type {any} */ bill) => isFour(bill?.paid)).slice(-BILLS) : [] };
 }
 
-/** @param {Written} one @param {Written} other */
+/** @param {unknown} one @param {unknown} other */
 const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
 /** Without this bill, unless another window has taken it back already.
  * @param {Kept} kept @param {Written} bill @returns {Kept} */
-function without({ totals, bills }, bill) {
+function without(kept, bill) {
+  const { totals, bills } = kept;
   const at = bills.findLastIndex(other => isSame(other, bill));
-  return at < 0 ? { totals, bills } : { totals: totals.map((total, place) => total - bill.paid[place]), bills: bills.filter((_, index) => index !== at) };
+  return at < 0 ? kept : { ...kept, totals: totals.map((total, place) => total - bill.paid[place]), bills: bills.filter((_, index) => index !== at) };
 }

@@ -196,6 +196,8 @@
     change: (at: number | null, card?: number) => { holdThere({ sheet: null, aside: null }); table?.change(at, card); },
     own: (card: number) => { holdThere({ sheet: null, aside: null }); table?.changeOwn(card); },
     next: (writes: boolean) => { holdThere({ sheet: null }); table?.next(writes); },
+    early: (isEarly: boolean) => { holdThere({ sheet: null, aside: null }); table?.early(isEarly); },
+    finish: () => table?.finish(),
     lift: (lifted: number | null) => holdThere({ lifted }),
     aside: (aside: Aside | null) => holdThere({ aside }),
     sheet: (sheet: RealHeld['sheet'], more = 0) => { note = ''; if (sheet === 'price') evening().ask(false); if (sheet === 'menu') networks.weigh(); holdThere({ sheet, more }); },

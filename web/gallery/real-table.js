@@ -35,6 +35,11 @@ const SOLO = cards('EO GO HO SO EU SA S10 HA'), DOUBLED = [say(ICH, YES), game(I
 const DRUEBENS = [say(DRUEBEN, YES), game(DRUEBEN, 22), say(ICH, KONTRA), say(DRUEBEN, KONTRA)];
 const WHOLE = [...START, FIRST[0], say(ICH, KONTRA), ...FIRST.slice(1), ...SECOND, ...THIRD, ...FOURTH, ...LATER, ...lay('E10 E8 SA H10 E7 S7')];
 
+/** Somebody lays his cards down; and what is tapped on the sheet for the bill, there or by hand. */
+const EARLY = { early: true }, on = (...tap) => ({ on: tap }), tells = told => Object.entries(told).map(([part, value]) => on('tell', part, value));
+/** A Solo of the one on the left, of which you have seen the three highest trumps. */
+const LOW = cards('S9 S8 S7 E9 E8 G9 G8 H7'), LINKS_SOLO = [say(LINKS, YES), game(LINKS, 12), c('EO'), say(RECHTS, KONTRA), say(LINKS, KONTRA), ...lay('SK S10 S7 GO SU HU S8 HO')];
+
 export const THERE = {
   'there-first': there({ dealer: null, hand: [], totals: [0, 0, 0, 0] }),
   'there-hand': there({ hand: HAND.slice(0, 5) }),
@@ -69,12 +74,19 @@ export const THERE = {
   'there-swapped': there({ taps: [...START, ...FIRST, { change: 8 }, c('HA')] }),
   'there-change': there({ taps: [...START, ...FIRST, ...SECOND, THIRD[0]], held: { sheet: 'change' } }),
   'there-change-late': there({ taps: WHOLE.slice(0, -3), held: { sheet: 'change' } }),
+  'there-early': there({ taps: [...WHOLE.slice(0, 19), EARLY] }),
+  'there-early-told': there({ taps: [...WHOLE.slice(0, 19), EARLY, on('tell', 'points', 48)] }),
+  'there-early-first': there({ taps: [...START, ...FIRST, EARLY] }),
+  'there-early-tout': there({ hand: LOW, taps: [say(LINKS, YES), game(LINKS, 22), ...lay('HU SK SO S7'), EARLY] }),
+  'there-early-twice': there({ taps: [...tells({ declarer: LINKS, kind: 'ruf', partner: DRUEBEN, points: 48, kontra: true }), on('write'), ...WHOLE.slice(0, 19), EARLY, on('tell', 'points', 48), on('write')] }),
+  'longest-early': there({ hand: LOW, taps: [...LINKS_SOLO, EARLY, on('tell', 'points', 119)], totals: [-12340, 12340, -1340, 1340] }),
   'there-thrown': there({ taps: [nobody] }),
   'there-bill': there({ taps: WHOLE }),
   'there-bill-sie': there({ hand: cards('HA H10 HK EA E9 GK G7 SA'), taps: [say(RECHTS, SIE)] }),
   'there-said': there({ taps: [...START, FIRST[0], say(ICH, KONTRA)], held: { sheet: 'said' } }),
   'there-more': there({ taps: START, tips: [SAYS_KONTRA], held: { sheet: 'more' } }),
   'there-menu': there({ taps: START, held: { sheet: 'menu' } }),
+  'there-menu-early': there({ taps: [...START, ...FIRST], held: { sheet: 'menu' } }),
   'there-menu-off': there({ taps: START, held: { sheet: 'menu' }, settings: OFF }),
   'there-menu-loading': there({ taps: START, held: { sheet: 'menu' }, ki: LOADING }),
   'there-menu-failed': there({ held: { sheet: 'menu' }, ki: { state: 'failed', part: 0, isGivenUp: true }, isKept: false }),
@@ -92,6 +104,8 @@ export function laid(name, { Real, price }) {
   for (const card of hand) table.tap(card);
   for (const tap of taps) {
     if (typeof tap === 'number') table.tap(tap);
+    else if (tap.on) evening[tap.on[0]](...tap.on.slice(1));
+    else if (tap.early) table.open(true), table.early(true);
     else if (tap === nobody) table.nobody();
     else if (tap.change !== undefined) table.change(table.state[tap.change]?.at ?? tap.change);
     else if (tap.own !== undefined) table.changeOwn(tap.own);

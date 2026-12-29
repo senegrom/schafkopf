@@ -22,6 +22,7 @@
   import { heardThere } from './heard.js';
   import { cameTooSoon, onePress } from './press.js';
   import { showReal, sortedHand } from './real-screen.js';
+  import { canEndEarly } from './real-table.js';
   import { moreOf } from './screen.js';
   import { AND_ON, BACK, CHANGE, NAMES_THERE, NEXT_DEAL, NOT_WRITTEN, REAL_TABLE, WRITE } from './words.de.js';
 
@@ -30,7 +31,7 @@
   // stand under the bill; `isPaid` says that the large network is loaded for the other table as well, `waits` that there is a new version, and `note` why it could not be loaded.
   let { state: now, held, settings, ledger, isPaid = false, waits = false, note = '', on }: {
     state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips'>; ledger: Ledger; isPaid?: boolean; waits?: boolean; note?: string;
-    on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void;
+    on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void; early(isEarly: boolean): void; finish(): void;
       lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; update(): void; leave(): void;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> };
   } = $props();
@@ -79,6 +80,7 @@
     else if (what === 'more') on.sheet('more', Number(which));
     else if (what === 'tip') on.want(Number(which));
     else if (what === 'change') on.sheet('change');
+    else if (what === 'early') on.early(true);
   }
 
   // What comes to lie there and what is asked is told to a screen reader too, and what the KI would do in a line of its own.
@@ -94,7 +96,7 @@
   $effect.pre(() => { void [picture, held.sheet]; had = Boolean(document.activeElement?.closest('main, dialog')); });
   $effect(() => { void [picture, held.sheet]; if (had && document.activeElement === document.body) screen.querySelector<HTMLElement>(isYours ? '.hand' : '.zone [tabindex="0"], .zone button')?.focus({ preventScroll: true }); });
   function key(event: KeyboardEvent) {
-    if (event.key !== 'Backspace' || held.sheet || event.repeat || event.target instanceof Element && event.target.closest('input')) return;
+    if (event.key !== 'Backspace' || held.sheet || now.isEarly || event.repeat || event.target instanceof Element && event.target.closest('input')) return;
     event.preventDefault();
     press(picture.foot[0]!);
   }
@@ -123,11 +125,11 @@
     {/if}
   </section>
   <div class="mine" class:aside={picture.zone === 'keys' || picture.zone === 'games' && now.asks?.place !== 0}>
-    <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || !isYours} still onlift={on.lift} onplay={lay} onclosed={lay} />
+    <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} {open} lifted={held.lifted} {played} flags={isYours ? picture.flags : {}} twice={false} turn={now.at} deal={now.deal} asleep={held.sheet !== null || now.isEarly || !isYours} still onlift={on.lift} onplay={lay} onclosed={lay} />
   </div>
   <footer>
     {#each picture.foot as button, index (index)}
-      <div>{#if button}<Button words={button.words} faint={button.faint} flag={button.flag} opens={button.id === 'change' || button.id.startsWith('more')} onpress={() => press(button)} />{/if}</div>
+      <div>{#if button}<Button words={button.words} faint={button.faint} flag={button.flag} opens={['change', 'early'].includes(button.id) || button.id.startsWith('more')} onpress={() => press(button)} />{/if}</div>
     {/each}
   </footer>
 </main>
@@ -147,11 +149,12 @@
     {/snippet}
   </BillSheet>
 {/if}
-{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} {waits} {note} onupdate={on.update} ontips={on.tips} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} {waits} {note} onupdate={on.update} ontips={on.tips} onprice={() => on.sheet('price')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'change'}<ChangeSheet state={now} onchange={on.change} onown={on.own} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'said' && view}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} four={NAMES_THERE} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price'}<PriceSheet real={ledger} on={on.real} onclose={() => on.sheet(null)} />{/if}
+{#if now.isEarly && ledger.early}<PriceSheet real={ledger} on={on.real} onwrite={on.finish} onclose={() => on.early(false)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
 
 <style>

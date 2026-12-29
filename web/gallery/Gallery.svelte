@@ -29,7 +29,7 @@
     await init();
     return laid(name, { Real, price });
   };
-  const there = Object.fromEntries(['tap', 'tell', 'nobody', 'back', 'deals', 'change', 'own', 'next', 'lift', 'aside', 'sheet', 'want', 'tips', 'update', 'leave'].map(what => [what, nothing]));
+  const there = Object.fromEntries(['tap', 'tell', 'nobody', 'back', 'deals', 'change', 'own', 'next', 'early', 'finish', 'lift', 'aside', 'sheet', 'want', 'tips', 'update', 'leave'].map(what => [what, nothing]));
   on.real = there.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
 

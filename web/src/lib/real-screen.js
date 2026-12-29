@@ -1,8 +1,9 @@
 /** What is drawn of a game with real cards: one pure function from what has been told (real-table.js), the tips, and what the page itself knows, to the words and signs on the screen;
  * and where each card has its place among those that one taps on. */
+import { canEndEarly } from './real-table.js';
 import { flagsOf, moreOf, tagOf } from './screen.js';
 import {
-  ASIDES, ASKED_THERE, BACK, CHANGE, dealing, LINE, MORE, NAMES_THERE, newsThere, NOBODY, noTip, percent, percentSpoken, playsThere, REAL_TABLE, SEATS, tag, times, TIP, TIP_ASKED, tipPercent, tipSpoken, wants,
+  ASIDES, ASKED_THERE, BACK, CHANGE, dealing, EARLY, LINE, MORE, NAMES_THERE, newsThere, NOBODY, noTip, percent, percentSpoken, playsThere, REAL_TABLE, SEATS, tag, times, TIP, TIP_ASKED, tipPercent, tipSpoken, wants,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').RealState} RealState
@@ -139,7 +140,8 @@ function answers(state, held) {
   return isThere ? [...others, { id: 'nobody', words: NOBODY, entry: nobody, flag: null }, ...those.slice(others.length)] : those;
 }
 
-/** Four places, each for one thing alone: the way back, what can be told beside the question, what stands behind the tip where it is not in sight, and the way to put a card right.
+/** Four places, each for one thing alone: the way back, what can be told beside the question, which once the words are said is that the deal is over, what stands behind the tip where it is not in
+ * sight, and the way to put a card right.
  * @param {RealState} state @param {Held} held @param {Picture['zone']} zone @returns {(Button | null)[]} */
 function foot(state, held, zone) {
   const { asks, change, canGoBack, stage } = state, back = { id: 'back', words: BACK, entry: null, flag: null, faint: !canGoBack && !change && !held.aside };
@@ -148,7 +150,8 @@ function foot(state, held, zone) {
     const index = decisionOf(state, word), own = open.find(({ place }) => place === 0);
     return { id: `aside-${word}`, words: ASIDES[word], entry: open.length === 1 ? open[0] : null, flag: own ? flagOn(state, held, index, own.move) : null };
   });
-  return [back, asides[0] ?? null, asides[1] ?? more(state, held, zone), stage === 'asks' ? { id: 'change', words: CHANGE, entry: null, flag: null } : null];
+  const early = canEndEarly(state) ? { id: 'early', words: EARLY, entry: null, flag: null } : null;
+  return [back, asides[0] ?? early, asides[1] ?? more(state, held, zone), stage === 'asks' ? { id: 'change', words: CHANGE, entry: null, flag: null } : null];
 }
 
 /** What stands behind a tip that is not told at length on the screen, for want of room; and the button that asks once more for one that came too late.

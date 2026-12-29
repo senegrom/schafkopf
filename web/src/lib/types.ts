@@ -222,8 +222,13 @@ export declare class Real {
   may(): number[][];
   /** The whole deal, as `Deal.restore` takes it, once all 32 cards have been seen or can be concluded; else null, and so for good after a Sie or if it was thrown in. */
   record(): { cards: number[]; moves: number[] } | null;
+  /** What is certain of a game that goes on, however the cards lie; null before it is named, and once it is over. */
+  soFar(): SoFar | null;
   free(): void;
 }
+/** `told` is the game as `price` takes it: the partner only if no other can be he, that a Tout is lost with the first trick of somebody else, and never the Augen; its `runs` are the
+ * fewest Laufende that there can be, and those of `SoFar` the fewest and the most, 0 for too few to count. `taken` are the Augen in the tricks of each place. */
+export interface SoFar { told: Told; runs: [number, number]; taken: number[] }
 export interface Real extends Pick<Deal, 'view' | 'choices' | 'why' | 'sorted' | 'bill' | 'best' | keyof Seen> {}
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
@@ -422,17 +427,21 @@ export interface Saved { format: 1; rules: Rules; deal: number; seat: number; to
 
 /** An evening with real cards as it is kept: what each place has by now, and the last bills, the newest at the end, each with the game as it was told and what each
  * place got for it. */
-export interface Evening { format: 1; totals: number[]; bills: Written[] }
-export interface Written { told: Told; paid: number[] }
+export interface Evening { format: 1; totals: number[]; bills: Written[]; early?: { known: Early; told: Told } }
+/** `deal` is the name of a deal that was told at the real table, and stands there for one bill at most. */
+export interface Written { told: Told; paid: number[]; deal?: string }
+/** A deal at the real table that ends before its last card, with all that is certain of it, and its name. */
+export interface Early extends SoFar { deal: string }
 /** What is on the sheet for such an evening (real.js): the game that is being told, whether that has `begun`, and what comes of it; what can be told beside the rest, of
  * the two numbers on either side, less first; `news` for a moment, why something cannot be, what is still to be told, that the game was written down, that the last
  * one was taken back or the sheet was cleared, or that there is nothing to take back; what each place has by now, without this game; the bill that was written last,
- * null if there is none, its game null if that cannot be read any more; `asks`: whether all of it shall go; whether the browser keeps it; and whether a `newer`
- * version of the page has written there. */
+ * null if there is none, its game null if that cannot be read any more; `asks`: whether all of it shall go, or whether a game shall be written `twice`, once told by hand and once at
+ * the real table; whether the browser keeps it; whether a `newer` version of the page has written there; and `early` a deal of the real table that is being told here to its end. For
+ * that one `begun` is what goes beyond what the table knows. */
 export interface Ledger {
   told: Told; begun: boolean; priced: Priced; open: Record<'tout' | 'schwarz' | 'kontra' | 're', boolean> & Record<'points' | 'runs', [boolean, boolean]>;
   news: { what: 'cannot' | 'lacks'; part: keyof Told } | { what: 'written' | 'back' | 'cleared' | 'nothing' } | null;
-  totals: number[]; last: { told: Told | null; paid: number[] } | null; asks: boolean; saved: boolean; newer: boolean;
+  totals: number[]; last: { told: Told | null; paid: number[] } | null; asks: boolean | 'twice'; saved: boolean; newer: boolean; early: Early | null;
 }
 export declare class RealEvening {
   /** `price` asks the engine by the rules of the page. */
@@ -445,14 +454,16 @@ export declare class RealEvening {
   type(points: number | null, goesOn: boolean): void;
   /** The next number that can be, above or below. */
   step(part: 'points' | 'runs', up: boolean): void;
-  /** Adds the game to the totals, and begins anew. */
-  write(): void;
+  /** Adds the game to the totals, and begins anew. Gives back whether it is written: where something is missing, or it is asked first, it is not. */
+  write(): boolean;
+  /** Lays a deal of the real table on the sheet, or with null again what is told by hand, which has waited. */
+  lay(early: Early | null): void;
   /** Clears what is told of a game that is not written. Without one it takes the last bill back, and lays its game on the sheet again. */
   back(): void;
-  /** Adds a game that was entered card by card, and leaves the sheet as it is. */
-  add(told: Told): void;
-  /** Takes the last bill of such a game back, and gives back whether there was one. */
-  drop(told: Told): boolean;
+  /** Adds a game that was entered card by card, in the place of the bill that this deal has had, and leaves the sheet as it is. */
+  add(told: Told, deal: string): void;
+  /** Takes the bill of such a deal back, whatever it says by now, and gives back whether there was one. One without a name is found by what it says. */
+  drop(told: Told | null, deal?: string): boolean;
   /** Asks whether all shall go, or does not ask any more. Where nothing is written yet it only clears the sheet. */
   ask(on: boolean): void;
   /** All of it goes. */
@@ -484,11 +495,11 @@ export type RealNews = { what: 'refused'; refused: Refused; trick: number | null
  * cards you have, which stand in the order in which they were tapped; `asks` is what is asked after that; and in the end there is the `bill`.
  * `view` is the deal as it stands if what is taken to have been said has been. `tricks` are all of it, the one on the table at the end; and of the words that can
  * be put right `plays` is who has the game, `game` the number of the entry that names it, and `kontra` and `re` who has said them, or that nobody has. `isKept`: whether the browser keeps it; `newer`: whether a
- * newer version of the page has written there. */
+ * newer version of the page has written there; `isEarly`: whether the deal has ended before its last card, and is being told on the sheet for the bill. */
 export interface RealState {
   at: number; stage: 'hand' | 'asks' | 'over'; deal: number; dealer: Place | null; hand: number[];
   view: View | null; asks: RealAsks | null; mine: RealMine[]; tricks: { cards: (RealCard | null)[]; led: Place; best: Place }[]; plays: RealWord | null; game: number | null; kontra: RealWord | null; re: RealWord | null;
-  change: RealChange | null; bill: Bill | null; canGoBack: boolean; news: RealNews | null; isKept: boolean; newer: boolean;
+  change: RealChange | null; bill: Bill | null; canGoBack: boolean; isEarly: boolean; news: RealNews | null; isKept: boolean; newer: boolean;
 }
 /** Asks for your tips at a real table (real-tips.js): in place of the settings `isOn` says whether there are any. */
 export declare class RealTips {
@@ -500,7 +511,7 @@ export declare class RealTips {
 }
 export declare class RealTable {
   /** `evening` has the totals; `Real` and `rules` are the engine's and the page's; `now` tells the time. */
-  constructor(parts: { Real: typeof Real; rules: Rules; storage: Storage | null; evening: Pick<RealEvening, 'add' | 'drop'>; now: () => number; onChange(state: RealState): void });
+  constructor(parts: { Real: typeof Real; rules: Rules; storage: Storage | null; evening: Pick<RealEvening, 'add' | 'drop' | 'lay' | 'write'>; now: () => number; onChange(state: RealState): void });
   readonly state: RealState;
   /** Whether somebody was at this table when the page was closed, in this same evening. */
   readonly wasOpen: boolean;
@@ -520,6 +531,10 @@ export declare class RealTable {
    * is `card` of your own hand. */
   change(at: number | null, card?: number | null): void;
   changeOwn(card: number): void;
+  /** The deal ends before its last card, or goes on after all. As long as somebody is at this table it lies on the sheet of the evening, with all that is known of it. */
+  early(isEarly: boolean): void;
+  /** What was told there is the bill of this deal, and the next one comes, unless something is missing or asked first. */
+  finish(): void;
   /** The next deal, for which the dealer has moved on; `writes`: the evening gets the bill of this one first. */
   next(writes: boolean): void;
   /** Reads what help may know of a decision of yours, by the number of its state. */
