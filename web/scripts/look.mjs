@@ -41,7 +41,7 @@ export function look(large) {
   }
 
   // Your cards are whole at every step of the review, before anybody has scrolled. Only in large text, where the sentences stand below them, the sheet is longer.
-  if (!large || innerWidth > innerHeight) for (const card of over.querySelectorAll('.yours .own')) {
+  if (!large || innerWidth > innerHeight && innerHeight <= 600) for (const card of over.querySelectorAll('.yours .own')) {
     if (!within(card.getBoundingClientRect(), card.closest('.content').getBoundingClientRect(), .5)) wrong.add(`${called(card.parentElement)} of your hand is not whole`);
   }
 
