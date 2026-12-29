@@ -20,7 +20,7 @@ import { RULES } from './settings.js';
  * @typedef {Pick<Judged, 'like' | 'advice' | 'game' | 'reason'>} Said
  * One of your decisions. `step` is what is known of it from the start, `asked` the question as the KI is asked it, and `said` its answer. `isMissed`: its last question brought none; `count`: what its
  * cards come to is still due, done, or lost for this time; `hasStood`: it has been on show.
- * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies' | 'closed'>, asked: import('./types.ts').Question, said: Said | null, isMissed: boolean,
+ * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies' | 'closed' | 'unseen'>, asked: import('./types.ts').Question, said: Said | null, isMissed: boolean,
  *   count: 'due' | 'done' | 'lost', reached: Judged['reached'], hasStood: boolean }} Decision
  * The deal that is open. `isOpen`: all four hands are known. `net` is the name of the KI whose answers these are: another version of the game may have had another one. `from`: where to begin, at what there is
  * most to be seen of, or at the first or the last step; `isLate`: that has been awaited long enough. `question` and `count` are on their way; `isNew`: something was found
@@ -130,10 +130,10 @@ export class Reviewer {
   #turnTo(kept, from) {
     if (!this.has(kept)) return;
     this.#leave();
-    const review = this.#reviewOf(kept), steps = review.steps(), isOpen = review.isOpen(), { over, bill } = endOf(review, kept);
+    const review = this.#reviewOf(kept), steps = review.steps(), isOpen = review.isOpen(), unseen = isOpen ? [] : unseenIn(kept), { over, bill } = endOf(review, kept);
     // A deal that could not be kept is the last one that was played.
     const all = this.#parts.deals.all(), at = all.findIndex(other => isSame(other, kept)), [older, newer] = at < 0 ? [all, []] : [all.slice(0, at), all.slice(at + 1)];
-    const known = all[at]?.found ?? kept.found, net = known?.net ?? null, decisions = steps.map((step, nth) => decisionOf(review, step, nth, isOpen, known?.steps?.length === steps.length ? known.steps[nth] : null));
+    const known = all[at]?.found ?? kept.found, net = known?.net ?? null, decisions = steps.map((step, nth) => decisionOf(review, step, nth, unseen, known?.steps?.length === steps.length ? known.steps[nth] : null));
     if (net !== this.#parts.net || decisions.some(({ said }) => !said)) this.#parts.needs();
     const open = this.#open = {
       kept, review, isOpen, over, bill, decisions, net, from, on: null, isLate: false, timer: undefined, earlier: older.findLast(other => this.has(other)) ?? null, later: newer.find(other => this.has(other)) ?? null,
@@ -255,6 +255,12 @@ export class Reviewer {
   }
 }
 
+/** The cards that nobody has shown to the end of this deal. @param {Kept} kept */
+function unseenIn(kept) {
+  const seen = new Set(isReal(kept) ? [...kept.hand, ...kept.entries.map(({ move }) => move)] : kept.cards);
+  return Array.from({ length: NO }, (_, card) => card).filter(card => !seen.has(card));
+}
+
 /** The deal as it stood in the end, and how it has ended. One with real cards that has ended early has no bill of the engine's: what somebody has told for it holds, but for a
  * number of Augen that nobody may have counted, or that belongs to another game than the one that was played here. And who has played together is told where it is certain by the
  * cards, or else as the bill has it, if that can be.
@@ -309,15 +315,15 @@ const nextOf = (on, order, waits, decisions) => (on !== null && waits(decisions[
 
 // ---- One step.
 
-/** @param {import('./types.ts').Review} review @param {import('./types.ts').Step} step @param {number} nth @param {boolean} isOpen
+/** @param {import('./types.ts').Review} review @param {import('./types.ts').Step} step @param {number} nth @param {number[]} unseen
  * @param {unknown} known what was found earlier @returns {Decision} */
-function decisionOf(review, step, nth, isOpen, known) {
+function decisionOf(review, step, nth, unseen, known) {
   const deal = review.at(nth), isCard = step.kind === 'card', open = deal.choices().filter(move => isCard || move >= NO);
   const facts = Object.fromEntries((isCard ? open : []).map(card => [card, /** @type {import('./types.ts').Facts} */ (deal.facts(card))])), view = deal.view(), asked = deal.question();
   deal.free();
-  const said = unpackedSaid(known, open), isCounted = isCard && isOpen, counted = isCounted ? unpackedCount(known, open) : null;
+  const said = unpackedSaid(known, open), isCounted = isCard && !unseen.length, counted = isCounted ? unpackedCount(known, open) : null;
   return {
-    asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
+    asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), unseen, points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
     count: isCounted && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, hasStood: false,
   };
 }

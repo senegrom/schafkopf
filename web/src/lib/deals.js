@@ -10,17 +10,17 @@ export const DEALS_KEY = 'schafkopf.deals.v1', REAL_DEALS_KEY = 'schafkopf.real-
 /** So many of each kind are kept, the last ones. */
 const MOST = 60;
 
-/** Whether it was told at the real table. @param {object} kept @returns {kept is RealKept} */
+/** Whether it was told at the real table. @param {Kept | RealKept} kept @returns {kept is RealKept} */
 export const isReal = kept => 'entries' in kept;
 
 /** The cards tell one deal from another, and at the real table, where one may be put right afterwards, its name.
- * @param {Pick<Kept, 'cards'> | Pick<RealKept, 'name' | 'entries'>} one @param {Pick<Kept, 'cards'> | Pick<RealKept, 'name' | 'entries'>} other */
+ * @param {Kept | RealKept} one @param {Kept | RealKept} other */
 export const isSame = (one, other) => (isReal(one) ? isReal(other) && one.name === other.name : !isReal(other) && one.cards.join() === other.cards.join());
 
 /** All of a deal but what was found in it. @param {Kept | RealKept} kept */
 const textOf = kept => JSON.stringify({ ...kept, found: null });
 
-/** Those of one kind. @template {Kept | RealKept} Of */
+/** Those of one kind. @template {Kept | RealKept} [Of=Kept] */
 export class Deals {
   #storage; #key;
   /** One of the real table that the browser had no room for, or did not take. Its bill is gone with the next deal, and nothing else has it. @type {Of | null} */

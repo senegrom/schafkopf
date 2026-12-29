@@ -26,11 +26,12 @@
   Object.assign(on, { look, go, sheet: sheet => change({ sheet }), part: part => change({ part }), ask: asked => change({ asked }), explain: explains => change({ explains }) });
   /** The real table is told tap by tap, and what one can keep count of comes from a deal that is played, for which the built engine has to be there (npm run wasm). */
   const engine = async () => {
-    const built = await import('../src/wasm/schafkopf.js');
+    const [built, { Reviewer }] = await Promise.all([import('../src/wasm/schafkopf.js'), import('../src/lib/review.js')]);
     await built.default();
-    return built;
+    return { ...built, Reviewer };
   };
   const there = Object.fromEntries(['tap', 'tell', 'nobody', 'back', 'deals', 'change', 'own', 'next', 'early', 'finish', 'lift', 'aside', 'sheet', 'want', 'tips', 'tally', 'guess', 'update', 'leave'].map(what => [what, nothing]));
+  there.past = Object.fromEntries(['look', 'go', 'ask', 'bring', 'leave', 'explain'].map(what => [what, nothing]));
   on.real = there.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
 

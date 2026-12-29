@@ -332,10 +332,9 @@ export class RealTable {
   /** This deal is over, by itself or as the sheet for the bill has it, and is kept; or not any more, if it has become a Sie.
    * @param {Way | null} way @param {{ told: import('./types.ts').Told, paid: number } | null} early */
   #hasEnded(way = this.#way, early = null) {
-    this.#dealt = this.#named;
-    const kept = this.#endedAs(way, early), { deals } = this.#parts;
+    const named = this.#dealt = this.#named, kept = this.#endedAs(way, early), { deals } = this.#parts;
     if (kept) deals.add(kept);
-    else deals.drop(this.#dealt.name);
+    else deals.drop(named.name);
   }
 
   /** @param {Way | null} way @param {{ told: import('./types.ts').Told, paid: number } | null} early @returns {import('./types.ts').RealKept | null} */

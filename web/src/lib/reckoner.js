@@ -65,7 +65,7 @@ export class Reckoner {
   }
 
   /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Without an answer it is an Error with `missing`.
-   * @param {Parameters<import('./types.ts').Reckoner['reached']>[0]} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
+   * @param {import('./types.ts').Kept | import('./types.ts').RealKept} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
   reached(kept, step, signal) {
     const dealt = isReal(kept) ? { hand: kept.hand, entries: kept.entries } : { cards: kept.cards, moves: kept.moves };
     return this.#ask({ what: 'reached', rules: RULES, seat: kept.seat, ...dealt, step }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });

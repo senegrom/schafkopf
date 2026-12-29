@@ -132,9 +132,9 @@ const layout = page => page.evaluate(() => {
 
 /** Until the page has kept what the table here has, and its line asks the same. Then nothing has moved, and what can be told is in sight. */
 async function follows(page, where) {
-  // The name of a deal has the time in it, which is another one here.
-  const dealt = { ...page.table.kept.dealt, name: undefined }, picture = pictureOf(page);
-  await until(page, ([key, dealt, line]) => JSON.stringify({ ...JSON.parse(localStorage.getItem(key))?.dealt, name: undefined }) === dealt && document.querySelector('main > .line').textContent === line, [TABLE_KEY, JSON.stringify(dealt), picture.line], 8000)
+  // The name of a deal has the time in it, which is another one here, and nobody has a tip here.
+  const dealt = { ...page.table.kept.dealt, name: undefined, tipped: undefined }, picture = pictureOf(page);
+  await until(page, ([key, dealt, line]) => JSON.stringify({ ...JSON.parse(localStorage.getItem(key))?.dealt, name: undefined, tipped: undefined }) === dealt && document.querySelector('main > .line').textContent === line, [TABLE_KEY, JSON.stringify(dealt), picture.line], 8000)
     .catch(async () => assert.fail(`${where}: ${JSON.stringify([await keptBy(page, TABLE_KEY), await lineOf(page)])} is not ${JSON.stringify([dealt, picture.line])}`));
   const { places, hidden, count } = await layout(page);
   page.places ??= places;

@@ -44,6 +44,12 @@ export const reviewOf = Deal => class {
     const { at } = this.steps()[step];
     return PLACES.map(place => this.#seen(at, place).hand);
   }
+  /** At the page's own table every hand is known in the end. */
+  isOpen() { return true; }
+  closed() { return [0, 0, 0, 0]; }
+  view() { return this.#end.view(); }
+  bill() { return this.#end.bill(); }
+  partners() { const { partner } = this.view(); return partner === null ? [] : [partner]; }
   points(step) {
     const tricks = this.#end.bill()?.all.slice(0, this.steps()[step].trick ?? 0) ?? [];
     return PLACES.map(place => sum(tricks.map(({ best, points }) => (best === place ? points : 0))));
