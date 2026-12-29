@@ -73,7 +73,8 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
       const { mask, planes } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), move = rate([...mask], planes), position = kind === 'gross' ? deal.position() : null;
       let better = kind === 'gross' ? move : deal.corrected(move);
       // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the small network. And whoever names it is asked again whether he plays.
-      if (kind === 'klein' && move === 33 && deal.isThin() || deal.beforeYes()) doubts++;
+      // The large one is asked for a Kontra or a Re once more as it was asked before the lead.
+      if (kind === 'klein' && move === 33 && deal.isThin() || deal.beforeYes() || kind === 'gross' && deal.beforeLead()) doubts++;
       asked++;
       if (position) {
         // From the third trick on whoever counts is given the deal as he knows it, the cards as the network likes them, which says the same of all but the first, and

@@ -47,6 +47,8 @@
   // The place of your card stays empty until the trick is gone, and where you lead the next one until then, so that no card moves as you press it.
   let played = $derived((isYours && !view?.trick ? view?.last : view?.trick)?.cards[0] ?? null);
   let games = $derived(Object.fromEntries(Object.entries(picture.flags).filter(([move]) => Number(move) >= NAME).map(([move, flag]) => [Number(move) - NAME, flag])));
+  /** The line of the bill that says what it stands for. */
+  let opened = $state.raw<{ deal: number; line: number | null }>({ deal: 0, line: null });
   let more = $derived(held.sheet === 'more' ? moreOf(now.mine[held.more]?.state, held.tips[held.more], NAMES_THERE) : null);
 
   // A Tout is meant for the one question that is asked.
@@ -133,7 +135,7 @@
 <p class="visually-hidden" role="status">{picture.tip}</p>
 
 {#if stage === 'over' && now.bill && view?.game && !now.change && !held.sheet}
-  <BillSheet bill={now.bill} game={view.game} totals={ledger.totals} four={NAMES_THERE}>
+  <BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={ledger.totals} four={NAMES_THERE} open={opened.deal === now.deal ? opened.line : null} onopen={line => { opened = { deal: now.deal, line }; }}>
     {#snippet others()}
       <!-- The review of such a deal has its place here, beside the way to put a card right. -->
       <div class="after">

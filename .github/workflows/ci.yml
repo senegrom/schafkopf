@@ -245,12 +245,13 @@ jobs:
       - name: Photograph every state
         working-directory: web
         run: npm run pictures
-      # What the job above asks of Chrome: the game under the finger, and
-      # without a connection. The windows are the check's own, so once is enough.
+      # What the job above asks of Chrome: the game under the finger, without a
+      # connection, and looked back at. The windows are the check's own, so once
+      # is enough.
       - name: Check the game
         if: ${{ !cancelled() && steps.site.outcome == 'success' && matrix.phone == 'iPhone' && matrix.window == '320x568' }}
         working-directory: web
-        run: npm run test:browser -- play-check.mjs offline-check.mjs price-check.mjs real-table-check.mjs
+        run: npm run test:browser -- play-check.mjs offline-check.mjs review-check.mjs price-check.mjs real-table-check.mjs
       # On the common phone the page is also loaded again at every state.
       - name: Play whole deals
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}

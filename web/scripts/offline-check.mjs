@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TWELVE } from '../gallery/reviews.js';
 import { FILES as PLAYED } from '../network/files.js';
 import { adviceFrom } from '../src/lib/advise.js';
 import { RULES } from '../src/lib/settings.js';
@@ -106,7 +107,7 @@ async function open(browser, { offline = false, browserCache = false, opponent =
   await started(page);
   return page;
 }
-const started = page => page.waitForSelector('main .hand button', { timeout: 60000 });
+const started = page => page.waitForSelector(':is(main .hand button, dialog[open] .price)', { timeout: 60000 });
 /** Until the network of the opponents is there, or the one that gives the tips. Where it does not come this says what there is to be seen of it. Now and then
  * Safari's engine leaves a worker standing on its way, for no reason that shows. The page lets it go after a minute and a half and tries again, which is too long
  * to wait for here: so then, and then alone, it is loaded once more, but not in silence. */
@@ -200,6 +201,25 @@ try {
     await until(cold, more => document.querySelector('.flag') && document.querySelector('.ask button').textContent.trim() === more, MORE, 20000);
     assert.deepEqual(await cold.evaluate(() => window.counted), wanted, 'as in Node');
     assert.deepEqual([askedInVain(), cold.errors, (await evening(cold)).record.moves], [[], [], moves]);
+  });
+  await check('a deal that is over is looked back at in flight mode too: its cards are counted out, and the KI says what it would have done, though nothing else needs it', async () => {
+    const { kept: { deal, seat, cards, moves }, steps } = TWELVE, over = { format: 1, rules: RULES, deal, seat, totals: [0, 0, 0, 0], cards, moves };
+    const folder = await profile(), first = await launch(folder), page = await open(first, { tips: 'wunsch' });
+    await advises(page);
+    await stored(page);
+    await page.evaluate(([evening, settings]) => { localStorage.setItem('schafkopf.table.v1', evening); localStorage.setItem('schafkopf.settings.v1', settings); }, [over, { opponent: 'einfach', tips: 'aus' }].map(one => JSON.stringify(one)));
+    await close(first);
+    away = true; count.clear();
+    const cold = await open(await launch(folder), { offline: true }), found = () => cold.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).at(-1).found);
+    await cold.waitForSelector('dialog[open] .price', { timeout: 60000 });
+    await ownPress();
+    await cold.click('dialog[open] .buttons button:nth-child(2)');
+    await cold.waitForSelector('dialog[open] .past');
+    await until(cold, () => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).at(-1).found?.steps.every(({ like }) => like), null, 120000)
+      .catch(async error => { throw new Error(`after two minutes there is ${JSON.stringify(await found())}, and the page has said ${JSON.stringify(cold.said)}`, { cause: error }); });
+    assert.deepEqual((await found()).steps.map(({ reached }) => reached?.length ?? 0), steps.map(({ reached }) => reached?.length ?? 0));
+    await cold.screenshot({ path: join(pictures, 'offline-review.png') });
+    assert.deepEqual([askedInVain(), cold.errors], [[], []]);
   });
   // Only Chrome's driver can switch the browser's own cache.
   if (!WEBKIT) await check('a first visit asks the server for each file once: the worker takes what the page has just loaded from the browser\'s cache', async () => {

@@ -35,6 +35,13 @@ export function handIn(game, hand) {
   return { trumps: own.length, ober: count(own, 'O'), unter: count(own, 'U'), saus: count(beside, 'A'), free: plain.filter(suit => !beside.some(card => suitOf(card) === suit)).map(suit => SUITS.indexOf(suit)) };
 }
 
+/** Whether it is the same which of these two cards of one player goes: they are of one kind and worth as much, and each card that `others` still have, or have laid to this
+ * trick, is above both of them or below both. */
+export function isSame(game, others, one, other) {
+  const { trumps, ranks } = order(game), kind = card => (trumps.includes(card) ? 'trump' : suitOf(card)), depth = card => (trumps.includes(card) ? trumps.indexOf(card) : ranks.indexOf(rankOf(card)));
+  return kind(one) === kind(other) && AUGEN[rankOf(one)] === AUGEN[rankOf(other)] && others.every(card => kind(card) !== kind(one) || depth(card) < depth(one) === depth(card) < depth(other));
+}
+
 /** What an open card does for the player at place 0, whose turn it is. `tricks` are all so far, with who led and the cards by place, null where none lies yet;
  * the last one is on the table. `kontra` and `re` are the places that said them, or null. */
 export function read({ game, declarer, kontra, re, hand, open, tricks }, card) {

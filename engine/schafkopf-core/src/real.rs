@@ -4,6 +4,7 @@
 
 use crate::cards::*;
 use crate::game::*;
+use crate::price;
 use crate::rules::*;
 
 /// A Sie is laid open right after the deal (R25). It is no move of the engine, and so has a number of its own.
@@ -38,6 +39,18 @@ pub enum Refused {
     Never,
 }
 
+/// What is certain of a game that goes on, whoever has the cards that he has not seen: for those who lay their hands down before the last card, and count
+/// together what is left.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SoFar {
+    /// The game as they would tell it for its price. The Augen are not told; and of the Laufende as many as there are in any case.
+    pub told: price::Told,
+    /// How many Laufende that count there can be, the fewest and the most.
+    pub runs: [u8; 2],
+    /// The Augen in the tricks of each seat.
+    pub taken: [u32; 4],
+}
+
 #[derive(Clone, Debug)]
 pub struct Real {
     own: Own,
@@ -53,7 +66,7 @@ impl Real {
     /// Nothing has been said yet. With Klopfen the first of the two packets has the four cards that he sees before he is asked.
     pub fn begin(rules: Rules, seat: usize, packets: [u32; 2]) -> Real {
         let (own, told) = (Own { rules, seat, packets }, Told::default());
-        let game = own.imagined(&told, Wish::default()).expect("before the first word the cards can lie in many ways");
+        let game = own.imagined(&told, [0; 4]).expect("before the first word the cards can lie in many ways");
         Real { own, entries: vec![], asked: vec![], told, game }
     }
 
@@ -145,7 +158,50 @@ impl Real {
 
     /// A deal in which all that was entered can have been, and this seat has this card and none of those; if there is any.
     fn imagined(&self, seat: usize, has: u32, not: u32) -> Option<Game> {
-        self.own.imagined(&self.told, Wish { seat, has, not })
+        self.own.imagined(&self.told, std::array::from_fn(|other| if other == seat { not } else { has }))
+    }
+
+    /// None before a game is named, and once it is over: then there is a bill.
+    pub fn so_far(&self) -> Option<SoFar> {
+        let game = &self.game;
+        let (contract, declarer) = (game.contract?, game.declarer?);
+        if game.phase == Phase::Over {
+            return None;
+        }
+        let counted = |game: &Game| Some(game.runs()).filter(|runs| *runs >= contract.runs_from()).unwrap_or(0);
+        let mut trumps: Vec<Card> = cards(contract.trumps()).collect();
+        trumps.sort_by_key(|card| std::cmp::Reverse(contract.power(*card)));
+        let (sau, mut partners, mut runs) = (game.called().map_or(0, bit), [false; 4], [counted(game); 2]);
+        // Whoever can be the partner is taken for him once, and with him either side has every run that there is. Some of that cannot be, and what is found then
+        // instead is another way for the cards to lie: that can be all the same.
+        for partner in 0..if sau == 0 { 1 } else { 4 } {
+            let is_theirs = |seat: usize| seat == declarer || sau != 0 && seat == partner;
+            for (is_their_run, run) in [true, false].into_iter().flat_map(|side| (1..=trumps.len()).map(move |run| (side, run))) {
+                let own: u32 = trumps[..run].iter().map(|card| bit(*card)).sum();
+                let next = trumps.get(run).map_or(0, |card| bit(*card));
+                let not = std::array::from_fn(|seat| {
+                    let has_her = if sau != 0 && seat != partner { sau } else { 0 };
+                    has_her | if is_theirs(seat) == is_their_run { next } else { own }
+                });
+                let Some(found) = self.own.imagined(&self.told, not) else { continue };
+                partners = std::array::from_fn(|seat| partners[seat] || found.partner == Some(seat));
+                runs = [runs[0].min(counted(&found)), runs[1].max(counted(&found))];
+            }
+        }
+        let told = price::Told {
+            declarer: Some(declarer),
+            kind: Some(contract.kind),
+            partner: game.partner.filter(|_| partners.iter().filter(|is_he| **is_he).count() == 1),
+            runs: runs[0],
+            tout: contract.tout,
+            // One trick is enough to lose it.
+            all: (contract.tout && (0..4).any(|seat| seat != declarer && game.won[seat] > 0)).then_some(false),
+            knocks: game.knocked.iter().filter(|knocked| **knocked).count() as u8,
+            kontra: game.kontra.is_some(),
+            re: game.re.is_some(),
+            ..price::Told::default()
+        };
+        Some(SoFar { told, runs, taken: game.taken })
     }
 
     /// The deal with this entry as well, none if it cannot have been.
@@ -156,7 +212,7 @@ impl Real {
         let told = self.told.and(self.game.phase, entry);
         let stands = if entry.action == SIE { None } else { after(self.game.clone(), &told.moves[self.told.moves.len()..]) };
         // What he can do himself does not hang on the cards of the others.
-        let imagined = || if entry.seat == Some(self.own.seat) { None } else { self.own.imagined(&told, Wish::default()) };
+        let imagined = || if entry.seat == Some(self.own.seat) { None } else { self.own.imagined(&told, [0; 4]) };
         let game = stands.or_else(imagined)?;
         let (entries, asked) = ([&self.entries[..], &[entry]].concat(), [&self.asked[..], &[self.game.phase]].concat());
         Some(Real { own: self.own.clone(), entries, asked, told, game })
@@ -265,13 +321,8 @@ impl Told {
     }
 }
 
-/// What else one wants of a deal that is made up: that this seat has these cards, and none of those.
-#[derive(Clone, Copy, Default)]
-struct Wish {
-    seat: usize,
-    has: u32,
-    not: u32,
-}
+/// What else one wants of a deal that is made up: that none of these cards, which nobody has seen, is with this seat.
+type Wish = [u32; 4];
 
 /// The one with the phone, and his eight cards as they came.
 #[derive(Clone, Debug)]
@@ -327,7 +378,7 @@ impl Own {
             let mut may = out & !lacks[seat];
             may &= if holder == seat { u32::MAX } else { !sau };
             may &= if plays && is_sie { court } else { u32::MAX };
-            may &= if wish.seat == seat { !wish.not } else { !wish.has };
+            may &= !wish[seat];
             let (least, of) = match before {
                 // He had four of it, the Sau among them (R34).
                 Some(before) if seat == holder => (4usize.saturating_sub((gone[seat] & !before & suit).count_ones() as usize), suit),
@@ -683,6 +734,75 @@ mod tests {
             });
         }
         assert!(positions.iter().all(|count| *count > 20) && most > 5_000, "{positions:?} positions by trick, with up to {most} deals");
+    }
+
+    /// What is told of a deal that ends early holds however the cards lie, and is all that does: from the sixth trick on in every way that there is, and before that
+    /// at least in the deal as it is, and in some others.
+    #[test]
+    fn of_a_game_that_goes_on_all_is_told_that_is_certain_and_nothing_else() {
+        let (mut rng, mut every, mut some, mut open, mut unknown, mut lost) = (Rng(6), 0, 0, 0, 0, 0);
+        for (seed, deal) in of_every_kind(300).into_iter().chain(of_a_shown_partner(3_000)) {
+            enter_all(&deal, seed as usize / 4 % 4, |real, game, _| {
+                let how = || format!("seat {} of deal {seed} after {:?}", real.own.seat, real.moves());
+                let Some(SoFar { told, runs, taken }) = real.so_far() else {
+                    assert!(game.contract.is_none() || game.phase == Phase::Over, "{}", how());
+                    return;
+                };
+                let contract = game.contract.unwrap();
+                let counted = |game: &Game| if game.runs() >= contract.runs_from() { game.runs() } else { 0 };
+                assert_eq!((told.declarer, told.kind, told.tout), (game.declarer, Some(contract.kind), contract.tout), "{}", how());
+                assert_eq!((told.kontra, told.re, told.runs, taken), (game.kontra.is_some(), game.re.is_some(), runs[0], game.taken), "{}", how());
+                assert!(!matches!(price::price(&game.rules, &told), price::Priced::Cannot(_)), "{told:?}, {}", how());
+                assert_eq!(told.all, (contract.tout && game.won[game.declarer.unwrap()] < game.trick as u8).then_some(false), "{}", how());
+                lost += usize::from(told.all.is_some());
+                let worlds = if game.phase == Phase::Play && game.trick >= 5 {
+                    every += 1;
+                    every_world(real)
+                } else if rng.below(8) == 0 {
+                    let out: Vec<Card> = cards(unseen(real).0).collect();
+                    some += 1;
+                    let other = |_| real.imagined((real.own.seat + 1 + rng.below(3)) % 4, bit(out[rng.below(out.len())]), 0);
+                    (0..20).filter_map(other).chain([game.clone()]).collect()
+                } else {
+                    return;
+                };
+                let partners: std::collections::HashSet<_> = worlds.iter().map(|world| world.partner).collect();
+                let (least, most) = (worlds.iter().map(counted).min().unwrap(), worlds.iter().map(counted).max().unwrap());
+                if game.phase == Phase::Play && game.trick >= 5 {
+                    assert_eq!((runs, told.partner), ([least, most], worlds[0].partner.filter(|_| partners.len() == 1)), "{}", how());
+                    open += usize::from(least < most);
+                    unknown += usize::from(partners.len() > 1);
+                } else {
+                    assert!(runs[0] <= least && most <= runs[1], "{least} to {most} in {runs:?}, {}", how());
+                    assert!(told.partner.is_none() || partners.len() == 1, "{}", how());
+                }
+            });
+        }
+        assert!(every > 2_000 && some > 500 && open > 100 && unknown > 40 && lost > 50, "{every}, {some}, {open}, {unknown}, {lost}");
+    }
+
+    #[test]
+    fn a_deal_that_ends_early_is_told_as_far_as_the_cards_say_it() {
+        let so_far = |seat: usize, hand: &str, text: &str| entered(seat, hand, text).so_far();
+        let known = |seat: usize, hand: &str, text: &str| {
+            let SoFar { told, runs, taken } = so_far(seat, hand, text).unwrap();
+            (told.partner, runs, taken, told.all)
+        };
+        assert_eq!([so_far(3, HAND, "0+ 1- 2- 3-"), so_far(3, HAND, &format!("{WORDS} {}", TRICKS.join(" ")))], [None, None]);
+        let told = so_far(3, HAND, &format!("{WORDS} {}", TRICKS[0])).unwrap().told;
+        let ruf = price::Told { declarer: Some(0), kind: Some(Kind::Ruf(GRAS)), kontra: true, ..price::Told::default() };
+        assert_eq!(told, ruf, "either of the two others can have the Sau");
+        // The highest trump and the next one were with the two sides. As the Sau lies there it is known who had her.
+        assert_eq!(known(3, HAND, &format!("{WORDS} {}", TRICKS[0])), (None, [0, 0], [0, 0, 0, 17], None));
+        assert_eq!(known(3, HAND, &format!("{WORDS} {}", TRICKS[..2].join(" "))), (Some(1), [0, 0], [0, 21, 0, 17], None));
+        assert_eq!(known(1, "EO GA SU H10 H8 G10 S9 S8", "0- 1- 2+ 3- 2n1 *- 0H7 *-").0, Some(1), "nobody but himself has to know it");
+        // Whoever plays alone knows his own run, and nobody else does before the cards have come. The Schellen-Ober can be with either side.
+        assert_eq!(known(0, "EO GO HO SO EU H7 SA EA", "0+ 1- 2- 3- 0n11 *- 0EO *-").1, [5, 5]);
+        let three = "0+ 1- 2- 3- 0n1 *- 0EO *- 1H9 2HK 3H8 0GO 1HU 2SU 3H7 0HO";
+        assert_eq!(known(3, "H8 H7 E9 E8 G9 G8 S8 S7", &format!("{three} 1EU 2GU 3E8")), (None, [3, 5], [21, 0, 0, 0], None));
+        // A Tout is lost with the first trick of somebody else, and as long as there is none nobody knows.
+        let tout = "0+ 1- 2- 3- 0n21 *- 0SO *-";
+        assert_eq!([" 1H9 2HK 3H8", " 1H9 2HO 3H8"].map(|rest| known(3, "H8 H7 E9 E8 G9 G8 S8 S7", &format!("{tout}{rest}")).3), [None, Some(false)]);
     }
 
     /// Before the second card one can say by hand who may do what. Whoever names a game with a Sau or a suit needs a card of it that is out. Whoever says
