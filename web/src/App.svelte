@@ -165,13 +165,13 @@
   function goAside(from: ConstructorParameters<typeof SideTable>[1]) {
     if (sideTable || !session) return;
     isWatching = !from;
-    session.hold('away', true);
-    if (from) reviewer.rest(true); else openSheet(null);
-    if (isWatching) serve(true);
+    if (from) reviewer.rest(true); else serve(true);
     // It tells of its first picture before it is there.
     sideTable = new SideTable({ Deal, opponent, advise, status: () => networks.tips, settings: () => settings, random: Math.random, bring: () => serve(true), onDone: () => leaveAside(), onChange: next => { side = next; } }, from);
     wayBack.open(() => leaveAside(true));
+    // The deal here stands still before its sheet is closed, or an answer that has come under it would still be played.
     seeWhoIsThere();
+    if (isWatching) openSheet(null);
     look();
   }
   /** `isBack`: its entry in the history is gone, or goes with that of what lies under it. */
@@ -207,11 +207,11 @@
   /** To the real table, or back from it. */
   function goThere(isThere: boolean) {
     if (isThere === (real !== null)) return;
-    leaveAside(held.sheet === 'review');
     const table = realTable();
     real = isThere ? table.state : null;
-    // The deal here stands still before its sheet is closed, or a card would still be played.
+    // The deal here stands still before its sheet is closed or the side table goes, or a card would still be played.
     if (isThere) seeWhoIsThere();
+    leaveAside(held.sheet === 'review');
     openSheet(null);
     holdThere({ lifted: null, aside: null, sheet: null });
     // Everybody's total stands under the bill there.
