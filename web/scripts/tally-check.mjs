@@ -176,7 +176,8 @@ try {
       await openHelp(page);
       await choose(page, false);
       const now = await points(page);
-      assert.deepEqual([await html() === drawn, now.equals(before), (await record(page)).moves, page.wrong], [true, true, moves, []]);
+      assert.equal(await html(), drawn);
+      assert.deepEqual([now.equals(before), (await record(page)).moves, page.wrong], [true, moves, []]);
     }
   });
 
