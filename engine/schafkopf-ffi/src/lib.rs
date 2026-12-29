@@ -4,7 +4,7 @@ use std::ffi::{c_char, CString};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
-use schafkopf_core::count::{best, is_late, Effort};
+use schafkopf_core::count::{self, best, is_late, Effort};
 use schafkopf_core::observe::{observe, oracle, CARDS, ORACLE, PLANES};
 use schafkopf_core::*;
 
@@ -179,8 +179,75 @@ pub unsafe extern "C" fn sk_count(
     actions: *mut u8,
     late: *mut u8,
 ) {
-    let (arena, effort) = (&*arena, Effort { from, deals, positions: u32::MAX, sure });
-    let tables = std::slice::from_raw_parts(tables, n);
+    let effort = Effort { from, deals, positions: u32::MAX, sure };
+    count_out(
+        &*arena,
+        std::slice::from_raw_parts(tables, n),
+        likes,
+        odds,
+        effort,
+        actions,
+        late,
+        |game, order, odds| (best(game, order, effort, odds), ()),
+        |_, _, ()| (),
+    );
+}
+
+/// The same, and what each open card brings on average over the deals that are counted out, for a network that learns from it: `worths` gets that in the
+/// units of the tariff, nought for every other card, and no number at all where nothing could be counted. `sure` changes only which card is chosen, and
+/// nothing of what they bring.
+///
+/// # Safety
+/// As with `sk_count`, and `worths` holds `n * CARDS` numbers.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn sk_worths(
+    arena: *const Arena,
+    tables: *const u32,
+    n: usize,
+    likes: *const f32,
+    odds: *const f32,
+    from: usize,
+    deals: usize,
+    sure: bool,
+    actions: *mut u8,
+    late: *mut u8,
+    worths: *mut f32,
+) {
+    let effort = Effort { from, deals, positions: u32::MAX, sure };
+    let worths = std::slice::from_raw_parts_mut(worths, n * CARDS);
+    worths.fill(0.0);
+    let find = |game: &Game, order: &[Card], odds: Option<&[f32]>| match count::worths(game, order, effort, odds) {
+        Some((card, paid)) => (card, Some(paid)),
+        None => (order[0], None),
+    };
+    let write = |at: usize, order: &[Card], paid: Option<Vec<f32>>| {
+        let row = &mut worths[at * CARDS..(at + 1) * CARDS];
+        match paid {
+            Some(paid) => order.iter().zip(paid).for_each(|(card, paid)| row[*card as usize] = paid),
+            None => row.fill(f32::NAN),
+        }
+    };
+    count_out(&*arena, std::slice::from_raw_parts(tables, n), likes, odds, effort, actions, late, find, write);
+}
+
+/// Asks `find` for the card, and for what else there is to know, wherever one of the last tricks is played, with four threads; `write` gets that.
+///
+/// # Safety
+/// As with `sk_count`.
+#[allow(clippy::too_many_arguments)]
+unsafe fn count_out<More: Send>(
+    arena: &Arena,
+    tables: &[u32],
+    likes: *const f32,
+    odds: *const f32,
+    effort: Effort,
+    actions: *mut u8,
+    late: *mut u8,
+    find: impl Fn(&Game, &[Card], Option<&[f32]>) -> (Card, More) + Sync,
+    mut write: impl FnMut(usize, &[Card], More),
+) {
+    let n = tables.len();
     let likes = std::slice::from_raw_parts(likes, n * CARDS);
     let odds = if odds.is_null() { None } else { Some(std::slice::from_raw_parts(odds, n * 3 * CARDS)) };
     let (actions, late) = (std::slice::from_raw_parts_mut(actions, n), std::slice::from_raw_parts_mut(late, n));
@@ -198,14 +265,16 @@ pub unsafe extern "C" fn sk_count(
             let of = |card: Card| likes[at * CARDS + card as usize];
             let mut order: Vec<Card> = cards(game.legal() as u32).collect();
             order.sort_by(|one, other| of(*other).total_cmp(&of(*one)));
-            found.push((at, best(game, &order, effort, odds.map(|odds| &odds[at * 3 * CARDS..(at + 1) * 3 * CARDS]))));
+            let (card, more) = find(game, &order, odds.map(|odds| &odds[at * 3 * CARDS..(at + 1) * 3 * CARDS]));
+            found.push((at, card, order, more));
         }
     };
     late.fill(0);
     std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..4).map(|_| scope.spawn(work)).collect();
-        for (at, card) in threads.into_iter().flat_map(|thread| thread.join().expect("a thread that counts does not fail")) {
+        let threads: Vec<_> = (0..4).map(|_| scope.spawn(&work)).collect();
+        for (at, card, order, more) in threads.into_iter().flat_map(|thread| thread.join().expect("a thread that counts does not fail")) {
             (actions[at], late[at]) = (card, 1);
+            write(at, &order, more);
         }
     });
 }

@@ -64,6 +64,22 @@ pub fn best_and_second(game: &Game, order: &[Card], effort: Effort, odds: Option
     (order[best], (best == 0 && counted.in_place_of(1) == Some(1)).then(|| order[1]))
 }
 
+/// The same card, and what each of the order is paid on average over the deals that are drawn, for a network that learns from it. It takes longer than to find
+/// the card alone, as that has to be known of every one in every deal. None where nothing can be counted, or not in time. What each is paid is the same
+/// whether the choice has to be `sure` or not.
+pub fn worths(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Option<(Card, Vec<f32>)> {
+    let mut counted = Counted::of(game, order, effort, odds)?;
+    for (number, Laid { deal, comes, .. }) in counted.laid.iter_mut().enumerate() {
+        let start = counted.table.lay(deal, number as u8 + 1);
+        for (card, comes) in order.iter().zip(comes) {
+            counted.table.settle(start, *card, comes);
+        }
+    }
+    let best = counted.in_place_of(0)?;
+    let paid = |at: usize| counted.laid.iter().map(|laid| laid.times * laid.pays[laid.comes[at].least]).sum::<i32>();
+    Some((order[best], (0..order.len()).map(|at| paid(at) as f32 / counted.deals as f32).collect()))
+}
+
 /// The deal as the seat to move knows it, if its card is one that is counted out: the cards that it has not seen lie in one of the ways that fit, always
 /// in the same one, and nothing tells how they do lie. What is counted in it is the same.
 pub fn as_known(game: &Game, effort: Effort) -> Option<Game> {
@@ -318,6 +334,11 @@ mod tests {
         paid
     }
 
+    /// What each card is paid on average over these deals.
+    fn mean(paid: &[Vec<i32>]) -> Vec<f32> {
+        paid.iter().map(|paid| paid.iter().sum::<i32>() as f32 / paid.len() as f32).collect()
+    }
+
     /// Which card goes in place of this one by what they are paid: the first of the best, if it is paid enough more, and, where one has to be sure, by one
     /// and a half times the error of that at least.
     fn in_place_of(first: usize, paid: &[Vec<i32>], sure: bool) -> usize {
@@ -351,6 +372,7 @@ mod tests {
             let expected = (order[first], (first == 0 && second == 1).then(|| order[1]));
             assert_eq!(best_and_second(game, order, effort, read.as_deref()), expected, "{all:?} for {order:?} in {game:?}");
             assert_eq!(best(game, order, effort, read.as_deref()), expected.0);
+            assert_eq!(worths(game, order, effort, read.as_deref()), (count >= TOO_FEW).then(|| (expected.0, mean(&all))), "in {game:?}");
             stood += i32::from(first == 0 && second == 1);
             second_fell += i32::from(first == 0 && second != 1);
             changed += i32::from(first != 0);
@@ -364,24 +386,25 @@ mod tests {
         );
     }
 
-    /// R38, also of the second choice, and of the deal that goes to whoever counts elsewhere.
+    /// R38, also of the second choice, of what each card brings, and of the deal that goes to whoever counts elsewhere.
     #[test]
     fn what_a_seat_cannot_know_has_no_part_in_what_is_counted_for_it() {
         let (mut worlds, mut partners, mut changed) = (0, 0, 0);
         late(150, 2, |game, order, rng| {
             let (effort, read) = (Effort { from: 2, deals: 8, positions: 100_000, sure: rng.below(2) > 0 }, read(rng));
-            let told = |game: &Game| (best_and_second(game, order, effort, Some(&read)), as_known(game, effort));
-            let (card, known) = told(game);
+            let counted = |game: &Game| (best_and_second(game, order, effort, Some(&read)), worths(game, order, effort, Some(&read)));
+            let told = |game: &Game| (counted(game), as_known(game, effort));
+            let (all, known) = told(game);
             let known = known.expect("some deal fits");
             assert_eq!((known.hands[game.turn], known.first[game.turn], known.legal()), (game.hands[game.turn], game.first[game.turn], game.legal()));
-            assert_eq!(told(&known), (card, Some(known.clone())), "in {game:?}");
-            changed += i32::from(card.0 != order[0]);
+            assert_eq!(told(&known), (all.clone(), Some(known.clone())), "in {game:?}");
+            changed += i32::from(all.0 .0 != order[0]);
             let Some(mut world) = dealt_anew(game, rng) else { return };
             // Nor does the seat know which four cards the others had first.
             for seat in (0..4).filter(|seat| *seat != game.turn) {
                 world.first[seat] = cards(world.dealt[seat]).skip(4).map(bit).sum();
             }
-            assert_eq!(told(&world), (card, Some(known)), "in {game:?}");
+            assert_eq!(told(&world), (all, Some(known)), "in {game:?}");
             worlds += 1;
             partners += i32::from(world.partner != game.partner);
         });
@@ -413,7 +436,7 @@ mod tests {
     /// The same deals in the same order, only fewer of them; and there is an end to what is asked of these too.
     #[test]
     fn whatever_takes_too_long_is_counted_over_fewer_deals() {
-        let (mut fewer, mut all, mut too_few, mut ended) = (0, 0, 0, 0);
+        let (mut fewer, mut all, mut too_few, mut ended, mut each_known, mut each_unknown) = (0, 0, 0, 0, 0, 0);
         late(40, 2, |game, order, rng| {
             let read = read(rng);
             let effort = Effort { from: 2, deals: 24, positions: 2 * (200 + rng.below(20_000) as u32), sure: rng.below(2) > 0 };
@@ -430,13 +453,22 @@ mod tests {
             assert!(count >= TOO_FEW, "{count} deals say nothing");
             let best = counted.in_place_of(0).expect("the other half was enough");
             assert_eq!((best, order[best]), (in_place_of(0, &paid, effort.sure), card), "{laid} deals in {game:?}");
+            // What each card brings is more to ask. It is known of all of them over these very deals, or not said at all.
+            match worths(game, order, effort, Some(&read)) {
+                None => each_unknown += 1,
+                Some(told) => {
+                    assert_eq!(told, (card, mean(&paid)), "{laid} deals in {game:?}");
+                    each_known += 1;
+                }
+            }
             // Neither half goes far beyond what it was given, whatever else is asked.
             ended += i32::from((1..order.len()).any(|first| counted.in_place_of(first).is_none()));
             assert!(counted.table.looked() < effort.positions + 1_000, "{} positions for {}", counted.table.looked(), effort.positions);
         });
         assert!(
-            fewer > 50 && all > 50 && too_few > 10 && ended > 10,
-            "{fewer} times fewer deals, {all} times all of them, {too_few} times too few, {ended} times an end to what was asked of them"
+            fewer > 50 && all > 50 && too_few > 10 && ended > 10 && each_known > 50 && each_unknown > 10,
+            "{fewer} times fewer deals, {all} times all of them, {too_few} times too few, {ended} times an end to what was asked of them; {each_known} times \
+             it was known what each card brings, {each_unknown} times not"
         );
     }
 

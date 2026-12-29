@@ -4,14 +4,14 @@ permissions: { contents: read }
 defaults: { run: { shell: bash } }
 jobs:
   engine:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - id: what
         run: |
-          python3 - >> "$GITHUB_OUTPUT" <<'EOF'
+          python - >> "$GITHUB_OUTPUT" <<'EOF'
           import json
           run = json.load(open('.github/engine-build.json'))['run']
           print('kind=' + ('dll' if 'schafkopf-ffi' in run else 'wasm' if run[-1] == 'wasm' else 'clippy' if 'clippy' in run else 'release' if '--release' in run else 'test'))
@@ -28,7 +28,7 @@ jobs:
           fi
       - name: Run the command
         run: |
-          python3 - <<'EOF'
+          python - <<'EOF'
           import json, subprocess, sys
           what = json.load(open('.github/engine-build.json'))
           sys.exit(subprocess.run(what['run'], cwd=what['in'], stderr=subprocess.STDOUT).returncode)
