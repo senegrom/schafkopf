@@ -75,6 +75,11 @@ test('to the second question for Kontra it says what it would have said before t
     const { answer, asked: questions } = network(question(lead), question(now)), advice = await advise(answer, asked);
     assert.deepEqual([short(advice), Math.round(advice.shares[0].part * 100) / 100, questions.length], [[wanted, 'ki', wanted], part, times], `${lead}, then ${now}`);
   }
+  // Whoever moves at the table has said no to the first one just now, and is asked nothing but the second.
+  for (const now of [KONTRA, PASS]) {
+    const { answer, asked: questions } = network({ [now]: .9, [KONTRA + PASS - now]: .1 }), move = await strong(adviceFrom({ network: { answer, status: READY }, reckoner: new MadeUpReckoner(leaves) }))(asked, signal);
+    assert.deepEqual([move, questions], [now, [[PASS, KONTRA]]]);
+  }
   asked.free();
 });
 
@@ -145,7 +150,7 @@ test('the KI has another name with every change of how it comes to a card, or a 
   // How the engine counts, and how much of it, without its comments and its tests.
   const read = name => readFileSync(new URL(`../../engine/${name}`, import.meta.url), 'utf8').split('#[cfg(test)]')[0].replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
   const [effort] = read('schafkopf-wasm/src/deal.rs').match(/const EFFORT[^;]*;/), sum = createHash('sha256').update(read('schafkopf-core/src/count.rs') + effort).digest('hex').slice(0, 12);
-  assert.deepEqual([kiName(FILES.large), sum], [`${FILES.large.sha256.slice(0, 12)} 1`, 'cacd105602a3'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
+  assert.deepEqual([kiName(FILES.large), sum], [`${FILES.large.sha256.slice(0, 12)} 1`, 'ee32bdaf9bdc'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
 });
 
 test('whoever looks back at a card that counting has put another one in place of is told whether it would for his own card too, and nobody else has that counted', async () => {

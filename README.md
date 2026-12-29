@@ -120,7 +120,7 @@ by the same function (`web/src/lib/advise.js`), so they would do in your place j
 what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays, with a hand on which the
 network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand. And whoever is asked for a Kontra or a Re once
 more, as the first card lies, is told what the network would have said before that card, if that was one: in its own games it has met the second question only with
-hands with which it had just said no.
+hands with which it had just said no. A strong opponent is not asked for that again, as he has just said no to it himself.
 
 Against the strong opponents tips and table have one and the same network. Against the others the large one, 55 MB, is loaded beside that of the table, and is
 there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network
