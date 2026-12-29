@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::deal::{code, Item};
 
 /// The games by the names that the page has for them. For the price nobody has to say which suit it was.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Name {
     Ruf,
@@ -31,7 +31,20 @@ impl From<Name> for Kind {
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
+impl From<Kind> for Name {
+    fn from(kind: Kind) -> Name {
+        match kind {
+            Kind::Ruf(_) => Name::Ruf,
+            Kind::Farbwenz(_) => Name::Farbwenz,
+            Kind::Geier => Name::Geier,
+            Kind::Wenz => Name::Wenz,
+            Kind::Solo(_) => Name::Solo,
+            Kind::Sie => Name::Sie,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Told {
     declarer: Option<usize>,
     kind: Option<Name>,
@@ -45,6 +58,26 @@ pub struct Told {
     knocks: u8,
     kontra: bool,
     re: bool,
+}
+
+impl Told {
+    /// What the engine knows of a deal, in which it counts by seat.
+    pub fn of(told: engine::Told, place: impl Fn(usize) -> usize) -> Told {
+        let engine::Told { declarer, kind, partner, points, runs, tout, schwarz, all, knocks, kontra, re } = told;
+        Told {
+            declarer: declarer.map(&place),
+            kind: kind.map(Name::from),
+            partner: partner.map(&place),
+            points,
+            runs,
+            tout,
+            schwarz,
+            all,
+            knocks,
+            kontra,
+            re,
+        }
+    }
 }
 
 /// What of a bill hangs on no card.

@@ -44,7 +44,7 @@ export function look(large) {
     const box = flag.getBoundingClientRect(), panel = flag.closest('.naming')?.getBoundingClientRect();
     if (!shown(flag)) continue;
     if (panel && !within(box, panel, 0)) wrong.add(`the flag of ${called(flag.parentElement)} is cut at the edge of the panel`);
-    for (const button of over.querySelectorAll('button')) if (button !== flag.parentElement && shown(button) && lieOn(box, button.getBoundingClientRect())) wrong.add(`the flag of ${called(flag.parentElement)} lies on ${called(button)}`);
+    for (const button of over.querySelectorAll('button')) if (button !== flag.parentElement && shown(button) && !isOut(button, button.getBoundingClientRect()) && lieOn(box, button.getBoundingClientRect())) wrong.add(`the flag of ${called(flag.parentElement)} lies on ${called(button)}`);
   }
 
   // A box may not grow over its neighbour.

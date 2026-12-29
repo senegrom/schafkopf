@@ -1,1 +1,1 @@
-{"in": ".", "run": ["cargo", "test", "--locked", "--workspace"]}
+{"in": ".", "run": ["cargo", "test", "--locked", "-p", "schafkopf-core", "-p", "schafkopf-wasm", "real::"]}

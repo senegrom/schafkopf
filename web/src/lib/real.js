@@ -31,6 +31,14 @@ const NO_GAME = { told: UNTOLD, said: null };
 /** @type {Kept} */
 const NOTHING = { totals: [0, 0, 0, 0], bills: [] };
 
+/** A game that was played to its end, as somebody would tell it here. What counts by itself in a Sie nobody has to tell.
+ * @param {import('./types.ts').Bill} bill @param {import('./types.ts').Game} game @returns {Told} */
+export function toldOf({ side, points, tricks, parts }, { kind, tout }) {
+  const [declarer, partner] = side, isCounted = !tout && kind !== 'sie', part = (/** @type {import('./types.ts').Part} */ what) => parts.find(part => part.what === what);
+  return { ...UNTOLD, declarer, kind, partner: partner ?? null, points: isCounted ? points[0] : null, runs: kind === 'sie' ? 0 : part('laufende')?.count ?? 0, tout, schwarz: isCounted && tricks.includes(0), all: tout ? tricks[0] === 8 : null,
+    kontra: Boolean(part('kontra')), re: Boolean(part('re')) };
+}
+
 export class RealEvening {
   /** What is on the sheet (types.ts). @type {Ledger} */
   state;
@@ -77,9 +85,27 @@ export class RealEvening {
     const { told, priced: { lacks, price } } = this.state;
     if (lacks) this.#show({ news: { what: 'lacks', part: lacks } });
     if (!price) return;
-    const bill = { told, paid: price.paid };
-    this.#changes.push(({ totals, bills }) => ({ totals: totals.map((total, place) => total + bill.paid[place]), bills: [...bills, bill].slice(-BILLS) }));
+    this.#add({ told, paid: price.paid });
     this.#lay(NO_GAME, { news: { what: 'written' }, ...this.#look() });
+  }
+
+  /** A game that was entered card by card (real-table.js). Whatever is being told here stays on the sheet.
+   * @param {Told} told */
+  add(told) {
+    const { price } = this.#parts.price(told);
+    if (price) this.#add({ told, paid: price.paid });
+    this.#lookAgain();
+  }
+
+  /** Takes the last bill of such a game back, if there is one that is the same.
+   * @param {Told} told */
+  drop(told) {
+    const { price } = this.#parts.price(told), bill = { told, paid: price?.paid ?? [] };
+    this.#lookAgain();
+    if (!this.#all.bills.some(other => isSame(other, bill))) return false;
+    this.#changes.push(kept => without(kept, bill));
+    this.#lookAgain();
+    return true;
   }
 
   back() {
@@ -105,12 +131,27 @@ export class RealEvening {
 
   /** @param {Pick<StorageEvent, 'key'>} event */
   changed({ key }) {
-    const { news, asks } = this.state;
-    if (key === REAL_KEY || key === null) this.#show({ news, asks, ...this.#look() });
+    if (key === REAL_KEY || key === null) this.#lookAgain();
   }
 
   dispose() {
     clearTimeout(this.#timer);
+  }
+
+  /** @param {Written} bill */
+  #add(bill) {
+    this.#changes.push(({ totals, bills }) => ({ totals: totals.map((total, place) => total + bill.paid[place]), bills: [...bills, bill].slice(-BILLS) }));
+  }
+
+  /** What was found in the storage last, with what has changed here since. */
+  get #all() {
+    return this.#changes.reduce((kept, change) => change(kept), this.#kept);
+  }
+
+  /** What everybody has may be something else by now, and the game on the sheet stays as it is. */
+  #lookAgain() {
+    const { news, asks } = this.state;
+    this.#show({ news, asks, ...this.#look() });
   }
 
   /** Tells one part of this game, or says why it cannot be, and gives back which of the two.
@@ -188,7 +229,7 @@ export class RealEvening {
     } catch {
       saved = false;
     }
-    const changes = this.#changes, kept = changes.reduce((kept, change) => change(kept), this.#kept);
+    const changes = this.#changes, kept = this.#all;
     if (saved && changes.length) {
       // As soon as it is written it may come back as another window's, and is not to be made twice.
       this.#changes = [];
@@ -256,9 +297,12 @@ function sound(record) {
   return { totals: record.totals, bills: Array.isArray(record.bills) ? record.bills.filter((/** @type {any} */ bill) => isFour(bill?.paid)).slice(-BILLS) : [] };
 }
 
+/** @param {Written} one @param {Written} other */
+const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+
 /** Without this bill, unless another window has taken it back already.
  * @param {Kept} kept @param {Written} bill @returns {Kept} */
 function without({ totals, bills }, bill) {
-  const text = JSON.stringify(bill), at = bills.findLastIndex(other => JSON.stringify(other) === text);
+  const at = bills.findLastIndex(other => isSame(other, bill));
   return at < 0 ? { totals, bills } : { totals: totals.map((total, place) => total - bill.paid[place]), bills: bills.filter((_, index) => index !== at) };
 }

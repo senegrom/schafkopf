@@ -5,6 +5,7 @@ import test from 'node:test';
 import { HELPED, pictures, REAL } from '../gallery/pictures.js';
 import { reasonFor } from '../src/lib/reasons.js';
 import { gameOf, moreOf } from '../src/lib/screen.js';
+import { isNear } from '../src/lib/shares.js';
 import { percent } from '../src/lib/words.de.js';
 
 // What the gallery shows is made up, and all that draws or checks a picture rests on it.
@@ -62,7 +63,7 @@ test('the tips there are such as could be given: open moves, shares that make a 
     assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [advice.move === YES, advice.move < NO, advice.move >= NO], name);
     // With a "Weiter" the hand is told as in a Rufspiel.
     if (hand) assert.deepEqual(hand, strengthOf(view.hand, view.game ?? gameOf(advice.move === NO ? 0 : (game ?? advice).move - NAME)), name);
-    assert.ok(held.tip.second === null || advice.by === 'ki' && held.tip.second === advice.shares[1].move, name);
+    assert.equal(held.tip.second, advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, name);
     if (!facts) continue;
     assert.equal(facts.there, points(advice.move) + trick.reduce((sum, card) => sum + points(card), 0), name);
     assert.ok(facts.who.every(place => place > 0 && trick[place] === null) && facts.does.length < 3, name);
@@ -106,7 +107,7 @@ test('the sheet behind a tip says what the card does or the word brings, why by 
     // Where a card was counted out there are no shares, or the tip would have the least of all.
     'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.'],
     'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', PLAIN, '*Herz-Zehn 99 %'],
-    'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann noch drüber.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
+    'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann den Stich noch holen.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
     'more-ours': ['Tipp: Gras-Sau', 'Euer Stich, aber Resi kann noch drüber. Schmiert 11 Augen.', '*Gras-Sau 97 %, Gras-König 3 %'],
     'more-say': ['Tipp: Ich spiele', 'Am liebsten mit der Gras-Sau.', 'Warum: Das ist Trumpf genug für ein Rufspiel.', HAND],
     'more-pass': ['Tipp: Weiter', 'Warum: Für ein Spiel fehlen dir Trümpfe.', 'Dein Blatt: 3 Trümpfe.'],
@@ -142,7 +143,7 @@ const BEFORE = {
   closed: '32b661ab', only: '0970a360', full: '282e32a3', last: 'f85d5ada', bill: '4df32346', 'bill-lost': '9749d2e8', 'bill-tout': '37c5b056',
   'bill-sie': '8c040144', tricks: '4df32346', thrown: '18b04c04', sie: 'dd79bd2f', said: '3d3d12cb', 'said-early': '0e69754b',
   'said-wenz': '89df83c7', settings: '3d3d12cb', 'settings-update': 'b02efc85', 'settings-unsaved': '3d3d12cb', 'settings-large': '3d3d12cb', 'settings-loading': '3d3d12cb',
-  'settings-failed': '3d3d12cb', 'settings-simple': '3d3d12cb', elsewhere: '3d3d12cb', failed: '7e81b758', 'longest-say': '39230194',
+  'settings-failed': '3d3d12cb', 'settings-given-up': '3d3d12cb', 'settings-simple': '3d3d12cb', elsewhere: '3d3d12cb', failed: '7e81b758', 'longest-say': '39230194',
   'longest-have': 'a29688a6', 'longest-play': 'a0de8348', 'longest-bill': 'f50f0f4c', 'longest-said': '7afacc2e',
 };
 test('while no help is on, every picture is what it was before there was any', () => {

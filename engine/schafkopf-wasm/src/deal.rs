@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 /// What the strong opponents and the tips have counted out in the engine's worker: their cards from the third trick on, each over 64 deals, or over fewer
 /// where these take more than so many positions, as with one in a hundred cards of the third trick. All of these are numbers and no time, so that the
 /// same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow as on a desk.
-const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 2_500_000 };
+const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 2_500_000, sure: true };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -535,7 +535,7 @@ impl Deal {
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
     /// last tricks, if counting finds that it is paid more. `hands` is who the network thinks holds each card, three numbers a card, if it says so: then the
-    /// deals that are counted out are the likely ones, and one trick more is counted.
+    /// deals that are counted out are the likely ones, one trick more is counted, and what a card is paid more has to be more than chance.
     pub fn counted(&self, order: &[usize], hands: Option<&[f32]>) -> Result<usize, String> {
         let first = *order.first().ok_or("there is no move")?;
         let is_card = |action: &usize| self.game.phase == Phase::Play && *action < PASS && self.game.legal() >> *action & 1 == 1;
@@ -545,7 +545,7 @@ impl Deal {
         }
         let Some(hands) = hands else { return Ok(endgame::counted(&self.game, &open).into()) };
         let odds = count::odds(hands).ok_or(NO_HANDS)?;
-        Ok(count::best(&self.game, &open, count::AT_THE_TABLE, Some(&odds)).into())
+        Ok(count::at_the_table(&self.game, &open, &odds).into())
     }
 
     /// The deal for the engine in the worker, where a card of it is to be counted out, as whoever has the turn knows it: the cards that he has not seen lie

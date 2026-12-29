@@ -160,7 +160,8 @@ pub unsafe extern "C" fn sk_observe(arena: *const Arena, tables: *const u32, n: 
 }
 
 /// Where a card of the last tricks is to be played, puts the one that counting finds best in place of a network's move. `likes` is how much the network
-/// likes each card, `odds` how likely each card is with each of the other three, as logarithms, or null. `late` says where it was counted.
+/// likes each card, `odds` how likely each card is with each of the other three, as logarithms, or null. `sure`: what a card is paid more has to be more
+/// than chance, as in the page. `late` says where it was counted.
 ///
 /// # Safety
 /// `actions` and `late` hold `n` numbers, `likes` `n * CARDS` and `odds` `n * 3 * CARDS`.
@@ -174,10 +175,11 @@ pub unsafe extern "C" fn sk_count(
     odds: *const f32,
     from: usize,
     deals: usize,
+    sure: bool,
     actions: *mut u8,
     late: *mut u8,
 ) {
-    let (arena, effort) = (&*arena, Effort { from, deals, positions: u32::MAX });
+    let (arena, effort) = (&*arena, Effort { from, deals, positions: u32::MAX, sure });
     let tables = std::slice::from_raw_parts(tables, n);
     let likes = std::slice::from_raw_parts(likes, n * CARDS);
     let odds = if odds.is_null() { None } else { Some(std::slice::from_raw_parts(odds, n * 3 * CARDS)) };

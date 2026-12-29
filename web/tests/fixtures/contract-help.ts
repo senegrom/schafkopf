@@ -20,6 +20,7 @@ const opponent: Player = opponents(() => settings.opponent, { gross: strong(advi
 networks.serve(true);
 networks.seen();
 networks.retry();
+networks.changed();
 networks.stop();
 reckoner.stop();
 adviser.look(now, session);

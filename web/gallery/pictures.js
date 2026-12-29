@@ -1,5 +1,6 @@
 import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
+import { isNear } from '../src/lib/shares.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks and on either side of what a small card is (lib/print.js). */
@@ -9,8 +10,8 @@ export const SIZES = [28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
  * own `show` makes the picture. One deal runs through most of them: you deal, Resi plays with the Gras-Sau, which Sepp has, and you say Kontra and
  * win with Toni. Those called `longest` have the longest words put into them that each place has to take. */
 const SUIT = 'EGHS', RANK = ['7', '8', '9', 'U', 'O', 'K', '10', 'A'];
-const c = name => SUIT.indexOf(name[0]) * 8 + RANK.indexOf(name.slice(1));
-const cards = names => names.split(' ').map(name => (name === '-' ? null : c(name)));
+export const c = name => SUIT.indexOf(name[0]) * 8 + RANK.indexOf(name.slice(1));
+export const cards = names => names.split(' ').map(name => (name === '-' ? null : c(name)));
 
 const RUF = cards('EO GO HO SO EU GU HU SU HA H10 HK H9 H8 H7');
 const SOLO = cards('EO GO HO SO EU GU HU SU SA S10 SK S9 S8 S7');
@@ -30,7 +31,7 @@ const NAME = 34, NO = 32, YES = 33, KONTRA = 57;
 const games = (...numbers) => numbers.map(game => NAME + game);
 
 /** What is set until somebody chooses, once the offers of help are over. */
-const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, offered: 3, offeredIn: null };
+const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, offered: 3, offeredIn: null, realTips: null };
 /** Every picture stands at one position, and a tip is for that. */
 const AT = 1;
 
@@ -95,6 +96,7 @@ const PLAIN = {
   'settings-large': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' } }),
   'settings-loading': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'loading', part: 0.4 } }),
   'settings-failed': made({ ...third, held: { sheet: 'settings' }, network: { state: 'failed', part: 0 } }),
+  'settings-given-up': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'gross' }, network: { state: 'failed', part: 0, isGivenUp: true } }),
   'settings-simple': made({ ...third, held: { sheet: 'settings' }, settings: { opponent: 'einfach' }, network: { state: 'off', part: 0 } }),
   elsewhere: made({ ...third, notice: { words: OTHER_WINDOW, button: PLAY_HERE } }),
   failed: made({ stage: 'dealt', notice: { words: PAGE.failed, button: PAGE.reload } }),
@@ -147,15 +149,15 @@ export const REAL = {
 };
 
 /** What the network says, in hundredths, the most first: in this deal and in the next one what it did say, the rest is made up. */
-function ki(...parts) {
+export function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
-/** Where nothing was counted out, its second choice comes along. */
-const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' ? advice.shares[1].move : null, ...more });
+export const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
+/** Where nothing was counted out, a second choice that is nearly as good comes along. */
+export const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, ...more });
 /** What the engine says of a card. Whoever leads takes no trick from anybody, and else it is the others' unless `more` says so. */
-const facts = (about, there, more) => ({ about, who: [], count: 0, over: null, ours: ['comes', 'higher', 'under', 'top'].includes(about) ? null : false, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
+export const facts = (about, there, more) => ({ about, who: [], count: 0, over: null, ours: ['comes', 'higher', 'under', 'top'].includes(about) ? null : false, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
 const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };
 
 /** The Gras-Unter in the third trick, which Resi can still take. */
@@ -247,6 +249,7 @@ export const HELPED = {
     'tip-asked': tipped(third, noTip(null, 'asked')),
     'tip-comes': tipped(third, noTip(), { settings: WITH_SHARES }),
     'tip-loading': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: .41 } }, ki: { state: 'loading', part: .41 } }),
+    'tip-gets-ready': tipped(third, noTip('loading'), { held: { why: { missing: 'loading', part: 1 } }, ki: { state: 'loading', part: 1 } }),
     'tip-failed': tipped(third, noTip('failed'), { held: { why: { missing: 'failed', part: 0 } }, ki: { state: 'failed', part: 0 } }),
     'tip-late': tipped(third, noTip('late'), { held: { why: { missing: 'late', part: 1 } } }),
     'tip-passed': tipped(anyhow, noTip('passed'), { held: { why: { missing: 'passed', part: 1 } } }),

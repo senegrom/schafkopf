@@ -1,4 +1,4 @@
-import { cardName, numberOf, realLine } from './words.de.js';
+import { cardName, numberOf, playsThere, realLine } from './words.de.js';
 
 /** What there is to be heard between two pictures of the table, in the order in which it can be seen: what somebody said, a card that has come
  * to lie there, the words across the table and those of the line. A question that is asked once more is heard once more. `before` is null for the first
@@ -23,4 +23,14 @@ export function heardReal(before, now) {
     !isEmptied && runs !== was.runs ? `${numberOf('runs', runs)}.` : '',
     line !== realLine(before) ? line : '',
   ].filter(Boolean).join(' ') || (line ? null : '');
+}
+
+/** What there is to be heard at a real table after a tap: what has come to lie there, also by itself, one card after another; what is played, once that is known; and then what is asked,
+ * which is heard again if it was asked in the same words before. */
+export function heardThere(before, now) {
+  const cardsOf = ({ tricks }) => tricks.flatMap(({ cards, led }) => [0, 1, 2, 3].map(step => (led + step) % 4).filter(place => cards[place]).map(place => ({ place, card: cards[place].card })));
+  const was = cardsOf(before.state), all = cardsOf(now.state), isOn = was.every(({ place, card }, at) => all[at]?.place === place && all[at].card === card);
+  const { view } = now.state, last = before.state.view, isNamed = view?.game && !(last?.game && last.declarer === view.declarer);
+  const news = [isNamed ? `${playsThere(view.declarer, view.game)}.` : '', ...isOn ? all.slice(was.length).map(({ place, card }) => `${now.picture.seats.find(seat => seat.place === place).name}: ${cardName(card, view.trumps.includes(card))}.`) : []].filter(Boolean);
+  return [...news, now.picture.line !== before.picture.line || news.length || all.length !== was.length ? now.picture.line : ''].filter(Boolean).join(' ');
 }

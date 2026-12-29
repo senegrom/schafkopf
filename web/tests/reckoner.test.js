@@ -139,9 +139,9 @@ test('a tip that you have not waited for keeps no opponent waiting: another work
   reckoner.wake();
   const tip = best(1, TIP);
   await pass(500);
-  // Your card is played, and he asks his network first.
-  tip.abort();
+  // Your card is played, and he asks his network first. The page drops the tip after that.
   reckoner.wake();
+  tip.abort();
   assert.deepEqual([made.length, made[0].hasEnded], [2, true]);
   await pass(100);
   best(2);

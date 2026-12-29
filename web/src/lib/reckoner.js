@@ -95,7 +95,11 @@ export class Reckoner {
       };
       const drop = () => {
         this.#waiting = this.#waiting.filter(other => other !== one);
-        if (this.#running === one) this.#letGo();
+        if (this.#running === one) {
+          this.#letGo();
+          // At the table somebody else may need the next one in a moment. He has begun to ask the network already, so there will be nobody who wakes it.
+          if (one.rank <= TIP) this.wake();
+        }
         one.fail('dropped', 'Nobody needs the answer any more');
         this.#next();
       };
