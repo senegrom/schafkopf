@@ -208,6 +208,10 @@ export class RealTable {
     return real ? read(real) : null;
   }
 
+  tally() {
+    return this.#way?.real.tally() ?? null;
+  }
+
   /** @param {Pick<StorageEvent, 'key'>} event */
   changed({ key }) {
     if (key === TABLE_KEY || key === null) this.#isBehind();

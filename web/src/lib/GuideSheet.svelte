@@ -3,6 +3,7 @@
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import Flag from './Flag.svelte';
+  import Free from './Free.svelte';
   import Mark from './Mark.svelte';
   import Sheet from './Sheet.svelte';
   import Tricks from './Tricks.svelte';
@@ -16,7 +17,7 @@
   const TRUMP = 18, PLAIN = 26, VEILED = { number: PLAIN, veiled: true }, WHITE = { number: PLAIN, ring: 'takes' as const }, BLUE = { number: PLAIN, ring: 'lifted' as const };
   const CARDS: Record<string, { number?: number; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' }> = { trump: { number: TRUMP, trump: true }, takes: WHITE, took: WHITE, lifted: BLUE, asked: BLUE, veiled: VEILED, later: VEILED, back: {} };
   const FLAGS: Record<string, Flagged> = { tip: { kind: 'tip', words: TIP, spoken: '' }, clear: { kind: 'tip', words: percent(.57), spoken: '' }, share: { kind: 'share', words: percent(.35), spoken: '' } };
-  const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'won', 'time', 'help', ...Object.keys(FLAGS), 'words', 'likes', 'halves'];
+  const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'won', 'time', 'help', 'free', ...Object.keys(FLAGS), 'words', 'likes', 'halves'];
 </script>
 
 <Sheet title={GUIDE} lists {onclose}>
@@ -34,6 +35,7 @@
               {:else if mark === 'likes'}<span class="likes"><Mark mark="same" /><Mark mark="other" /><Mark mark="far" /></span>
               {:else if mark === 'halves'}<span class="halves"><i></i><i></i></span>
               {:else if mark === 'won'}<Tricks won={2} />
+              {:else if mark === 'free'}<Free suits={[null, 1]} spoken={name} />
               {:else if mark === 'time'}<i class="runs"></i>
               {:else if mark === 'help'}<svg viewBox="0 3 24 18"><path d="M3 6H21M3 12H21M3 18H21" /></svg><span class="help">{HELP}</span>
               {:else}<Flag flag={FLAGS[mark]} />{/if}

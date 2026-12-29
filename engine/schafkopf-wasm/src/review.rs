@@ -180,7 +180,7 @@ mod tests {
     /// All that a deal tells the person while it goes on.
     type Told = (View, Vec<usize>, Question, [Option<Question>; 3], Vec<Option<Facts>>, Vec<Strength>, Vec<usize>, Option<Position>);
     fn told(deal: &Deal) -> Told {
-        let facts = (0..32).map(|card| deal.facts(card)).collect();
+        let facts = (0..32).map(|card| deal.facts(card, false)).collect();
         let strength = (0..NAMES).map(|name| deal.strength(name).unwrap()).collect();
         let corrected = (0..ACTIONS).map(|action| deal.corrected(action)).collect();
         let questions = [deal.if_yes(), deal.before_yes(), deal.before_lead()];
