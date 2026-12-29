@@ -10,7 +10,7 @@ import { backThen, DONE, EXERCISE, noMove, ONCE_MORE, WATCHING } from './words.d
 
 /** What your side had in the end of a deal that you look back at, in Augen: null in a Tout and in a Sie, where none are counted, and where the deal was thrown in.
  * @param {Pick<import('./types.ts').Reviewed, 'over' | 'bill'>} reviewed */
-export const pointsOf = ({ over: { game }, bill }) => (bill && game && !game.tout && game.kind !== 'sie' ? bill.points[bill.side.includes(0) ? 0 : 1] : null);
+export const pointsOf = ({ over: { game }, bill }) => (bill?.points && bill.side && game && !game.tout && game.kind !== 'sie' ? bill.points[bill.side.includes(0) ? 0 : 1] : null);
 
 /** Why the KI is still to come, or will not by itself. */
 const LOST = ['failed', 'off', 'late', 'broken'];
