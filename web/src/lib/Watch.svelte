@@ -4,20 +4,20 @@
   import { cameTooSoon } from './press.js';
   import { BY_ITSELF, HALT, MORE, NEXT_MOVE, TRY_AGAIN } from './words.de.js';
 
-  // Under the foot while the KI plays for you: that it goes on by itself, or stops again; what stands behind its move; and the next one. Until the KI is there none of them can do anything, and
+  // Under the foot while the KI plays for you: that it goes on by itself, or stops again; what stands behind its move; and the next one. Those that can do nothing are faint, all of them until the KI is there, and
   // where it has failed the last one has it tried again. `shown` is another word with every move that comes to be seen, which the press before was not meant for.
   let { controls, shown, onauto, onmore, onnext, onretry }:
     { controls: Controls; shown: string; onauto: (isAuto: boolean) => void; onmore: () => void; onnext: () => void; onretry: () => void } = $props();
 
   let since = 0, latest = $derived(shown);
   $effect.pre(() => { void latest; since = performance.now(); });
-  const next = (event: MouseEvent) => { if (controls.isLost) onretry(); else if (controls.isReady && !cameTooSoon(event, since)) onnext(); };
+  const next = (event: MouseEvent) => { if (controls.isLost) onretry(); else if (controls.canStep && !cameTooSoon(event, since)) onnext(); };
 </script>
 
 <div class="controls">
-  <Button words={controls.isAuto ? HALT : BY_ITSELF} faint={!controls.isReady} onpress={() => { if (controls.isReady) onauto(!controls.isAuto); }} />
+  <Button words={controls.isAuto ? HALT : BY_ITSELF} faint={!controls.canRun} onpress={() => { if (controls.canRun) onauto(!controls.isAuto); }} />
   <Button words={MORE} faint={!controls.hasMore} opens onpress={() => { if (controls.hasMore) onmore(); }} />
-  <Button words={controls.isLost ? TRY_AGAIN : NEXT_MOVE} main={controls.isReady && !controls.isLost} faint={!controls.isReady && !controls.isLost} onpress={next} />
+  <Button words={controls.isLost ? TRY_AGAIN : NEXT_MOVE} main={controls.canStep && !controls.isLost} faint={!controls.canStep && !controls.isLost} onpress={next} />
 </div>
 
 <style>

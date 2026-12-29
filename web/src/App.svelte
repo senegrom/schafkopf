@@ -22,7 +22,7 @@
   import { Reviewer } from './lib/review.js';
   import { ScreenOn } from './lib/screen-on.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
-  import { askedBy, pictureOf } from './lib/side-screen.js';
+  import { askedBy, pictureOf, pointsOf } from './lib/side-screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
@@ -209,13 +209,13 @@
   function goAside(from: ConstructorParameters<typeof SideTable>[1]) {
     if (sideTable || !session) return;
     isWatching = !from;
-    session.hold('away', true);
-    if (from) reviewer.rest(true); else openSheet(null);
-    if (isWatching) serve(true);
+    if (from) reviewer.rest(true); else serve(true);
     // It tells of its first picture before it is there.
     sideTable = new SideTable({ Deal, opponent, advise, status: () => networks.tips, settings: () => settings, random: Math.random, bring: () => serve(true), onDone: () => leaveAside(), onChange: next => { side = next; } }, from);
     wayBack.open(() => leaveAside(true));
+    // The deal here stands still before its sheet is closed, or an answer that has come under it would still be played.
     seeWhoIsThere();
+    if (isWatching) openSheet(null);
     look();
   }
   /** `isBack`: its entry in the history is gone, or goes with that of what lies under it. */
@@ -229,7 +229,7 @@
     seeWhoIsThere();
     look();
   }
-  const playFromHere = () => { const { review } = held, step = review?.steps[review.on ?? -1]; if (review && step && 'cards' in review.kept) goAside({ kept: review.kept, at: step.at, isThrown: !review.bill }); };
+  const playFromHere = () => { const { review } = held, step = review?.steps[review.on ?? -1]; if (review && step && 'cards' in review.kept) goAside({ kept: review.kept, at: step.at, isThrown: !review.bill, points: pointsOf(review) }); };
 
   // ---- The real table, at which somebody tells what is played with real cards. It has its own address, so that a page that is loaded again comes back to it, and the phone's own way back
   // leads from there to this one.
@@ -279,11 +279,11 @@
   /** To the real table, or back from it. */
   function goThere(isThere: boolean) {
     if (isThere === (real !== null)) return;
-    leaveAside(held.sheet === 'review');
     const table = realTable();
     real = isThere ? table.state : null;
-    // The deal here stands still before its sheet is closed, or a card would still be played.
+    // The deal here stands still before its sheet is closed or the side table goes, or a card would still be played.
     if (isThere) seeWhoIsThere();
+    leaveAside(held.sheet === 'review');
     openSheet(null);
     openThere(null);
     holdThere({ lifted: null, aside: null, tally: countThere() });

@@ -1,8 +1,10 @@
 /** Moves in your place while you watch: with each press the one that the KI would make there, as your tip says it (adviser.js), or one after another by itself. Where the
  * KI has no answer nobody else gives one for it, and the table waits. */
+import { moveOf } from './screen.js';
 
 /** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').Tip} Tip
+ * @typedef {import('./types.ts').Held} Held
  * @typedef {{ choose(move: number): void, pace: () => import('./types.ts').Settings['pace'] }} Parts */
 
 const NO = 32;
@@ -57,6 +59,17 @@ function moveFor({ at, choices }, tip) {
   if (tip?.at !== at || !choices.length) return null;
   if (tip.state === 'there') return tip.advice?.move ?? null;
   return tip.missing === 'single' ? choices[0] : null;
+}
+
+/** The KI would have passed before, and so has no game to name: only you can go on. @param {State} state @param {Tip | null} tip */
+export const hasPassed = ({ at, choices }, tip) => choices.length > 0 && tip?.at === at && tip.missing === 'passed';
+
+/** Whether you are about to make another move than the KI: with a card that you have lifted, or a game that you have picked. Then the next move is not its own.
+ * @param {State} state @param {Held} held */
+export function isYours(state, held) {
+  // A card can also be lifted while something is to be said, where it is no answer.
+  const { choices } = state, own = choices.find(move => move === held.lifted) ?? moveOf('name', state, held);
+  return own !== null && own !== moveFor(state, held.tip);
 }
 
 /** Whether the picture is that of the decision itself: a full trick has to be seen first, and a game that is named before the first card.

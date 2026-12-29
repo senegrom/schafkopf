@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { TWELVE } from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { RULES } from '../src/lib/settings.js';
-import { ALL_TRICKS, BACK, BY_ITSELF, DONE, END, exercised, FROM_HERE, HALT, HELP, HELP_IS, LINE, LOADS_ONCE, MORE, NEXT_DEAL, NEXT_MOVE, noMove, ONCE_MORE, REVIEW, TRY_AGAIN, WATCH, WATCHING } from '../src/lib/words.de.js';
+import { ALL_TRICKS, BACK, backThen, BY_ITSELF, DONE, END, exercised, FROM_HERE, HALT, HELP, HELP_IS, LINE, LOADS_ONCE, MORE, NEXT_DEAL, NEXT_MOVE, noMove, ONCE_MORE, REVIEW, TRY_AGAIN, WATCH, WATCHING } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { NAME, NO, YES } from './game-page.mjs';
@@ -29,6 +29,8 @@ const site = await serveSite({ async intercept(name) {
 const hold = () => { held = {}; held.promise = new Promise(goOn => { held.goOn = () => { held = null; goOn(); }; }); };
 const browser = await launchBrowser();
 
+/** So long, in milliseconds, a question is on its way to a network that takes its time. */
+const SLOW = 4000;
 const PHONE = [390, 664], SIZES = [[320, 568], PHONE, [568, 268]];
 const eveningOf = ({ deal = 12, seat, cards, moves }) => ({ format: 1, rules: RULES, deal, seat, totals: [-80, 120, -220, 180], cards, moves });
 const OVER = eveningOf(TWELVE.kept);
@@ -152,7 +154,7 @@ try {
     assert.equal(await playOut(page, isBill), 7, 'and the last card goes by itself');
     const [head] = [await words(page, 'dialog[open] h2')];
     assert.ok([true, false].some(isWon => head.startsWith(exercised(isWon))), head);
-    assert.match(await words(page, 'dialog[open] p.was'), /^Damals \+40$/);
+    assert.equal(await words(page, 'dialog[open] p.was'), backThen({ paid: 40, isThrown: false, points: 71 }));
     await photograph(page, `${where}-exercise-bill`);
     await press(page, ALL_TRICKS);
     await page.waitForSelector('dialog[open] table', { timeout: 5000 });
@@ -259,6 +261,32 @@ try {
     await isHistory(page);
     for (let turn = 0; page.workers().length && turn < 100; turn++) await wait(50);
     assert.deepEqual([page.workers().length, page.wrong], [0, []], 'nobody needs the KI any more');
+  });
+
+  await check('the deal of his own stands still from the press on, though an opponent whose network takes its time has his answer ready by then', async () => {
+    const page = await open(KONTRA, { settings: { opponent: 'klein' } });
+    await until(page, () => document.querySelector('.time') && document.querySelector('main[data-network="ready"]'), null, 60000);
+    await page.evaluate(ms => {
+      const { postMessage } = Worker.prototype;
+      Worker.prototype.postMessage = function (...given) { setTimeout(() => postMessage.apply(this, given), ms); };
+    }, SLOW);
+    await ownPress();
+    await tapOn(page, 'footer .left button');
+    await openHelp(page);
+    // The sheet holds the game, and the answer comes under it.
+    await wait(SLOW + 2000);
+    const before = await keeps(page);
+    hold();
+    try {
+      await press(page, WATCH);
+      await page.waitForSelector(SIDE, { timeout: 5000 });
+      await wait(1000);
+      assert.equal(await keeps(page), before);
+      await press(page, END.watch);
+      await page.waitForSelector(OWN, { timeout: 5000 });
+      await until(page, before => JSON.stringify(Object.entries(localStorage).toSorted(([a], [b]) => (a < b ? -1 : 1))) !== before, before, SLOW - 500);
+      assert.deepEqual(page.wrong, []);
+    } finally { held?.goOn(); }
   });
 
   await check('where the KI does not come it is said, and it can be tried again; watching is left by the way back, and loaded again it is not there', async () => {

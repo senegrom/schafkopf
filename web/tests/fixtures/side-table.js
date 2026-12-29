@@ -16,8 +16,12 @@ export const SET = { pace: 'normal', twice: true, cards: 'klar', opponent: 'gros
 export function byChance(leans = () => 0) {
   const network = {
     status: READY, asked: 0,
-    async answer({ planes, mask }) {
+    /** With `holds` every question stays without an answer, and `signals` says of each whether it was called off. */
+    holds: false, signals: [],
+    async answer({ planes, mask }, how) {
       network.asked += 1;
+      network.signals.push(how.signal);
+      if (network.holds) return new Promise(() => {});
       if (network.fails) throw Object.assign(new Error('no answer'), { missing: network.fails });
       if (network.status.state !== 'ready') throw Object.assign(new Error('not there'), { missing: network.status.state });
       const bytes = createHash('sha512').update(planes).update(mask).digest();
@@ -27,9 +31,14 @@ export function byChance(leans = () => 0) {
   return network;
 }
 
-/** Sits down there. `deals` are the engine's of this table, the last one at the end, each with what it recorded as it was over. */
+/** Sits down there. `deals` are the engine's of this table, the last one at the end, each with what it recorded as it was over, and whether it was let go. */
 export function atSide({ from = null, network = byChance(), reckoner = reckonerInNode, seed = 1, settings = {}, opponent } = {}) {
-  const advise = adviceFrom({ network, reckoner }), deals = [], told = [], open = deal => { const one = { deal, over: null }; deals.push(one); return deal; };
+  const advise = adviceFrom({ network, reckoner }), deals = [], told = [], open = deal => {
+    const one = { deal, over: null, isFree: false }, free = deal.free.bind(deal);
+    deal.free = () => { one.isFree = true; free(); };
+    deals.push(one);
+    return deal;
+  };
   const page = {
     network, advise, deals, told, settings: { ...SET, ...settings }, done: 0, brought: 0, side: null,
     get state() { return page.side.state; },
