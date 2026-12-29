@@ -43,8 +43,8 @@ for (const [name, { kept, over, bill, steps }] of Object.entries(reviews)) test(
   assert.deepEqual([now.over, now.bill, now.steps.map(byTheCards)], [over, bill, steps.map(byTheCards)]);
   for (const [nth, step] of now.steps.entries()) {
     const deal = review.at(nth), { kind, like, advice } = step, first = now.steps.findIndex(other => other.kind === kind), asked = review.at(first), [mark, its] = await saysOf(deal, step, asked);
-    // The reason is that of a tip.
-    const reason = advice && reasonFor(step.view, deal.question(), step), why = reason ? ` ${because(reason)}` : '';
+    // The reason is that of a tip, but for a rule that the move which was made keeps as well.
+    const reason = advice && reasonFor(step.view, deal.question(), step, like === 'same' ? null : step.move), why = reason ? ` ${because(reason)}` : '';
     deal.free();
     asked.free();
     assert.deepEqual([like, advice?.move ?? null, step.reason], [mark, its, reason], `step ${nth}`);
