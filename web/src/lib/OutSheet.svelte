@@ -37,7 +37,7 @@
         {#if out.who.length}
           <table>
             <thead><tr><td></td>{#each out.names as name (name)}<th scope="col">{name}</th>{/each}</tr></thead>
-            <tbody>{#each out.who as { suit, words, has } (suit)}<tr><th scope="row">{words}</th>{#each has as one, index (index)}<td class={one}>{HAS[one]}</td>{/each}</tr>{/each}</tbody>
+            <tbody>{#each out.who as { suit, words, has } (suit)}<tr><th scope="row">{words}</th>{#each has as one, index (index)}<td class:free={one === 'free'} class:has={one === 'has'} class:may={one === 'may'}>{HAS[one]}</td>{/each}</tr>{/each}</tbody>
           </table>
           <p>{SURELY}</p>
         {/if}
