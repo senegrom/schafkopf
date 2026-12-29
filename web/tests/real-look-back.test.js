@@ -4,7 +4,7 @@ import test from 'node:test';
 import { render } from 'svelte/server';
 import { DEALS_KEY, Deals, REAL_DEALS_KEY } from '../src/lib/deals.js';
 import { pastOf } from '../src/lib/past.js';
-import { toldOf } from '../src/lib/real.js';
+import { REAL_KEY, toldOf } from '../src/lib/real.js';
 import { TABLE_KEY } from '../src/lib/real-table.js';
 import { Reviewer } from '../src/lib/review.js';
 import { RULES } from '../src/lib/settings.js';
@@ -15,7 +15,7 @@ import { Deal, Review } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 import { lookedBack } from './fixtures/looked-back.js';
-import { deals, movesOf, sitDownAt, tellAll } from './fixtures/real-game.js';
+import { deals, heardAt, movesOf, sitDownAt, tellAll } from './fixtures/real-game.js';
 import { reckonerInNode } from './fixtures/reckoner-in-node.js';
 import { browser } from './fixtures/storage.js';
 
@@ -77,7 +77,7 @@ test('the same deal played at the page\'s own table and entered by hand at the r
     assert.deepEqual(real, its, where);
     const [mine, theirs] = [allDrawn(here), allDrawn(there)];
     mine.forEach((past, nth) => assert.equal(wordsOf(theirs[nth]), renamed(wordsOf(past)), where));
-    if (deal.number % 8 === 0) assert.equal(drawn(theirs[0], NAMES_THERE).replace(' there', ''), renamed(drawn(mine[0])), `${where}, as it is drawn`);
+    if (deal.number % 8 === 0) assert.equal(drawn(theirs[0], NAMES_THERE).replaceAll(' there', ''), renamed(drawn(mine[0])), `${where}, as it is drawn`);
     for (const { kind, like, advice } of real.steps) { count(kind); count(like); if (advice) count(advice.by); }
     count(real.over.game.tout ? 'tout' : real.over.game.kind);
     if (real.steps.some(({ reached }) => reached)) count('open cards');
@@ -319,6 +319,104 @@ test('the bill of a deal that ended early may be put right by hand later, and th
   whole.evening.tell('points', 99);
   whole.evening.write();
   assert.equal(last(whole).told, null);
+});
+
+/** The same deal where nobody tells the phone of a Re or a Tout, and of a Kontra only if `hasKontra`. */
+function unsaid({ seat, cards, moves, ...deal }, hasKontra = false) {
+  const [itself, again] = [0, 1].map(() => Deal.restore(RULES, seat, cards, [])), by = { say: [], name: [], play: [], kontra: [], re: [], tout: [] }, silent = [];
+  for (const move of moves) { by[itself.view().phase].push(move); itself.play(move); }
+  while (again.turn() >= 0) {
+    const { phase } = again.view(), isTold = ['say', 'name', 'play'].includes(phase) || hasKontra && phase === 'kontra';
+    silent.push(isTold ? by[phase].shift() : NO);
+    again.play(silent.at(-1));
+  }
+  itself.free();
+  again.free();
+  return { ...deal, seat, cards, moves: silent, entries: heardAt(seat, { cards, moves: silent }) };
+}
+
+test('where the bill has a Kontra, a Re or a Tout that nobody has told here, nothing is said of what you answered to that question, nor counted; and all else is as it was', { timeout: 280_000 }, async t => {
+  clockFor(t);
+  const seen = {}, count = what => { seen[what] = (seen[what] ?? 0) + 1; }, wordOf = { kontra: 'kontra', re: 're', tout: 'tout', name: 'tout' };
+  const doubled = deals(100, 9000).filter(deal => cardsIn(deal) > 20 && deal.moves.includes(KONTRA) && !truthOf(deal).tout).slice(0, 40);
+  for (const [whole, hasKontra] of doubled.flatMap(deal => [[deal, false], [deal, true]])) {
+    const truth = truthOf(whole), where = `deal ${whole.number} from seat ${whole.seat}, with${hasKontra ? '' : 'out'} Kontra`, page = await entered(unsaid(whole, hasKontra), 9);
+    // As the phone knows it, and then with one word after another that is told on the sheet alone.
+    const agreed = await look(endEarly(page, { ...truth, kontra: hasKontra, re: false }));
+    page.table.open(false);
+    for (const part of [...hasKontra ? [] : ['kontra'], 're', ...truth.kind === 'ruf' ? [] : ['tout']]) {
+      page.evening.back();
+      page.evening.tell(part, true);
+      if (page.evening.state.priced.lacks) page.evening.tell('all', true);
+      assert.ok(page.evening.write(), where);
+      const kept = last(page), { told } = kept, isUnknown = kind => kind in wordOf && told[wordOf[kind]] && !(hasKontra && kind === 'kontra'), there = await look(kept);
+      const left = agreed.steps.filter(({ kind }) => !isUnknown(kind)), judged = left.filter(({ like, tells }) => tells && ['same', 'other', 'far'].includes(like)), { count: words, stake } = pastOf({ ...there, on: 0 }, null, READY);
+      assert.deepEqual([told[part], there.steps], [true, left], `${where}, ${part}`);
+      assert.equal(words.split(' · ')[2] ?? '', judged.length ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : '', where);
+      assert.equal(stake, told.re ? '×4' : '×2', where);
+      for (const kind of new Set(agreed.steps.map(({ kind }) => kind))) if (isUnknown(kind)) count(`${part}: ${kind}`);
+    }
+    page.table.dispose();
+  }
+  for (const [what, least] of [['kontra: kontra', 15], ['re: re', 5], ['tout: name', 2], ['tout: tout', 1]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
+});
+
+test('what was found of the other steps stays theirs as the bill is put right, and only what was left out until then is asked anew', async t => {
+  clockFor(t);
+  const deal = deals(150, 9000).find(deal => cardsIn(deal) > 20 && deal.moves.includes(KONTRA) && !truthOf(deal).re && ![truthOf(deal).declarer, truthOf(deal).partner].includes(0)), page = await entered(unsaid(deal), 9), { evening, table, deals: kept } = page;
+  const likes = ({ steps }) => steps.map(({ at, kind, like }) => [at, kind, like]), without = likes(await lookedBack(endEarly(page, truthOf(deal)), answer, counter, { deals: kept }));
+  assert.ok(without.length > 1 && without.every(([, kind, like]) => like && kind !== 'kontra'));
+  table.open(false);
+  evening.back();
+  evening.tell('kontra', false);
+  assert.ok(evening.write());
+  const found = likes(await lookedBack(last(page), answer, counter, { deals: kept, status: { state: 'off', part: 0 } }));
+  assert.deepEqual(found.filter(([, kind]) => kind !== 'kontra'), without);
+  assert.ok(found.some(([, kind, like]) => kind === 'kontra' && like === null) && found.every(([, kind, like]) => kind !== 'kontra' || like === null));
+  const all = likes(await lookedBack(last(page), answer, counter, { deals: kept }));
+  assert.deepEqual(all, likes(await look({ ...last(page), found: null })));
+});
+
+test('a deal that ended early has the cards that came by themselves after the last one that was told', async () => {
+  let many = 0;
+  for (const deal of deals(60, 9500).filter(deal => cardsIn(deal) > 20)) {
+    const page = await entered(deal, 27), { told, state } = page, lie = state.tricks.flatMap(({ cards }) => cards.filter(Boolean)), own = lie.filter(({ at }) => at === null);
+    if (state.stage === 'asks' && own.length) {
+      const { entries } = endEarly(page, truthOf(deal));
+      assert.ok(entries.length > told.length);
+      assert.deepEqual(entries.filter(isCard).map(({ move }) => move), deal.entries.filter(isCard).slice(0, lie.length).map(({ move }) => move));
+      many += 1;
+    }
+    page.table.dispose();
+  }
+  assert.ok(many > 5, `${many}`);
+});
+
+test('a deal that turns out to have been a Sie is none to look back at, also where the list still has it as it was before', async () => {
+  const storage = browser().window(), page = await entered(RUF, Infinity, sitDownAt(storage)), before = storage.getItem(REAL_DEALS_KEY), { name } = last(page);
+  while (page.state.hand.length) page.table.back();
+  for (const card of [3, 4, 11, 12, 19, 20, 27, 28]) page.table.tap(card);
+  assert.deepEqual([page.state.stage, page.state.view.game.kind, page.kept.dealt.name, page.deals.all()], ['over', 'sie', name, []]);
+  storage.setItem(REAL_DEALS_KEY, before);
+  const again = sitDownAt(storage);
+  assert.equal(last(again).name, name);
+  again.table.open(true);
+  assert.deepEqual(again.deals.all(), []);
+});
+
+test('where the storage is full of deals a bill that is written on the sheet alone is kept, and they give way', async t => {
+  clockFor(t);
+  const site = browser(), storage = site.window(), page = await entered(RUF, 9, sitDownAt(storage)), one = endEarly(page, truthOf(RUF)), real = new Deals(storage, REAL_DEALS_KEY), { evening } = page;
+  for (let n = 1; n <= 20; n += 1) real.add({ ...one, name: `${n}-x` });
+  const before = evening.state.totals, bills = () => JSON.parse(storage.getItem(REAL_KEY)).bills.length;
+  page.table.open(false);
+  site.room = [...site.records].reduce((sum, [key, text]) => sum + key.length + text.length, 0);
+  assert.deepEqual([bills(), real.all().length], [1, 21]);
+  for (const [part, value] of Object.entries(truthOf(CERTAIN))) if (evening.state.told[part] !== value) evening.tell(part, value);
+  assert.ok(evening.write());
+  assert.deepEqual([evening.state.saved, bills()], [true, 2]);
+  assert.notDeepEqual(evening.state.totals, before);
+  assert.ok(real.all().length < 21 && real.all().at(-1).name === '20-x', `${real.all().length}`);
 });
 
 test('one pages through the deals of the real table alone, and what was found in them is kept with them', async t => {

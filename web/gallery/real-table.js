@@ -135,7 +135,7 @@ function lookedAt(Reviewer, kept, { of, trick, known, explains = false }) {
 /** What the page would hand to its screen: `engine` is the built one, and the `Reviewer` that asks it. */
 export function laid(name, { Real, price, Reviewer }) {
   const { dealer, hand, taps, held, tips, ki: stands, settings, totals, isKept = true, waits = false, note = '', canGuess = false } = THERE[name];
-  const evening = new RealEvening({ price: told => price(RULES, told), storage: null, onChange: () => {} });
+  const evening = new RealEvening({ price: told => price(RULES, told), storage: null, onChange: () => {}, onBill: () => {} });
   /** The deal that ended last, as it is kept. */
   let kept = null;
   const table = new RealTable({ Real, rules: RULES, storage: null, evening, deals: { add(deal) { kept = deal; }, drop() { kept = null; } }, now: () => 0, onChange: () => {} });

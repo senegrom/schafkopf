@@ -27,10 +27,10 @@ const MARKS = ['same', 'other', 'far'];
 /** `asked` is the card that you ask about in place of the one you played.
  * @param {Reviewed} review @param {number | null} asked @param {NetworkStatus} network @returns {Past} */
 export function pastOf({ kept, isOpen, over, bill, steps, on, earlier, later }, asked, network) {
-  const four = isReal(kept) ? NAMES_THERE : NAMES, step = on === null ? null : steps[on], judged = steps.filter(({ tells, like }) => tells && like !== null && MARKS.includes(like)), isTout = Boolean(over.game?.tout);
+  const four = isReal(kept) ? NAMES_THERE : NAMES, step = on === null ? null : steps[on], judged = steps.filter(({ tells, like }) => tells && like !== null && MARKS.includes(like)), isTout = Boolean(over.game?.tout), ended = endOf(bill, isTout);
   const whole = {
     title: reviewOf(kept.deal), played: over.game && over.declarer !== null ? plays(over.declarer, over.game, four) : THROWN, stake: over.stake > 1 ? times(over.stake) : '',
-    count: asTheKi(kept.deal, endOf(bill, isTout), judged.filter(({ like }) => like === 'same').length, judged.length), earlier, later,
+    count: asTheKi(kept.deal, ended, judged.filter(({ like }) => like === 'same').length, judged.length), ended: asTheKi(kept.deal, ended), earlier, later,
   };
   // A column that is not known to count yet may still go, and with it all the others would move.
   if (!step) return { ...whole, columns: [], at: -1, spoken: '', trumps: [], had: '', took: '', others: [], hand: [], gap: 0, answers: [], says: [] };

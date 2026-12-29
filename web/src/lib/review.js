@@ -18,14 +18,14 @@ import { RULES } from './settings.js';
  * @typedef {ConstructorParameters<typeof import('./types.ts').Reviewer>[0]} Parts
  * What the KI has said to a step, and why, if a rule of thumb says it.
  * @typedef {Pick<Judged, 'like' | 'advice' | 'game' | 'reason'>} Said
- * One of your decisions. `step` is what is known of it from the start, `asked` the question as the KI is asked it, and `said` its answer. `isMissed`: its last question brought none; `count`: what its
+ * One of your decisions. `nth` is its place among the engine's steps; `step` is what is known of it from the start, `asked` the question as the KI is asked it, and `said` its answer. `isMissed`: its last question brought none; `count`: what its
  * cards come to is still due, done, or lost for this time; `hasStood`: it has been on show.
- * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies' | 'closed' | 'unseen'>, asked: import('./types.ts').Question, said: Said | null, isMissed: boolean,
+ * @typedef {{ nth: number, step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies' | 'closed' | 'unseen'>, asked: import('./types.ts').Question, said: Said | null, isMissed: boolean,
  *   count: 'due' | 'done' | 'lost', reached: Judged['reached'], hasStood: boolean }} Decision
- * The deal that is open. `isOpen`: all four hands are known. `net` is the name of the KI whose answers these are: another version of the game may have had another one. `from`: where to begin, at what there is
+ * The deal that is open. `isOpen`: all four hands are known; `many`: so many steps the engine has, also those that are left out (`decisionsIn`). `net` is the name of the KI whose answers these are: another version of the game may have had another one. `from`: where to begin, at what there is
  * most to be seen of, or at the first or the last step; `isLate`: that has been awaited long enough. `question` and `count` are on their way; `isNew`: something was found
  * that is not kept yet; `stands` is how it stood with the network as the page was told last.
- * @typedef {{ kept: Kept, review: import('./types.ts').Review, isOpen: boolean, over: Judged['view'], bill: import('./types.ts').Ended | null, decisions: Decision[], net: string | null,
+ * @typedef {{ kept: Kept, review: import('./types.ts').Review, isOpen: boolean, many: number, over: Judged['view'], bill: import('./types.ts').Ended | null, decisions: Decision[], net: string | null,
  *   from: 'most' | 'first' | 'last', on: number | null, isLate: boolean, timer: ReturnType<typeof setTimeout> | undefined, earlier: Kept | null, later: Kept | null,
  *   question: AbortController | null, count: { nth: number, abort: AbortController } | null, isNew: boolean, stands: string }} Open */
 
@@ -62,7 +62,7 @@ export class Reviewer {
    * @param {Kept} kept */
   has(kept) {
     try {
-      const review = this.#reviewOf(kept), { length } = review.steps();
+      const review = this.#reviewOf(kept), { length } = decisionsIn(review, kept);
       review.free();
       return length > 0;
     } catch {
@@ -130,13 +130,13 @@ export class Reviewer {
   #turnTo(kept, from) {
     if (!this.has(kept)) return;
     this.#leave();
-    const review = this.#reviewOf(kept), steps = review.steps(), isOpen = review.isOpen(), unseen = isOpen ? [] : unseenIn(kept), { over, bill } = endOf(review, kept);
+    const review = this.#reviewOf(kept), steps = decisionsIn(review, kept), many = review.steps().length, isOpen = review.isOpen(), unseen = isOpen ? [] : unseenIn(kept), { over, bill } = endOf(review, kept);
     // A deal that could not be kept is the last one that was played.
     const all = this.#parts.deals.all(), at = all.findIndex(other => isSame(other, kept)), [older, newer] = at < 0 ? [all, []] : [all.slice(0, at), all.slice(at + 1)];
-    const known = all[at]?.found ?? kept.found, net = known?.net ?? null, decisions = steps.map((step, nth) => decisionOf(review, step, nth, unseen, known?.steps?.length === steps.length ? known.steps[nth] : null));
+    const known = all[at]?.found ?? kept.found, net = known?.net ?? null, decisions = steps.map(({ step, nth }) => decisionOf(review, step, nth, unseen, known?.steps?.length === many ? known.steps[nth] : null));
     if (net !== this.#parts.net || decisions.some(({ said }) => !said)) this.#parts.needs();
     const open = this.#open = {
-      kept, review, isOpen, over, bill, decisions, net, from, on: null, isLate: false, timer: undefined, earlier: older.findLast(other => this.has(other)) ?? null, later: newer.find(other => this.has(other)) ?? null,
+      kept, review, isOpen, many, over, bill, decisions, net, from, on: null, isLate: false, timer: undefined, earlier: older.findLast(other => this.has(other)) ?? null, later: newer.find(other => this.has(other)) ?? null,
       question: null, count: null, isNew: false, stands: '',
     };
     this.#goOn(open);
@@ -185,7 +185,7 @@ export class Reviewer {
     if (open.question || this.#parts.status().state !== 'ready') return;
     const isKnown = open.net === this.#parts.net, nth = nextOf(open.on, [...open.decisions.keys()], ({ said, isMissed }) => !isMissed && !(isKnown && said), open.decisions);
     if (nth === undefined) return;
-    const { step, asked } = open.decisions[nth], deal = open.review.at(nth), question = open.question = new AbortController();
+    const { step, asked, nth: at } = open.decisions[nth], deal = open.review.at(at), question = open.question = new AbortController();
     const answer = chosen(deal, this.#parts, { rank: 2, signal: question.signal, own: step.move }).then(its => withReason(step, asked, saidOf(step, its)));
     answer.catch(error => (error?.missing === 'passed' ? PASSED : null)).then(said => {
       deal.free();
@@ -221,7 +221,7 @@ export class Reviewer {
     if (nth === undefined) return;
     const decision = decisions[nth], abort = new AbortController();
     open.count = { nth, abort };
-    this.#parts.reckoner.reached(open.kept, nth, abort.signal).then(reached => {
+    this.#parts.reckoner.reached(open.kept, decision.nth, abort.signal).then(reached => {
       decision.reached = reached;
       decision.count = 'done';
       open.isNew = true;
@@ -237,7 +237,9 @@ export class Reviewer {
   #keep(open) {
     if (!open.isNew) return;
     open.isNew = false;
-    this.#parts.deals.found(open.kept, { net: open.net ?? '', steps: open.decisions.map(decision => packed(decision, open.isOpen)) });
+    // One that is left out keeps its place, for the bill may be put right and have it back.
+    const steps = Array.from({ length: open.many }, (_, nth) => { const decision = open.decisions.find(one => one.nth === nth); return decision ? packed(decision, open.isOpen) : UNFOUND; });
+    this.#parts.deals.found(open.kept, { net: open.net ?? '', steps });
   }
 
   // ---- What the page is told.
@@ -275,6 +277,17 @@ function endOf(review, kept) {
     over: { ...over, partner, stake: (told.kontra ? 2 : 1) * (told.re ? 2 : 1) },
     bill: { side: isSettled && declarer !== null ? [declarer, ...partner === null ? [] : [partner]] : null, points: isCounted ? [points, ALL - points] : null, paid: [paid] },
   };
+}
+
+/** Your decisions, each with its place among the engine's steps. That nobody has said Kontra, Re or Tout is only taken to be so at the real table as long as nobody tells it, and
+ * where the bill of a deal that ended early says otherwise, nobody knows who has said it and when: then what you answered there is not known either, and is left out. So is the
+ * game that you have named, if it was a Tout by the one and none by the other.
+ * @param {import('./types.ts').Review} review @param {Kept} kept */
+function decisionsIn(review, kept) {
+  const steps = review.steps().map((step, nth) => ({ step, nth })), told = isReal(kept) ? kept.told : null;
+  if (!told) return steps;
+  const { stake, game } = review.view(), isTout = Boolean(told.tout) !== Boolean(game?.tout), /** @type {Partial<Record<Judged['kind'], boolean>>} */ isUnknown = { kontra: Boolean(told.kontra) !== stake > 1, re: Boolean(told.re) !== stake > 2, tout: isTout, name: isTout };
+  return steps.filter(({ step }) => !isUnknown[step.kind]);
 }
 
 /** Another step stands on show. @param {Open} open @param {number} nth */
@@ -323,7 +336,7 @@ function decisionOf(review, step, nth, unseen, known) {
   deal.free();
   const said = unpackedSaid(known, open), isCounted = isCard && !unseen.length, counted = isCounted ? unpackedCount(known, open) : null;
   return {
-    asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), unseen, points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
+    nth, asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), unseen, points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
     count: isCounted && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, hasStood: false,
   };
 }
@@ -333,7 +346,7 @@ function decisionOf(review, step, nth, unseen, known) {
  * @param {Open} open @param {number} nth @param {Advice | null} game @returns {Judged['hand']} */
 function handOf({ review, decisions, over }, nth, game) {
   const { view, lies } = decisions[nth].step, led = lies === null ? -1 : decisions.findIndex(({ step }) => step.trick === 0);
-  const yours = over.declarer === 0 ? over.game : null, its = game && gameOf(game.move - NAME), named = view.game ?? yours ?? its ?? gameOf(0), deal = review.at(led < 0 ? nth : led);
+  const yours = over.declarer === 0 ? over.game : null, its = game && gameOf(game.move - NAME), named = view.game ?? yours ?? its ?? gameOf(0), deal = review.at(decisions[led < 0 ? nth : led].nth);
   const strength = deal.strength(numberOf(named));
   deal.free();
   return { game: named, strength };
@@ -370,6 +383,9 @@ const packed = ({ step, said, count, reached }, isOpen) => ({
   like: said?.like ?? null, move: said?.advice?.move ?? null, by: said?.advice?.by ?? null, shares: packedShares(said?.advice), game: packedShares(said?.game),
   reached: isOpen && step.kind === 'card' && count === 'done' ? (reached ?? []).map(({ card, points, paid, all, none }) => [card, points, paid, all ? 8 : none ? 0 : 4]) : null,
 });
+
+/** As of a step to which nothing was found. @type {Found['steps'][number]} */
+const UNFOUND = { like: null, move: null, by: null, shares: [], game: [], reached: null };
 
 /** The same back, null if it was not found yet or cannot be read: then it is found anew. @param {any} known @param {number[]} open @returns {Said | null} */
 function unpackedSaid(known, open) {

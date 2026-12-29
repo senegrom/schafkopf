@@ -590,7 +590,7 @@ export const REVIEW_MARKS = [
   { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ gegen dich spielt. Sie wusste nur, was du auch wusstest.' },
 ];
 /** And with one more for the deals of the real table, of which not all have been played to the last card. */
-export const REVIEW_MARKS_THERE = REVIEW_MARKS.flatMap(one => (one.mark === 'later' ? [one, { mark: 'back', name: 'Kartenrücken', means: 'Diese Karte hat keiner mehr gesehen.' }] : [one]));
+export const REVIEW_MARKS_THERE = REVIEW_MARKS.flatMap(one => (one.mark === 'later' ? [one, { mark: 'back', name: 'Kartenrücken', means: 'Diese Karte wurde nicht mehr gespielt.' }] : [one]));
 /** On the small button that opens this list, whose name is read out. */
 export const ASK = '?';
 

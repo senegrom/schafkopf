@@ -18,11 +18,11 @@ const reckoner = {
   },
 };
 
-/** What the page is told in the end. `counter` counts the cards out, for the KI and for whoever looks back. */
-export async function lookedBack(kept, answer, counter = reckoner) {
+/** What the page is told in the end. `counter` counts the cards out, for the KI and for whoever looks back, and `deals` are where what is found is kept. */
+export async function lookedBack(kept, answer, counter = reckoner, { deals = new Deals(null), status = READY } = {}) {
   let now = null, hasAll = () => {};
   const all = new Promise(done => { hasAll = done; }), reviewer = new Reviewer({
-    advise: adviceFrom({ network: { answer, status: READY }, reckoner: counter }), status: () => READY, net: kiName(FILES.large), needs() {}, reckoner: counter, deals: new Deals(null),
+    advise: adviceFrom({ network: { answer, status: READY }, reckoner: counter }), status: () => status, net: kiName(FILES.large), needs() {}, reckoner: counter, deals,
     onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, counting }) => !asking && !counting)) hasAll(); },
   }, Review);
   reviewer.open(kept);
