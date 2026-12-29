@@ -1,1 +1,1 @@
-{"in": ".", "run": ["cargo", "build", "--release", "--locked", "-p", "schafkopf-ffi"]}
+{"in": ".", "run": ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]}
