@@ -54,9 +54,10 @@ Neither of them counts, so in the page the engine does: it draws deals that fit 
 another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the second trick,
 and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance:
-one and a half times its own error over these deals. Held against 1,200 deals each, 2 of 248 cards that so took the place of the network's own were worse than
-it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing else ever takes the place of what the large one rates highest
-(`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
+one and a half times its own error over these deals. Of the cards from the third trick on that so took the place of the network's own, 2 of 248 were worse than
+it, held against 1,200 other deals each, where it was 11 of 293 without that, and what they win is 3 % less. In the second trick it is oftener wrong: 149 of
+1,819 were worse, over 1,024 other deals each, but what these lose is less than 3 % of what the rest win. Nothing else ever takes the place of what the large
+one rates highest (`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
 
 | | against | | give or take |
 |---|---|---|---|
