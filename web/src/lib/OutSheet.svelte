@@ -96,7 +96,7 @@
     .sums, .below { margin-top: 0; padding: 0 0 0 12px; border-top: 0; border-left: 1px solid var(--edge-quiet); }
     li { grid-template-columns: minmax(0, 1fr); }
     .rows, .row { font-size: min(1em, 2.9vw); }
-    .row { margin-bottom: 4px; }
+    .row { grid-template-columns: auto minmax(0, 1fr); column-gap: .8em; margin-bottom: 4px; }
     strong { line-height: 1.35; }
   }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }

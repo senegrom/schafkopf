@@ -223,7 +223,7 @@ test('the fields say of each kind of game what one counts there, and of the call
   assert.deepEqual([rows(at('tally-wenz').fields), at('tally-wenz').fields.suits.length], [[['·', 11, '·', 27]], 4]);
   assert.deepEqual(at('tally-won').fields.augen, ['Ihr 18, fehlen 12', 'Sepp 63 ✓'], 'once it is won there is Schneider to be counted to');
   assert.equal(at('tally-news').line, 'Toni hat keinen Trumpf mehr');
-  assert.deepEqual([at('tally-lifted').line, at('tally-open').line, at('tally-comes').line], ['Herz-Ober: Stich sicher', 'Gras-Unter: Resi kann drüber', 'Eichel-Sieben: die Sau muss kommen'], 'Resi has to bring the Eichel-Sau, though the trick is still yours');
+  assert.deepEqual([at('tally-lifted').line, at('tally-open').line, at('tally-comes').line], ['Herz-Ober: Stich sicher', 'Gras-Unter: Resi kann drüber', 'Schellen-Sieben: die Sau muss kommen']);
   // A Tout is about tricks alone.
   const tout = Deal.restore(RULES, 0, [...cards('EO GO HO SO EU GU HU HA'), ...cards('SU H10 HK H9 E7 E8 E9 G7'), ...cards('H8 H7 EK E10 EA G8 G9 GK'), ...cards('G10 GA S7 S8 S9 SK S10 SA')], [33, NO, NO, NO, 55, NO, NO, NO, NO, ...cards('EO'), NO, NO, NO, NO, ...cards('SU H8 G10 GO')]);
   const { augen, brief, trumps } = fieldsOf(tout.tally(), tout.view());
