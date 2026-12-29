@@ -3,7 +3,7 @@
  * strong opponents do. Against him play three of the `players` that the settings have: gross, who all ask too, klein or einfach.
  *   node scripts/measure-reading.mjs <players> <deals> [first deal] [file for the answers]
  *   node scripts/measure-reading.mjs read <file> ...      the tables of all these answers together
- * Each line of such a file is one decision: the cards that are out, who has each, by place from 1, who can have it, how many each has left, and what the network says of them. */
+ * Each line of such a file is one decision: the kind of game, the cards that are out, who has each, by place from 1, who can have it, how many each has left, and what the network says of them. */
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fitted, likely } from '../src/lib/reading.js';
 
@@ -23,11 +23,11 @@ async function gather(kind, deals, first, file) {
       if (!isAsker) { deal.play(small ? await small(deal, signal) : deal.plain(random())); continue; }
       const { all, hands } = await ranked(large.answer, deal.question()), order = all.map(({ move }) => move);
       // As whoever is asked knows it: his seat is `turn` places after that of place 0.
-      const seat = (number % 4 + turn) % 4, { moves } = deal.record(), own = Deal.restore(RULES, seat, cards, moves), tally = order[0] < PASS ? own.tally() : null;
+      const seat = (number % 4 + turn) % 4, { moves } = deal.record(), own = Deal.restore(RULES, seat, cards, moves), tally = order[0] < PASS ? own.tally() : null, game = own.view().game?.kind;
       own.free();
       if (tally?.out.length) {
         const where = tally.out.map(card => ((cards.indexOf(card) >> 3) - seat + 4) % 4);
-        lines.push(JSON.stringify({ kind, deal: number, trick: 8 - tally.left[0], out: tally.out, where, left: tally.left, may: tally.out.map(card => [1, 2, 3].filter(place => tally.may[place].includes(card))),
+        lines.push(JSON.stringify({ kind, game, deal: number, trick: 8 - tally.left[0], out: tally.out, where, left: tally.left, may: tally.out.map(card => [1, 2, 3].filter(place => tally.may[place].includes(card))),
           hands: [0, 1, 2].map(row => tally.out.map(card => Math.round(hands[row * CARDS + card] * 1000) / 1000)) }));
       }
       deal.play(order[0] < PASS && order.length > 1 ? deal.best(order, hands).card : order[0]);
