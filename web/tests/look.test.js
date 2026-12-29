@@ -6,6 +6,7 @@ import { SIDE } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { pastOf } from '../src/lib/past.js';
+import { pointsOf } from '../src/lib/side-screen.js';
 import { moreOf } from '../src/lib/screen.js';
 import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, GUIDE, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
@@ -33,13 +34,21 @@ test('at the side table a cross stands in place of the menu, a deal once more is
     assert.deepEqual([head.includes('Einstellungen'), head.includes(`aria-label="${then ? 'Übung' : 'Zuschauen'} beenden"`), plain(head).endsWith('Übung')], [false, true, then !== null], name);
     const [, controls = ''] = html.split('class="controls'), three = controls ? buttons(controls).slice(0, 3) : null;
     if (!watch) { assert.equal(three, null, name); continue; }
-    const { isAuto, isReady, ki: its } = watch, isLost = its.state === 'failed' || side.held.tip?.missing === 'late', hasMore = side.held.tip?.state === 'there' && !side.held.last;
-    assert.deepEqual(three, [[isAuto ? 'Halt' : 'Von selbst', !isReady], ['Genauer', !hasMore], [isLost ? 'Nochmal versuchen' : 'Nächster Zug', !isReady && !isLost]], name);
+    const { isAuto, isReady, ki: its } = watch, isLost = its.state === 'failed' || side.held.tip?.missing === 'late', { last } = side.held, hasMore = side.held.tip?.state === 'there' && !last, isPassed = name === 'watch-passed', isOther = name === 'watch-lifted-other';
+    assert.deepEqual(three, [[isAuto ? 'Halt' : 'Von selbst', !isReady || !isAuto && (last || isPassed)], ['Genauer', !hasMore], [isLost ? 'Nochmal versuchen' : 'Nächster Zug', !isLost && (!isReady || last || isPassed || isOther)]], name);
   }
   const billOf = name => { const { side, settings } = SIDE[name], html = render(SideScreen, { props: { side, settings, on, ondone() {} } }).body, sheet = html.slice(html.indexOf('<dialog')); return [plain(sheet), buttons(sheet).map(([words]) => words).filter(words => !/^(Rufspiel|Kontra|Schneider|3 Laufende)/.test(words))]; };
   const [exercise, ways] = billOf('again-bill'), [watched, on_] = billOf('watch-bill');
-  assert.match(exercise, /^\s*Übung: gewonnen\s*\+40\s*Damals −40/);
+  assert.match(exercise, /^\s*Übung: gewonnen\s*\+40\s*Damals −40 mit 52 Augen/);
   assert.deepEqual([ways, exercise.includes('Stand'), watched.includes('Stand'), on_], [['Alle Stiche', 'Nochmal', 'Fertig'], false, true, ['Alle Stiche', 'Fertig', 'Nächstes Spiel']]);
+});
+
+test('the bill of an exercise has the Augen of then as the review has them that leads there', () => {
+  const reviews = Object.values(pictures).filter(({ held }) => held.review).map(({ held: { review } }) => [pointsOf(review), Number(/mit (\d+)/.exec(pastOf(review, null, { state: 'off', part: 0 }).count)?.[1] ?? NaN)]);
+  assert.ok(reviews.length > 5);
+  for (const [points, told] of reviews) assert.equal(points ?? NaN, told);
+  const { state } = pictures['bill-tout'], over = state.view;
+  assert.deepEqual([pointsOf({ over, bill: state.bill }), pointsOf({ over: { ...over, game: { ...over.game, tout: false } }, bill: state.bill }), pointsOf({ over, bill: null })], [null, 109, null]);
 });
 
 test('your cards are buttons that are read out by name, and one that may not go says so', () => {

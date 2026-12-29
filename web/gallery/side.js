@@ -9,26 +9,32 @@ function side(name, { then = null, watch = null, held = {}, now = {} }) {
   const { state, held: before, hand, settings, network } = pictures[name];
   return { side: { now: { ...state, ...now }, held: { ...before, decided: false, waits: false, ...held }, hand, round: 1, then, watch }, settings, network, ki: watch?.ki ?? READY };
 }
-/** A deal once more that was `paid` so much then. */
-const again = (name, { paid = -40, isThrown = false, ...more } = {}) => side(name, { ...more, then: { paid, isThrown } });
+/** A deal once more that was `paid` so much then, with so many Augen. */
+const again = (name, { paid = -40, points = 52, isThrown = false, ...more } = {}) => side(name, { ...more, then: { paid, isThrown, points } });
 const watch = (name, { isAuto = false, isReady = true, ki = READY, ...more } = {}) => side(name, { ...more, watch: { isAuto, isReady, ki } });
 /** The KI is not there yet, or not any more. */
 const without = ki => watch('dealt', { isReady: false, ki, held: { tip: noTip('turn') } }), LOADING = { state: 'loading', part: .41 }, FAILED = { state: 'failed', part: 0 };
+
+/** No clock runs there for your own Kontra. */
+const ALL_THE_TIME = { now: { window: null, stands: false } };
+/** A card that may go, and is not that of the KI. */
+const { state: third, held: { tip: its } } = pictures['tip-lifted'], OTHER = third.choices.find(card => card !== its.advice.move);
 
 export const SIDE = {
   again: again('turn'),
   'again-dealt': again('dealt'),
   'again-lifted': again('lifted'),
   'again-tip': again('tip-shares'),
-  'again-kontra': again('named'),
+  'again-kontra': again('named', ALL_THE_TIME),
   'again-last': again('last'),
   'again-thrown': again('thrown', { paid: -60 }),
   'again-bill': again('bill'),
-  'again-bill-lost': again('bill-lost', { paid: 20 }),
-  'again-bill-thrown': again('bill-lost', { paid: 0, isThrown: true }),
+  'again-bill-lost': again('bill-lost', { paid: 20, points: 72 }),
+  'again-bill-thrown': again('bill-lost', { paid: 0, points: null, isThrown: true }),
+  'again-bill-tout': again('bill-tout', { paid: 140, points: null }),
   'again-bill-open': again('bill-lost', { held: { part: 2 } }),
   'again-tricks': again('tricks'),
-  'longest-again-bill': again('longest-bill', { paid: -2520 }),
+  'longest-again-bill': again('longest-bill', { paid: -2520, points: 119 }),
 
   watch: watch('tip-shares'),
   'watch-auto': watch('tip-shares', { isAuto: true }),
@@ -36,13 +42,14 @@ export const SIDE = {
   'watch-others': watch('tip-turn'),
   'watch-full': watch('full', { held: { tip: noTip('turn') } }),
   'watch-lifted': watch('tip-lifted'),
+  'watch-lifted-other': watch('tip-lifted', { held: { lifted: OTHER } }),
   'watch-single': watch('tip-single'),
   'watch-counted': watch('tip-counted'),
   'watch-last': watch('last'),
   'watch-say': watch('tip-say'),
   'watch-name': watch('tip-name'),
   'watch-name-tout': watch('tip-name-tout'),
-  'watch-kontra': watch('tip-kontra', { now: { window: null, stands: false } }),
+  'watch-kontra': watch('tip-kontra', ALL_THE_TIME),
   'watch-kontra-card': watch('tip-kontra-card'),
   'watch-passed': watch('tip-passed', { held: { why: null } }),
   'watch-late': watch('tip-late', { held: { why: null } }),

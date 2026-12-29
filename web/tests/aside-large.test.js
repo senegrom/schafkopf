@@ -34,7 +34,7 @@ test(`in ${DEALS} deals the KI plays at your seat what the strong opponent plays
     const kept = { deal: deal + 1, seat, ...over, paid: bills[deal].paid[0] }, review = Review.of(RULES, seat, over.cards, over.moves), steps = review.steps();
     review.free();
     for (const { at } of steps) {
-      const again = atSide({ from: { kept, at, isThrown: false }, network, settings: { pace: 'flott' } });
+      const again = atSide({ from: { kept, at, isThrown: false, points: null }, network, settings: { pace: 'flott' } });
       await until(clock, again, state => { if (state.now.choices.length) again.side.play(over.moves[again.record.moves.length]); return again.state.held.sheet === 'bill'; });
       assert.deepEqual([again.deals.at(-1).over, again.state.now.bill], [over, bills[deal]], `deal ${deal}, from move ${at}`);
       again.side.dispose();

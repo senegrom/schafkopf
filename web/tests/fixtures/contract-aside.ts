@@ -7,7 +7,7 @@ declare const Engine: typeof Deal, opponent: Player, advise: Advise, status: Net
 
 const Table: typeof SideTable = Built;
 const parts = { Deal: Engine, opponent, advise, status: () => status, settings: () => settings, random: Math.random, bring() {}, onDone() {}, onChange(state: SideState) { const picture: Picture = pictureOf(state, settings); void picture; } };
-const watched: SideTable = new Table(parts, null), again: SideTable = new Table(parts, { kept, at: 5, isThrown: false });
+const watched: SideTable = new Table(parts, null), again: SideTable = new Table(parts, { kept, at: 5, isThrown: false, points: 71 });
 const controls: Controls | null = controlsOf(watched.state);
 void [again, controls];
 

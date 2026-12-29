@@ -20,7 +20,7 @@
   import { Reviewer } from './lib/review.js';
   import { ScreenOn } from './lib/screen-on.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
-  import { askedBy } from './lib/side-screen.js';
+  import { askedBy, pointsOf } from './lib/side-screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
@@ -185,7 +185,7 @@
     seeWhoIsThere();
     look();
   }
-  const playFromHere = () => { const { review } = held, step = review?.steps[review.on ?? -1]; if (review && step) goAside({ kept: review.kept, at: step.at, isThrown: !review.bill }); };
+  const playFromHere = () => { const { review } = held, step = review?.steps[review.on ?? -1]; if (review && step) goAside({ kept: review.kept, at: step.at, isThrown: !review.bill, points: pointsOf(review) }); };
 
   // ---- The real table, at which somebody tells what is played with real cards. It has its own address, so that a page that is loaded again comes back to it, and the phone's own way back
   // leads from there to this one.

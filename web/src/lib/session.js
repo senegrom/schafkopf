@@ -12,7 +12,7 @@ import { FORMAT } from './store.js';
  * The evening without the cards on the table.
  * @typedef {Pick<import('./types.ts').Saved, 'rules' | 'deal' | 'seat' | 'totals' | 'tipped'>} Evening
  * `players` by place, null for you; `random` gives numbers from 0 to 1, as Math.random does. The side table (aside.js) has two ways of its own: it `isOnce`, and no deal
- * comes after one that was thrown in; or it `isPatient`, and your Kontra has all the time.
+ * comes after one that was thrown in; and it `isPatient`, so that your Kontra has all the time.
  * @typedef {{ players: (Player | null)[], store: Pick<import('./store.js').Store, 'read' | 'save'>, settings: () => import('./types.ts').Settings,
  *   onChange: (state: State) => void, random: () => number, isOnce?: boolean, isPatient?: boolean }} Parts */
 

@@ -5,7 +5,7 @@ import { stillLifted } from './press.js';
 import { moveOf, pick } from './screen.js';
 import { TableSession } from './session.js';
 import { FORMAT } from './store.js';
-import { Watcher } from './watcher.js';
+import { hasPassed, isYours, Watcher } from './watcher.js';
 
 /** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').Held} Held
@@ -19,6 +19,8 @@ const WHY_STANDS = 2000;
 const isCard = (/** @type {number} */ move) => move < 32;
 /** @type {Held} */
 const NOTHING_HELD = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false };
+/** Nothing is lifted or picked. */
+const DOWN = { lifted: null, picked: null, tout: false };
 /** Why there is no tip where nobody is told, or it is seen. */
 const UNTOLD = [null, 'single', 'turn', 'dropped'];
 
@@ -81,7 +83,7 @@ export class SideTable {
   #picture() {
     const { picked } = this.#held, from = this.#from;
     return {
-      now: this.#now, held: this.#held, hand: picked === null ? this.#now.view : this.#session.sorted(picked), round: this.#round, then: from && { paid: from.kept.paid, isThrown: from.isThrown },
+      now: this.#now, held: this.#held, hand: picked === null ? this.#now.view : this.#session.sorted(picked), round: this.#round, then: from && { paid: from.kept.paid, isThrown: from.isThrown, points: from.points },
       watch: from ? null : { isAuto: this.#watcher.isAuto, isReady: this.#isReady, ki: this.#parts.status() },
     };
   }
@@ -93,7 +95,7 @@ export class SideTable {
     this.#held = NOTHING_HELD;
     this.#askedAt = null;
     this.#session = new TableSession(Deal, {
-      players: [null, opponent, opponent, opponent], store: new Nowhere(from && upTo(from.kept, from.at, settings().rules)), settings, random, ...(from ? { isOnce: true } : { isPatient: true }),
+      players: [null, opponent, opponent, opponent], store: new Nowhere(from && upTo(from.kept, from.at, settings().rules)), settings, random, isOnce: from !== null, isPatient: true,
       onChange: state => this.#update(state),
     });
     this.#now = this.#session.state;
@@ -150,6 +152,7 @@ export class SideTable {
 
   /** @param {Tip | null} tip */
   #tell(tip) {
+    if (!this.#from && hasPassed(this.#now, tip)) this.#halt();
     this.#change({ tip });
     if (this.#held.sheet === 'more' && tip?.state !== 'there') this.sheet(null);
     if (this.#from && tip && (tip.at === this.#askedAt || tip.missing === 'passed')) this.#sayMissing(tip);
@@ -182,7 +185,7 @@ export class SideTable {
     }
     if (id === 'more') return this.sheet('more');
     const move = moveOf(id, this.#now, this.#held);
-    if (move !== null) this.#session.choose(move);
+    if (move !== null) this.#choose(move);
   }
 
   /** @param {boolean} last */
@@ -205,7 +208,13 @@ export class SideTable {
   }
 
   /** @param {number} card */
-  play(card) { this.#session.choose(card); }
+  play(card) { this.#choose(card); }
+
+  /** Your own move, after which nothing goes on by itself any more. @param {number} move */
+  #choose(move) {
+    if (this.#now.choices.includes(move)) this.#halt();
+    this.#session.choose(move);
+  }
 
   /** Why a card or a game is closed, or a Tout without a game that can be one. @param {number | null} move */
   closed(move) {
@@ -224,7 +233,12 @@ export class SideTable {
   /** @param {number | null} part */
   part(part) { this.#change({ part }); }
 
-  hurry() { this.#session.hurry(); }
+  /** Whoever watches puts his card or his game down again with a tap on the table, and the next move is that of the KI. */
+  hurry() {
+    const { lifted, picked } = this.#held;
+    if (!this.#from && this.#now.choices.length > 1 && (lifted !== null || picked !== null)) this.#change(DOWN);
+    this.#session.hurry();
+  }
 
   /** Watching: from the bill to the next deal. */
   nextDeal() { this.#session.next(); }
@@ -234,19 +248,19 @@ export class SideTable {
 
   // ---- Watching.
 
-  /** The move that waits is made; or if none does, the others go on at once. */
+  /** The move that waits is made; or if none does, the others go on at once. A card or a game of your own is for you to play or to put down. */
   nextMove() {
     if (this.#from || this.#isClosed) return;
-    if (this.#held.sheet || this.#held.last || this.#watcher.next()) return;
-    this.hurry();
+    if (this.#held.sheet || this.#held.last || isYours(this.#now, this.#held) || this.#watcher.next()) return;
+    this.#session.hurry();
   }
 
   /** It goes on by itself, or stops. @param {boolean} isAuto */
   auto(isAuto) {
-    if (this.#from) return;
+    if (this.#from || isAuto && (this.#held.last || hasPassed(this.#now, this.#held.tip))) return;
     this.#watcher.isAuto = isAuto;
     // The one that is lifted by the game itself stays.
-    this.#change(isAuto && this.#now.choices.length > 1 ? { lifted: null } : {});
+    this.#change(isAuto && this.#now.choices.length > 1 ? DOWN : {});
   }
 
   #halt() {

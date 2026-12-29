@@ -1,5 +1,6 @@
 /** What is drawn of the side table: the picture of any table (screen.js), with what is said there of a deal once more, or of the KI that plays for you. */
 import { OFFERS, show } from './screen.js';
+import { hasPassed, isYours } from './watcher.js';
 import { backThen, DONE, EXERCISE, noMove, ONCE_MORE, WATCHING } from './words.de.js';
 
 /** @typedef {import('./types.ts').SideState} SideState
@@ -7,7 +8,11 @@ import { backThen, DONE, EXERCISE, noMove, ONCE_MORE, WATCHING } from './words.d
  * @typedef {import('./types.ts').Settings} Settings
  * @typedef {import('./types.ts').Button} Button */
 
-/** Why the KI is still to come, or will not by itself. Where it would have passed, it has nothing more to say, and the move is yours. */
+/** What your side had in the end of a deal that you look back at, in Augen: null in a Tout and in a Sie, where none are counted, and where the deal was thrown in.
+ * @param {Pick<import('./types.ts').Reviewed, 'over' | 'bill'>} reviewed */
+export const pointsOf = ({ over: { game }, bill }) => (bill && game && !game.tout && game.kind !== 'sie' ? bill.points[bill.side.includes(0) ? 0 : 1] : null);
+
+/** Why the KI is still to come, or will not by itself. */
 const LOST = ['failed', 'off', 'late', 'broken'];
 
 /** @param {string} id @param {string} words @returns {Button} */
@@ -22,8 +27,8 @@ export function pictureOf({ now, held, then, watch }, settings) {
   // Nobody has anything here, and what this deal brings is not added to anything.
   const seats = picture.seats.map(seat => ({ ...seat, total: '' }));
   if (now.stage !== 'thrown' || !then) return { ...picture, seats };
-  // There is no bill for it, so the ways on from there are at the table.
-  return { ...picture, seats, line: `${EXERCISE}. ${backThen(then)}`, left: button('again', ONCE_MORE), right: button('done', DONE), wide: false };
+  // There is no bill for it, so the ways on from there are at the table. And it has no Augen beside which those of then would say something.
+  return { ...picture, seats, line: `${EXERCISE}. ${backThen({ ...then, points: null })}`, left: button('again', ONCE_MORE), right: button('done', DONE), wide: false };
 }
 
 /** Why there is no move of the KI, as long as that is so; a question; and that the KI plays, where the line would tell you to.
@@ -43,11 +48,14 @@ function missingOf({ choices, held: { tip }, isReady, ki }) {
   return tip.missing === 'single' || tip.missing === 'turn' || tip.missing === 'dropped' ? null : tip.missing;
 }
 
-/** What can be pressed while the KI plays: something `isLost` that only another try may bring. @param {SideState} side @returns {import('./types.ts').Controls | null} */
+/** What can be pressed while the KI plays: something `isLost` that only another try may bring. Over the last trick nothing goes on; nor where the KI would have passed, or while you hold
+ * a move of your own, which going on by itself puts down.
+ * @param {SideState} side @returns {import('./types.ts').Controls | null} */
 export function controlsOf({ now, held, watch }) {
   if (!watch) return null;
   const { isAuto, isReady, ki } = watch, missing = missingOf({ choices: now.choices, held, isReady, ki });
-  return { isAuto, isReady, hasMore: held.tip?.at === now.at && held.tip.state === 'there' && !held.last, isLost: missing !== null && LOST.includes(missing) };
+  const canGo = isReady && !held.last && !hasPassed(now, held.tip);
+  return { isAuto, canRun: isReady && isAuto || canGo, canStep: canGo && !isYours(now, held), hasMore: held.tip?.at === now.at && held.tip.state === 'there' && !held.last, isLost: missing !== null && LOST.includes(missing) };
 }
 
 /** The button for a tip, or for what stands behind it, that a key can press there. @param {SideState} side @param {Omit<Settings, 'rules'>} settings */

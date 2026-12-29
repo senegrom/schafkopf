@@ -71,7 +71,7 @@ test('it stops before each of your moves, for Kontra too, for as long as you lik
       assert.equal(picture.flags[on].kind, 'tip');
       if (advice.by === 'ki') assert.match(picture.flags[on].words, /\d+ %$/, 'though shares are off at your own table');
     }
-    assert.deepEqual([picture.ask, controlsOf(page.state)], [null, { isAuto: false, isReady: true, hasMore: held.tip.state === 'there', isLost: false }]);
+    assert.deepEqual([picture.ask, controlsOf(page.state)], [null, { isAuto: false, canRun: true, canStep: true, hasMore: held.tip.state === 'there', isLost: false }]);
     page.side.nextMove();
     if (advice) assert.equal(page.record.moves[moves.length], advice.move);
   }
@@ -131,13 +131,83 @@ test('another card can be played instead, and whoever lifts one stops what goes 
   page.side.dispose();
 });
 
+test('while another card is lifted, or another game picked, the next move is not that of the KI; a tap on the table puts it down again', async t => {
+  const clock = clockFor(t), page = atSide({ seed: 3, network: byChance(move => (move >= 47 && move < KONTRA ? -9 : 0)) }), seen = new Set(), OWN = { lift: ({ choices }, its) => choices.find(card => card < NO && card !== its), pick: ({ choices }, its) => choices.find(move => move >= NAME && move < 47 && move !== its) };
+  for (let stop = 0; stop < 300 && seen.size < 2; stop++) {
+    await until(clock, page, state => waits(state) || isBill(state));
+    if (isBill(page.state)) { page.side.nextDeal(); continue; }
+    const { now, held: { tip } } = page.state, { moves } = page.record, what = now.view.phase === 'play' ? 'lift' : 'pick', own = tip.state === 'there' ? OWN[what](now, tip.advice.move) : undefined;
+    if (own !== undefined && (what === 'lift' || now.view.phase === 'name')) {
+      const take = move => (what === 'lift' ? page.side.lift(move) : page.side.pick(move - NAME));
+      for (const down of [() => page.side.hurry(), () => { page.side.auto(true); page.side.auto(false); }]) {
+        take(own);
+        assert.deepEqual([controlsOf(page.state).canStep, controlsOf(page.state).canRun], [false, true]);
+        page.side.nextMove();
+        clock.pass(10_000);
+        assert.deepEqual([page.record.moves, page.state.held.lifted ?? page.state.held.picked + NAME], [moves, own], 'neither is played, nor yours lost');
+        down();
+        assert.deepEqual([page.state.held.lifted, page.state.held.picked, controlsOf(page.state).canStep, page.record.moves], [null, null, true, moves]);
+      }
+      if (tip.advice.move < 47) { take(tip.advice.move); assert.equal(controlsOf(page.state).canStep, true, 'its own is no other'); }
+      seen.add(what);
+    }
+    if (!now.choices.some(move => move < NO)) { page.side.lift(now.view.hand[0]); assert.equal(controlsOf(page.state).canStep, true, 'a card is no answer there'); }
+    page.side.nextMove();
+    if (tip.advice) assert.equal(page.record.moves[moves.length], tip.advice.move);
+  }
+  assert.deepEqual([...seen].toSorted(), ['lift', 'pick']);
+  page.side.dispose();
+});
+
+test('over the last trick nothing that would do nothing can be pressed, but it can still be stopped', async t => {
+  const clock = clockFor(t), page = atSide({ seed: 3 }), can = () => { const { isAuto, canRun, canStep, hasMore } = controlsOf(page.state); return [isAuto, canRun, canStep, hasMore]; };
+  await until(clock, page, state => { const isThere = waits(state) && state.now.view.last && state.now.choices.length > 1; if (waits(state) && !isThere) page.side.nextMove(); return isThere; });
+  const { moves } = page.record;
+  page.side.press('last');
+  page.side.nextMove();
+  page.side.auto(true);
+  assert.deepEqual([can(), page.record.moves], [[false, false, false, false], moves]);
+  page.side.press('back');
+  assert.deepEqual(can(), [false, true, true, true]);
+  page.side.auto(true);
+  page.side.press('last');
+  clock.pass(60_000);
+  assert.deepEqual([can(), page.record.moves], [[true, true, false, false], moves]);
+  page.side.auto(false);
+  page.side.press('back');
+  clock.pass(60_000);
+  assert.deepEqual([can(), page.record.moves], [[false, true, true, true], moves]);
+  page.side.dispose();
+});
+
+test('the others too stand still under a sheet and over the last trick, while you watch and in an exercise, and go on after that', async t => {
+  const [{ kept }] = deals(1, 6), at = kept.moves.findIndex(move => move < NO), isTheirs = ({ now }) => now.stage === 'play' && now.view.phase === 'play' && now.view.turn > 0 && now.view.last !== null;
+  for (const from of [null, { kept, at, isThrown: false, points: 71 }]) for (const [cover, uncover] of [[side => side.sheet('said'), side => side.sheet(null)], [side => side.press('last'), side => side.press('back')]]) {
+    const clock = clockFor(t), page = atSide({ from, seed: 5 });
+    await until(clock, page, state => {
+      if (from && state.now.choices.length) page.side.play(state.now.choices[0]);
+      if (!from && waits(state) && !isTheirs(state)) page.side.nextMove();
+      return isTheirs(page.state);
+    });
+    const { moves } = page.record;
+    cover(page.side);
+    for (let second = 0; second < 60; second++) { clock.pass(1000); page.side.hurry(); await settled(); }
+    assert.deepEqual(page.record.moves, moves);
+    uncover(page.side);
+    await until(clock, page, () => page.record.moves.length > moves.length);
+    page.side.dispose();
+    assert.equal(clock.timers, 0);
+    t.mock.restoreAll();
+  }
+});
+
 test('until the KI is there nobody moves and the line says how far it is; where it fails, it says so and can be tried again, and no move of anybody else passes for one of its own', async t => {
   const clock = clockFor(t), network = byChance(), stands = (state, part) => { network.status = { state, part }; page.side.look(); };
   network.status = { state: 'loading', part: .41 };
   const page = atSide({ network, seed: 4 }), line = () => pictureOf(page.state, page.settings).line.replaceAll('\u00a0', ' ');
   page.side.auto(true);
   for (let second = 0; second < 60; second++) { clock.pass(1000); page.side.nextMove(); page.side.hurry(); await settled(); }
-  assert.deepEqual([page.record.moves, network.asked, line(), controlsOf(page.state).isReady], [[], 0, 'Lädt noch: 41 %', false]);
+  assert.deepEqual([page.record.moves, network.asked, line(), controlsOf(page.state).canStep, controlsOf(page.state).canRun], [[], 0, 'Lädt noch: 41 %', false, false]);
   stands('failed', 0);
   assert.deepEqual([line(), controlsOf(page.state).isLost], ['Die KI ist nicht geladen', true]);
   page.side.retry();
@@ -167,19 +237,31 @@ test('until the KI is there nobody moves and the line says how far it is; where 
 test('whoever says that he plays where the KI was sure to pass names his game himself', async t => {
   const clock = clockFor(t), network = byChance(move => (move === NO ? 9 : 0)), page = atSide({ network, seed: 9 });
   await until(clock, page, state => waits(state) && state.now.choices.includes(YES));
+  page.side.auto(true);
   page.side.press('yes');
+  assert.equal(page.state.watch.isAuto, false, 'a word of your own stops what goes by itself');
+  page.side.auto(true);
   await until(clock, page, ({ now, held }) => now.view.phase === 'name' && now.choices.length > 0 && held.tip?.missing === 'passed');
-  assert.equal(pictureOf(page.state, page.settings).line, 'Die KI hätte „Weiter“ gesagt');
-  assert.equal(controlsOf(page.state).isLost, false);
-  const { moves } = page.record, [game] = page.state.now.choices;
-  page.side.nextMove();
-  assert.deepEqual(page.record.moves, moves);
-  page.side.pick(game - NAME);
+  assert.equal(pictureOf(page.state, page.settings).line, 'Die KI hätte gepasst. Dein Spiel?');
+  const { moves } = page.record, [game] = page.state.now.choices, faint = { isAuto: false, canRun: false, canStep: false, hasMore: false, isLost: false };
+  for (const go of [() => {}, () => page.side.nextMove(), () => page.side.auto(true), () => page.side.pick(game - NAME), () => page.side.auto(true)]) {
+    go();
+    clock.pass(10_000);
+    assert.deepEqual([controlsOf(page.state), page.record.moves], [faint, moves], 'nothing that would do nothing looks as if it did');
+  }
   page.side.press('name');
   assert.equal(page.record.moves[moves.length], game);
+  await until(clock, page, waits);
+  assert.deepEqual([controlsOf(page.state).canRun, controlsOf(page.state).canStep], [true, true]);
   page.side.dispose();
 });
 
+/** Whether nothing can be said there but Kontra or no. */
+function isTimed({ seat, cards, moves }, at) {
+  const deal = Deal.restore(RULES, seat, cards, moves.slice(0, at)), choices = [...deal.choices()];
+  deal.free();
+  return choices.includes(KONTRA) && choices.every(move => move >= NO);
+}
 /** Whole deals as they are kept, played by chance, but not as Touts alone. */
 function deals(count, seed) {
   const random = chance(seed), word = () => Math.floor(random() * 2 ** 32);
@@ -197,7 +279,7 @@ test('a deal played on from any of your decisions with the moves of then ends as
   let begun = 0, thrown = 0;
   const kinds = new Set();
   for (const { kept, bill } of deals(40, 6)) for (const [nth, step] of stepsOf(kept).entries()) {
-    const clock = clockFor(t), opponent = deal => kept.moves[deal.record().moves.length], page = atSide({ from: { kept, at: step.at, isThrown: !bill }, opponent, settings: { pace: 'flott' } });
+    const clock = clockFor(t), opponent = deal => kept.moves[deal.record().moves.length], page = atSide({ from: { kept, at: step.at, isThrown: !bill, points: null }, opponent, settings: { pace: 'flott' } });
     /** You do what you did then, and your silence would say no as well. */
     const over = () => until(clock, page, ({ now }) => {
       if (now.choices.length) page.side.play(kept.moves[page.record.moves.length]);
@@ -223,12 +305,15 @@ test('a deal played on from any of your decisions with the moves of then ends as
   assert.ok(begun > 200 && thrown > 0 && ['say', 'name', 'kontra', 'card'].every(kind => kinds.has(kind)), `${begun} ${thrown} ${[...kinds]}`);
 });
 
-test('the opponents that are set move there, a no to Kontra has its time as ever, and there are tips as they are set', async t => {
-  const [{ kept }, step] = deals(40, 6).flatMap(one => stepsOf(one.kept).filter(({ kind }) => kind === 'kontra').map(step => [one, step]))[0];
-  const clock = clockFor(t), page = atSide({ from: { kept, at: step.at, isThrown: false }, settings: { tips: 'wunsch' } });
+test('the opponents that are set move there, your Kontra has all the time, and there are tips as they are set', async t => {
+  // One of those who do not lead, for only they had but a moment to answer when it counted.
+  const [{ kept }, step] = deals(40, 6).flatMap(one => stepsOf(one.kept).filter(({ kind, at }) => kind === 'kontra' && isTimed(one.kept, at)).map(step => [one, step]))[0];
+  const clock = clockFor(t), page = atSide({ from: { kept, at: step.at, isThrown: false, points: 71 }, settings: { tips: 'wunsch' } });
   clock.pass(0);
   await until(clock, page, ({ now }) => now.choices.includes(KONTRA));
-  assert.ok(page.state.now.window > 5000 || page.state.now.choices.some(move => move < NO));
+  const { at } = page.state.now;
+  for (let second = 0; second < 60; second++) { clock.pass(1000); await settled(); }
+  assert.deepEqual([page.state.now.at, page.state.now.window, page.state.now.choices.includes(KONTRA)], [at, null, true], 'it is the very decision that one has come for');
   assert.equal(askedBy(page.state, page.settings), 'tip');
   page.side.press('tip');
   await until(clock, page, ({ held }) => held.tip?.state === 'there');
@@ -246,13 +331,13 @@ test('the opponents that are set move there, a no to Kontra has its time as ever
 
 test('a deal that is thrown in this time has its ways on at the table, and says what it was then', async t => {
   const [{ kept }, step] = deals(80, 6).flatMap(one => stepsOf(one.kept).filter(({ kind, move }) => kind === 'say' && move === YES && one.bill).map(step => [one, step]))[0];
-  const clock = clockFor(t), page = atSide({ from: { kept, at: step.at, isThrown: false }, opponent: () => NO }), all = upTo(kept, step.at, RULES);
+  const clock = clockFor(t), page = atSide({ from: { kept, at: step.at, isThrown: false, points: 71 }, opponent: () => NO }), all = upTo(kept, step.at, RULES);
   assert.deepEqual([all.moves, all.totals], [kept.moves.slice(0, step.at), [0, 0, 0, 0]]);
   await until(clock, page, ({ now }) => { if (now.choices.length) page.side.press('pass'); return now.stage === 'thrown' || now.view.game; });
   if (page.state.now.stage === 'thrown') {
     const { left, right, line, seats } = pictureOf(page.state, SET);
     assert.deepEqual([left.id, right.id, seats.map(({ total }) => total)], ['again', 'done', ['', '', '', '']]);
-    assert.match(line, /^Übung\. Damals [+−]\d+$/);
+    assert.match(line, /^Übung\. Damals [+−]\d+$/, 'there are no Augen beside which those of then would say anything');
     page.side.press('done');
     assert.equal(page.done, 1);
   }
@@ -271,7 +356,7 @@ test('your own table stands still behind it, with all the time for Kontra after 
   clock.pass(4000);
   const keeps = () => JSON.stringify([...own.site.records]), before = keeps(), { at, view } = own.state;
   own.session.hold('away', true);
-  for (const [{ kept, bill }] of [deals(1, 3)]) for (const from of [null, { kept, at: stepsOf(kept)[0].at, isThrown: !bill }]) {
+  for (const [{ kept, bill }] of [deals(1, 3)]) for (const from of [null, { kept, at: stepsOf(kept)[0].at, isThrown: !bill, points: null }]) {
     const page = atSide({ from, seed: 2, settings: { tips: 'immer' } });
     await until(clock, page, state => { if (from ? state.now.choices.length : waits(state)) { if (from) page.side.play(state.now.choices[0]); else page.side.nextMove(); } return isBill(state) || state.now.stage === 'thrown'; });
     page.side.dispose();
@@ -299,4 +384,47 @@ test('a page that nobody sees waits, and one that is left tells nothing more', a
   clock.pass(60_000);
   await settled();
   assert.deepEqual([page.told.length, clock.timers], [length, 0]);
+});
+
+test('nothing stays behind of a table that is left, or whose deal is begun again: no engine, no timer, no question, no word', async t => {
+  const [{ kept }, step] = deals(40, 6).flatMap(one => stepsOf(one.kept).filter(({ kind }) => kind === 'card').map(step => [one, step]))[0], from = { kept, at: step.at, isThrown: false, points: 71 };
+  const clock = clockFor(t);
+  for (const isAgain of [false, true]) {
+    const page = atSide({ from, settings: { tips: 'immer' } });
+    await until(clock, page, ({ held }) => held.tip?.state === 'there');
+    if (isAgain) {
+      page.side.press('again');
+      assert.deepEqual(page.deals.map(({ isFree }) => isFree), [true, false]);
+      await until(clock, page, ({ held }) => held.tip?.state === 'there');
+    }
+    // The line says why a card may not go, and would be cleared in a moment.
+    page.side.closed(null);
+    assert.ok(page.state.held.why);
+    const { length } = page.told;
+    page.side.dispose();
+    assert.deepEqual([page.told.length, clock.timers, page.deals.every(({ isFree }) => isFree)], [length, 0, true]);
+  }
+  for (const [here, network] of [[null, byChance()], [from, byChance()]]) {
+    const page = atSide({ from: here, network, settings: { tips: 'immer' } });
+    network.holds = true;
+    await until(clock, page, ({ now }) => now.choices.length > 1 && network.signals.length > 0);
+    page.side.dispose();
+    assert.deepEqual([network.signals.every(({ aborted }) => aborted), clock.timers], [true, 0]);
+  }
+});
+
+test('picking a game stops what goes by itself; and in an exercise whoever asks for a tip is told why it does not come', async t => {
+  const clock = clockFor(t), page = atSide({ seed: 3, network: byChance(move => (move === YES ? 9 : 0)) });
+  await until(clock, page, state => { const isNaming = waits(state) && state.now.view.phase === 'name' && state.now.choices.length > 1; if (waits(state) && !isNaming) page.side.nextMove(); if (isBill(state)) page.side.nextDeal(); return isNaming; });
+  page.side.auto(true);
+  page.side.pick(page.state.now.choices[0] - NAME);
+  assert.equal(page.state.watch.isAuto, false);
+  page.side.dispose();
+  const [{ kept }, step] = deals(40, 6).flatMap(one => stepsOf(one.kept).filter(({ kind }) => kind === 'card').map(step => [one, step]))[0], network = byChance();
+  const again = atSide({ from: { kept, at: step.at, isThrown: false, points: 71 }, network, settings: { tips: 'wunsch' }, opponent: deal => deal.plain(.5) });
+  await until(clock, again, ({ now }) => now.choices.length > 1);
+  network.fails = 'late';
+  again.side.press('tip');
+  await until(clock, again, ({ held }) => held.why?.missing === 'late', 5000);
+  again.side.dispose();
 });

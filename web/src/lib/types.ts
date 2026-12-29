@@ -620,17 +620,19 @@ export interface RealPicture {
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }
 
+/** What a deal came to when it counted: what it paid you, whether it was thrown in, and the Augen of your side, null where none are counted. */
+export interface Then { paid: number; isThrown: boolean; points: number | null }
 /** The side table (aside.js), a second evening beside your own. `now`, `held` and `hand` are those of a table; `round` is another number each time the deal is begun again. `then`: this is a deal
- * once more, and that is what it paid you, or that it was thrown in; or null where you `watch`, and the KI plays for you: by itself, as soon as the KI is there, with which it stands like that. */
+ * once more, and that is what it came to; or null where you `watch`, and the KI plays for you: by itself, as soon as the KI is there, with which it stands like that. */
 export interface SideState {
   now: State; held: Held; hand: { hand: number[]; gap: number; trumps: number[] }; round: number;
-  then: { paid: number; isThrown: boolean } | null; watch: { isAuto: boolean; isReady: boolean; ki: NetworkStatus } | null;
+  then: Then | null; watch: { isAuto: boolean; isReady: boolean; ki: NetworkStatus } | null;
 }
 export declare class SideTable {
   /** `opponent` plays for the other three, as at your own table; `status` is that of the large network; `bring` is told to load it once more, and `onDone` that you have seen enough. `from` is the
-   * deal, and before which of its moves it is played on, by you; without one you watch. */
+   * deal, before which of its moves it is played on, by you, and what it came to beside its price; without one you watch. */
   constructor(parts: { Deal: typeof Deal; opponent: Player; advise: Advise; status: () => NetworkStatus; settings: () => Settings; random: () => number; bring(): void; onDone(): void; onChange(state: SideState): void },
-    from: { kept: Pick<Kept, 'deal' | 'seat' | 'cards' | 'moves' | 'paid'>; at: number; isThrown: boolean } | null);
+    from: { kept: Pick<Kept, 'deal' | 'seat' | 'cards' | 'moves' | 'paid'>; at: number } & Omit<Then, 'paid'> | null);
   readonly state: SideState;
   press(id: string): void;
   sheet(wanted: Open): void;
@@ -654,4 +656,4 @@ export declare class SideTable {
   dispose(): void;
 }
 /** What stands under the foot while the KI plays for you. */
-export interface Controls { isAuto: boolean; isReady: boolean; hasMore: boolean; isLost: boolean }
+export interface Controls { isAuto: boolean; canRun: boolean; canStep: boolean; hasMore: boolean; isLost: boolean }
