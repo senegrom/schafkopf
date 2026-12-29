@@ -20,7 +20,7 @@ const openIn = mask => [...mask.keys()].filter(move => mask[move]), best = (numb
 /** How much it was for a yes as it was asked for that. */
 const forYes = ({ ratings }) => 1 / (1 + Math.exp(ratings[PASS] - ratings[PLAY]));
 
-test(`in ${DEALS} deals a tip is the open move that the large network rates highest, from the third trick on what counting makes of it by what the network says of the other hands, and the strong opponent does the same in your place; the reason for it is so, and changes nothing`, async t => {
+test(`in ${DEALS} deals a tip is the open move that the large network rates highest, from the second trick on what counting makes of it by what the network says of the other hands, and the strong opponent does the same in your place; the reason for it is so, and changes nothing`, async t => {
   const { answer: asks } = await networkInNode('large'), said = new Map(), random = chance(21), { signal } = new AbortController();
   /** The network's answer, which is the same whenever the question is. */
   const answer = asked => {
@@ -68,7 +68,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
         deal.play(PASS);
         continue;
       }
-      const isCounted = phase === 'play' && tricks > 1, wanted = isCounted ? deal.best(open.toSorted((a, b) => numbers[b] - numbers[a]), hands).card : first;
+      const isCounted = phase === 'play' && tricks > 0, wanted = isCounted ? deal.best(open.toSorted((a, b) => numbers[b] - numbers[a]), hands).card : first;
       assert.deepEqual([tip.state, tip.advice?.move, tip.advice?.alone, await opponent(deal, signal)], ['there', wanted, first, wanted], where);
       if (first === PLAY) { const after = deal.ifYes(); assert.equal(tip.game.move, best((await answer(after)).ratings, openIn(after.mask)), where); }
       const { reason } = tip, state = { view: deal.view(), choices: deal.choices() }, sheet = moreOf(state, tip), without = moreOf(state, { ...tip, reason: null });

@@ -149,7 +149,7 @@ export declare class Deal {
    * that are likely by `hands`, and then only if it is paid more by more than chance. That is what a network says of the other hands: for each of the three from
    * the next to play on, a number for each card, the larger, the likelier. It is done in a moment, and stands in where the engine's worker does not come. */
   counted(order: number[], hands?: Float32Array | null): number;
-  /** What that worker needs to count a card out, from the third trick on; null before that, and where a single card may go. */
+  /** What that worker needs to count a card out, from the second trick on; null before that, and where a single card may go. */
   position(): Position | null;
   /** The same as `counted` in the worker, in such a position: over 64 deals, which may take a second or two. */
   best(order: number[], hands: Float32Array | null): Counted;

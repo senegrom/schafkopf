@@ -2,7 +2,7 @@
  * its side; it is there without a connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the
  * opponents lets it go and brings it back, or brings the large one, of which nothing is asked for before, and which a phone that has closed the page over it
  * does not load again by itself. With tips the large one is there beside it. The moves are held against the same network in Node. The cards of the large one the
- * engine counts out from the third trick on, in a worker of its own, or where that one does not come the last tricks on the page.
+ * engine counts out from the second trick on, in a worker of its own, or where that one does not come the last tricks on the page.
  * How long an answer of either takes, how long the engine counts for a card of each trick, and how long it takes over a deal with open cards, is measured too, also
  * with the processor slowed down four and six times, as on a phone; the times are written to test-results/network-times.json. */
 import assert from 'node:assert/strict';
@@ -207,8 +207,8 @@ const isStored = page => page.waitForFunction(async () => {
 /** Cards of the strong opponents to be counted out, with the trick in which they are played: every one of a few deals, by what their network says of the other hands;
  * and those that took longest of thousands, which stand in tests/fixtures/long-cards.json, most with every deal as likely, and some by what the network said there. */
 async function cardsToCount() {
-  const TRICKS = ['third trick', 'fourth trick', 'fifth trick', 'sixth trick', 'seventh trick'], asks = [], how = { rank: 0, signal: new AbortController().signal };
-  const trickOf = deal => TRICKS[deal.view().won.reduce((sum, won) => sum + won, 0) - 2];
+  const TRICKS = ['second trick', 'third trick', 'fourth trick', 'fifth trick', 'sixth trick', 'seventh trick'], asks = [], how = { rank: 0, signal: new AbortController().signal };
+  const trickOf = deal => TRICKS[deal.view().won.reduce((sum, won) => sum + won, 0) - 1];
   for (const deal of Object.values(DEALS)) {
     const game = dealOf(eveningOf(deal));
     while (game.turn() >= 0) {

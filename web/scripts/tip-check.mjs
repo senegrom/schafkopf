@@ -192,7 +192,7 @@ try {
       // Where counting has decided, it is told which card the network would have played, and no numbers are.
       const isDecided = what === 'counted', told = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim()));
       assert.deepEqual([by === 'counted', told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0], [isDecided, isDecided, !isDecided && what !== 'say' && what !== 'name'], what);
-      // From the third trick on every card comes from the worker that counts, whether it is the network's or not.
+      // From the second trick on every card comes from the worker that counts, whether it is the network's or not.
       assert.deepEqual(await page.evaluate(() => window.counted.map(({ card }) => card)), isCounted(before) ? [move] : [], what);
       await atRest(page);
       await page.screenshot({ path: `${pictures}${what}-more-${size.join('x')}.png` });
