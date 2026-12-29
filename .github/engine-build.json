@@ -1,1 +1,1 @@
-{"in": "web", "run": ["npm", "run", "wasm"]}
+{"in": ".", "run": ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"]}
