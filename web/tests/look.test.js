@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
+import { COUNTED, counts } from '../gallery/counts.js';
 import { pictures } from '../gallery/pictures.js';
 import { SIDE } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
+import { guessesOf, outOf } from '../src/lib/counting.js';
 import { pastOf } from '../src/lib/past.js';
 import { moreOf } from '../src/lib/screen.js';
-import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, GUIDE, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
+import { Deal } from './fixtures/engine.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
@@ -15,7 +18,7 @@ const face = await svelteModule('<script>let { card = null, trump = false } = $p
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
 const Screen = await load('Screen.svelte'), SideScreen = await load('SideScreen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
-const drawn = ({ state, held, picture, hand, settings, network, ki, costs, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, ki, costs, saved, note, on } }).body;
+const drawn = ({ state, held, picture, hand, settings, network, ki, costs, canGuess, part, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, ki, costs, canGuess, part, saved, note, on } }).body;
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
 const plain = html => html.split(/<[^>]*>/).join('');
 
@@ -158,7 +161,7 @@ test('the menu says that help is on, and the settings lead to it', () => {
 
 test('the sheet for help has one of three choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
   const look = name => {
-    const html = sheet(drawn(pictures[name])), [shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
+    const html = sheet(drawn(pictures[name])), [, shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
     return { when: each(html, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true'), line: /<p class="stands[^>]*>([^<]*)</.exec(html)[1], shares: [isChecked(shares), isDisabled(shares)], twice: [isChecked(twice), isDisabled(twice)] };
   };
   const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
@@ -206,7 +209,7 @@ test('every mark is explained beside a sample of it, which is not read out: thos
     marks.forEach(({ mark, name, means }, index) => {
       const entry = entries[index], isDrawn = entry.includes('aria-hidden="true"');
       assert.ok(plain(entry).includes(name) && plain(entry).endsWith(means), mark);
-      assert.equal(isDrawn, !['ki', 'sure', 'opened', 'prices', 'keys'].includes(mark), mark);
+      assert.equal(isDrawn, !['trumps', 'suits', 'lacks', 'ki', 'sure', 'opened', 'prices', 'keys'].includes(mark), mark);
     });
     // Every move that is not the KI's has a dark flag, and its own a light one with its share.
     const flag = mark => { const entry = entries[marks.findIndex(one => one.mark === mark)], [, classes, words] = /<span class="(flag[^"]*)"><span aria-hidden="true">([^<]*)</.exec(entry); return [classes.includes('share'), words]; };
@@ -215,6 +218,43 @@ test('every mark is explained beside a sample of it, which is not read out: thos
   }
   assert.deepEqual([table.cards, table.rings], [['trump', '', '', 'veiled'], ['takes', 'lifted']]);
   assert.deepEqual([review.cards, review.rings], [['', 'veiled', ''], ['takes', 'lifted']]);
+});
+
+// ---- What you can keep count of.
+
+test('the two fields are buttons that say in full what they show, and at a name stands what he has none of in place of his total', () => {
+  for (const name of Object.keys(COUNTED)) {
+    const shown = counts(name, { Deal }), html = drawn(shown), main = html.slice(0, html.indexOf('</main>')), { fields, seats } = shown.picture;
+    const labels = [...main.matchAll(/<button class="tally[^"]*"[^>]*aria-haspopup="dialog" aria-label="([^"]*)"/g)].map(([, label]) => label);
+    assert.deepEqual(labels, [...fields.spoken, fields.spoken.join(' ')], `${name}: one in each corner, and one in their place on a phone on its side`);
+    const text = plain(main);
+    for (const words of [fields.trumps, ...fields.augen, ...fields.sau ?? []]) assert.ok(text.includes(words), `${name}: ${words}`);
+    assert.deepEqual(each(main, /class="free[^"]*" role="img" aria-label="([^"]*)"/g), [1, 2, 3].flatMap(place => (seats[place].free ? [seats[place].free.spoken] : [])), name);
+    for (const { free, total } of seats.slice(1)) assert.ok(free || text.includes(total), name);
+  }
+  // Whoever does not count has none of it in the page, seen or unseen.
+  const { state, held, picture, ...more } = counts('tally', { Deal }), { fields: _, seats, ...bare } = picture;
+  const without = drawn({ ...more, state, held: { ...held, tally: null }, picture: { ...bare, fields: null, seats: seats.map(({ free: _, ...seat }) => seat) } });
+  assert.doesNotMatch(without, /class="(tally|free|counts)/);
+});
+
+test('the sheet has every card that is out, by name for whoever does not see it, who can have what, and the button for a guess only where there is a KI', () => {
+  const names = Object.keys(COUNTED).filter(name => COUNTED[name].held.sheet === 'out');
+  assert.ok(names.length > 10);
+  for (const name of names) {
+    const shown = counts(name, { Deal }), html = sheet(drawn(shown)), text = plain(html), { held: { tally, guess }, state: { view } } = shown, out = outOf(tally, view);
+    assert.match(html, new RegExp(`aria-label="${OUT}"`));
+    for (const { words, spoken, cards } of out.rows) for (const said of [words, spoken, ...cards.map(({ with: name }) => name)]) assert.ok(text.includes(said), `${name}: ${said}`);
+    for (const said of [...out.augen, out.sau, ...(!guess || guess.parts && guessesOf(guess.parts, tally, view).length ? out.names : [])]) assert.ok(text.includes(said), `${name}: ${said}`);
+    const cells = each(html, /<td class="[^"]*">([^<]*)<\/td>/g).filter(cell => Object.values(HAS).includes(cell));
+    // What the KI guesses takes the place of what is certain.
+    assert.deepEqual(cells, guess ? [] : out.who.flatMap(({ has }) => has.map(one => HAS[one])), name);
+    assert.equal(text.includes(GUESS), Boolean(shown.canGuess), name);
+    const likely = guess?.parts ? guessesOf(guess.parts, tally, view) : [];
+    if (guess?.missing) assert.ok(text.includes(noGuess({ missing: guess.missing, part: shown.part })), name);
+    else if (guess?.parts && !likely.length) assert.ok(text.includes(GUESS_NOTHING), name);
+    for (const { card, parts } of likely.slice(0, Math.max(3, out.who.length))) assert.ok(text.includes(`${cardName(card)}`) && parts.every(part => text.includes(guessed(part))), `${name}: ${cardName(card)}`);
+  }
 });
 
 // ---- After a deal.

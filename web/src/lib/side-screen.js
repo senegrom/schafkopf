@@ -29,7 +29,7 @@ export function pictureOf({ now, held, then, watch }, settings) {
 /** Why there is no move of the KI, as long as that is so; a question; and that the KI plays, where the line would tell you to.
  * @param {SideState['now']} now @param {SideState['held']} held @param {NonNullable<SideState['watch']>} watch @param {string} line */
 function lineOf({ stage, view, choices }, held, { isReady, ki }, line) {
-  if (held.why || held.last) return line;
+  if (held.why || held.last || held.tally && held.news) return line;
   const missing = missingOf({ choices, held, isReady, ki });
   if (missing) return noMove({ missing, part: ki.part });
   const cards = choices.filter(move => move < 32), isYours = stage === 'play' && view.phase === 'play' && cards.length > 0, isLifted = held.lifted !== null && cards.length > 1;

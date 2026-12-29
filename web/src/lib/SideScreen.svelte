@@ -19,7 +19,7 @@
   const table = {
     press: (id: string) => on.press(id), sheet: (open: SideState['held']['sheet']) => on.sheet(open), lift: (card: number | null) => on.lift(card), play: (card: number) => on.play(card), closed: (move: number | null) => on.closed(move),
     pick: (game: number) => on.pick(game), tout: (isTout: boolean) => on.tout(isTout), part: (line: number | null) => on.part(line), hurry: () => on.hurry(), next: () => on.nextDeal(),
-    pace: nothing, twice: nothing, cards: nothing, opponent: nothing, tips: nothing, shares: nothing, there: nothing, restart: nothing, update: nothing, look: nothing, go: nothing, ask: nothing, bring: nothing, leave: nothing, explain: nothing, real: null,
+    pace: nothing, twice: nothing, cards: nothing, opponent: nothing, tips: nothing, shares: nothing, tally: nothing, guess: nothing, there: nothing, restart: nothing, update: nothing, look: nothing, go: nothing, ask: nothing, bring: nothing, leave: nothing, explain: nothing, real: null,
   };
 
   let { now, held, then } = $derived(side), picture = $derived(pictureOf(side, settings)), controls = $derived(controlsOf(side));

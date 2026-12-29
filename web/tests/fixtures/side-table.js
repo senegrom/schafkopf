@@ -10,7 +10,7 @@ import { chance } from './evening.js';
 import { reckonerInNode } from './reckoner-in-node.js';
 
 export const READY = { state: 'ready', part: 1 };
-export const SET = { pace: 'normal', twice: true, cards: 'klar', opponent: 'gross', tips: 'aus', shares: false, offered: 0, offeredIn: null, realTips: null, rules: RULES };
+export const SET = { pace: 'normal', twice: true, cards: 'klar', opponent: 'gross', tips: 'aus', shares: false, tally: false, offered: 0, offeredIn: null, realTips: null, rules: RULES };
 
 /** So sure that somebody never passes, or always says Kontra, it is of nothing. `leans` goes over what it says of a move. */
 export function byChance(leans = () => 0) {

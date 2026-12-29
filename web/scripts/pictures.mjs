@@ -10,9 +10,10 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { COUNTED } from '../gallery/counts.js';
 import { pictures, REAL, SIZES } from '../gallery/pictures.js';
 import { THERE } from '../gallery/real-table.js';
-import { SIDE } from '../gallery/side.js';
+import { SIDES } from '../gallery/side.js';
 import { SETS } from '../src/cards/sets.js';
 import { atRest, FONT, openWindow, WEBKIT, WINDOWS, wordsContrast } from './browser-harness.mjs';
 import { look, lookAtCards, lookAtEdges, lookAtPictures } from './look.mjs';
@@ -22,11 +23,11 @@ const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-re
 // do. Safari knows no broken ones.
 const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1.5] };
 const chosen = process.argv.slice(2);
-const names = [...Object.keys(pictures), ...Object.keys(THERE), ...Object.keys(SIDE)].filter(name => !chosen.length || chosen.includes(name));
+const names = [...Object.keys(pictures), ...Object.keys(COUNTED), ...Object.keys(THERE), ...SIDES].filter(name => !chosen.length || chosen.includes(name));
 
 // What shows cards in the hand, in a trick, in all tricks, in the settings, among the trumps, as small as they get, in the review, and in a line of words: that is enough
 // to see that another set is at home everywhere.
-const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'review', 'more', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
+const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'review', 'more', 'tally', 'tally-late', 'out', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
 /** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
  * card is, and that of a trick. */
 const sizesOf = id => (id === SETS[0].id ? SIZES : [24, 28, 36, 44, 59, 60, 96]);
@@ -38,7 +39,7 @@ const STILL = [
   { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-given-up', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
   ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
-  { names: Object.keys(SIDE).filter(name => SIDE[name].side.watch), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button', onItsSide: 'main > header, .controls, .controls button' },
+  { names: SIDES.filter(name => /^(longest-)?watch/.test(name)), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button', onItsSide: 'main > header, .controls, .controls button' },
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;

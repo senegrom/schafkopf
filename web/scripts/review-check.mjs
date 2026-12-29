@@ -296,6 +296,9 @@ try {
       await offers(page, CANCEL, 20000);
       await press(page, BACK);
       await isBill(page);
+      // Safari's engine may take a second to start a worker, and tells of it only then. By asking for the network the worker shows that it is there, whether the review was closed before or after.
+      for (const end = Date.now() + 20000; !asked()[0] && Date.now() < end; await wait(50));
+      assert.equal(asked()[0], 1, 'it is asked for, though the review is closed');
       await wait(500);
       assert.equal(page.workers().length, 1, 'it goes on');
     } finally { held.goOn(); }

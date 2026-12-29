@@ -6,11 +6,13 @@
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import ChangeSheet from './ChangeSheet.svelte';
+  import Counts from './Counts.svelte';
   import GuideSheet from './GuideSheet.svelte';
   import Hand from './Hand.svelte';
   import Keys from './Keys.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import Naming from './Naming.svelte';
+  import OutSheet from './OutSheet.svelte';
   import Places from './Places.svelte';
   import PriceSheet from './PriceSheet.svelte';
   import RealSheet from './RealSheet.svelte';
@@ -18,21 +20,22 @@
   import Words from './Words.svelte';
   import { setOf } from '../cards/sets.js';
   import { ready, showSet } from './card-pictures.js';
+  import { guessesOf, outOf } from './counting.js';
   import { Shapes } from './faces.js';
   import { heardThere } from './heard.js';
   import { cameTooSoon, onePress } from './press.js';
   import { showReal, sortedHand } from './real-screen.js';
   import { canEndEarly } from './real-table.js';
   import { moreOf } from './screen.js';
-  import { AND_ON, BACK, CHANGE, NAMES_THERE, NEXT_DEAL, NOT_WRITTEN, REAL_TABLE, WRITE } from './words.de.js';
+  import { AND_ON, BACK, CHANGE, GUESS_MEANS_THERE, NAMES_THERE, NEXT_DEAL, NOT_WRITTEN, REAL_TABLE, WRITE } from './words.de.js';
 
   // A game with real cards, told by whoever holds the phone, from data alone: the four at the table with the cards of this trick, what is asked, the zone in which it is answered, your hand and
   // the foot. All of it stays where it is from one answer to the next, and only the zone holds something else. `on` holds what every press leads to; `ledger` is the evening, whose totals
   // stand under the bill; `isPaid` says that the large network is loaded for the other table as well, `waits` that there is a new version, and `note` why it could not be loaded.
-  let { state: now, held, settings, ledger, isPaid = false, waits = false, note = '', on }: {
-    state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips'>; ledger: Ledger; isPaid?: boolean; waits?: boolean; note?: string;
+  let { state: now, held, settings, ledger, isPaid = false, canGuess = false, part = 0, waits = false, note = '', on }: {
+    state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips' | 'tally'>; ledger: Ledger; isPaid?: boolean; canGuess?: boolean; part?: number; waits?: boolean; note?: string;
     on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void; early(isEarly: boolean): void; finish(): void;
-      lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; update(): void; leave(): void;
+      lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; tally(on: boolean): void; guess(on: boolean): void; update(): void; leave(): void;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> };
   } = $props();
 
@@ -51,6 +54,9 @@
   /** The line of the bill that says what it stands for. */
   let opened = $state.raw<{ deal: number; line: number | null }>({ deal: 0, line: null });
   let more = $derived(held.sheet === 'more' ? moreOf(now.mine[held.more]?.state, held.tips[held.more], NAMES_THERE) : null);
+
+  let out = $derived(held.sheet === 'out' && held.tally && view ? outOf(held.tally, view, NAMES_THERE) : null);
+  let guesses = $derived(out && held.tally && view && held.guess?.parts ? guessesOf(held.guess.parts, held.tally, view).slice(0, Math.max(3, out.who.length)) : []);
 
   // A Tout is meant for the one question that is asked.
   let tout = $state(false);
@@ -79,7 +85,7 @@
     else if (what === 'aside') on.aside(which as Aside);
     else if (what === 'more') on.sheet('more', Number(which));
     else if (what === 'tip') on.want(Number(which));
-    else if (what === 'change') on.sheet('change');
+    else if (what === 'change' || what === 'out') on.sheet(what);
     else if (what === 'early') on.early(true);
   }
 
@@ -113,7 +119,7 @@
 
 <Shapes />
 <main class="real" class:help={isOn} data-zone={picture.zone} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-ki={held.ki.state} bind:this={screen}>
-  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={waits} help={isOn} opens={Boolean(view?.said.length)} menu={REAL_TABLE} onsaid={() => { if (view?.said.length) on.sheet('said'); }} onmenu={() => on.sheet('menu')} onleave={on.leave} />
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={waits} help={isOn || settings.tally} opens={Boolean(view?.said.length)} menu={REAL_TABLE} onsaid={() => { if (view?.said.length) on.sheet('said'); }} onmenu={() => on.sheet('menu')} onleave={on.leave} />
   <Places seats={picture.seats} ondeals={on.deals} onchange={on.change} />
   <p class="line" style:--letters={picture.line.length}>{picture.line}</p>
   <section class="zone" aria-label={picture.line} onclickcapture={tooSoon}>
@@ -121,6 +127,7 @@
     {:else if picture.zone === 'games'}<Naming open={picture.open.map(move => move - NAME)} {tout} flags={games} direct onpick={name} ontout={isOn => { tout = isOn; }} onclosed={name} />
     {:else}
       {#if picture.says}{@render advice(picture.says)}{/if}
+      {#if picture.fields}<div class="counts"><Counts fields={picture.fields} apart onopen={onePress(() => on.sheet('out'))} /></div>{/if}
       {#if picture.who.length}<div class="who">{#each picture.who as one (one.id)}<div><Button words={one.words} flag={one.flag} onpress={() => press(one)} /></div>{/each}</div>{/if}
     {/if}
   </section>
@@ -129,7 +136,7 @@
   </div>
   <footer>
     {#each picture.foot as button, index (index)}
-      <div>{#if button}<Button words={button.words} faint={button.faint} flag={button.flag} opens={['change', 'early'].includes(button.id) || button.id.startsWith('more')} onpress={() => press(button)} />{/if}</div>
+      <div>{#if button}<Button words={button.words} faint={button.faint} flag={button.flag} opens={['change', 'early', 'out'].includes(button.id) || button.id.startsWith('more')} onpress={() => press(button)} />{/if}</div>
     {/each}
   </footer>
 </main>
@@ -149,10 +156,11 @@
     {/snippet}
   </BillSheet>
 {/if}
-{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} {waits} {note} onupdate={on.update} ontips={on.tips} onprice={() => on.sheet('price')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} tally={settings.tally} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} {waits} {note} onupdate={on.update} ontally={on.tally} ontips={on.tips} onprice={() => on.sheet('price')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'change'}<ChangeSheet state={now} onchange={on.change} onown={on.own} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'said' && view}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} four={NAMES_THERE} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
+{#if out}<OutSheet {out} guess={held.guess} cards={guesses} {part} {canGuess} means={GUESS_MEANS_THERE} onguess={on.guess} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price'}<PriceSheet real={ledger} on={on.real} onclose={() => on.sheet(null)} />{/if}
 {#if now.isEarly && ledger.early}<PriceSheet real={ledger} on={on.real} onwrite={on.finish} onclose={() => on.early(false)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
@@ -176,6 +184,7 @@
   .says { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; align-items: safe center; width: 100%; max-width: 560px; margin-inline: auto; font-size: min(1rem, 4.7vw); line-height: 1.3; }
   .zone > :global(.says.list) { padding: 8px 12px; }
   .says > div:last-child { flex: 1; min-width: 0; }
+  .counts { display: flex; gap: 6px; align-items: center; justify-content: center; height: 100%; padding-inline: 2px; }
   h2 { font-size: 1.2em; font-weight: 700; }
   .says p { margin-top: 6px; }
   /* The card is large enough to be seen from where the phone lies, and its place is there before it comes. */

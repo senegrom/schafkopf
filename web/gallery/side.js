@@ -1,12 +1,13 @@
 /** Pictures of the side table: a deal once more from one of your decisions on, and the KI that plays for you. They are made of those of your own table, and drawn by the
  * page's own SideScreen, which says itself what stands there. */
+import { counts } from './counts.js';
 import { noTip, pictures } from './pictures.js';
 
 const READY = { state: 'ready', part: 1 }, FAR = [-1340, -1340, 2020, 660];
 
 /** One of the other pictures at the side table. */
-function side(name, { then = null, watch = null, held = {}, now = {} }) {
-  const { state, held: before, hand, settings, network } = pictures[name];
+function side(name, { then = null, watch = null, held = {}, now = {} }, shown = pictures[name]) {
+  const { state, held: before, hand, settings, network } = shown;
   return { side: { now: { ...state, ...now }, held: { ...before, decided: false, waits: false, ...held }, hand, round: 1, then, watch }, settings, network, ki: watch?.ki ?? READY };
 }
 /** A deal once more that was `paid` so much then. */
@@ -54,3 +55,14 @@ export const SIDE = {
   'longest-watch': watch('longest-tip-named', { now: { window: null, totals: FAR }, held: { tip: noTip('turn') } }),
   'longest-watch-say': watch('longest-tip-say', { now: { totals: FAR } }),
 };
+
+/** What one can keep count of there comes from the built engine, as for one's own table (counts.js): each with that picture, and the way it is at the side table. */
+const COUNTS = {
+  'again-tally': ['tally', { then: { paid: -40, isThrown: false } }],
+  'watch-tally': ['tally-tips', { watch: { isAuto: false, isReady: true, ki: READY }, held: { tip: pictures['tip-shares'].held.tip } }],
+  'watch-tally-full': ['tally-full', { watch: { isAuto: true, isReady: true, ki: READY }, held: { tip: noTip('turn') } }],
+  'watch-out': ['out', { watch: { isAuto: false, isReady: true, ki: READY }, held: { tip: pictures['tip-shares'].held.tip } }],
+};
+/** All of them by their names, and what the page would show there with this engine. */
+export const SIDES = [...Object.keys(SIDE), ...Object.keys(COUNTS)];
+export const sideOf = (name, built) => SIDE[name] ?? side(null, COUNTS[name][1], counts(COUNTS[name][0], built));

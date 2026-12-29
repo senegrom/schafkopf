@@ -300,3 +300,29 @@ test('a page that nobody sees waits, and one that is left tells nothing more', a
   await settled();
   assert.deepEqual([page.told.length, clock.timers], [length, 0]);
 });
+
+test('whoever keeps count of the cards does so there too: from the first card on, with what a lifted one does, and what has become certain stands in the line for a moment', async t => {
+  let news = 0, does = 0, fields = 0;
+  for (let seed = 1; seed < 6; seed++) {
+    const clock = clockFor(t), page = atSide({ seed, settings: { tally: true } });
+    for (const end = clock.now + 300_000; !isBill(page.state) && clock.now < end;) {
+      const { now, held } = page.state, picture = pictureOf(page.state, page.settings);
+      if (now.stage === 'play' || now.stage === 'full') { assert.equal(picture.fields !== null, held.tally !== null); fields += Number(picture.fields !== null); }
+      if (held.news && !held.why && !held.last && now.stage === 'play') { news++; assert.notEqual(picture.line, 'Die KI spielt für dich'); }
+      if (waits(page.state)) {
+        if (now.view.phase === 'play' && now.choices.length > 1 && held.tally) {
+          page.side.lift(now.choices[0]);
+          assert.deepEqual([page.state.held.does !== null, page.state.held.news], [true, null]);
+          does++;
+        }
+        page.side.nextMove();
+      }
+      clock.pass(100);
+      await settled();
+    }
+    page.side.dispose();
+    assert.equal(clock.timers, 0);
+    t.mock.restoreAll();
+  }
+  assert.ok(news > 5 && does > 5 && fields > 100, `${news} ${does} ${fields}`);
+});
