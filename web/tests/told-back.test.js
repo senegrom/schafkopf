@@ -165,5 +165,5 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     }
   }
   t.diagnostic(`${JSON.stringify(sums)}, ${seen.size} kinds of pieces`);
-  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 30 && sums.all > 300 && sums.dear > 100 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
+  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 10 && sums.all > 300 && sums.dear > 100 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
 });

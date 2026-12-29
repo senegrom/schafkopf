@@ -46,6 +46,22 @@ const DRAWS = 'Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe ges
 const THEIRS = 'Der Stich ist den Gegnern sicher, also keine Augen dazu.', SMEARS = 'Der Stich ist euch sicher, also wird geschmiert.', SAU = 'Im Wenz geht über eine Sau nur ein Unter.';
 const speaks = (hand, more) => ({ seat: 1, asks: 'say', hand, ...more }), names = hand => ({ seat: 1, asks: 'name', hand }), kontra = (hand, more) => ({ seat: 4, plays: 1, game: 'E', asks: 'kontra', hand, ...more });
 
+test('whoever looks back at another move than that of the KI hears of no rule that his own keeps as well, but of the next one that it breaks', () => {
+  const back = (position, parts, instead) => {
+    const deal = dealAt(position), asked = deal.question(), advice = advised(openIn(asked), new Map(Object.entries(parts).map(([name, part]) => [moveOf(name), part])));
+    const reason = reasonFor(deal.view(), asked, { advice, game: null }, instead && moveOf(instead));
+    deal.free();
+    return reason && because(reason);
+  };
+  // You play and lead: another trump draws as well, and a plain card does not.
+  assert.deepEqual([null, 'H7', 'SU', 'E9'].map(instead => back(YOU_PLAY, { H7: .6, SU: .35, E9: .05 }, instead)), [DRAWS, DRAWS, null, DRAWS]);
+  // The trick is surely theirs, and the Unter would give them two Augen.
+  const lost = { seat: 3, plays: 1, game: 'E', hand: 'HU H7 E9 E8 GK G7 SA S10', played: 'EO H8' };
+  assert.deepEqual([null, 'H7', 'HU'].map(instead => back(lost, { H7: .98, HU: .02 }, instead)), Array(3).fill(`Warum: ${THEIRS}`));
+  // With a hand to play, "Weiter" keeps no rule that speaks for playing.
+  assert.equal(back(speaks('EO SO GU HU H9 H7 EA S8'), { Spiele: 1 }, 'Weiter'), back(speaks('EO SO GU HU H9 H7 EA S8'), { Spiele: 1 }, null));
+});
+
 test('each rule is named by its sentence where the network keeps to it', () => {
   assert.equal(said(YOU_PLAY, 'H7 60, SU 35, E9 5'), DRAWS);
   assert.equal(said({ seat: 1, plays: 1, game: 'Wenz', hand: 'EU SA S10 SK GA G10 E9 E8' }, 'EU 100'), DRAWS, 'the highest Unter of a Wenz draws alone');
