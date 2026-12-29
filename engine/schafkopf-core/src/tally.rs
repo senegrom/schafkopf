@@ -322,7 +322,7 @@ mod tests {
         let known = Known::of(game, seat, moves).unwrap();
         let (tally, out) = (known.tally(), !game.played & !game.hands[seat]);
         let every = |set: u32| cards(set).fold(0, |all, card| all | alike(card) & out);
-        assert!(worlds.iter().any(|world| world.hands == game.hands || !worlds.is_empty()), "{how}");
+        assert!(!worlds.is_empty(), "{how}");
         assert_eq!((tally.out, tally.left), (out, game.hands.map(u32::count_ones)), "{how}");
         for other in (0..4).filter(|other| *other != seat) {
             let held = every(worlds.iter().fold(0, |held, world| held | world.hands[other]));
