@@ -602,9 +602,19 @@ impl Deal {
 
     /// The tricks that are whole, each with who took it and what it is worth.
     pub(super) fn tricks(&self) -> Vec<Counted> {
-        let worth = |trick: &engine::Trick| trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
         let whole = self.game.tricks.iter().zip(&self.takers);
-        whole.map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) }).collect()
+        whole.map(|(trick, taker)| self.counted_up(trick, *taker)).collect()
+    }
+
+    /// The one that lies on the table, with whoever has it so far.
+    pub(super) fn begun(&self) -> Option<Counted> {
+        let (best, _) = self.game.best()?;
+        Some(self.counted_up(&self.game.tricks[self.game.trick], best))
+    }
+
+    fn counted_up(&self, trick: &engine::Trick, best: usize) -> Counted {
+        let points = trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
+        Counted { trick: self.seen(trick, best), points }
     }
 }
 

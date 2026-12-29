@@ -10,14 +10,15 @@
   import { Sign } from './faces.js';
   import { heardBack } from './heard.js';
   import { cameTooSoon, onePress } from './press.js';
-  import { ASK, BACK, cardName, GUIDE, LAY, STEPS, YOUR_CARDS } from './words.de.js';
+  import { ASK, BACK, cardName, GUIDE, LAY, NAMES, STEPS, YOUR_CARDS } from './words.de.js';
 
   // A deal that is over, once more, with all hands open: what was played, and how often you did what the KI would have done; the strip of your decisions; and
   // of the one on show the other three, your cards as they lay then, and what there is to be said of it. Every row has its place at every step. A card of yours
   // that might have gone can be asked about in place of the one you played, which stays lifted, as does your own lead at a word that came after it. Among the sentences
   // stands the button that brings the KI, and at the foot the one for what the marks mean, which then lie over all this (`covered`).
-  let { past, covered = false, onlook, ongo, onask, onbring, onstop, onexplain, onclose }:
-    { past: Past; covered?: boolean; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onbring: () => void; onstop: () => void; onexplain: () => void; onclose: () => void } = $props();
+  // At the real table the four have other names (`four`).
+  let { past, covered = false, four = NAMES, onlook, ongo, onask, onbring, onstop, onexplain, onclose }:
+    { past: Past; covered?: boolean; four?: string[]; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onbring: () => void; onstop: () => void; onexplain: () => void; onclose: () => void } = $props();
 
   const spoken = ({ card, played, lies, flag }: Own) => [cardName(card, past.trumps.includes(card)), lies ? LAY.led : played ? LAY.yours : '', flag?.spoken].filter(Boolean).join(', ');
   /** Another press on the same card asks about the one that was played again, but not the second half of a double tap. */
@@ -61,7 +62,7 @@
     <p class="count">{past.count}</p>
     <div class="steps">{#if past.columns.length}<Strip columns={past.columns} at={past.at} spoken={past.spoken} {onlook} />{/if}</div>
     <p class="had"><span>{past.had}</span> <span>{past.took}</span></p>
-    <div class="others"><Others others={past.others} trumps={past.trumps} /></div>
+    <div class="others"><Others others={past.others} trumps={past.trumps} {four} /></div>
     <div class="yours" role="group" aria-label={YOUR_CARDS}>
       {#each past.hand as own, nth (own.card)}
         {@const { card, open, closed, played, lies, asked, flag } = own}

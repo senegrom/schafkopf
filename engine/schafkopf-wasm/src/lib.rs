@@ -227,6 +227,28 @@ impl Review {
         told(review::Review::of(from_value::<Agreed>(rules)?.into(), whole(seat)?, &cards, &moves)).map(Review)
     }
 
+    pub fn real(rules: JsValue, seat: f64, hand: JsValue, entries: JsValue) -> Result<Review, JsError> {
+        let (hand, entries): (Vec<usize>, Vec<real::Entry>) = (from_value(hand)?, from_value(entries)?);
+        told(review::Review::real(from_value::<Agreed>(rules)?.into(), whole(seat)?, &hand, &entries)).map(Review)
+    }
+
+    pub fn view(&self) -> Result<JsValue, JsError> {
+        js(&self.0.view())
+    }
+
+    pub fn bill(&self) -> Result<JsValue, JsError> {
+        js(&self.0.bill())
+    }
+
+    #[wasm_bindgen(js_name = isOpen)]
+    pub fn is_open(&self) -> bool {
+        self.0.is_open()
+    }
+
+    pub fn partners(&self) -> Result<JsValue, JsError> {
+        js(&self.0.partners())
+    }
+
     pub fn steps(&self) -> Result<JsValue, JsError> {
         js(&self.0.steps())
     }
@@ -237,6 +259,10 @@ impl Review {
 
     pub fn hands(&self, step: f64) -> Result<JsValue, JsError> {
         js(&told(self.0.hands(whole(step)?))?)
+    }
+
+    pub fn closed(&self, step: f64) -> Result<JsValue, JsError> {
+        js(&told(self.0.closed_cards(whole(step)?))?)
     }
 
     pub fn points(&self, step: f64) -> Result<JsValue, JsError> {

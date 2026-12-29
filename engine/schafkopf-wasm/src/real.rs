@@ -126,6 +126,21 @@ impl Real {
         self.real.known().map(|_| self.deal.record())
     }
 
+    /// The deal as the cards lie here, whether they are known to or not, with what was entered and nothing that is only asked.
+    pub(super) fn lying(&self) -> Record {
+        Record { cards: dealt(self.real.game()), moves: self.real.moves().to_vec() }
+    }
+
+    /// By seat, who can be the partner: whoever has played the called Sau, or can still have her.
+    pub(super) fn partners(&self) -> [bool; 4] {
+        let game = self.real.game();
+        let Some(sau) = game.called().map(bit) else { return [false; 4] };
+        if game.played & sau != 0 {
+            return std::array::from_fn(|seat| game.partner == Some(seat));
+        }
+        self.real.may_hold().map(|cards| cards & sau != 0)
+    }
+
     pub fn so_far(&self) -> Option<SoFar> {
         let engine::SoFar { told, runs, taken } = self.real.so_far()?;
         Some(SoFar { told: Told::of(told, |seat| self.deal.place(seat)), runs, taken: self.deal.by_place(taken) })
@@ -166,7 +181,7 @@ fn asked(real: &engine::Real, seat: usize) -> Result<Deal, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::HashMap;
     use std::time::{Duration, Instant};
 
@@ -215,7 +230,7 @@ mod tests {
     }
 
     /// The first 500 deals, and after them those alone of a kind that has not come up thirty times yet, until each of them has.
-    fn of_every_kind() -> Vec<(u64, Deal)> {
+    pub(crate) fn of_every_kind() -> Vec<(u64, Deal)> {
         let (mut deals, mut times) = (vec![], [0; KINDS.len()]);
         for seed in 0.. {
             if seed >= 500 && times.iter().all(|times| *times >= 30) {
@@ -246,7 +261,7 @@ mod tests {
     }
 
     /// The deal of a record as this seat plays it, and beside it the same one as it enters it at the real table, shown before every move and at the end.
-    fn enter_all(whole: &Deal, seat: usize, mut look: impl FnMut(&Deal, &Real)) {
+    pub(crate) fn enter_all(whole: &Deal, seat: usize, mut look: impl FnMut(&Deal, &Real)) {
         let Record { cards, .. } = whole.record();
         let mut deal = Deal::restore(whole.game.rules, seat, &cards, &[]).unwrap();
         let mut real = Real::begin(whole.game.rules, seat, &cards[8 * seat..8 * seat + 8]).unwrap();

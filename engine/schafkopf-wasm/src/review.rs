@@ -4,7 +4,8 @@
 use schafkopf_core::{self as engine, *};
 use serde::Serialize;
 
-use crate::deal::{in_order, Counted, Deal, Record};
+use crate::deal::{in_order, Bill, Counted, Deal, Record, View};
+use crate::real::{Entry, Real};
 
 /// A decision of the person where more than one move was open.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
@@ -28,14 +29,43 @@ pub struct Reached {
 }
 
 pub struct Review {
-    /// The deal as it ended.
+    /// The deal as it ended. Of one with real cards of which not all are known, those that nobody has seen lie in it as they may. Nothing that is told hangs on
+    /// which way that is.
     over: Deal,
     steps: Vec<Step>,
+    /// By seat, the cards that lie open here: all of them, or of the others' those alone that have been played.
+    open: [u32; 4],
+    /// By seat, who can be the partner, by all that is known in the end.
+    partners: [bool; 4],
 }
 
 impl Review {
     /// The review of a record, which is not taken for granted here either. It is an error while the deal goes on.
     pub fn of(rules: Rules, seat: usize, dealt: &[usize], moves: &[usize]) -> Result<Review, String> {
+        let review = Review::through(rules, seat, dealt, moves)?;
+        if review.over.turn().is_some() {
+            return Err("the deal is not over".into());
+        }
+        Ok(review)
+    }
+
+    /// The review of a deal with real cards that nobody plays on: that is for the page to say, since people lay their cards down before the last one. Where the
+    /// cards that nobody has seen can lie in more than one way they stay closed, so this tells no more of a deal that goes on than the person knows either.
+    pub fn real(rules: Rules, seat: usize, hand: &[usize], entries: &[Entry]) -> Result<Review, String> {
+        let real = Real::restore(rules, seat, hand, entries)?;
+        let Record { cards, moves } = real.lying();
+        let review = Review::through(rules, seat, &cards, &moves)?;
+        Ok(if real.record().is_some() { review } else { review.closed(real.partners()) })
+    }
+
+    /// The same with the cards closed that the others have not played.
+    fn closed(self, partners: [bool; 4]) -> Review {
+        let Deal { game, seat, .. } = &self.over;
+        let open = std::array::from_fn(|other| if other == *seat { u32::MAX } else { game.played });
+        Review { open, partners, ..self }
+    }
+
+    fn through(rules: Rules, seat: usize, dealt: &[usize], moves: &[usize]) -> Result<Review, String> {
         let mut deal = Deal::restore(rules, seat, dealt, &[])?;
         let mut steps = vec![];
         for (at, action) in moves.iter().enumerate() {
@@ -43,10 +73,29 @@ impl Review {
             deal.play(*action)?;
             steps.extend(step);
         }
-        if deal.turn().is_some() {
-            return Err("the deal is not over".into());
-        }
-        Ok(Review { over: deal, steps })
+        let partners = std::array::from_fn(|seat| deal.game.partner == Some(seat));
+        Ok(Review { over: deal, steps, open: [u32::MAX; 4], partners })
+    }
+
+    /// The deal as it ended, for the person.
+    pub fn view(&self) -> View {
+        self.over.view()
+    }
+
+    /// None if it was thrown in, or ended before its last card.
+    pub fn bill(&self) -> Option<Bill> {
+        self.over.bill()
+    }
+
+    /// Whether all four hands are known.
+    pub fn is_open(&self) -> bool {
+        self.open == [u32::MAX; 4]
+    }
+
+    /// The places of those who can be the partner of whoever plays.
+    pub fn partners(&self) -> Vec<usize> {
+        let by_place = self.over.by_place(self.partners);
+        (0..4).filter(|place| by_place[*place]).collect()
     }
 
     pub fn steps(&self) -> &[Step] {
@@ -64,10 +113,18 @@ impl Review {
         Deal::restore(self.over.game.rules, self.over.seat, &cards, &moves[..at])
     }
 
-    /// The four hands by place, as each would have lain before its player.
+    /// The four hands by place, as each would have lain before its player, but for what stays closed.
     pub fn hands(&self, step: usize) -> Result<[Vec<Card>; 4], String> {
         let deal = self.at(step)?;
-        Ok(deal.by_place(deal.game.hands).map(|hand| in_order(hand, deal.order())))
+        let open = std::array::from_fn(|seat| deal.game.hands[seat] & self.open[seat]);
+        Ok(deal.by_place(open).map(|hand| in_order(hand, deal.order())))
+    }
+
+    /// How many more cards each place held, which stay closed.
+    pub fn closed_cards(&self, step: usize) -> Result<[u32; 4], String> {
+        let deal = self.at(step)?;
+        let closed = std::array::from_fn(|seat| (deal.game.hands[seat] & !self.open[seat]).count_ones());
+        Ok(deal.by_place(closed))
     }
 
     /// What each place had taken.
@@ -76,15 +133,18 @@ impl Review {
         Ok(deal.by_place(deal.game.taken))
     }
 
-    /// The trick of this card as it ended, and none for a word.
+    /// The trick of this card as it ended, or as far as it came, and none for a word.
     pub fn after(&self, step: usize) -> Result<Option<Counted>, String> {
         let trick = self.step(step)?.trick;
-        Ok(trick.map(|trick| self.over.tricks()[trick]))
+        Ok(trick.and_then(|trick| self.over.tricks().get(trick).copied().or_else(|| self.over.begun())))
     }
 
-    /// None for a word, and where it takes more than so many positions (`open::reached`).
+    /// None for a word, where not all cards are known, and where it takes more than so many positions (`open::reached`).
     pub fn reached(&self, step: usize, most: u32) -> Result<Option<Vec<Reached>>, String> {
         let Deal { game, seat, .. } = self.at(step)?;
+        if !self.is_open() {
+            return Ok(None);
+        }
         let ours = game.declares(seat);
         let of_the_side = |engine::open::Reached { card, points, tricks }| {
             let (all, none) = if ours { (tricks == 8, tricks == 0) } else { (tricks == 0, tricks == 8) };
@@ -114,7 +174,8 @@ fn decided(deal: &Deal) -> Option<(&'static str, Option<usize>)> {
 mod tests {
     use super::*;
     use crate::deal::tests::{everything, names, next, set, table};
-    use crate::deal::{Facts, Position, Question, Strength, View};
+    use crate::deal::{Facts, Position, Question, Strength};
+    use crate::real::tests::{enter_all, of_every_kind};
 
     /// All that a deal tells the person while it goes on.
     type Told = (View, Vec<usize>, Question, [Option<Question>; 3], Vec<Option<Facts>>, Vec<Strength>, Vec<usize>, Option<Position>);
@@ -302,6 +363,99 @@ mod tests {
         assert!(first(1).iter().all(|reached| (reached.points, reached.all, reached.none, reached.paid) == (0, false, true, -240)));
     }
 
+    /// All that a review tells but for the hands and for what the cards come to, which hang on whether these are known.
+    fn all_told(review: &Review) -> impl PartialEq + std::fmt::Debug {
+        let steps = (0..review.steps().len()).map(|step| (told(&review.at(step).unwrap()), review.points(step), review.after(step)));
+        (review.steps().to_vec(), review.view(), review.bill(), steps.collect::<Vec<_>>())
+    }
+
+    /// Real cards, entered by any of the four and laid down at any place. What nobody has seen stays closed, and all the rest is so in the deal as it really was,
+    /// though this knows one in which other cards may lie: in place of these the review is made of the true ones as well, and tells the same to the last byte.
+    #[test]
+    fn of_a_deal_that_ends_anywhere_all_is_told_that_is_so_and_nothing_else() {
+        let (mut rng, mut whole, mut early, mut closed, mut elsewhere, mut cut_off) = (Rng(8), 0, 0, 0, 0, 0);
+        for (seed, played) in of_every_kind() {
+            let (Record { cards: dealt, .. }, rules) = (played.record(), played.game.rules);
+            for seat in 0..4 {
+                enter_all(&played, seat, |deal, real| {
+                    let is_over = deal.turn().is_none();
+                    if !(is_over && rng.below(4) == 0 || rng.below(60) == 0) {
+                        return;
+                    }
+                    let how = || format!("seat {seat} of deal {seed} after {:?}", real.entries());
+                    let review = Review::real(rules, seat, &dealt[8 * seat..8 * seat + 8], &real.entries()).unwrap();
+                    let truth = Review::through(rules, seat, &dealt, &real.lying().moves).unwrap();
+                    assert!(all_told(&review) == all_told(&truth), "{}", how());
+                    let (partner, places) = (deal.game.partner.map(|seat| deal.place(seat)), review.partners());
+                    assert!(
+                        partner.is_none_or(|partner| places.contains(&partner)) && (partner.is_some() || places.is_empty()),
+                        "{places:?}, {}",
+                        how()
+                    );
+                    assert_eq!(review.is_open(), real.record().is_some(), "{}", how());
+                    whole += u32::from(is_over && review.is_open());
+                    early += u32::from(!is_over && review.is_open());
+                    for step in 0..review.steps().len() {
+                        let (hands, open, count) = (truth.hands(step).unwrap(), review.hands(step).unwrap(), review.closed_cards(step).unwrap());
+                        cut_off += u32::from(review.after(step).unwrap().is_some_and(|trick| format!("{trick:?}").contains("None")));
+                        if review.is_open() {
+                            assert_eq!((&open, count), (&hands, [0; 4]), "{}", how());
+                            if review.steps()[step].trick.is_some_and(|trick| trick > 3) {
+                                assert_eq!(review.reached(step, 100_000), truth.reached(step, 100_000), "{}", how());
+                                assert!(review.reached(step, 100_000).unwrap().is_some());
+                            }
+                            continue;
+                        }
+                        assert_eq!(review.reached(step, 100_000), Ok(None), "{}", how());
+                        let mut out = 0;
+                        for place in 0..4 {
+                            let seen = |card: &Card| place == 0 || deal.game.played & bit(*card) != 0;
+                            assert_eq!(
+                                open[place],
+                                hands[place].iter().copied().filter(seen).collect::<Vec<_>>(),
+                                "place {place} at step {step}, {}",
+                                how()
+                            );
+                            assert_eq!(open[place].len() + count[place] as usize, hands[place].len());
+                            out += count[place];
+                        }
+                        closed += u32::from(out > 0);
+                        elsewhere += u32::from(review.at(step).unwrap().game.hands != truth.at(step).unwrap().game.hands);
+                    }
+                });
+            }
+        }
+        assert!(whole > 200 && early > 50 && closed > 500 && elsewhere > 300 && cut_off > 50, "{whole}, {early}, {closed}, {elsewhere}, {cut_off}");
+    }
+
+    /// The deal that was played at the page's own table and entered at the real one is the same review, and what its cards come to too.
+    #[test]
+    fn a_whole_deal_with_real_cards_is_the_review_of_the_deal_itself() {
+        let (mut deals, mut steps) = (0, 0);
+        for (seed, played) in of_every_kind() {
+            let seat = seed as usize % 4;
+            let Record { cards, moves } = played.record();
+            if played.game.played != u32::MAX {
+                continue;
+            }
+            let mut entries = vec![];
+            enter_all(&played, seat, |_, real| entries = real.entries());
+            let (real, itself) = (
+                Review::real(played.game.rules, seat, &cards[8 * seat..8 * seat + 8], &entries).unwrap(),
+                Review::of(played.game.rules, seat, &cards, &moves).unwrap(),
+            );
+            assert!(real.is_open() && all_told(&real) == all_told(&itself), "seat {seat} of deal {seed}");
+            assert_eq!((real.partners(), real.bill().is_some()), (itself.partners(), true));
+            for step in 0..real.steps().len() {
+                assert_eq!(real.hands(step), itself.hands(step));
+                assert_eq!(real.reached(step, 20_000), itself.reached(step, 20_000), "step {step} of seat {seat} of deal {seed}");
+                steps += 1;
+            }
+            deals += 1;
+        }
+        assert!(deals > 300 && steps > 2_000, "{deals} deals, {steps} steps");
+    }
+
     #[test]
     fn what_cannot_be_is_an_error_here_too() {
         let review = twelve(3);
@@ -314,6 +468,8 @@ mod tests {
         assert_eq!(review.at(beyond).err().as_ref(), Some(&no_step));
         assert_eq!((review.hands(beyond).err(), review.points(beyond).err()), (Some(no_step.clone()), Some(no_step.clone())));
         assert_eq!((review.after(beyond).err(), review.reached(beyond, 1).err()), (Some(no_step.clone()), Some(no_step)));
+        assert_eq!(review.closed_cards(beyond).err(), review.at(beyond).err());
+        assert!(Review::real(Rules::default(), 3, &cards[1..], &[]).is_err());
         // Nothing was to be decided in a Sie, and one word in a deal that was thrown in.
         let sie = Review::of(Rules::default(), 2, &table(["", "EO GO HO SO EU GU HU SU", "", ""]), &[]).unwrap();
         assert_eq!(sie.steps(), []);

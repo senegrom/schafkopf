@@ -14,7 +14,7 @@
   let { marks = MARKS, onclose }: { marks?: typeof MARKS; onclose: () => void } = $props();
   /** Cards on which the marks lie: a Herz-Neun as a trump, and a Schellen-Neun. */
   const TRUMP = 18, PLAIN = 26, VEILED = { number: PLAIN, veiled: true }, WHITE = { number: PLAIN, ring: 'takes' as const }, BLUE = { number: PLAIN, ring: 'lifted' as const };
-  const CARDS: Record<string, { number: number; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' }> = { trump: { number: TRUMP, trump: true }, takes: WHITE, took: WHITE, lifted: BLUE, asked: BLUE, veiled: VEILED, later: VEILED };
+  const CARDS: Record<string, { number?: number; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' }> = { trump: { number: TRUMP, trump: true }, takes: WHITE, took: WHITE, lifted: BLUE, asked: BLUE, veiled: VEILED, later: VEILED, back: {} };
   const FLAGS: Record<string, Flagged> = { tip: { kind: 'tip', words: TIP, spoken: '' }, clear: { kind: 'tip', words: percent(.57), spoken: '' }, share: { kind: 'share', words: percent(.35), spoken: '' } };
   const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'won', 'time', 'help', ...Object.keys(FLAGS), 'words', 'likes', 'halves'];
 </script>

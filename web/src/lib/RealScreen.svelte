@@ -14,17 +14,19 @@
   import Places from './Places.svelte';
   import PriceSheet from './PriceSheet.svelte';
   import RealSheet from './RealSheet.svelte';
+  import ReviewSheet from './ReviewSheet.svelte';
   import SaidSheet from './SaidSheet.svelte';
   import Words from './Words.svelte';
   import { setOf } from '../cards/sets.js';
   import { ready, showSet } from './card-pictures.js';
   import { Shapes } from './faces.js';
   import { heardThere } from './heard.js';
+  import { pastOf } from './past.js';
   import { cameTooSoon, onePress } from './press.js';
   import { showReal, sortedHand } from './real-screen.js';
   import { canEndEarly } from './real-table.js';
   import { moreOf } from './screen.js';
-  import { AND_ON, BACK, CHANGE, NAMES_THERE, NEXT_DEAL, NOT_WRITTEN, REAL_TABLE, WRITE } from './words.de.js';
+  import { AND_ON, BACK, CHANGE, NAMES_THERE, NEXT_DEAL, NOT_WRITTEN, REAL_TABLE, REVIEW, REVIEW_MARKS_THERE, WRITE } from './words.de.js';
 
   // A game with real cards, told by whoever holds the phone, from data alone: the four at the table with the cards of this trick, what is asked, the zone in which it is answered, your hand and
   // the foot. All of it stays where it is from one answer to the next, and only the zone holds something else. `on` holds what every press leads to; `ledger` is the evening, whose totals
@@ -33,6 +35,7 @@
     state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips'>; ledger: Ledger; isPaid?: boolean; waits?: boolean; note?: string;
     on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void; early(isEarly: boolean): void; finish(): void;
       lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; update(): void; leave(): void;
+      back: { look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; bring(): void; leave(): void; explain(isOn: boolean): void };
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> };
   } = $props();
 
@@ -51,6 +54,9 @@
   /** The line of the bill that says what it stands for. */
   let opened = $state.raw<{ deal: number; line: number | null }>({ deal: 0, line: null });
   let more = $derived(held.sheet === 'more' ? moreOf(now.mine[held.more]?.state, held.tips[held.more], NAMES_THERE) : null);
+
+  /** The deal that one looks back at. */
+  let past = $derived(held.sheet === 'review' && held.back ? pastOf(held.back.review, held.back.asked, held.back.ki) : null);
 
   // A Tout is meant for the one question that is asked.
   let tout = $state(false);
@@ -139,23 +145,28 @@
 {#if stage === 'over' && now.bill && view?.game && !now.change && !held.sheet}
   <BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={ledger.totals} four={NAMES_THERE} open={opened.deal === now.deal ? opened.line : null} onopen={line => { opened = { deal: now.deal, line }; }}>
     {#snippet others()}
-      <!-- The review of such a deal has its place here, beside the way to put a card right. -->
       <div class="after">
-        <Button words={BACK} onpress={on.back} />
-        <Button words={CHANGE} opens onpress={() => on.sheet('change')} />
+        <div class="again">
+          <Button words={BACK} onpress={on.back} />
+          <Button words={CHANGE} opens onpress={() => on.sheet('change')} />
+          <!-- In a Sie there was nothing to decide. -->
+          {#if view.game.kind !== 'sie'}<Button words={REVIEW} opens onpress={() => on.sheet('review')} />{/if}
+        </div>
         <Button words={NEXT_DEAL} small={NOT_WRITTEN} onpress={() => on.next(false)} />
         <Button words={WRITE} small={AND_ON} main onpress={() => on.next(true)} />
       </div>
     {/snippet}
   </BillSheet>
 {/if}
-{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} {waits} {note} onupdate={on.update} ontips={on.tips} onprice={() => on.sheet('price')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} canLook={held.canLook} {waits} {note} onupdate={on.update} ontips={on.tips} onprice={() => on.sheet('price')} onreview={() => on.sheet('review')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'change'}<ChangeSheet state={now} onchange={on.change} onown={on.own} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'said' && view}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} four={NAMES_THERE} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price'}<PriceSheet real={ledger} on={on.real} onclose={() => on.sheet(null)} />{/if}
 {#if now.isEarly && ledger.early}<PriceSheet real={ledger} on={on.real} onwrite={on.finish} onclose={() => on.early(false)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
+{#if past}<ReviewSheet {past} covered={held.back?.explains} four={NAMES_THERE} onlook={on.back.look} ongo={on.back.go} onask={on.back.ask} onbring={on.back.bring} onstop={on.back.leave} onexplain={() => on.back.explain(true)} onclose={() => on.sheet(null)} />{/if}
+{#if past && held.back?.explains}<GuideSheet marks={REVIEW_MARKS_THERE} onclose={() => on.back.explain(false)} />{/if}
 
 <style>
   /* Six rows that fill the window. All but the zone are as high in every state, and the zone has what they leave: room for all 32 cards, each as large as a finger needs it, on a phone of 320 by 568
@@ -193,6 +204,9 @@
   /* The place of a button that is not there now is as high, and the others stay where they are. */
   footer > div { display: grid; align-self: stretch; align-content: center; }
   .after { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  /* Each as wide as its word needs it, or all three have no room beside each other on a small phone. */
+  .again { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .again > :global(.button) { flex: 1 1 auto; width: auto; }
 
   @media (min-width: 360px) { .real { --around: 510px; } }
   @media (max-height: 640px) and (orientation: portrait) { .real { --foot-high: 60px; --button-high: 48px; } }

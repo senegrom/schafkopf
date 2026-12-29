@@ -9,6 +9,8 @@
  * kept too. What was being told by hand waits meanwhile. The bill of such a deal has the deal's name, by which it is found again: written once more, it takes the
  * place of the one before. */
 
+import { giveWay } from './deals.js';
+
 /** @typedef {import('./types.ts').Told} Told
  * @typedef {import('./types.ts').Ledger} Ledger
  * @typedef {import('./types.ts').Written} Written
@@ -275,8 +277,9 @@ export class RealEvening {
     if (saved && changes.length) {
       // As soon as it is written it may come back as another window's, and is not to be made twice.
       this.#changes = [];
+      const write = () => storage?.setItem(REAL_KEY, JSON.stringify({ format: FORMAT, ...kept }));
       try {
-        storage?.setItem(REAL_KEY, JSON.stringify({ format: FORMAT, ...kept }));
+        try { write(); } catch { giveWay(/** @type {Storage} */ (storage), write); }
         this.#kept = kept;
       } catch {
         this.#changes = changes;

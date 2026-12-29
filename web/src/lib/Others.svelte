@@ -1,24 +1,28 @@
 <script lang="ts">
   import type { Other } from './types';
   import Card from './Card.svelte';
-  import { cardName, cardsOf, LAY } from './words.de.js';
+  import { cardName, cardsOf, closedCards, LAY } from './words.de.js';
 
   // The other three with all hands open, a row each: who it is and what he was in the deal, his card in the trick, and then what he still had. The marks of that
-  // card are those of the table: "1." if it led, white if it has taken the trick, and dark, here, if it came only after yours.
-  let { others, trumps }: { others: Other[]; trumps: number[] } = $props();
+  // card are those of the table: "1." if it led, white if it has taken the trick, and dark, here, if it came only after yours. At the real table they have other names (`four`), and what nobody has seen of a hand lies there
+  // face down behind the rest.
+  let { others, trumps, four }: { others: Other[]; trumps: number[]; four?: string[] } = $props();
   const spoken = (card: number, { lies, led, later }: Other) => [cardName(card, trumps.includes(card)), card === lies && led ? LAY.led : '', card === lies && later ? LAY.later : ''].filter(Boolean).join(', ');
 </script>
 
 {#each others as other (other.place)}
-  {@const { place, name, tag, lies, led, takes, later, hand, gap } = other}
+  {@const { place, name, tag, lies, led, takes, later, hand, gap, closed } = other}
   <div class="other">
     <p><strong>{name}</strong>{#if led}<b aria-hidden="true">1.</b>{/if}<span>{tag}</span></p>
-    <ul aria-label={cardsOf(place)}>
+    <ul aria-label={cardsOf(place, four)}>
       <!-- One list, so that a card which goes from the hand to the trick is moved there and not drawn anew. -->
       {#each lies === null ? hand : [lies, ...hand] as card, nth (card)}
         <li class:lies={card === lies} class:split={gap > 0 && nth === gap + (lies === null ? 0 : 1)}>
           <div role="img" aria-label={spoken(card, other)}><Card number={card} trump={trumps.includes(card)} veiled={card === lies && later} ring={card === lies && takes ? 'takes' : null} /></div>
         </li>
+      {/each}
+      {#each { length: closed }, nth (nth)}
+        <li class:split={nth === 0 && hand.length > 0}><div role={nth ? undefined : 'img'} aria-hidden={nth ? true : undefined} aria-label={nth ? undefined : closedCards(closed)}><Card /></div></li>
       {/each}
     </ul>
   </div>
