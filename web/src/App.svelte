@@ -3,7 +3,7 @@
   import init, { Deal, price } from './wasm/schafkopf.js';
   import { FILES } from '../network/files.js';
   import { setOf } from './cards/sets.js';
-  import { advise } from './lib/advise.js';
+  import { advise, kiName } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
@@ -35,14 +35,14 @@
 
   let settings = $state.raw<Settings>(readSettings(storage)), unwritten: Partial<Settings> = {};
   let now = $state.raw<State | null>(null);
-  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null });
+  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false });
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 
   // The network of the chosen opponents plays for the three once it is there, and until then and wherever it fails the engine's own player does.
   const networks = new Networks({ storage, base: document.baseURI, settings: () => settings, isHidden: () => document.hidden, onChange: () => { stands = allStand(); look(); } });
-  /** How it stands with the network of the opponents, with the one for your tips, and with that same one for a deal that you look back at. */
-  const allStand = () => ({ table: networks.table, tips: networks.tips, review: networks.review });
+  /** How it stands with the network of the opponents, with the one for your tips, and with that same one for a deal that you look back at; and what that one costs. */
+  const allStand = () => ({ table: networks.table, tips: networks.tips, review: networks.review, costs: networks.costs });
   let stands = $state.raw(allStand());
   const opponent = opponents(() => settings.opponent, { gross: strong(networks.large), klein: helped(networks.small) });
 
@@ -55,8 +55,8 @@
   // A deal that is over is kept, and can be looked back at from its bill or from the table on which it was thrown in, where that ends again. The KI is asked as for a
   // tip, by what you knew then, and what the cards come to with open hands is counted out beside the page.
   const deals = new Deals(storage), reckoner = new Reckoner();
-  const reviewer = new Reviewer({ advise: ki, status: () => networks.review, net: FILES.large.sha256.slice(0, 12), needs: () => networks.lookBack(true), reckoner, deals, onChange: lookedBack });
-  const under = (): Open => (now?.bill ? 'bill' : null), wayBack = new WayBack(() => openSheet(under()));
+  const reviewer = new Reviewer({ advise: ki, status: () => networks.review, net: kiName(FILES.large), needs: () => networks.lookBack(true), reckoner, deals, onChange: lookedBack });
+  const under = (): Open => (now?.bill ? 'bill' : null), wayBack = new WayBack();
   /** Another step, or more that is known of it. The card that you ask about goes with its step. */
   function lookedBack(review: Reviewed | null) {
     const isSame = review?.on === held.review?.on && review?.kept.cards.join() === held.review?.kept.cards.join();
@@ -128,12 +128,21 @@
     }
     // At another table one is as far away as in another app, and forgets a question for Kontra.
     if (sheet === 'price' || held.sheet === 'price') session?.hold('away', sheet === 'price');
-    change({ sheet });
+    change({ sheet, explains: false });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     // The phone's own way back closes the review and not the game. What that has needed is let go with it.
-    if (kept) { wayBack.open(); reviewer.open(kept); }
-    if (isLeft) { wayBack.close(); reviewer.close(); reckoner.stop(); networks.lookBack(false); }
+    if (kept) { wayBack.open(() => openSheet(under())); reviewer.open(kept); }
+    if (isLeft) { wayBack.close(true); reviewer.close(); reckoner.stop(); networks.lookBack(false); }
+    // Both say what the large network costs, unless it is on the device already.
+    if (sheet === 'help' || sheet === 'settings') networks.weigh();
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
+  }
+
+  /** The marks of the review are explained over it, or it is seen again. */
+  function explain(explains: boolean) {
+    change({ explains });
+    if (explains) wayBack.open(() => change({ explains: false }));
+    else wayBack.close();
   }
 
   let standing: ReturnType<typeof setTimeout>;
@@ -144,7 +153,7 @@
     standing = setTimeout(() => change({ why: null }), WHY_STANDS);
   }
   /** Why a card or a game is closed. The engine knows no reason for a Tout by itself, but there are words for it. */
-  const explain = (move: number | null) => say(move === null ? { reason: 'tout', suit: null } as unknown as Why : session?.why(move) ?? null);
+  const sayWhy = (move: number | null) => say(move === null ? { reason: 'tout', suit: null } as unknown as Why : session?.why(move) ?? null);
 
   function set(part: Partial<Settings>) {
     settings = { ...settings, ...part };
@@ -159,7 +168,7 @@
     hurry: () => session?.hurry(),
     lift: (lifted: number | null) => change({ lifted, why: null }),
     play: (card: number) => session?.choose(card),
-    closed: explain,
+    closed: sayWhy,
     tout: (tout: boolean) => change({ tout, why: null }),
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
@@ -174,7 +183,9 @@
     look: (step: number) => reviewer.show(step),
     go: (by: -1 | 1) => reviewer.go(by),
     ask: (asked: number | null) => change({ asked }),
-    load: () => networks.bring(),
+    bring: () => networks.bring(),
+    leave: () => networks.leave(),
+    explain,
     /** The evening with real cards, which has nothing to do with the one at this table and is only there once somebody has opened its sheet. */
     real: null as RealEvening | null,
   };
@@ -279,4 +290,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} {saved} {note} {on} />{/if}{#if trouble && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {saved} {note} {on} />{/if}{#if trouble && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

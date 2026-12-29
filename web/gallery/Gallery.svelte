@@ -11,7 +11,7 @@
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
-  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next', 'load'].map(what => [what, nothing]));
+  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'restart', 'update', 'next', 'bring', 'leave'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
   // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, a review whose steps are all known, and the way to another sheet.
   let held = $state.raw(shown?.held);
@@ -20,14 +20,14 @@
     const { on, steps } = held.review, nth = by < 0 ? steps.findLastIndex(({ counts }, nth) => counts && nth < on) : steps.findIndex(({ counts }, nth) => counts && nth > on);
     if (nth >= 0) look(nth);
   }
-  Object.assign(on, { look, go, sheet: sheet => change({ sheet }), part: part => change({ part }), ask: asked => change({ asked }) });
+  Object.assign(on, { look, go, sheet: sheet => change({ sheet }), part: part => change({ part }), ask: asked => change({ asked }), explain: explains => change({ explains }) });
   on.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
 
 {#if name === 'cards'}
   <Cards set={setOf(cards)} size={Number(asked.get('size'))} />
 {:else if shown}
-  <Screen state={shown.state} {held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} ki={shown.ki} saved={shown.saved} note={shown.note} {on} />
+  <Screen state={shown.state} {held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} ki={shown.ki} costs={shown.costs} saved={shown.saved} note={shown.note} {on} />
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else}
   <ul>

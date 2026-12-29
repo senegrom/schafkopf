@@ -23,17 +23,18 @@
   import { pastOf } from './past.js';
   import { cameTooSoon, isForTheTable } from './press.js';
   import { moreOf, moveOf } from './screen.js';
+  import { REVIEW_MARKS } from './words.de.js';
 
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
   // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, `network` how it stands with the
-  // opponents that are chosen, and `ki` with whoever gives the tips and looks back at a deal with you; `on` holds what every press leads to, with the engine's
-  // numbers for cards and games.
-  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, ki = { state: 'off', part: 0 }, saved = true, note = '', on }: {
-    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; saved?: boolean; note?: string;
+  // opponents that are chosen, and `ki` with whoever gives the tips and looks back at a deal with you, which `costs` so many bytes whoever has not got it yet; `on` holds
+  // what every press leads to, with the engine's numbers for cards and games.
+  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, ki = { state: 'off', part: 0 }, costs = 0, saved = true, note = '', on }: {
+    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; costs?: number; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
       tips(when: Settings['tips']): void; shares(on: boolean): void; restart(): void; update(): void; next(): void;
-      part(line: number | null): void; look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; load(): void;
+      part(line: number | null): void; look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; bring(): void; leave(): void; explain(on: boolean): void;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> | null };
   } = $props();
 
@@ -109,13 +110,14 @@
 {#if held.sheet === 'said'}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={now.totals} open={held.part} decided={held.decided} onopen={on.part} ontricks={() => on.sheet('tricks')} onreview={() => on.sheet('review')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
-{#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'help'}<HelpSheet {settings} {ki} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {costs} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'help'}<HelpSheet {settings} {ki} {costs} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price' && held.real && on.real}<PriceSheet real={held.real} on={on.real} onclose={() => on.sheet(null)} />{/if}
 <!-- Back to where it was opened from: a deal that was thrown in has no bill. -->
-{#if past}<ReviewSheet {past} onlook={on.look} ongo={on.go} onask={on.ask} onload={on.load} onclose={() => on.sheet(now.bill ? 'bill' : null)} />{/if}
+{#if past}<ReviewSheet {past} covered={held.explains} onlook={on.look} ongo={on.go} onask={on.ask} onbring={on.bring} onstop={on.leave} onexplain={() => on.explain(true)} onclose={() => on.sheet(now.bill ? 'bill' : null)} />{/if}
+{#if past && held.explains}<GuideSheet marks={REVIEW_MARKS} onclose={() => on.explain(false)} />{/if}
 
 <style>
   /* The table takes what the other rows leave, and is lit a little in the middle. */

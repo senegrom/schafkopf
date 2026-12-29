@@ -70,13 +70,13 @@ async function alone(name, load) {
 }
 
 /** Notes beside the files which networks are used here, by their names in network/files.js, for the service worker to read: of those that are `needed` the ones
- * that are `there`, and the ones that were noted before and are still on their way. Where that leaves none it is the small one. Before two could be used at
- * once the note was a single name.
+ * that are `there`, and the ones that were noted before and are still on their way. Where that leaves none it is the small one, and nothing where none is needed.
+ * Before two could be used at once the note was a single name.
  * @param {string[]} needed @param {string[]} there @param {string} base */
 export async function noteUsed(needed, there, base) {
   const cache = await open(base), address = new URL('__network__/played', base).href;
-  const before = await cache?.match(address).then(note => note?.text()).catch(() => undefined) ?? '', known = before.split(' ');
-  const now = needed.filter(name => there.includes(name) || known.includes(name)).join(' ') || 'network';
+  const before = await cache?.match(address).then(note => note?.text()).catch(() => undefined), known = before?.split(' ') ?? [];
+  const now = needed.filter(name => there.includes(name) || known.includes(name)).join(' ') || (needed.length ? 'network' : '');
   if (now !== before) await cache?.put(address, new Response(now)).catch(() => {});
 }
 

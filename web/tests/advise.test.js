@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { advise } from '../src/lib/advise.js';
+import { FILES } from '../network/files.js';
+import { advise, kiName } from '../src/lib/advise.js';
 import { helped, strong } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import { cards } from './fixtures/cards.js';
@@ -50,7 +51,20 @@ test('whoever names a game with a hand on which the network plays less than once
 });
 
 test('in the last tricks a card that is counted out as paid more takes the place of the first choice, and what the network said is still told', async () => {
-  // A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out.
+  test('to the second question for Kontra it says what it would have said before the lead if that was one, with the shares of then, and else what it says now', async () => {
+  // The third plays a Herz-Solo, and as the second leads nobody has said Kontra yet.
+  const asked = deal([PASS, PLAY, PASS, PASS, SOLO_HERZ]), question = share => ({ [KONTRA]: share, [PASS]: 1 - share });
+  while (asked.turn() !== 0 || asked.beforeLead() === null) asked.play(asked.view().phase === 'play' ? asked.choices()[0] ?? asked.plain(.5) : PASS);
+  assert.deepEqual([asked.view().phase, asked.view().repeats, asked.beforeLead().mask], ['kontra', true, asked.question().mask]);
+  assert.notDeepEqual(asked.beforeLead().planes, asked.question().planes, 'no card lay there then');
+  for (const [lead, now, wanted, part, times] of [[.6, .01, KONTRA, .6, 1], [.4, .9, KONTRA, .9, 2], [.4, .1, PASS, .9, 2]]) {
+    const { answer, asked: questions } = network(question(lead), question(now)), advice = await advise(answer, asked);
+    assert.deepEqual([short(advice), Math.round(advice.shares[0].part * 100) / 100, questions.length], [[wanted, 'ki', wanted], part, times], `${lead}, then ${now}`);
+  }
+  asked.free();
+});
+
+// A Wenz whose player leads to the sixth trick with EU G10 G7, while HU and SU are out.
   const hands = cards('GO H8 SU S10 E9 EK G9 SA EA G7 GK G10 EU GU H9 HA E10 G8 S8 S9 E7 EO H7 H10 E8 HU SO SK GA HO HK S7');
   const no = [PASS, PASS, PASS, PASS], first = [PASS, PLAY, PASS, PASS, WENZ, ...no, ...cards('SA'), ...no], played = cards('GU S8 S7 HA H7 HK H8 GK G8 GA GO SO S10 H9 S9 E9 EA E7 E8');
   const [unter, ten, seven] = cards('EU G10 G7'), sixth = Deal.restore(RULES, 0, hands, [...first, ...played]);
@@ -61,6 +75,12 @@ test('in the last tricks a card that is counted out as paid more takes the place
   const early = Deal.restore(RULES, 0, hands, [...first, ...played.slice(0, 7)]), open = openIn(early.question().mask);
   assert.ok(open.length > 1);
   for (const card of open) assert.deepEqual(short(await advise(network({ [card]: 1 }).answer, early)), [card, 'ki', card]);
+});
+
+test('the KI has another name with every change of how it comes to a card, or a review would go on showing what it has said before', () => {
+  // How the engine counts, without its comments and its tests.
+  const [source] = readFileSync(new URL('../../engine/schafkopf-core/src/count.rs', import.meta.url), 'utf8').split('#[cfg(test)]'), sum = createHash('sha256').update(source.replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ')).digest('hex').slice(0, 12);
+  assert.deepEqual([kiName(FILES.large), sum], [`${FILES.large.sha256.slice(0, 12)} 1`, 'b3ceb12019e8'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
 });
 
 test('where the network has no answer there is no advice', async () => {
@@ -92,7 +112,7 @@ test('in 200 deals no rule of thumb is asked for the advice, which is the first 
     while (table.turn() >= 0) {
       const asked = table.question(), open = openIn(asked.mask), { ratings: numbers, hands } = await answer(asked), first = best(numbers, open), order = open.toSorted((a, b) => numbers[b] - numbers[a]), before = table.beforeYes();
       // What the advice may ask of the deal, and it has nothing else of it.
-      const asks = { question: () => table.question(), beforeYes: () => table.beforeYes(), counted: (...given) => table.counted(...given) };
+      const asks = { question: () => table.question(), beforeYes: () => table.beforeYes(), beforeLead: () => table.beforeLead(), counted: (...given) => table.counted(...given) };
       const tricks = table.view().won.reduce((sum, won) => sum + won, 0), counted = table.counted(order, hands);
       seen.against += Number(before !== null && await forYes(before) < .5);
       if (before && await forYes(before) < .01) {

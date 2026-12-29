@@ -6,14 +6,15 @@
 
   // Every button with words. The light one (`main`) is the way on, and the red one (`costs`) binds you to something or takes it from you. A faint one
   // cannot do its work now but may say why, so it keeps its focus and its press. `pressed` makes it one of several to choose from, `opens` says that a sheet
-  // comes, for which `arrow` draws a sign, and `flag` is what the KI thinks of it. One that leads a step `back` or `on` has an arrow in place of its words, which
-  // are only heard, and takes every press, for nobody goes through many steps with a pause after each.
-  let { words, small = '', main = false, costs = false, faint = false, pressed = undefined, opens = false, arrow = false, way = null, flag = null, onpress }:
-    { words: string; small?: string; main?: boolean; costs?: boolean; faint?: boolean; pressed?: boolean; opens?: boolean; arrow?: boolean; way?: 'back' | 'on' | null; flag?: Mark | null; onpress: (event: MouseEvent) => void } = $props();
+  // comes, for which `arrow` draws a sign, and `flag` is what the KI thinks of it. A `sign` stands in place of its words, which are only heard. So does an arrow on one
+  // that leads a step `back` or `on`, and that takes every press, for nobody goes through many steps with a pause after each.
+  let { words, sign = '', small = '', main = false, costs = false, faint = false, pressed = undefined, opens = false, arrow = false, way = null, flag = null, onpress }:
+    { words: string; sign?: string; small?: string; main?: boolean; costs?: boolean; faint?: boolean; pressed?: boolean; opens?: boolean; arrow?: boolean; way?: 'back' | 'on' | null; flag?: Mark | null; onpress: (event: MouseEvent) => void } = $props();
 </script>
 
 <button class="button" class:main class:costs class:faint aria-disabled={faint || undefined} aria-pressed={pressed} aria-haspopup={opens ? 'dialog' : undefined} onclick={way ? onpress : onePress(onpress)}>
-  <span class:visually-hidden={way}><Words {words} /></span>
+  <span class:visually-hidden={way || sign}><Words {words} /></span>
+  {#if sign}<span aria-hidden="true">{sign}</span>{/if}
   {#if way}<svg class="way" viewBox="0 0 12 12" aria-hidden="true"><path d={way === 'back' ? 'M8 1.5L3.5 6L8 10.5' : 'M4 1.5L8.5 6L4 10.5'} /></svg>{/if}
   {#if small}<small><Words words={small} /></small>{/if}
   {#if arrow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5L8.5 6L4 10.5" /></svg>{/if}

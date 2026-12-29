@@ -22,6 +22,8 @@ const isCard = (/** @type {number} */ move) => move < NO;
 /** How long a picture stands before the next move, in milliseconds at the pace "normal". A player thinks within that time. */
 const PAUSES = { dealt: 600, say: 900, named: 1600, play: 700, full: 1400, thrown: 1800, sie: 3000, bill: 0 };
 const PACES = { ruhig: 1.6, normal: 1, flott: 0.5 };
+/** The picture of a deal thrown in stands no shorter at a quick pace either: from there alone one can look back at it. */
+const LEAST = PAUSES.thrown;
 /** The time for Kontra or Re: enough to read the game and to look at a hand that is sorted anew, so at a quick pace it is no shorter. After it
  * silence means no. */
 const WINDOW = 6000;
@@ -358,7 +360,7 @@ export class TableSession {
   #enter(stage) {
     this.#stage = stage;
     this.#isStale = true;
-    this.#setTimer(PAUSES[stage] * PACES[this.#parts.settings().pace]);
+    this.#setTimer(Math.max(PAUSES[stage] * PACES[this.#parts.settings().pace], stage === 'thrown' ? LEAST : 0));
   }
 
   #openWindow() {

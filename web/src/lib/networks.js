@@ -29,6 +29,8 @@ export class Networks {
   #back = 'closed';
   /** You have asked for it there. So it comes to its end though the deal is closed meanwhile, and the next one finds it on the device. */
   #isAsked = false;
+  /** The large one was found on the device, where it stays as long as this page does. */
+  #isThere = false;
   /** The notes for the service worker, one after another. */
   #noted = Promise.resolve();
 
@@ -63,12 +65,28 @@ export class Networks {
     return this.#standing(this.#parts.settings().tips === 'aus' ? null : 'large');
   }
 
-  /** How it stands with the large one for the deal that you look back at. Where it is on offer that has a `size`.
+  /** How it stands with the large one for the deal that you look back at. Where it is on offer that has a `size`, and where it comes because you have taken that it is
+   * `isAsked`.
    * @returns {NetworkStatus} */
   get review() {
     if (this.#back === 'closed') return OFF;
-    if (this.#needed.includes('large')) return this.#standing('large');
+    if (this.#needed.includes('large')) return this.#isAsked && !this.#chosen.includes('large') ? { ...this.#standing('large'), isAsked: true } : this.#standing('large');
     return this.#back === 'sought' ? { state: 'loading', part: 0 } : { ...OFF, size: FILES.large.bytes };
+  }
+
+  /** What the large one costs whoever chooses it, in bytes: nothing once it was found on the device (`weigh`). */
+  get costs() {
+    return this.#isThere ? 0 : FILES.large.bytes;
+  }
+
+  /** Looks whether it is on the device: to be called as somebody opens a sheet that says what it costs. */
+  async weigh() {
+    if (this.#isThere || !await this.#seek()) return;
+    this.#parts.onChange();
+  }
+
+  async #seek() {
+    return this.#isThere ||= await areKept([FILES.runtime, FILES.large], this.#parts.base);
   }
 
   /** @param {NetworkName | null} name @returns {NetworkStatus} */
@@ -101,7 +119,7 @@ export class Networks {
     if (!isOpen) this.#letGo();
     this.#parts.onChange();
     if (this.#back !== 'sought') return;
-    const isThere = await areKept([FILES.runtime, FILES.large], this.#parts.base);
+    const isThere = await this.#seek();
     // The deal may be closed by now.
     if (this.#back !== 'sought') return;
     this.#back = isThere ? 'needed' : 'offered';
@@ -114,6 +132,14 @@ export class Networks {
     if (this.#back === 'closed') return;
     [this.#back, this.#isAsked, this.#isGivenUp] = ['needed', this.large.status.state !== 'ready', false];
     this.#load();
+    this.#parts.onChange();
+  }
+
+  /** You have thought better of it: it comes no further, and is on offer again. What has come of it stays on the device. */
+  leave() {
+    if (!this.#isAsked) return;
+    [this.#back, this.#isAsked] = [this.#back === 'closed' ? 'closed' : 'offered', false];
+    this.#letGo();
     this.#parts.onChange();
   }
 

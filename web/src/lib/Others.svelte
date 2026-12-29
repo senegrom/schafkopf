@@ -26,13 +26,15 @@
 
 <style>
   /* How large the names and the cards are says the review, which has to find room for everything. */
-  .other { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: var(--line); }
-  p { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; padding-right: 4px; line-height: 1.25; white-space: nowrap; }
+  .other { display: grid; grid-column: 1 / -1; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: var(--line); }
+  /* With a wide font the column of all three is as wide as the longest of the names and of what they were, and the cards give way. */
+  @supports (grid-template-columns: subgrid) { .other { grid-template-columns: subgrid; } }
+  p { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center; column-gap: 3px; padding-right: 4px; line-height: 1.25; white-space: nowrap; }
   strong { font-size: .9375em; font-weight: 700; }
   b { padding: 0 .3em; border: 1px solid var(--gold-words); border-radius: 5px; font-size: .75em; line-height: 1.3; }
   span { grid-column: 1 / 3; min-height: 1.25em; color: var(--gold-words); font-size: .8125em; font-weight: 700; }
   ul { --ring-wide: 2px; display: flex; gap: 2px; }
-  li { flex: none; width: var(--small); }
+  li { flex: 0 1 var(--small); min-width: 0; }
   .lies { margin-right: 6px; }
   .split { margin-left: 4px; }
 </style>

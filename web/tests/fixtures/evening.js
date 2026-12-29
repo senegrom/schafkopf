@@ -69,10 +69,13 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     onTip(tip, page);
   } });
   const ask = (whom, what) => page.asks.push({ whom, review: page.review, ...what });
+  /** What the page had been told by the first question of a step, which may take two, of one and the same signal. */
+  const firsts = new WeakMap();
   page.reviewer = new Reviewer({
     advise(seen, how) {
-      // Asked for the game that it would be, the KI is not given the deal itself.
-      if (seen.record) ask('ki', { cards: seen.record().cards, at: seen.record().moves.length });
+      if (!firsts.has(how.signal)) firsts.set(how.signal, page.review);
+      // Asked for the game that it would be, or for what it would have said before the lead, the KI is not given the deal itself. And the second question comes to nothing once another deal is open.
+      if (seen.record && !how.signal.aborted) ask('ki', { review: firsts.get(how.signal), cards: seen.record().cards, at: seen.record().moves.length });
       return advise(asked => network.answer(asked, how), seen);
     },
     reckoner: { reached(kept, step, signal) { ask('reckoner', { cards: kept.cards, step }); return page.reckoner.reached(kept, step, signal); } },

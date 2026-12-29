@@ -3,7 +3,7 @@ import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { isNear } from '../src/lib/shares.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
-import { AGREED, LONG, LOST, RECKONED, SAVED, THROWN, TOUT, TWELVE } from './reviews.js';
+import { AGREED, EARLIER, LED, LONG, LOST, NEITHER, RECKONED, SAVED, THROWN, TOUT, TWELVE } from './reviews.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks, in the review and on either side of what a small card is (lib/print.js). */
 export const SIZES = [24, 28, 34, 36, 44, 46, 52, 59, 60, 78, 86, 96, 104];
@@ -42,9 +42,9 @@ const AT = 1;
 function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
   const state = { stage, choices, bill, deal, totals, window, stands, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
-  const set = { ...SET, ...settings }, isOn = set.tips !== 'aus', all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, ...held }, picture = { ...show(state, all, set), ...words };
+  const set = { ...SET, ...settings }, isOn = set.tips !== 'aus', all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
-  return { state, held: all, hand: hand ?? state.view, picture, settings: set, network: { state: 'ready', part: 1 }, ki: { state: isOn ? 'ready' : 'off', part: Number(isOn) }, saved: true, note: '', ...rest };
+  return { state, held: all, hand: hand ?? state.view, picture, settings: set, network: { state: 'ready', part: 1 }, ki: { state: isOn ? 'ready' : 'off', part: Number(isOn) }, costs: FILES.large.bytes, saved: true, note: '', ...rest };
 }
 
 const called = { phase: 'kontra', trumps: RUF, game: GRAS, declarer: 1, holder: 1, promised: 1, turn: 1, said: said(RESI, ...PASSED, CALLED) };
@@ -308,12 +308,12 @@ export const HELPED = {
 const opened = (name, part) => { const { state, held, ...bill } = PLAIN[name]; return { ...bill, state, held: { ...held, part } }; };
 /** Whether there is a step to go to from this one: each of these deals is the last that was played, but not the first that is kept. */
 export const endsAt = (steps, on) => ({ earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (on ?? 0)) });
-/** The review of a deal at one of its decisions: that of a trick, or the first of a kind. `known` goes over what is known of each, by its place and that of the one
+/** The review of a deal at one of its decisions: that of a trick, the first of a kind, or where Kontra or Re is asked for `again`. `known` goes over what is known of each, by its place and that of the one
  * on show; `asked` is the card that you ask about; and `ends` is for a deal before which none is kept. */
-const inTrick = nth => ({ steps }) => steps.findIndex(({ trick }) => trick === nth - 1), at = kind => ({ steps }) => steps.findIndex(step => step.kind === kind);
-const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, ends = {}, ...rest } = {}) => {
+const inTrick = nth => ({ steps }) => steps.findIndex(({ trick }) => trick === nth - 1), at = kind => ({ steps }) => steps.findIndex(step => step.kind === kind), again = ({ steps }) => steps.findIndex(({ view }) => view.repeats);
+const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, ends = {}, explains = false, ...rest } = {}) => {
   const { over, bill, kept } = deal, on = where(deal), steps = deal.steps.map((step, n) => ({ ...step, ...known(n, on), ...(step.kind !== 'card' && UNCOUNTED) }));
-  return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, review: { ...deal, on, steps, ...endsAt(steps, on), ...ends } }, ki: { state: 'ready', part: 1 }, ...rest });
+  return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, explains, review: { ...deal, on, steps, ...endsAt(steps, on), ...ends } }, ki: { state: 'ready', part: 1 }, ...rest });
 };
 /** What is not known of a step, and will not be, or is still to come. */
 const NO_ANSWER = { like: null, advice: null, game: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
@@ -348,7 +348,7 @@ export const LOOKED_BACK = {
     'review-asked': lookBack(TWELVE, inTrick(2), { known: (n, on) => ({ ...(n >= on && ASKED), ...(n !== on && TO_COUNT) }) }),
     'review-counting': lookBack(TWELVE, inTrick(2), { known: () => TO_COUNT }),
     'review-uncounted': lookBack(TWELVE, inTrick(1), { known: (n, on) => (n === on ? UNCOUNTED : {}) }),
-    'review-loading': lookBack(TWELVE, inTrick(2), { known: () => ASKED, ki: { state: 'loading', part: .41 } }),
+    'review-loading': lookBack(TWELVE, inTrick(2), { known: () => ASKED, ki: { state: 'loading', part: .41, isAsked: true } }),
     'review-failed': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, ki: { state: 'failed', part: 0 } }),
     'review-off': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, ki: { state: 'off', part: 0, size: FILES.large.bytes }, settings: { opponent: 'einfach' } }),
     'review-say': lookBack(SAVED, at('say'), { ends: { earlier: false } }),
@@ -363,6 +363,12 @@ export const LOOKED_BACK = {
     'review-thrown': lookBack(THROWN),
     'review-agreed': lookBack(AGREED),
     'review-re': lookBack(LONG, at('re')),
+    'review-earlier': lookBack(EARLIER, again),
+    'review-led': lookBack(LED, again),
+    'review-alike': lookBack(TOUT, inTrick(1)),
+    'review-neither': lookBack(NEITHER, inTrick(2)),
+    'review-tout-named': lookBack(TOUT, at('name')),
+    'review-guide': lookBack(TWELVE, inTrick(2), { explains: true }),
     'longest-review': longest(),
   },
 };

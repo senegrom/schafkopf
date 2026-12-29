@@ -132,6 +132,8 @@ export declare class Deal {
   isThin(): boolean;
   /** The question to which whoever names his game now has last said yes, as it was asked; null where no game is being named. */
   beforeYes(): Question | null;
+  /** The question for Kontra or Re to which whoever is asked for it once more now has said no before the lead, as it was asked; null where nothing is asked again. */
+  beforeLead(): Question | null;
   /** What an open card of yours would do, null for any other. */
   facts(card: number): Facts | null;
   /** Your hand in game n. */
@@ -187,8 +189,8 @@ export interface Settings {
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
 /** How it stands with a network: `part` of its files has come. `isGivenUp`: it is only tried again once somebody chooses it anew (heavy-start.js). `size`: its bytes,
- * where it is not on the device and is only on offer (networks.js). */
-export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; isGivenUp?: boolean; size?: number }
+ * where it is not on the device and is only on offer; `isAsked`: it comes because you have said so there, and can be called off again (networks.js). */
+export interface NetworkStatus { state: 'off' | 'loading' | 'ready' | 'failed'; part: number; isGivenUp?: boolean; size?: number; isAsked?: boolean }
 
 /** Why the network has no answer: it is not wanted, on its way or did not come; it took too long; or nobody waits for this one any more. */
 export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
@@ -216,9 +218,9 @@ export declare class NetworkClient {
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
-export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'counted' | 'facts' | 'strength'>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'beforeLead' | 'counted' | 'facts' | 'strength'>;
 /** What of that the KI is asked by, and has counted. */
-export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'counted'>;
+export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'beforeLead' | 'counted'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
 export interface Share { move: number; part: number }
 /** What to do, and `by` what: the large network's own first choice, which is always `alone`; or another card, that was `counted` out. */
@@ -260,8 +262,8 @@ export declare class Adviser {
 /** A deal that is over, as it is kept: its number and your place as in `Saved`, the cards as they were dealt, which tell one deal from another, and every move;
  * what it paid you; whether a tip was shown in it; and what a review has found. */
 export interface Kept { deal: number; seat: number; cards: number[]; moves: number[]; paid: number; tipped: boolean; found: Found | null }
-/** What a review has found, so that it is there at once when the deal is opened again. `net` is the network that was asked, by the beginning of its checksum: what
- * another one says is asked anew, while what was counted with open cards stands. Of each step, in their order: the mark; what the KI would have done and by what,
+/** What a review has found, so that it is there at once when the deal is opened again. `net` is the KI that was asked, by its network and by what is made of that
+ * (advise.js): what another one says is asked anew, while what was counted with open cards stands. Of each step, in their order: the mark; what the KI would have done and by what,
  * and which game it would have been, with its shares in thousandths by move; and what each open card comes to, `tricks` being 8 for all of them, 0 for none and
  * else 4. `reached` is null as long as it was not counted, and empty where that takes too long. Only review.js reads it. */
 export interface Found {
@@ -291,27 +293,30 @@ export declare class Reckoner {
   stop(): void;
 }
 
-/** Your move beside the KI's: the same; another one; or another one that the KI gave under 5 in 100 while it gave its own 60 or more, which is never said where a card
- * was counted out. With a hand on which it would have `passed` the KI has never learned to name a game, so of the one that you have named it says nothing. */
-export type Like = 'same' | 'other' | 'far' | 'passed';
+/** Your move beside the KI's: the same, or a card that makes no difference beside its own (alike.js); another one; or another one that is `far` off, as the KI gave it under 5
+ * in 100 and its own 60 or more, or as counting finds a card that is surely paid more than yours. And where there is nothing to be compared, since the KI has never learned
+ * it: with a hand on which it would have `passed` it names no game, and it hardly ever names a game as a `tout`. */
+export type Like = 'same' | 'other' | 'far' | 'passed' | 'tout';
 /** One of your decisions, as far as the review has come with it. There from the start: the deal as you had it (`view`); every move that was an answer to the
- * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `points` and `after` as in `Review`.
+ * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `points` and `after` as in `Review`. `lies` is your own
+ * card where you had led already as you were asked for a word, else null.
  *
  * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice` and `game` are those of a tip,
  * and null as long as `like` is null, and where it is 'passed'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
- * the same and was sure to 99 in 100, unless you had nothing else to decide, or it has been on show by then, and so the step on show always does. `hand` is what
- * you held, for a word: in the game that is named; in the auction in the one that you have named in the end, else in the one that the KI would name, and where
- * that is not known in a Rufspiel.
+ * the same and was sure to 99 in 100, unless you had nothing else to decide, or it has been on show by then, and so the step on show always does; and `tells`: it is one of
+ * those by which is told how often you did as the KI, which such a word is not, shown or not. `hand` is what you held, for a word: in the game that is named; in the
+ * auction in the one that you have named in the end, else in the one that the KI would name, and where that is not known in a Rufspiel.
  *
  * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
 export interface Judged extends Step {
   view: View; open: number[]; facts: Record<number, Facts>; hands: number[][]; points: number[]; after: (Trick & { points: number }) | null;
-  asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; counts: boolean; hand: { game: Game; strength: Strength } | null;
+  lies: number | null; asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; counts: boolean; tells: boolean; hand: { game: Game; strength: Strength } | null;
   counting: boolean; reached: Reached[] | null;
 }
 /** What the review shows (review.js): a deal that is over, how it stood in the end, with its bill or null if it was thrown in, and all your decisions in the
- * order of play. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the first that is 'far', else at the
- * first that counts. `earlier` and `later`: there is a step to go to, in this deal or in one that was kept before or after it. */
+ * order of play. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the last card with which you have lost the deal, else at
+ * the first that is 'far', else at the first that counts, or that is a card as long as the KI has not said something of each. `earlier` and `later`: there is a step to go
+ * to, in this deal or in one that was kept before or after it. */
 export interface Reviewed { kept: Kept; over: View; bill: Bill | null; steps: Judged[]; on: number | null; earlier: boolean; later: boolean }
 /** Goes through a deal that is over (review.js): asks the KI about every decision and has every card counted out, the step on show first, and tells of each
  * change; null once it is closed. */
@@ -406,11 +411,11 @@ export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'mo
 /** Why there is no tip, for the line to say; `part` of the network has come. */
 export interface NoTip { missing: Exclude<Without, 'dropped' | 'single' | 'turn'>; part: number }
 /** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. Once a deal is over: `part` is the line of the bill that is open,
- * by its place in `Bill.parts`; `decided`: you had something to decide in it, so there is a `review`; and `asked` is the open card that you ask about there in
- * place of the one you played. `real` is the evening with real cards, once its sheet was opened. */
+ * by its place in `Bill.parts`; `decided`: you had something to decide in it, so there is a `review`; `asked` is the open card that you ask about there in place of
+ * the one you played, and `explains`: its marks are explained over it. `real` is the evening with real cards, once its sheet was opened. */
 export interface Held {
   lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null;
-  part: number | null; decided: boolean; review: Reviewed | null; asked: number | null; real?: Real;
+  part: number | null; decided: boolean; review: Reviewed | null; asked: number | null; explains: boolean; real?: Real;
 }
 
 export interface Button { id: string; words: string; small: string; faint: boolean }
@@ -433,21 +438,23 @@ export interface More { title: string; says: string[]; rows: { move: number; car
 /** A column of the strip, for the decision at this place in `Reviewed.steps`. `words` stand over it, and where there are none a bubble does. `mark` is 'asked' while the KI's
  * answer is still to come, and null where there is none. `won`: with open cards your side would have won from before your card on, and from after it, null where that is
  * not known; for a word there is no such line at all. */
-export interface Column { step: number; words: string; mark: Exclude<Like, 'passed'> | 'asked' | null; won: [boolean | null, boolean | null] | null }
+export interface Column { step: number; words: string; mark: 'same' | 'other' | 'far' | 'asked' | null; won: [boolean | null, boolean | null] | null }
 /** One of the other three just before your move: who he is and what he was in this deal, and his hand, `gap` of it before the gap. `lies` is his card in the trick,
  * which may have led it, have taken it in the end, or have come only after yours (`later`). */
 export interface Other { place: Place; name: string; tag: string; lies: number | null; led: boolean; takes: boolean; later: boolean; hand: number[]; gap: number }
-/** A card of yours there. `open`: it might have gone, and so can be asked about; `closed`: it might not; for a word it is neither. `asked`: what is said is about this one. */
-export interface Own { card: number; open: boolean; closed: boolean; played: boolean; asked: boolean; flag: Flag | null }
+/** A card of yours there. `open`: it might have gone, and so can be asked about; `closed`: it might not; for a word it is neither. `lies`: you had led it already as you were
+ * asked for the word. `asked`: what is said is about this one. */
+export interface Own { card: number; open: boolean; closed: boolean; played: boolean; lies: boolean; asked: boolean; flag: Flag | null }
 /** An answer that there was to a question, in full and as short as beside the sign of its `suit`. */
 export interface Reply { move: number; words: string; short: string; suit: number | null; said: boolean; flag: Flag | null }
-/** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and how often you did what the KI would have
- * done; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. Of that a card's name or
- * the like comes first (`about`), and what is not `known` stands in place of something that is still to come. `loads` is on the button that brings the KI. */
+/** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and in the line `count` how it ended and how often you did
+ * what the KI would have done; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. `had`
+ * is what both sides had before a card, or the question to which a word was the answer. Of what is said a card's name or the like comes first (`about`), what is not `known`
+ * stands in place of something that is still to come, and `press` is on the button that `does` bring the KI, or stop it. */
 export interface Past {
   title: string; played: string; stake: string; count: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
   trumps: number[]; had: string; took: string; others: Other[]; hand: Own[]; gap: number; answers: Reply[];
-  says: { about: string; words: string; known: boolean }[]; loads: string;
+  says: { about: string; words: string; known: boolean; press: { does: 'bring' | 'stop'; words: string } | null }[];
 }
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */

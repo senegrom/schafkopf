@@ -231,7 +231,7 @@ test('for a deal that is looked back at the large network comes by itself where 
     for (const name of ['runtime', 'large']) at.lengths.set(`${base}__network__/${FILES[name].sha256}`, FILES[name].bytes);
     await it.lookBack();
     assert.deepEqual([it.back, it.alive], ['ready', ['large', ...table]]);
-    assert.equal(await at.noted(), 'network', 'a new version brings what was chosen, and not what a single deal needs');
+    assert.equal(await at.noted(), opponent === 'klein' ? 'network' : '', 'a new version brings what was chosen, and not what a single deal needs, nor what nobody has chosen');
     it.networks.stop();
     assert.deepEqual([it.back, it.alive, it.clock.timers], ['off', [], 0]);
     t.mock.restoreAll();
@@ -245,6 +245,56 @@ test('for a deal that is looked back at the large network comes by itself where 
     it.networks.stop();
     t.mock.restoreAll();
   }
+});
+
+test('as long as the large network comes because somebody has said so for a deal it can be called off, and is on offer again; what was chosen in the settings cannot', async t => {
+  const at = device(t), it = await open(t, { opponent: 'einfach', plans: { large: [ON_ITS_WAY, ON_ITS_WAY, ON_ITS_WAY] } });
+  await it.lookBack();
+  it.networks.leave();
+  assert.deepEqual([it.back, it.networks.review.isAsked], [OFFERED, undefined], 'before that there is nothing to be called off');
+  it.networks.bring();
+  await settled();
+  assert.deepEqual([it.back, it.networks.review.isAsked, it.alive], ['loading', true, ['large']]);
+  it.networks.leave();
+  await settled();
+  assert.deepEqual([it.back, it.alive, it.networks.large.status.state], [OFFERED, [], 'off']);
+  // Nor does it come back by itself, as with the connection.
+  it.networks.retry();
+  await settled();
+  assert.deepEqual([it.alive, it.made.length], [[], 1]);
+  // Closed meanwhile and opened again it can still be called off.
+  it.networks.bring();
+  await it.lookBack(false);
+  assert.deepEqual(it.alive, ['large']);
+  await it.lookBack();
+  assert.equal(it.networks.review.isAsked, true);
+  it.networks.leave();
+  assert.deepEqual([it.back, it.alive], [OFFERED, []]);
+  // It waits for the small one, and is called off by then.
+  await it.choose({ opponent: 'klein' });
+  it.networks.bring();
+  // Somebody chooses tips in another window, and from then on it is theirs.
+  await it.choose({ tips: 'wunsch' });
+  assert.deepEqual([it.back, it.networks.review.isAsked, it.alive.includes('large')], ['loading', undefined, true]);
+  it.networks.stop();
+  assert.deepEqual([it.alive, it.clock.timers], [[], 0]);
+  assert.equal(await at.noted(), 'network');
+});
+
+test('what the large network costs is said until it was found on the device, for which the browser is asked once', async t => {
+  const at = device(t), it = await open(t, { opponent: 'einfach' }), said = [];
+  const weigh = async () => { it.told = null; await it.networks.weigh(); said.push([it.networks.costs, it.told !== null]); };
+  assert.equal(it.networks.costs, FILES.large.bytes);
+  await weigh();
+  for (const name of ['runtime', 'large']) at.lengths.set(`${base}__network__/${FILES[name].sha256}`, FILES[name].bytes);
+  await weigh();
+  const sought = () => at.asked.filter(key => key.includes(FILES.large.sha256)).length, before = sought();
+  await weigh();
+  assert.deepEqual(said, [[FILES.large.bytes, false], [0, true], [0, false]], 'and the page is told of a change alone');
+  // A deal that is looked back at then has it at once.
+  await it.lookBack();
+  assert.deepEqual([sought(), it.back], [before, 'ready']);
+  it.networks.stop();
 });
 
 test('where the opponents or your tips have the large network already it is one and the same for a deal that is looked back at, and stays when that is closed', async t => {
@@ -360,7 +410,7 @@ test('every network that is used here is noted for the service worker, once it i
   // At the next start one of them does not come. It is as much used as before.
   const next = await open(t, { tips: 'wunsch', plans: { large: [DOES_NOT_COME] } });
   assert.deepEqual([next.stands, await noted()], [['ready', 'failed'], 'network large']);
-  for (const [part, wanted] of [[{ opponent: 'einfach' }, 'large'], [{ tips: 'aus' }, 'network'], [{ opponent: 'gross' }, 'large'], [{ tips: 'immer' }, 'large'], [{ opponent: 'klein' }, 'network large'], [{ tips: 'aus' }, 'network']]) {
+  for (const [part, wanted] of [[{ opponent: 'einfach' }, 'large'], [{ tips: 'aus' }, ''], [{ opponent: 'gross' }, 'large'], [{ tips: 'immer' }, 'large'], [{ opponent: 'klein' }, 'network large'], [{ tips: 'aus' }, 'network']]) {
     await next.choose(part);
     assert.equal(await noted(), wanted, JSON.stringify(next.settings));
   }
@@ -458,7 +508,7 @@ test('in whatever order you choose, look back, networks come, fail and are gone,
       await pick([
         () => it.choose({ opponent: pick(['gross', 'klein', 'einfach']) }), () => it.choose({ tips: pick(['aus', 'wunsch', 'immer']) }), () => it.networks.retry(), () => it.clock.pass(pick([1000, 40_000, 100_000])),
         () => { it.isHidden = !it.isHidden; it.networks.seen(); }, () => it.worker(pick(['network', 'large']))?.say(pick([{ loading: 1 }, { ready: true }, { failed: 'no memory' }])),
-        () => { isOpen = !isOpen; it.networks.lookBack(isOpen); }, () => { isOpen = true; it.networks.lookBack(isOpen); }, () => { isAsked ||= isOpen; it.networks.bring(); },
+        () => { isOpen = !isOpen; it.networks.lookBack(isOpen); }, () => { isOpen = true; it.networks.lookBack(isOpen); }, () => { isAsked ||= isOpen; it.networks.bring(); }, () => { isAsked = false; it.networks.leave(); },
       ])();
       await settled();
       // It is there, or was and has been let go of, unless it still waits for the small one.

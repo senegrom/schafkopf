@@ -89,18 +89,28 @@ function bar({ stage, view, deal }) {
 
 /** @param {State} state @param {Held} held */
 function line({ stage, view, choices, anew }, held) {
-  const { phase, repeats, trick, last, promised, said } = view, cards = choices.filter(isCard);
+  const { phase, trick, last, promised } = view, cards = choices.filter(isCard);
   if (held.why) return 'missing' in held.why ? noTip(held.why) : why(held.why, promised);
   if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
   if (held.lifted !== null && hasLifted(cards, held)) return again(held.lifted);
   if (anew && (stage === 'dealt' || stage === 'say')) return LINE.anew;
   if (!choices.length) return '';
-  if (stage === 'say') return phase === 'name' ? LINE.name : said.some(({ place }) => place === 0) ? LINE.higher : LINE.speak;
-  if (phase === 'tout') return LINE.tout;
-  if (choices.includes(KONTRA)) return phase === 're' ? (repeats ? LINE.stillRe : LINE.re) : repeats ? LINE.stillKontra : LINE.kontra;
+  if (stage === 'say' || phase === 'tout' || choices.includes(KONTRA)) return questionOf(view);
   if (stage !== 'play') return '';
   if (cards.length > 1) return trick ? LINE.follow : LINE.lead;
   return isSought(view, cards[0]) ? why({ reason: 'sought', suit: cards[0] >> 3 }, promised) : only(trick ? 'follow' : 'lead', cards[0]);
+}
+
+/** What you are asked where a word is wanted. @param {View} view */
+export function questionOf({ phase, repeats, said }) {
+  switch (phase) {
+    case 'say': return said.some(({ place }) => place === 0) ? LINE.higher : LINE.speak;
+    case 'name': return LINE.name;
+    case 'kontra': return repeats ? LINE.stillKontra : LINE.kontra;
+    case 're': return repeats ? LINE.stillRe : LINE.re;
+    case 'tout': return LINE.tout;
+    default: return '';
+  }
 }
 
 /** Whether you have lifted a card that may go. The only one that may is lifted by the game.

@@ -205,7 +205,7 @@ test('with everything that is said comes your hand in the game that is named, or
   /** At a table where this is asked. */
   async function tipFor({ phase, choices, game = null }, ...says) {
     const page = alone(), asks = isOpen => ({ planes: new Uint8Array(1), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(isOpen(move))) });
-    const seen = { question: () => asks(move => choices.includes(move)), ifYes: () => asks(move => move >= 34 && move < 57), beforeYes: () => null, counted: ([first]) => first, facts: () => null, strength: n => { hands.push(n); return {}; } };
+    const seen = { question: () => asks(move => choices.includes(move)), ifYes: () => asks(move => move >= 34 && move < 57), beforeYes: () => null, beforeLead: () => null, counted: ([first]) => first, facts: () => null, strength: n => { hands.push(n); return {}; } };
     page.adviser.look({ at: 1, choices, window: null, view: { phase, game, hand: [], trumps: [], holder: null, declarer: null, partner: null, won: [0, 0, 0, 0] } }, { peek: read => read(seen), hold() {}, tipped() {} });
     await answer(page, ...says);
     page.adviser.drop();
@@ -230,7 +230,7 @@ test('the second choice of the KI is told if it is nearly as much for that, unle
    * what the network says of the other hands. */
   async function second(says, counted = {}, choices = view.hand) {
     const page = alone(), orders = [], asks = open => ({ planes: new Uint8Array(1), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(open.includes(move))) });
-    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, counted: (order, hands) => { assert.equal(hands, HANDS); orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
+    const seen = { question: () => asks(choices), ifYes: () => asks([RUF_EICHEL, WENZ]), beforeYes: () => null, beforeLead: () => null, counted: (order, hands) => { assert.equal(hands, HANDS); orders.push(order); return counted[order[0]] ?? order[0]; }, facts: () => null, strength: () => ({}) };
     page.adviser.look({ at: 1, choices, window: null, view }, { peek: read => read(seen), hold() {}, tipped() {} });
     page.network.left[0].say(says, HANDS);
     await settled();
@@ -467,9 +467,41 @@ test('the time for Kontra runs out while a tip is on its way: the "Nein" stands,
   assert.deepEqual([page.state.view.trick.cards, before.signal.aborted], [[null, 0, null, null], true], 'silence means no, and Resi has led');
   const [now] = page.network.left;
   assert.deepEqual([page.network.left.length, now.open, page.tip.at === page.state.at], [1, [NEIN, KONTRA], true]);
-  await answer(page, { [KONTRA]: 1 });
+  // As this is asked for once more, it says first what it would have said before the lead.
+  await answer(page, { [NEIN]: 1 }, { [KONTRA]: 1 });
   assert.deepEqual([page.tip.advice.move, page.tip.at], [KONTRA, page.state.at]);
   page.close();
+});
+
+test('whoever has asked for a tip while the game was held has his time for Kontra stand from its beginning, though the tip is there by then', async t => {
+  const clock = clockFor(t), page = await open(clock, { ...YOU_GIVE, moves: [...YOU_GIVE.moves, NEIN, NEIN, NEIN] }, { tips: 'wunsch', isHidden: true });
+  page.adviser.want();
+  await answer(page, { [KONTRA]: .9, [NEIN]: .1 });
+  assert.deepEqual([stands(page), page.state.window], ['there null', null]);
+  page.session.hold('away', false);
+  assert.deepEqual([page.state.window, page.state.stands], [6000, true]);
+  clock.pass(60_000);
+  assert.deepEqual([page.state.window, page.state.choices.includes(KONTRA)], [6000, true], 'nobody has answered for you');
+  page.close();
+});
+
+test('whoever is asked once more for a Kontra that the KI would have said before the lead has that as his tip, with the shares of then, and it is asked nothing else', async t => {
+  for (const tips of ['wunsch', 'immer']) {
+    const clock = clockFor(t), page = await open(clock, YOU_GIVE, { tips });
+    if (tips === 'wunsch') page.adviser.want();
+    // Before the lead there is a tip as ever, against which you say no.
+    await answer(page, { [KONTRA]: .9, [NEIN]: .1 });
+    assert.deepEqual([stands(page), page.tip.advice.move], ['there null', KONTRA]);
+    page.session.choose(NEIN);
+    clock.pass(4000);
+    assert.deepEqual([page.state.view.repeats, page.state.choices.includes(KONTRA)], [true, true]);
+    if (tips === 'wunsch') page.adviser.want();
+    const { length } = page.network.asked;
+    await answer(page, { [KONTRA]: .9, [NEIN]: .1 });
+    assert.deepEqual([stands(page), page.tip.advice.move, page.tip.advice.shares.map(({ part }) => Math.round(part * 100)), page.network.asked.length], ['there null', KONTRA, [90, 10], length], tips);
+    page.close();
+    t.mock.restoreAll();
+  }
 });
 
 test('a tip stays through every picture of its position, and is not asked for again', async t => {
@@ -692,7 +724,7 @@ test('whoever goes on as soon as he hears that the network is there has a single
   } });
   network.stand('ready');
   assert.deepEqual([page.state.view.trick.cards, network.asked.length], [[null, 0, null, null], 1]);
-  await answer(page, { [NEIN]: 1 });
+  await answer(page, { [NEIN]: 1 }, { [NEIN]: 1 });
   clock.pass(1000);
   assert.deepEqual(told(page).slice(-2), ['none null', 'there null']);
   page.close();

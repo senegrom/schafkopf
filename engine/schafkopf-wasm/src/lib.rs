@@ -80,6 +80,11 @@ impl Deal {
         js(&self.0.before_yes())
     }
 
+    #[wasm_bindgen(js_name = beforeLead)]
+    pub fn before_lead(&self) -> Result<JsValue, JsError> {
+        js(&self.0.before_lead())
+    }
+
     pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
         js(&self.0.facts(whole(card)?))
     }

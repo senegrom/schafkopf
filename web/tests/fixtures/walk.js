@@ -4,6 +4,7 @@
  * at it and at those before, and the large network and the reckoner answer that in the same way. After each step the rules hold that must never break, and in the end
  * the game still goes on. An evening's number is all its chance, so one that fails can be played again. */
 import assert from 'node:assert/strict';
+import { areAlike } from '../../src/lib/alike.js';
 import { Deals } from '../../src/lib/deals.js';
 import { helped, strong } from '../../src/lib/players.js';
 import { moveOf, show } from '../../src/lib/screen.js';
@@ -49,6 +50,8 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   const count = what => { seen[what] = (seen[what] ?? 0) + 1; };
   // In some evenings the browser is nearly full.
   const isFull = evening % 7 === 0, site = browser({ isSlow: evening % 2 === 0, room: isFull ? 1400 : Infinity }), thinking = [], pages = [], pace = evening % 3 ? 'normal' : 'flott', factor = evening % 3 ? 1 : 0.5;
+  /** How long a picture stands. From that of a deal thrown in one can look back at it, at a quick pace too. */
+  const timeOf = stage => (stage === 'thrown' ? 1 : factor) * PAUSES[stage];
   /** The deals in which a tip was shown, by their cards. */
   const tipped = new Set();
   /** The deals that are over, as they were played: so they have to be kept. @type {any[]} */
@@ -112,7 +115,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       assert.ok(isSame || FOLLOWS[last.state.stage].includes(state.stage), `${last.state.stage} -> ${state.stage}`);
       assert.deepEqual(state.totals, last.state.totals);
       if (more) heard(page, state);
-      else if (!isSame) assert.ok(last.isCut || page.running - last.at >= factor * PAUSES[last.state.stage], `${last.state.stage} had its time`);
+      else if (!isSame) assert.ok(last.isCut || page.running - last.at >= timeOf(last.state.stage), `${last.state.stage} had its time`);
     }
     if (state.at === last.state.at) assert.deepEqual(state.view, last.state.view, 'one position');
     else {
@@ -143,7 +146,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     } else {
       if (page.chosen !== null && said) count('kept back');
       if (said) page.chosen = null;
-      assert.ok(last.isCut || page.running - last.at >= factor * PAUSES[last.state.stage], `${last.state.stage} had its time before place ${place} came`);
+      assert.ok(last.isCut || page.running - last.at >= timeOf(last.state.stage), `${last.state.stage} had its time before place ${place} came`);
     }
   }
 
@@ -230,19 +233,25 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     assert.deepEqual([over.phase, played.some(other => isSame(other, kept)), bill?.paid[0] ?? 0], ['over', true, kept.paid], 'a deal that goes on is not looked at');
     if (!page.began || !isSame(page.began.kept, kept)) page.began = { kept, at: clock.now };
     assert.ok(steps.some(({ counts }) => counts) && (on === null || steps[on].counts), 'the step on show stands in the strip');
-    for (const { kind, move, open, like, asking, advice, game, counts, hand, facts, counting, reached } of steps) {
-      const part = of => advice.shares.find(share => share.move === of).part, isWord = kind !== 'card';
+    for (const one of steps) {
+      const { kind, move, view, open, like, asking, advice, game, counts, tells, hand, facts, counting, reached, lies } = one, part = of => advice.shares.find(share => share.move === of).part, isWord = kind !== 'card';
       assert.ok(open.length > 1 && open.includes(move));
       assert.deepEqual([Boolean(advice), asking && like !== null, counting && reached !== null, Boolean(hand), Object.keys(facts).length], [like !== null && like !== 'passed', false, false, isWord, isWord ? 0 : open.length]);
+      assert.deepEqual([lies !== null, counts || !tells], [isWord && Boolean(view.trick) && view.trick.cards[0] !== null, true]);
       if (isWord) assert.deepEqual([counting, reached], [false, null]);
       if (reached) assert.deepEqual(reached.map(({ card }) => card).toSorted(byNumber), open.toSorted(byNumber));
-      if (!counts) { count('left out'); assert.ok(move === 32 && like === 'same' && part(32) >= .99, 'only a word that nobody gets wrong is left out'); }
+      if (!counts) count('left out');
+      if (!tells) assert.ok(move === 32 && like === 'same' && part(32) >= .99, 'only a word that nobody gets wrong is left out');
       if (like) count(`like ${like}`);
       if (like === 'passed') assert.equal(kind, 'name', 'whoever has said yes has to name something');
       if (!advice) continue;
       assert.equal(Boolean(game), advice.move === 33);
       assert.deepEqual(advice.shares.map(share => share.move).toSorted(byNumber), open.toSorted(byNumber));
-      assert.equal(like, move === advice.move ? 'same' : advice.by === 'ki' && part(move) < .05 && part(advice.move) >= .6 ? 'far' : 'other');
+      const isFar = part(move) < .05 && part(advice.move) >= .6;
+      if (move === advice.move || !isWord && areAlike(one, move, advice.move)) assert.equal(like, 'same');
+      else if (kind === 'name' && move >= 47 && part(move) < .01) assert.equal(like, 'tout');
+      // How much better a card is that was counted out the engine alone knows.
+      else assert.ok(advice.by === 'ki' ? like === (isFar ? 'far' : 'other') : ['far', 'other'].includes(like), `${like}, by ${advice.by}`);
     }
   }
 
@@ -258,7 +267,8 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     else {
       assert.ok(page.held.has('sheet'), 'the table stands still under it');
       assert.deepEqual([out, counts], [Number(status.state === 'ready' && review.steps.some(({ asking }) => asking)), Number(review.steps.some(({ counting }) => counting))], 'one after the other, as long as there are any');
-      if (review.on === null) assert.ok(clock.now - page.began.at < 1000, 'after a second it is known where to begin');
+      // Nobody waits for a KI that is not ready, and for what the cards come to only after a deal that was lost.
+      if (review.on === null) assert.ok(clock.now - page.began.at < 1000 && (status.state === 'ready' && review.steps.some(({ asking }) => asking) || review.bill?.paid[0] < 0 && review.steps.some(({ counting }) => counting)), 'after a second it is known where to begin');
       else if (clock.now - page.began.at >= 1000 && review.steps.some(({ asking }) => asking)) count('slow KI');
     }
     const all = page.deals.all();
@@ -303,7 +313,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
           }
           // No picture stands longer than its time, whatever is asked for a tip.
           if (isIdle && other.state.at === state.at && other.state.stage === state.stage) other.last.idle += STEP;
-          assert.ok(other.last.idle <= (factor * PAUSES[other.state.stage] || 0), `${other.state.stage} stands for ${other.last.idle} ms`);
+          assert.ok(other.last.idle <= (timeOf(other.state.stage) || 0), `${other.state.stage} stands for ${other.last.idle} ms`);
         }
       }
     },

@@ -1,8 +1,9 @@
 /** Looks back at a deal that is over, with all hands open: what the KI would have done at each of your decisions, by what you knew then, and what every card
  * would have come to if from there on all four had seen everything. The KI gets one question at a time, and so does the reckoner, always first about the step
- * on show. What they find is kept with the deal. No other module of the page is given the engine's `Review`, for all hands are in it. */
+ * on show. What they find is kept with the deal. Beside this module only the reckoner's worker is given the engine's `Review`, for all hands are in it. */
 import { Review as Built } from '../wasm/schafkopf.js';
-import { found as tipFor, numberOf } from './adviser.js';
+import { chosen, numberOf } from './adviser.js';
+import { areAlike } from './alike.js';
 import { isSame } from './deals.js';
 import { gameOf } from './screen.js';
 import { RULES } from './settings.js';
@@ -18,28 +19,30 @@ import { RULES } from './settings.js';
  * @typedef {Pick<Judged, 'like' | 'advice' | 'game'>} Said
  * One of your decisions. `step` is what is known of it from the start, and `said` the KI's answer. `isMissed`: its last question brought none; `count`: what its
  * cards come to is still due, done, or lost for this time; `hasStood`: it has been on show.
- * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after'>, said: Said | null, isMissed: boolean,
+ * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies'>, said: Said | null, isMissed: boolean,
  *   count: 'due' | 'done' | 'lost', reached: Judged['reached'], hasStood: boolean }} Decision
- * The deal that is open. `net` is the network whose answers these are: another version of the game may have had another one. `from`: where to begin, at the first step that is far off, or at the first or the last of
- * all; `isLate`: that has been awaited long enough. `question` and `count` are on their way; `isNew`: something was found that is not kept yet; `stands` is how it
- * stood with the network as the page was told last.
+ * The deal that is open. `net` is the name of the KI whose answers these are: another version of the game may have had another one. `from`: where to begin, at what there is
+ * most to be seen of, or at the first or the last step; `isLate`: that has been awaited long enough. `question` and `count` are on their way; `isNew`: something was found
+ * that is not kept yet; `stands` is how it stood with the network as the page was told last.
  * @typedef {{ kept: Kept, review: import('./types.ts').Review, over: Judged['view'], bill: import('./types.ts').Bill | null, decisions: Decision[], net: string | null,
- *   from: 'far' | 'first' | 'last', on: number | null, isLate: boolean, timer: ReturnType<typeof setTimeout> | undefined, earlier: Kept | null, later: Kept | null,
+ *   from: 'most' | 'first' | 'last', on: number | null, isLate: boolean, timer: ReturnType<typeof setTimeout> | undefined, earlier: Kept | null, later: Kept | null,
  *   question: AbortController | null, count: { nth: number, abort: AbortController } | null, isNew: boolean, stands: string }} Open */
 
-// The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", from 34 on the games, and Kontra or Re.
-const NO = 32, NAME = 34, KONTRA = 57;
-/** Another move is far off if the KI gives it less than the one, and its own at least the other: so much it never gave a card that was counted out in place of its first. */
+// The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", from 34 on the games, from 47 on each of them as a Tout, and Kontra or Re.
+const NO = 32, NAME = 34, TOUT = 47, KONTRA = 57;
+/** Another move is far off if the KI gives it less than the one, and its own at least the other. */
 const FAR = .05, CLEAR = .6;
+/** A move that the KI is less for than this it hardly ever makes, and so has not learned what comes of it. */
+const HARDLY = .01;
 /** Of a "Weiter" or "Nein" of which the KI is as sure as this there is nothing to be said. */
 const CERTAIN = .99;
 /** So long, in milliseconds, it may take to know where to begin. */
 const SOON = 1000;
 
-/** With a hand on which it would have passed the KI has no game to name, and nothing to say of yours. @type {Said} */
-const PASSED = { like: 'passed', advice: null, game: null };
 /** @type {Said} */
 const NOTHING = { like: null, advice: null, game: null };
+/** You have named a game with a hand on which the KI would have passed, and so it has none for you. @type {Said} */
+const PASSED = { ...NOTHING, like: 'passed' };
 
 export class Reviewer {
   #parts; #Review;
@@ -67,7 +70,7 @@ export class Reviewer {
   /** Looks at this deal, in place of the one that was open.
    * @param {Kept} kept */
   open(kept) {
-    this.#turnTo(kept, 'far');
+    this.#turnTo(kept, 'most');
   }
 
   /** Another step is looked at. If the KI had no answer to it, it is asked once more.
@@ -171,19 +174,19 @@ export class Reviewer {
   /** @param {Open} open */
   #begin(open) {
     if (open.on !== null) return;
-    const on = startIn(this.#steps(open), open.from, open.isLate);
+    const on = startIn(this.#steps(open), open.from, { isLate: open.isLate, isReady: this.#parts.status().state === 'ready', isLost: (open.bill?.paid[0] ?? 0) < 0 });
     if (on !== null) stand(open, on);
     else open.timer ??= setTimeout(() => { open.isLate = true; this.#goOn(open); }, SOON);
   }
 
-  /** Asks the KI as for a tip, about the step on show and then about the others in their order.
+  /** Asks the KI as for a tip, about the step on show and then about the others in their order. No rule of thumb is looked up for what it says.
    * @param {Open} open */
   #ask(open) {
     if (open.question || this.#parts.status().state !== 'ready') return;
     const isKnown = open.net === this.#parts.net, nth = nextOf(open.on, [...open.decisions.keys()], ({ said, isMissed }) => !isMissed && !(isKnown && said), open.decisions);
     if (nth === undefined) return;
     const { step } = open.decisions[nth], deal = open.review.at(nth), question = open.question = new AbortController();
-    const answer = tipFor(deal, { view: step.view }, this.#parts, { rank: 2, signal: question.signal }).then(tip => saidOf(step.move, tip));
+    const answer = chosen(deal, this.#parts, { rank: 2, signal: question.signal }).then(its => saidOf(step, its, deal));
     answer.catch(error => (error?.missing === 'passed' ? PASSED : null)).then(said => {
       deal.free();
       if (open !== this.#open) return;
@@ -239,13 +242,14 @@ export class Reviewer {
 
   // ---- What the page is told.
 
-  /** The steps as the page is told of them. What goes without saying leaves the strip, but not while there is nothing else in it, nor once it has been on show.
+  /** The steps as the page is told of them. What goes without saying leaves the strip, but not while there is nothing else in it, nor once it has been on show; and it is
+   * none of those by which is told how often you did as the KI.
    * @param {Open} open @returns {Judged[]} */
   #steps(open) {
     const { decisions } = open, { state } = this.#parts.status(), said = decisions.map(({ said }) => (open.net === this.#parts.net ? said : null));
     const goes = decisions.map(({ step }, nth) => isTrivial(step.move, said[nth])), isAll = goes.every(Boolean);
     return decisions.map(({ step, isMissed, count, reached, hasStood }, nth) => ({
-      ...step, ...said[nth] ?? NOTHING, asking: !said[nth] && (state === 'loading' || state === 'ready' && !isMissed), counts: !goes[nth] || isAll || hasStood,
+      ...step, ...said[nth] ?? NOTHING, asking: !said[nth] && (state === 'loading' || state === 'ready' && !isMissed), counts: !goes[nth] || isAll || hasStood, tells: !goes[nth] || isAll,
       hand: step.kind === 'card' ? null : handOf(open, nth, said[nth]?.game ?? null), counting: count === 'due', reached,
     }));
   }
@@ -258,19 +262,30 @@ function stand(open, nth) {
   open.decisions[nth].hasStood = true;
 }
 
-/** Where to begin: at the first step that is far off from what the KI would have done, else at the first. Whoever has come on from another deal begins at the
- * first in any case, or at the last. null as long as an answer that is still to come may change that.
- * @param {Judged[]} steps @param {Open['from']} from @param {boolean} isLate */
-function startIn(steps, from, isLate) {
-  const order = steps.map((step, nth) => ({ ...step, nth }));
-  if (from === 'last') order.reverse();
-  for (const { nth, move, asking, like, counts } of order) {
+/** Where to begin. After a deal that you have lost it is the last card of yours with which it was lost, by what the cards come to with open hands: whatever was lost before that
+ * the others have given back. Else it is the first step that is far off from what the KI would have done; else the first of the strip, or as long as the KI has not said
+ * something of each the first card, of which there is most to be seen without it. Whoever has come on from another deal begins at the first step in any case, or at the last.
+ * null as long as something that will come soon may change that: an answer of a KI that is ready, or for a lost deal what a card comes to.
+ * @param {Judged[]} steps @param {Open['from']} from @param {{ isLate: boolean, isReady: boolean, isLost: boolean }} how @returns {number | null} */
+function startIn(steps, from, { isLate, isReady, isLost }) {
+  const isAsked = (/** @type {Judged} */ { asking }) => asking && isReady && !isLate && steps.length > 1;
+  if (from !== 'most') {
+    const nth = from === 'last' ? steps.findLastIndex(({ counts }) => counts) : steps.findIndex(({ counts }) => counts);
     // Only a "Weiter" or a "Nein" may still go from the strip.
-    if (asking && !isLate && steps.length > 1 && (from === 'far' || move === NO)) return null;
-    if (from === 'far' ? like === 'far' : counts) return nth;
+    return nth < 0 || steps[nth].move === NO && isAsked(steps[nth]) ? null : nth;
   }
-  return order.find(({ counts }) => counts)?.nth ?? null;
+  /** In this order the first that is one, null while one before it may still become one, and undefined if there is none.
+   * @param {number[]} order @param {(step: Judged) => boolean} is @param {(step: Judged) => boolean} mayBe */
+  const firstOf = (order, is, mayBe) => { const nth = order.find(nth => is(steps[nth]) || mayBe(steps[nth])); return nth === undefined ? undefined : is(steps[nth]) ? nth : null; };
+  const all = [...steps.keys()], lost = isLost ? firstOf(all.toReversed(), hasLostIt, ({ counting }) => counting && !isLate) : undefined;
+  const begins = lost === undefined ? firstOf(all, ({ like }) => like === 'far', isAsked) : lost;
+  if (begins !== undefined) return begins;
+  const isTold = steps.every(({ like }) => like), card = steps.findIndex(({ kind }) => kind === 'card'), first = steps.findIndex(({ counts }) => counts);
+  return isTold || card < 0 ? first : card;
 }
+
+/** Whether with open cards your side would still have won before this card of yours, and not after it. @param {Judged} step */
+const hasLostIt = ({ move, reached }) => Boolean(reached?.some(({ paid }) => paid > 0) && reached.some(({ card, paid }) => card === move && paid < 0));
 
 /** The step on show if it is one of those that wait for something, else the first of these that is.
  * @param {number | null} on @param {number[]} order @param {(decision: Decision) => boolean} waits @param {Decision[]} decisions */
@@ -285,16 +300,17 @@ function decisionOf(review, step, nth, known) {
   deal.free();
   const said = unpackedSaid(known, open), counted = isCard ? unpackedCount(known, open) : null;
   return {
-    step: { ...step, view, open, facts, hands: review.hands(nth), points: review.points(nth), after: review.after(nth) }, said, isMissed: false,
+    step: { ...step, view, open, facts, hands: review.hands(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said, isMissed: false,
     count: isCard && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, hasStood: false,
   };
 }
 
 /** What you held, in the game that it was about: the one that is named; else the one that you have named in the end, or that the KI would; and where neither is
- * known a Rufspiel, for which a hand is the same whichever Sau is called.
+ * known a Rufspiel, for which a hand is the same whichever Sau is called. Asked for Kontra or Re after your own lead you are told of the hand that you led from.
  * @param {Open} open @param {number} nth @param {Advice | null} game @returns {Judged['hand']} */
 function handOf({ review, decisions, over }, nth, game) {
-  const yours = over.declarer === 0 ? over.game : null, its = game && gameOf(game.move - NAME), named = decisions[nth].step.view.game ?? yours ?? its ?? gameOf(0), deal = review.at(nth);
+  const { view, lies } = decisions[nth].step, led = lies === null ? -1 : decisions.findIndex(({ step }) => step.trick === 0);
+  const yours = over.declarer === 0 ? over.game : null, its = game && gameOf(game.move - NAME), named = view.game ?? yours ?? its ?? gameOf(0), deal = review.at(led < 0 ? nth : led);
   const strength = deal.strength(numberOf(named));
   deal.free();
   return { game: named, strength };
@@ -303,10 +319,14 @@ function handOf({ review, decisions, over }, nth, game) {
 /** @param {Share[]} shares @param {number} move */
 const partOf = (shares, move) => shares.find(share => share.move === move)?.part ?? 0;
 
-/** Your move beside what a tip would have said. @param {number} move @param {Partial<import('./types.ts').Tip>} tip @returns {Said} */
-function saidOf(move, { advice, game = null }) {
-  const { move: its, shares } = /** @type {Advice} */ (advice), isFar = partOf(shares, move) < FAR && partOf(shares, its) >= CLEAR;
-  return { like: move === its ? 'same' : isFar ? 'far' : 'other', advice: advice ?? null, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
+/** Your move beside what the KI would have done. Where a card was counted out, yours is far off if counting would put another one in its place too. And as the KI hardly ever
+ * names a game as a Tout it has not learned what that is worth, and is no measure for a Tout of yours.
+ * @param {Decision['step']} step @param {Awaited<ReturnType<typeof chosen>>} its @param {import('./types.ts').Deal} deal as it stood then @returns {Said} */
+function saidOf(step, { advice, game, hands }, deal) {
+  const { move, kind } = step, { move: its, shares, by } = advice, part = partOf(shares, move);
+  const isFar = () => (by === 'counted' ? deal.counted([move, ...step.open.filter(other => other !== move)], hands) !== move : part < FAR && partOf(shares, its) >= CLEAR);
+  const like = move === its || kind === 'card' && areAlike(step, move, its) ? 'same' : kind === 'name' && move >= TOUT && part < HARDLY ? 'tout' : isFar() ? 'far' : 'other';
+  return { like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
 
 /** A "Weiter" or "Nein" that nobody gets wrong. @param {number} move @param {Said | null} said */
@@ -327,7 +347,7 @@ const packed = ({ step, said, count, reached }) => ({
 function unpackedSaid(known, open) {
   if (known?.like === 'passed') return PASSED;
   const shares = unpackedShares(known?.shares, move => open.includes(move)), game = unpackedShares(known?.game, move => move >= NAME && move < KONTRA);
-  if (!['same', 'other', 'far'].includes(known?.like) || !['ki', 'counted'].includes(known.by) || !open.includes(known.move) || !shares) return null;
+  if (!['same', 'other', 'far', 'tout'].includes(known?.like) || !['ki', 'counted'].includes(known.by) || !open.includes(known.move) || !shares) return null;
   return {
     like: known.like, advice: { move: known.move, shares: [...shares, ...open.filter(move => !partOf(shares, move)).map(move => ({ move, part: 0 }))], by: known.by, alone: shares[0].move },
     game: game && { move: game[0].move, shares: game, by: 'ki', alone: game[0].move },

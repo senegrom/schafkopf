@@ -31,7 +31,7 @@ function playedThrough(count, look = () => {}) {
 const once = (deal, ask) => { try { return ask(deal); } finally { deal.free(); } };
 
 /** All that a deal tells while it goes on. */
-const told = deal => ({ view: deal.view(), choices: deal.choices(), question: deal.question(), yes: deal.ifYes(), before: deal.beforeYes(), turn: deal.turn(),
+const told = deal => ({ view: deal.view(), choices: deal.choices(), question: deal.question(), yes: deal.ifYes(), before: deal.beforeYes(), lead: deal.beforeLead(), turn: deal.turn(),
   facts: Array.from({ length: 32 }, (_, card) => deal.facts(card)), strength: Array.from({ length: 23 }, (_, game) => deal.strength(game)),
   // Whatever a network likes best of what is open.
   counted: deal.choices().map((_, at, all) => deal.counted([...all.slice(at), ...all.slice(0, at)])) });
@@ -83,7 +83,7 @@ test('what the cards of the gallery\'s deals come to is what the engine counts',
     review.free();
   }
   assert.ok(counted > 150, `${counted} cards`);
-  // The best card of each trick of the twelfth deal, which the design of the review begins with.
+  // The best card in each trick of the twelfth deal, as another program has counted it.
   assert.deepEqual(gallery.TWELVE.steps.flatMap(({ reached }) => (reached ? [Math.max(...reached.map(({ points }) => points))] : [])), [67, 67, 69, 69, 71, 71, 71]);
 });
 

@@ -79,8 +79,10 @@ test('which networks are used here is noted beside the files, at an address of i
     [['network'], ['network'], 'network'], [['network', 'large'], ['network'], 'network'], [['network', 'large'], ['network', 'large'], 'network large'],
     // At the next start neither is there yet, and what was noted before still holds; but not for one that nobody needs any more.
     [['network', 'large'], [], 'network large'], [['large'], [], 'large'], [['network', 'large'], [], 'large'], [['network', 'large'], ['network'], 'network large'], [['network'], [], 'network'],
-    // Without any the small one is brought along, as ever.
-    [['large'], [], 'network'], [[], [], 'network'],
+    // Of one that is chosen and has not come yet nothing was noted: until then the small one is brought along, as ever.
+    [['large'], [], 'network'],
+    // Whoever has chosen neither is sent neither, and that is noted as well, or it would be as on a device of the first versions. Then it begins anew.
+    [[], [], ''], [['network'], [], 'network'], [[], ['large'], ''], [['large'], ['large'], 'large'],
   ]) {
     await noteUsed(needed, there, base);
     assert.equal(await noted(), wanted, JSON.stringify([needed, there]));

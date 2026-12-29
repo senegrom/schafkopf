@@ -30,7 +30,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
   const opponent = strong({ answer });
   let at = 0;
   /** What help may ask of a deal (`Seen` in types.ts): the engine has rules of thumb and players of its own, and none of them is asked for a tip. */
-  const SEEN = ['question', 'ifYes', 'beforeYes', 'counted', 'facts', 'strength'];
+  const SEEN = ['question', 'ifYes', 'beforeYes', 'beforeLead', 'counted', 'facts', 'strength'];
   const asHelpSeesIt = deal => Object.fromEntries(SEEN.map(name => [name, (...given) => deal[name](...given)]));
   /** What the page's adviser tells of the position in which you are. */
   function tipFor(deal) {
@@ -39,7 +39,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
       adviser.look({ at: ++at, choices: deal.choices(), view: deal.view(), window: null }, { peek: read => read(asHelpSeesIt(deal)), hold() {}, tipped() {} });
     });
   }
-  const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0, against: 0 }, reasons = {};
+  const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0, against: 0, earlier: 0, otherwise: 0 }, reasons = {};
   for (let number = 0; number < DEALS; number += 1) {
     const deal = Deal.fresh(RULES, number % 4, number, 78), isBold = number % 10 === 0;
     for (let turn = deal.turn(); turn >= 0; turn = deal.turn()) {
@@ -57,6 +57,16 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
         deal.play(open[0]);
         continue;
       }
+      // Asked for a Kontra or a Re once more it says what it would have said before the lead, and the strong opponent with it. Alone it may think of it otherwise by now.
+      const lead = deal.beforeLead(), its = lead && await answer(lead);
+      if (lead && best(its.ratings, openIn(lead.mask)) === KONTRA) {
+        const part = 1 / (1 + Math.exp(its.ratings[PASS] - its.ratings[KONTRA]));
+        assert.deepEqual([tip.state, tip.advice.move, tip.advice.by, Math.abs(tip.advice.shares[0].part - part) < 1e-9, await opponent(deal, signal)], ['there', KONTRA, 'ki', true, KONTRA], where);
+        seen.earlier += 1;
+        seen.otherwise += Number(first === PASS);
+        deal.play(PASS);
+        continue;
+      }
       const wanted = phase === 'play' && tricks > 2 ? deal.counted(open.toSorted((a, b) => numbers[b] - numbers[a]), hands) : first;
       assert.deepEqual([tip.state, tip.advice?.move, tip.advice?.alone, await opponent(deal, signal)], ['there', wanted, first, wanted], where);
       if (first === PLAY) { const after = deal.ifYes(); assert.equal(tip.game.move, best((await answer(after)).ratings, openIn(after.mask)), where); }
@@ -69,14 +79,14 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
       assert.deepEqual([sheet, Boolean(reason) && wanted !== first], [without, false], `${where}: all other lines, and none where counting has decided`);
       seen[phase === 'play' ? (tricks > 2 ? 'late' : 'early') : phase === 're' || phase === 'tout' ? 'kontra' : phase] += 1;
       seen.counted += Number(wanted !== first);
-      // In every tenth deal you say yes to whatever you are asked.
-      deal.play(isBold && phase === 'say' ? PLAY : wanted === KONTRA && isBold ? PASS : wanted);
+      // In every tenth deal you say yes to whatever you are asked, and in two of three no to a Kontra and a Re.
+      deal.play(isBold && phase === 'say' ? PLAY : wanted === KONTRA && number % 3 ? PASS : wanted);
     }
     deal.free();
   }
   const all = Object.values(reasons).reduce((sum, count) => sum + count, 0);
   t.diagnostic(`${said.size} questions: ${JSON.stringify(seen)}; ${all} reasons: ${JSON.stringify(reasons)}`);
   if (DEALS < 200) return;
-  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 300 && seen.late > 400 && seen.counted > 20 && seen.passed > 3 && seen.against > 0, JSON.stringify(seen));
+  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 300 && seen.late > 400 && seen.counted > 20 && seen.passed > 3 && seen.against > 0 && seen.earlier > 1 && seen.otherwise > 0, JSON.stringify(seen));
   assert.ok(all > 300 && Object.keys(reasons).length > 12, JSON.stringify(reasons));
 });

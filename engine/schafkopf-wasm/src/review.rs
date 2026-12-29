@@ -117,14 +117,14 @@ mod tests {
     use crate::deal::{Facts, Question, Strength, View};
 
     /// All that a deal tells the person while it goes on.
-    type Told = (View, Vec<usize>, [Option<Question>; 3], Vec<Option<Facts>>, Vec<Strength>, Vec<Result<usize, String>>);
+    type Told = (View, Vec<usize>, [Option<Question>; 4], Vec<Option<Facts>>, Vec<Strength>, Vec<Result<usize, String>>);
     fn told(deal: &Deal) -> Told {
         let facts = (0..32).map(|card| deal.facts(card)).collect();
         let strength = (0..NAMES).map(|name| deal.strength(name).unwrap()).collect();
         // Whatever a network likes best of what is open.
         let choices = deal.choices();
         let counted = (0..choices.len()).map(|at| deal.counted(&choices[at..], None)).collect();
-        (deal.view(), choices, [deal.question().ok(), deal.if_yes(), deal.before_yes()], facts, strength, counted)
+        (deal.view(), choices, [deal.question().ok(), deal.if_yes(), deal.before_yes(), deal.before_lead()], facts, strength, counted)
     }
 
     fn refused(rules: Rules, seat: usize, cards: &[usize], moves: &[usize]) -> Option<String> {
@@ -217,7 +217,7 @@ mod tests {
         Review::of(Rules::default(), seat, &table(hands), &moves).unwrap()
     }
 
-    /// The numbers are those of another program, which the design of the review rests on.
+    /// These numbers were counted by another program, which shares nothing with this one.
     #[test]
     fn the_twelfth_deal_comes_to_what_was_counted_before() {
         let review = twelve(3);

@@ -535,6 +535,17 @@ test('a deal that nobody plays is thrown in, nobody pays, and the next one comes
   page.session.dispose();
 });
 
+test('from the picture of a deal thrown in alone one can look back at it, so it stands no shorter at a quick pace either', async t => {
+  const clock = clockFor(t), pass = () => WEITER;
+  for (const [pace, stands] of [['ruhig', 2880], ['normal', 1800], ['flott', 1800]]) {
+    const from = clock.now, page = await sitDown(clock, { saved: record({ moves: [WEITER, WEITER, WEITER], seat: 1 }), players: [null, pass, pass, pass], pace });
+    clock.pass(6000);
+    const stages = page.stages(from).map(stage => stage.split(' ')), nth = stages.findIndex(([, stage]) => stage === 'thrown');
+    assert.deepEqual([stages[nth + 1][0] - stages[nth][0], stages[nth + 1][1]], [stands, 'dealt'], pace);
+    page.session.dispose();
+  }
+});
+
 test('a Sie is dealt like any other hand, laid open, and paid', async t => {
   const SIE = [3, 4, 11, 12, 19, 20, 27, 28], rest = CARDS.filter(card => !SIE.includes(card));
   const clock = clockFor(t), page = await sitDown(clock, { saved: record({ cards: [...rest.slice(0, 8), ...SIE, ...rest.slice(8)] }) }), from = clock.now;

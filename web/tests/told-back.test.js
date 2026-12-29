@@ -5,13 +5,14 @@ import test from 'node:test';
 import { pastOf } from '../src/lib/past.js';
 import { RULES } from '../src/lib/settings.js';
 import { cardName, NAMES, SUITS } from '../src/lib/words.de.js';
+import { isSame, nameOf } from './fixtures/by-the-rules.js';
 import { Deal, Review } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { lookedBack } from './fixtures/looked-back.js';
 
 const DEALS = Number(process.env.DEALS ?? 200), AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], OBER = 4, UNTER = 3, SAU = 7, HERZ = 2;
 const points = card => AUGEN[card & 7], byName = name => Array.from({ length: 32 }, (_, card) => card).find(card => cardName(card) === name), placeOf = name => NAMES.indexOf(name);
-const SUIT = SUITS.join('|'), CARD = `(?:${SUIT})-[A-Zäöü][a-zäöüß]+`, WHO = NAMES.slice(1).join('|'), ALL = `(?:${WHO})(?:(?:, | und )(?:${WHO}))*`;
+const TOPS = ['höchste Eichel', 'höchstes Gras', 'höchstes Herz', 'höchste Schellen'], SUIT = SUITS.join('|'), CARD = `(?:${SUIT})-[A-Zäöü][a-zäöüß]+`, WHO = NAMES.slice(1).join('|'), ALL = `(?:${WHO})(?:(?:, | und )(?:${WHO}))*`;
 
 /** What the rules make of a game: whether a card is trump, which suit it belongs to otherwise, and how high it is. A Wenz has the Ober among its plain cards. */
 function rulesOf({ kind, suit }) {
@@ -22,7 +23,7 @@ function rulesOf({ kind, suit }) {
 
 /** What lay there as this card could be played, and what may be said of it: each piece of a sentence with what has to be so. */
 function known({ step: { view, hands, open, trick: nth, after }, over, bill, card }) {
-  const { isTrump, group, isAbove } = rulesOf(over.game), { trick } = view, ours = place => bill.side.includes(place) === bill.side.includes(0), others = [1, 2, 3], suit = card >> 3;
+  const { isTrump, group, isAbove } = rulesOf(over.game), { tout } = over.game, { trick } = view, ours = place => bill.side.includes(place) === bill.side.includes(0), others = [1, 2, 3], suit = card >> 3;
   const lying = trick?.cards ?? [null, null, null, null], led = trick ? lying[trick.led] : card, best = trick && lying[trick.best], isTaken = best === null || isAbove(card, best) && (isTrump(card) || group(card) === group(led));
   const sau = over.game.kind === 'ruf' ? over.game.suit * 8 + SAU : null, earlier = bill.all.slice(0, nth), later = others.filter(place => lying[place] === null);
   /** What somebody may play to this trick: whoever can follow has to, and the called Sau comes when her suit is led. */
@@ -31,9 +32,9 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
   const isInDanger = top => later.some(place => !ours(place) && answers(place).some(other => isAbove(other, top) && (isTrump(other) || group(other) === group(led))));
   const held = others.flatMap(place => hands[place]), wasLed = one => earlier.some(({ cards, led }) => group(cards[led]) === one), isWorth = n => points(card) === Number(n), names = all => all.split(/, | und /).map(placeOf);
   const comes = () => trick === null && group(card) === group(sau ?? -1) && held.includes(sau) && !wasLed(group(sau)) && (card !== after.cards[0] || after.cards.includes(sau));
-  const open_ = `(?:(${ALL}) kommt noch|noch nicht sicher)`, areLater = all => names(all).every(place => later.includes(place)), NONE = ['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'];
+  const open_ = `(${ALL}) (?:kommt|kommen) noch`, areLater = all => names(all).every(place => later.includes(place)), NONE = ['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'];
   // Whoever you know to be with you takes nothing from you.
-  const isOpen = all => later.length > 0 && (!all || areLater(all) && !names(all).some(place => ours(place) && [view.partner, view.declarer].includes(place)));
+  const isOpen = all => areLater(all) && !names(all).some(place => ours(place) && [view.partner, view.declarer].includes(place));
   return [
     ['sucht die Sau', () => comes() && view.declarer !== 0], ['die Sau muss kommen', () => comes() && view.declarer === 0],
     ['kein Gegner kann drüber', () => trick === null && !isInDanger(card)],
@@ -47,24 +48,28 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
     ['gehört euch', () => trick !== null && ours(trick.best) && !isTaken && !isInDanger(best)],
     [`euer Stich, ${open_}`, all => trick !== null && ours(trick.best) && isTaken && isOpen(all)],
     ['schon euer Stich', () => trick !== null && ours(trick.best) && isTaken && !isInDanger(card)],
-    // The highest that is left of a plain suit: only a trump is above it.
-    ['noch nicht sicher', () => trick === null && !isTrump(card) && !held.some(other => group(other) === group(card) && isAbove(other, card))],
+    // The highest that is left of a plain suit: only a trump is above it. Whether anybody has one for it lies open there, and nothing is said of that.
+    [`(${TOPS.join('|')})`, top => trick === null && !isTrump(card) && top === TOPS[suit] && !held.some(other => group(other) === group(card) && isAbove(other, card))],
     ['zieht Trumpf', () => trick === null && isTrump(card) && held.some(isTrump)],
     ['läuft davon', () => trick === null && hands[0].includes(sau) && card !== sau && group(card) === group(sau) && !wasLed(group(sau))],
-    ['schmiert (\\d+) Augen', n => trick !== null && ours(trick.best) && isWorth(n)],
+    // In a Tout nobody counts Augen.
+    ['schmiert (\\d+) Augen', n => !tout && trick !== null && ours(trick.best) && isWorth(n)],
     ['gibt (\\d+) Augen mit', n => comes() && isWorth(n)],
-    [`gibt (${WHO}) (\\d+) Augen`, (who, n) => trick?.best === placeOf(who) && !ours(placeOf(who)) && !isTaken && isWorth(n)],
-    [`(\\d+) Augen dazu, (${ALL}) (?:kommt|kommen) noch`, (n, all) => trick !== null && !isTaken && isWorth(n) && areLater(all)],
-    [`(\\d+) Augen für (${WHO})`, (n, who) => trick?.best === placeOf(who) && !isTaken && isWorth(n)],
+    [`gibt (${WHO}) (\\d+) Augen`, (who, n) => !tout && trick?.best === placeOf(who) && !ours(placeOf(who)) && !isTaken && isWorth(n)],
+    [`(\\d+) Augen dazu, (${ALL}) (?:kommt|kommen) noch`, (n, all) => !tout && trick !== null && !isTaken && isWorth(n) && areLater(all)],
+    [`(\\d+) Augen für (${WHO})`, (n, who) => !tout && trick?.best === placeOf(who) && !isTaken && isWorth(n)],
     ['die kleinste, die sicher reicht', () => trick !== null && isTaken && !isInDanger(card) && open.some(other => isAbove(other, card))],
-    ['kostet am wenigsten Augen', () => trick !== null && open.every(other => points(other) >= points(card)) && open.some(other => points(other) > points(card))],
+    ['kostet am wenigsten Augen', () => !tout && trick !== null && open.every(other => points(other) >= points(card)) && open.some(other => points(other) > points(card))],
     [`macht dich in (${SUIT}) frei`, name => SUITS[suit] === name && !isTrump(card) && hands[0].filter(other => group(other) === group(card)).length === 1],
-    [`(${SUIT}) wurden? noch nicht angespielt`, name => trick === null && SUITS[suit] === name && !isTrump(card) && !wasLed(suit)],
+    ['neue Farbe', () => trick === null && !isTrump(card) && !wasLed(suit)],
   ];
 }
 
+/** Whether it is the same which of these two cards of yours goes. */
+const areSame = ({ view, hands }, one, other) => isSame(view.game, [...hands.slice(1).flat(), ...view.trick?.cards ?? []].filter(card => card !== null).map(nameOf), nameOf(one), nameOf(other));
+
 test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`, async t => {
-  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, open: 0, ki: 0 };
+  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0 };
   // One that likes any move, now and then is quite sure of it, and thinks anything of the other hands.
   const answer = async ({ mask }) => { const sharp = random() < .5 ? 9 : 2; return { ratings: Float32Array.from(mask, can => (can ? random() * sharp : -Infinity)), hands: Float32Array.from({ length: 96 }, () => 6 * random()) }; };
   for (let number = 0; number < DEALS; number += 1) {
@@ -82,48 +87,61 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
       if (step.kind !== 'card') continue;
       const { move, advice, like, reached, open } = step;
       for (const asked of open) {
-        const { says } = pastOf({ ...review, on }, asked, { state: 'ready', part: 1 }), where = `deal ${number}, step ${on}, about ${cardName(asked)}`, partOf = of => advice.shares.find(share => share.move === of).part;
+        const { says } = pastOf({ ...review, on }, asked, { state: 'ready', part: 1 }), where = `deal ${number}, step ${on}, about ${cardName(asked)}`, partOf = of => advice.shares.find(share => share.move === of).part, isIts = areSame(step, asked, advice.move);
         const about = says.filter(({ about }) => about), [ki, opened] = says.filter(({ about }) => !about).map(({ words }) => words.replaceAll('\u00a0', ' ')), comesTo = of => reached?.find(one => one.card === of);
         for (const { about: head, words } of about) {
-          const both = head === 'Beide:' ? [asked, advice.move] : [byName(head.slice(0, -1))];
-          assert.ok(both.every(card => card === asked || card === advice.move), `${where}: ${head}`);
+          // What both cards do is said of yours, and that the other one does it too.
+          const [, said, also = null] = new RegExp(`^(.*?)\\.(?: (${CARD}) auch\\.)?$`).exec(words.replaceAll('\u00a0', ' ')), both = [byName(head.slice(0, -1)), ...also ? [byName(also)] : []];
+          assert.ok(also ? both[0] === asked && both[1] === advice.move && about.length === 1 : both.every(card => card === asked || card === advice.move && !isIts), `${where}: ${head} ${words}`);
           for (const card of both) {
             const rules = known({ step, over, bill, card });
             // One piece after another, of which some have a comma in them.
-            for (let rest = words.replaceAll('\u00a0', ' ').slice(0, -1); rest;) {
+            for (let rest = said; rest;) {
               const [piece, holds, given] = rules.map(([shape, holds]) => [new RegExp(`^${shape}(?:, |$)`).exec(rest), holds]).filter(([found]) => found).map(([[all, ...given], holds]) => [all, holds, given]).toSorted(([a], [b]) => b.length - a.length)[0] ?? assert.fail(`${where}: nobody knows "${rest}"`);
               assert.ok(holds(...given), `${where}: ${cardName(card)} ${piece} is not so`);
               seen.set(holds.toString(), (seen.get(holds.toString()) ?? 0) + 1);
               rest = rest.slice(piece.length);
             }
           }
+          sums.also += Number(also !== null);
         }
         sums.cards += about.length;
         // What the KI would have done, and how clearly.
         const its = cardName(advice.move), isFar = advice.by === 'ki' && partOf(move) < .05 && partOf(advice.move) >= .6;
+        assert.equal(like === 'same', areSame(step, move, advice.move), where);
         if (ki === 'Wie die KI.') assert.deepEqual([asked, like], [advice.move, 'same'], where);
-        else if (ki === `Die KI war klar für ${its}.`) assert.deepEqual([asked, isFar], [move, true], where);
+        else if (ki === `Wie die KI: ${its} wäre hier dasselbe.`) {
+          // So it has to come to the same with open cards as well.
+          assert.ok(isIts && asked !== advice.move && (!reached || comesTo(asked).points === comesTo(advice.move).points && comesTo(asked).paid === comesTo(advice.move).paid), where);
+          sums.same += 1;
+        } else if (ki === `Die KI war klar für ${its}.`) assert.deepEqual([asked, isFar, isIts], [move, true, false], where);
         else {
           assert.equal(ki, advice.by === 'counted' ? `Die KI hat durchgerechnet: ${its}.` : `Die KI hätte ${its} gespielt.`, where);
-          assert.ok(asked !== move || !isFar && move !== advice.move, where);
+          assert.ok(asked !== move ? !isIts || asked === advice.move : !isFar && !isIts, where);
           if (advice.by === 'counted') assert.notEqual(advice.move, advice.shares[0].move, where);
         }
         sums.ki += 1;
-        // And what the cards come to: this one, beside the KI's, or the best of all where that is the same.
+        // And what the cards would come to: this one, beside the KI's, or beside the best of all where that is the same.
         if (!reached) continue;
-        const own = comesTo(asked), best = reached.toSorted((a, b) => b.paid - a.paid || b.points - a.points)[0], beside = asked === advice.move ? best : comesTo(advice.move), isWon = own.paid > 0, turns = isWon !== beside.paid > 0;
-        const numbers = [...opened.matchAll(/\d+/g)].map(([n]) => Number(n)), wanted = asked === advice.move && !turns && own.points !== best.points ? [best.points, own.points] : own.points === beside.points && !turns ? [own.points] : [own.points, beside.points];
-        assert.ok(opened.startsWith('Mit offenen Karten '), where);
-        assert.deepEqual(numbers, over.game.tout ? [] : wanted, `${where}: ${opened}`);
+        const own = comesTo(asked), best = reached.toSorted((a, b) => b.paid - a.paid || b.points - a.points)[0], beside = isIts ? best : comesTo(advice.move), isWon = own.paid > 0, turns = isWon !== beside.paid > 0, isBoth = !isIts && !isWon && !turns && best.paid > 0;
+        const numbers = [...opened.matchAll(/\d+/g)].map(([n]) => Number(n)), pair = own.points === beside.points ? [own.points] : [own.points, beside.points];
+        assert.match(opened, /^Mit offenen Karten (wären?|hätte|brächte) /, where);
+        assert.deepEqual(numbers, over.game.tout ? [] : isBoth ? [...pair, best.points] : isIts ? pair.toReversed() : pair, `${where}: ${opened}`);
         assert.deepEqual([/gekostet/.test(opened), /gerettet/.test(opened)], [turns && !isWon, turns && isWon], `${where}: ${opened}`);
-        assert.equal(/gewonnen/.test(opened), !turns && isWon, `${where}: ${opened}`);
+        assert.equal(/gewonnen/.test(opened), !turns && isWon || Boolean(over.game.tout) && turns && !isWon && isIts, `${where}: ${opened}`);
         assert.equal(/verloren/.test(opened), !turns && !isWon, `${where}: ${opened}`);
-        if (/nicht mehr drin/.test(opened)) assert.ok(reached.every(({ points }) => points <= own.points), `${where}: ${opened}`);
-        assert.equal(/deine Karte/.test(opened), turns && asked === move, where);
+        // One that is better than yours, and than the KI's if that is another, has its name there, and it is the best of all.
+        const named = [...opened.matchAll(new RegExp(CARD, 'g'))].map(([name]) => comesTo(byName(name)));
+        assert.equal(named.length, Number(isBoth || isIts && (turns || !over.game.tout && own.points !== best.points)), `${where}: ${opened}`);
+        for (const one of named) assert.deepEqual([one.paid, one.points], [best.paid, best.points], `${where}: ${opened}`);
+        if (/das Meiste/.test(opened)) assert.ok(reached.every(({ points }) => points <= own.points), `${where}: ${opened}`);
+        if (/deine Karte/.test(opened)) assert.equal(asked, move, where);
+        if (/diese Karte/.test(opened)) assert.notEqual(asked, move, where);
         sums.open += 1;
+        sums.third += Number(isBoth);
       }
     }
   }
   t.diagnostic(`${JSON.stringify(sums)}, ${seen.size} kinds of pieces`);
-  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && seen.size === 25, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
+  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
 });

@@ -7,27 +7,31 @@ function browser(entries = [null], at = entries.length - 1) {
   const heard = new Set(), waiting = [];
   const go = by => { if (entries[at + by] === undefined) return; at += by; for (const listener of heard) listener({ state: entries[at] }); };
   return {
-    history: { get state() { return entries[at]; }, pushState(state) { entries = [...entries.slice(0, at + 1), state]; at++; }, back() { waiting.push(-1); } },
+    history: { get state() { return entries[at]; }, pushState(state) { entries = [...entries.slice(0, at + 1), state]; at++; }, go(by) { assert.ok(by < 0); waiting.push(by); } },
     addEventListener: (type, listener) => { assert.equal(type, 'popstate'); heard.add(listener); }, removeEventListener: (type, listener) => { heard.delete(listener); },
     settle() { while (waiting.length) go(waiting.shift()); }, press(by) { this.settle(); go(by); this.settle(); },
     get listeners() { return heard.size; }, get where() { return [at, entries.length]; },
   };
 }
-const opened = (...given) => { const view = browser(...given), backs = []; return { view, backs, way: new WayBack(() => backs.push(view.where), view) }; };
+/** A way back in such a window. What is opened there by a name has that among `backs` once somebody has gone back over it. */
+function opened(...given) {
+  const view = browser(...given), backs = [], way = new WayBack(view);
+  return { view, backs, way, open: (name = 'review') => way.open(() => backs.push(name)) };
+}
 
 test('the way back closes what is open, and the next one leaves the game', () => {
-  const { view, backs, way } = opened(['elsewhere', null]);
-  way.open();
+  const { view, backs, open } = opened(['elsewhere', null]);
+  open();
   assert.deepEqual([view.where, backs], [[2, 3], []]);
   view.press(-1);
-  assert.deepEqual([view.where, backs.length], [[1, 3], 1]);
+  assert.deepEqual([view.where, backs], [[1, 3], ['review']]);
   view.press(-1);
   assert.deepEqual([view.history.state, backs.length], ['elsewhere', 1]);
 });
 
 test('left by a button it takes its entry away, and says nothing', () => {
-  const { view, backs, way } = opened(['elsewhere', null]);
-  way.open();
+  const { view, backs, way, open } = opened(['elsewhere', null]);
+  open();
   way.close();
   view.settle();
   assert.deepEqual([view.where[0], backs], [1, []]);
@@ -35,38 +39,59 @@ test('left by a button it takes its entry away, and says nothing', () => {
   assert.equal(view.history.state, 'elsewhere', 'one press is enough');
 });
 
-test('opened or closed twice it is so once', () => {
-  const { view, backs, way } = opened();
-  way.close();
-  way.open();
-  way.open();
-  assert.deepEqual(view.where, [1, 2]);
-  way.close();
+test('what is opened over something else is closed first, by the way back or by a button, and what lies under it stays', () => {
+  const { view, backs, way, open } = opened(['elsewhere', null]);
+  open();
+  open('marks');
+  view.press(-1);
+  assert.deepEqual([view.where[0], backs], [2, ['marks']]);
+  open('marks');
   way.close();
   view.settle();
-  assert.deepEqual([view.where[0], backs], [0, []]);
+  assert.deepEqual([view.where[0], backs], [2, ['marks']], 'the review is still there');
+  view.press(-1);
+  assert.deepEqual([view.where[0], backs], [1, ['marks', 'review']]);
+  // Somebody goes back over both at once, as from the browser's own list, and the upper one is told first.
+  open();
+  open('marks');
+  view.press(-2);
+  assert.deepEqual([view.where[0], backs.slice(2)], [1, ['marks', 'review']]);
+});
+
+test('all of it is closed at once, and nothing is closed twice', () => {
+  const { view, backs, way, open } = opened(['elsewhere', null]);
+  way.close();
+  way.close(true);
+  open();
+  open('marks');
+  way.close(true);
+  way.close(true);
+  way.close();
+  view.settle();
+  assert.deepEqual([view.where[0], backs], [1, []]);
 });
 
 test('opened again before the last entry is gone it stays open, and is closed by one press', () => {
-  const { view, backs, way } = opened();
-  way.open();
+  const { view, backs, way, open } = opened();
+  open();
   way.close();
-  way.open();
+  open();
   view.settle();
   assert.deepEqual(backs, []);
   view.press(-1);
   assert.deepEqual([view.where[0], backs.length], [0, 1]);
 });
 
-test('an entry that is left over from before the page was loaded again goes at once, and so does one to which somebody goes forward', () => {
-  const stale = browser(), first = new WayBack(() => {}, stale);
-  first.open();
+test('entries that are left over from before the page was loaded again go at once, and so does one to which somebody goes forward', () => {
+  const stale = browser(), first = new WayBack(stale);
+  first.open(() => {});
+  first.open(() => {});
   first.dispose();
-  assert.equal(stale.listeners, 0);
-  const backs = [], way = new WayBack(() => backs.push(true), stale);
+  assert.deepEqual([stale.listeners, stale.where], [0, [2, 3]]);
+  const backs = [], way = new WayBack(stale);
   stale.settle();
   assert.deepEqual([stale.where[0], backs], [0, []]);
-  way.open();
+  way.open(() => backs.push(true));
   stale.press(-1);
   stale.press(1);
   assert.deepEqual([stale.where[0], backs.length], [0, 1], 'nothing is open there');
