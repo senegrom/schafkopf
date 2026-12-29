@@ -12,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 /// What the strong opponents and the tips have counted out in the engine's worker: their cards from the second trick on, each over 64 deals, or over fewer
 /// where these take more than so many positions, as with three in ten cards of the second trick and one in a hundred of the third. All of these are numbers
-/// and no time, so that the same position has the same answer on every device; and with these no card takes much more than two seconds where everything is six
-/// times as slow as on a desk.
+/// and no time, so that the same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow
+/// as on a desk.
 const EFFORT: Effort = Effort { from: 1, deals: 64, positions: 2_500_000, sure: true };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
