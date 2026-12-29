@@ -6,7 +6,6 @@ use schafkopf_core::*;
 use serde::{Deserialize, Serialize};
 
 use crate::deal::{dealt, in_order, Deal, Record, Why};
-use crate::price::Told;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -41,14 +40,6 @@ impl Refused {
         };
         Refused { at, place, reason, suit }
     }
-}
-
-/// What is certain of a game that goes on, by place.
-#[derive(Clone, PartialEq, Debug, Serialize)]
-pub struct SoFar {
-    told: Told,
-    runs: [u8; 2],
-    taken: [u32; 4],
 }
 
 pub struct Real {
@@ -124,11 +115,6 @@ impl Real {
     /// The whole deal, once nobody can have a card that somebody else can have too: then the cards lie here as they were dealt.
     pub fn record(&self) -> Option<Record> {
         self.real.known().map(|_| self.deal.record())
-    }
-
-    pub fn so_far(&self) -> Option<SoFar> {
-        let engine::SoFar { told, runs, taken } = self.real.so_far()?;
-        Some(SoFar { told: Told::of(told, |seat| self.deal.place(seat)), runs, taken: self.deal.by_place(taken) })
     }
 
     /// For what hangs on nothing but the person's own cards and what everybody has heard and seen.
@@ -286,6 +272,7 @@ mod tests {
                     }
                     let mine = real.mine().unwrap();
                     assert_eq!((mine.question(), mine.if_yes(), mine.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()), "{}", how());
+                    assert_eq!(mine.before_lead(), deal.before_lead(), "{}", how());
                     assert_eq!(mine.choices(), deal.choices(), "{}", how());
                     for action in 0..ACTIONS {
                         assert_eq!((mine.why(action), mine.facts(action)), (deal.why(action), deal.facts(action)), "{action}, {}", how());
@@ -420,25 +407,6 @@ mod tests {
         assert_eq!(real.exchange(5, entry(Some(0), KONTRA)), Ok(None), "it came before the lead, and only the Re after it");
         assert_eq!(real.entries()[5..9], [entry(Some(0), KONTRA), nobody, entry(Some(1), card("GO")), entry(Some(1), KONTRA)]);
         assert_eq!((real.exchange(5, nobody), real.entries()[9..].to_vec()), (refused(8, 1, "turn", None), cards));
-    }
-
-    /// The game is told by place, in the words of the page, and the price of it asks for what is missing.
-    #[test]
-    fn a_deal_that_ends_early_is_told_by_place() {
-        let mut real = kontra();
-        for (place, action) in [(None, PASS), (Some(2), card("H7")), (Some(3), card("HA")), (Some(0), card("EO"))] {
-            assert_eq!(real.play(entry(place, action)), Ok(None));
-        }
-        let SoFar { told, runs, taken } = real.so_far().unwrap();
-        let shown = format!("{told:?}");
-        assert!(shown.starts_with("Told { declarer: Some(1), kind: Some(Ruf), partner: None, points: None, runs: 0,"), "{shown}");
-        assert_eq!((runs, taken), ([0, 0], [17, 0, 0, 0]));
-        for (place, name) in [(0, "G10"), (1, "G8"), (2, "GA"), (3, "G9")] {
-            assert_eq!(real.play(entry(Some(place), card(name))), Ok(None));
-        }
-        let SoFar { told, taken, .. } = real.so_far().unwrap();
-        assert!(format!("{told:?}").contains("partner: Some(2)") && taken == [17, 0, 21, 0], "{told:?}, {taken:?}");
-        assert!(format!("{:?}", crate::price::price(Rules::default(), told).unwrap()).contains("lacks: Some(\"points\")"));
     }
 
     #[test]

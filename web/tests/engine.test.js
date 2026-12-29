@@ -77,7 +77,7 @@ function next(deal, phase) {
 /** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
 function complaints(lines) {
   const file = fileURLToPath(new URL('../src/lib/engine-values.ts', import.meta.url)).replaceAll('\\', '/');
-  const source = ['import type { Bill, Counted, Deal, Facts, Position, Priced, Reached, Review, Step, Strength, View, Why } from \'./types\';', 'import { Deal as Built, Review as BuiltReview } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
+  const source = ['import type { Bill, Deal, Facts, Priced, Reached, Review, Step, Strength, View, Why } from \'./types\';', 'import { Deal as Built, Review as BuiltReview } from \'../wasm/schafkopf.js\';', ...lines].join('\n');
   const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler };
   const host = ts.createCompilerHost(options), read = host.getSourceFile;
@@ -97,10 +97,6 @@ test('everything the engine says of whole deals is as types.ts describes it', ()
     const yes = deal.ifYes();
     if (yes) assert.deepEqual(Object.entries(yes).map(([key, value]) => [key, value.constructor.name]), [['planes', 'Uint8Array'], ['mask', 'Uint8Array']]);
     assert.equal(typeof deal.isThin(), 'boolean');
-    const position = deal.position();
-    keep('Position | null', position);
-    // To count takes a moment, so that is done for one place in some of the deals.
-    if (position && deal.turn() === 0) for (const hands of [null, new Float32Array(96)]) keep('Counted', deal.best(deal.choices(), hands));
   };
   for (let seat = 0; seat < 8; seat++) {
     const rules = seat < 4 ? RULES : { ...RULES, klopfen: true, farbwenz: true, geier: true };
@@ -175,40 +171,11 @@ test('what cannot be is an Error, and the engine plays on', () => {
     () => Deal.restore(RULES, 0, cards, [99]), () => Deal.restore(RULES, 0, cards, [null]), () => Deal.restore(RULES, 0, cards, [YES, 1.5]),
     () => deal.play(cards[0]), () => deal.play(undefined), () => deal.play(-1), () => deal.why(NaN), () => deal.sorted(23), () => deal.strength(23), () => deal.strength(undefined),
     () => deal.facts(undefined), () => deal.facts(-1), () => deal.counted([]), () => deal.counted(undefined), () => deal.counted([-1]), () => deal.corrected(undefined),
-    () => deal.best([], null), () => deal.best([NO, YES], null), () => deal.best(undefined, null), () => Review.of(RULES, 0, cards, []),
   ]) assert.throws(attempt, error => error instanceof Error && !(error instanceof WebAssembly.RuntimeError), String(attempt));
   assert.deepEqual(deal.view(), before);
   deal.play(YES);
   assert.equal(deal.view().holder, 0);
   deal.free();
-});
-
-/** The numbers of the sample for who has which card, a byte each of which 16 are one. */
-const read = text => Float32Array.from(new Int8Array(Buffer.from(text, 'base64')), number => number / 16);
-
-test('the engine of the page finds the very card that the training\'s own library finds, for the same position, the same order and the same numbers for the other hands', t => {
-  const { played } = JSON.parse(readFileSync(new URL('./fixtures/counted.json', import.meta.url)));
-  let counted = 0, changed = 0, took = 0;
-  for (const { seed, choices } of played) {
-    const deal = Deal.fresh(RULES, 0, Math.floor(seed / 2 ** 32), seed % 2 ** 32), left = [...choices];
-    while (deal.turn() >= 0) {
-      const { mask } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), choice = open.length > 1 ? left.shift() : open[0], position = deal.position();
-      assert.equal(position !== null, typeof choice === 'object', `deal ${seed}, move ${deal.record().moves.length}: what is counted out here is counted out there`);
-      if (position === null) { deal.play(choice); continue; }
-      // As in the worker: from what whoever has the turn knows, and not from the deal itself.
-      const known = Deal.restore(position.rules, 0, position.cards, position.moves), begun = performance.now(), { card } = known.best(choice.order, read(choice.hands));
-      took += performance.now() - begun;
-      known.free();
-      assert.equal(card, choice.card, `deal ${seed}, move ${position.moves.length}`);
-      counted += 1;
-      changed += Number(card !== choice.order[0]);
-      deal.play(card);
-    }
-    assert.equal(left.length, 0);
-    deal.free();
-  }
-  assert.ok(counted > 200 && changed > 30, `${counted} cards, ${changed} of them changed`);
-  t.diagnostic(`${counted} cards, ${(took / counted).toFixed(1)} ms each`);
 });
 
 test('the network is asked with the cards and the open moves of whoever is next', () => {

@@ -34,7 +34,7 @@ for _name, _result, _arguments in (
     ("sk_pending", _N, [_P, _P, _P, _P]),
     ("sk_observe", None, [_P, _P, _N, _P, _P, _P]),
     ("sk_step", _N, [_P, _P, _P, _N]),
-    ("sk_count", None, [_P, _P, _N, _P, _P, _N, _N, ctypes.c_bool, _P, _P]),
+    ("sk_count", None, [_P, _P, _N, _P, _P, _N, _N, _P, _P]),
     ("sk_results", None, [_P] * 6),
 ):
     getattr(LIB, _name).restype, getattr(LIB, _name).argtypes = _result, _arguments
@@ -84,10 +84,9 @@ class Arena:
         LIB.sk_observe(self.at, tables.ctypes.data, n, *(a.ctypes.data for a in out))
         return out
 
-    def count(self, tables: np.ndarray, actions: np.ndarray, likes: np.ndarray, start: int = 4, deals: int = 16, odds: np.ndarray | None = None, sure: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    def count(self, tables: np.ndarray, actions: np.ndarray, likes: np.ndarray, start: int = 4, deals: int = 16, odds: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
         """The moves with the cards from the trick `start` on (from 0) counted out over so many deals, and which those are. `likes` is how much a
-        network likes each card, and `odds` how likely it thinks each card is with each of the other three, as logarithms. `sure`: another card takes
-        the place of the network's own only where its lead is more than chance, as in the page."""
+        network likes each card, and `odds` how likely it thinks each card is with each of the other three, as logarithms."""
         self._open(tables)
         n = len(tables)
         tables, actions = np.ascontiguousarray(tables, np.uint32), np.array(actions, np.uint8)
@@ -95,7 +94,7 @@ class Arena:
         if actions.shape != (n,) or likes.shape != (n, CARDS) or odds is not None and odds.shape != (n, ORACLE, CARDS):
             raise ValueError(f"{actions.shape} moves and {likes.shape} likes for {n} tables")
         odds = None if odds is None else np.ascontiguousarray(odds, np.float32)
-        LIB.sk_count(self.at, tables.ctypes.data, n, likes.ctypes.data, None if odds is None else odds.ctypes.data, start, deals, sure, actions.ctypes.data, late.ctypes.data)
+        LIB.sk_count(self.at, tables.ctypes.data, n, likes.ctypes.data, None if odds is None else odds.ctypes.data, start, deals, actions.ctypes.data, late.ctypes.data)
         return actions, late > 0
 
     def step(self, tables: np.ndarray, actions: np.ndarray) -> None:

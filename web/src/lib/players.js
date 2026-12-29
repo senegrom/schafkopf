@@ -1,6 +1,6 @@
 /** Who moves for the other three. The session asks a player at its turn and takes the move it answers with, at once or later; the signal says that
  * the answer is no longer wanted. */
-import { ranked } from './advise.js';
+import { advise, ranked } from './advise.js';
 
 /** @typedef {import('./types.ts').Player} Player
  * @typedef {Pick<import('./types.ts').NetworkClient, 'answer'>} Network */
@@ -11,8 +11,11 @@ export const plain = deal => deal.plain(Math.random());
 
 /** The strong opponent, who has the large network. He does what your tip would say in his place, and his question goes before yours. Where the network has no
  * answer he has no move, and the session lets the careful player make it.
- * @param {import('./types.ts').Advise} advise @returns {Player} */
-export const strong = advise => async (deal, signal) => (await advise(deal, { rank: 0, signal })).move;
+ * @param {Network} network @returns {Player} */
+export const strong = network => async (deal, signal) => {
+  const { move } = await advise(asked => network.answer(asked, { rank: 0, signal }), deal);
+  return move;
+};
 
 // The engine's moves: "Weiter", "Ich spiele", the three games with a called Sau, and from this one on up to Kontra each game as a Tout.
 const PASS = 32, PLAY = 33, RUFE = [34, 35, 36], TOUT = 47, KONTRA = 57;

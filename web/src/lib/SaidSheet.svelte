@@ -9,7 +9,7 @@
 
   // All that was said in this deal, by whom and in order; and once the game is named, what every beginner asks: its trumps from the highest, what each card
   // counts, and what is needed to win. In a Tout no Augen are counted.
-  let { said, game = null, trumps = [], four = NAMES, onclose }: { said: Said[]; game?: Game | null; trumps?: number[]; four?: string[]; onclose: () => void } = $props();
+  let { said, game = null, trumps = [], onclose }: { said: Said[]; game?: Game | null; trumps?: number[]; onclose: () => void } = $props();
 
   // Of a long auction the last words are in sight: the game, and a Kontra.
   let list: HTMLElement;
@@ -18,7 +18,7 @@
 
 <Sheet title={SAID} lists {onclose}>
   <h2>{SAID}</h2>
-  <ol class="list" style:--least={Math.min(said.length, 6)} bind:this={list}>{#each said as entry, index (index)}<li><span>{four[entry.place]}</span> <strong><Words words={words(entry)} /></strong></li>{/each}</ol>
+  <ol class="list" style:--least={Math.min(said.length, 6)} bind:this={list}>{#each said as entry, index (index)}<li><span>{NAMES[entry.place]}</span> <strong><Words words={words(entry)} /></strong></li>{/each}</ol>
   {#if game}
     <section>
       <h3 id="trumps">{TRUMPS}</h3>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Ledger, Place, RealEvening, Told } from './types';
+  import type { Place, Real, RealEvening, Told } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
   import Stepper from './Stepper.svelte';
@@ -12,7 +12,7 @@
   // in sight. What does not belong to the game that was played leaves its place empty, so that nothing moves, and a faint button says why it cannot be. The totals are
   // those without this game, and are called so, until "Aufschreiben" adds it. "Zurück" clears what is told, and takes back a game that was written only from an empty
   // sheet. Starting anew asks first, and is answered with the same two buttons.
-  let { real, on, onclose }: { real: Ledger; on: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'>; onclose: () => void } = $props();
+  let { real, on, onclose }: { real: Real; on: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'>; onclose: () => void } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3], GAMES = Object.keys(KINDS) as (keyof typeof KINDS)[], PARTS = Object.keys(SWITCHES) as (keyof typeof SWITCHES)[];
   let { told, begun, priced, open, totals, last, asks } = $derived(real);

@@ -1,26 +1,17 @@
-/** The engine once more, in a worker of its own, for what may take longer than a picture: a card of the strong opponents or of your tip is counted out there, and
- * a deal that is over with open cards. It gets one question after another, those of the table first, then a tip's, then those about a deal that is over. What waits,
- * waits here, so that a question which nobody needs any more never reaches it. One that it has begun ends with the worker as soon as nobody needs it, or the table
- * or a tip comes before it: the longest keep a phone busy for seconds, and another worker is there in a moment. */
+/** The engine once more, in a worker of its own, for what may take longer than a picture: a deal that is over is counted out with open cards. The worker
+ * starts at the first question and gets one after another. What waits, waits here, so that a question which nobody needs any more never reaches it. */
 import { deadline } from './awake.js';
 import { RULES } from './settings.js';
 
-/** @typedef {import('./types.ts').Counted} Counted
- * @typedef {import('./types.ts').Reached} Reached
- * @typedef {'off' | 'failed' | 'late' | 'dropped'} Missing why there is no answer, as the network says it (types.ts)
- * What is asked, whose question it is (`How.rank`), how long the worker may be silent over it and how many workers try it, one after the other; and whoever waits
- * for the answer.
- * @typedef {{ asked: object, rank: number, patience: number, tries: number, id: number, take: (answer: any) => void, fail: (missing: Missing, why: string) => void }} Asking */
+/** @typedef {import('./types.ts').Reached} Reached
+ * @typedef {'off' | 'failed' | 'dropped'} Missing why there is no answer, as the network says it (types.ts)
+ * A question, how often a worker has had it, and whoever waits for its answer.
+ * @typedef {{ asked: object, id: number, tries: number, take: (reached: Reached[] | null) => void, fail: (missing: Missing, why: string) => void }} Asking */
 
-/** Whose question goes first is `How.rank`, and of a deal that is over what the KI would have played goes before what each card comes to. */
-const TIP = 1, LOOKS_BACK = 3;
-/** The table waits for a card no longer than for its network. The longest counting of a deal that is over takes a slow phone a quarter of a minute. */
-const PATIENCE = 5000, FOR_LONG = 60000;
-/** Whoever looks back at a deal has nobody else to ask, so a second worker tries again what the first one failed at. For a card there is the engine on the page. */
+/** A worker that says nothing for so long is gone. The longest counting takes a slow phone a quarter of it. */
+const PATIENCE = 60000;
+/** So many workers try a question, one after the other, before it has no answer. */
 const TRIES = 2;
-/** Whatever it was that failed, a file that did not come, or a phone with too little memory just now, may be over later. So a card has it tried again after this
- * time, and after twice as long each time that it fails once more, up to the longest. */
-const AGAIN = 60000, LONGEST = 30 * AGAIN;
 
 /** @param {Missing} missing @param {string} why */
 const none = (missing, why) => Object.assign(new Error(why), { missing });
@@ -34,9 +25,6 @@ export class Reckoner {
   /** The question that the worker has. @type {Asking | null} */
   #running = null;
   #questions = 0;
-  /** How often in a row it has failed since the last answer, and when it did last. */
-  #failures = 0;
-  #failedAt = 0;
   /** @type {ReturnType<typeof setInterval> | undefined} */
   #patience;
 
@@ -45,61 +33,23 @@ export class Reckoner {
     this.#create = create;
   }
 
-  /** There will soon be something to count for the table: the worker starts now, so that nobody waits for that as well. */
-  wake() {
-    if (this.#worker || this.#isDown) return;
-    try {
-      this.#begin();
-    } catch (error) {
-      this.#fail(textOf(error));
-    }
-  }
-
-  /** What counting makes of a card (`Deal.best`). Without an answer it is an Error with `missing`, at once as long as the last failure is no longer ago than its time.
-   * @param {import('./types.ts').Position} position @param {number[]} order @param {Float32Array | null} hands @param {import('./types.ts').How} how
-   * @returns {Promise<Counted>} */
-  best(position, order, hands, { rank, signal }) {
-    if (this.#isDown) return Promise.reject(none(signal.aborted ? 'dropped' : 'failed', 'It has failed a moment ago'));
-    return this.#ask({ what: 'best', ...position, order, hands }, { rank, signal, patience: PATIENCE, tries: 1 });
-  }
-
-  /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Without an answer it is an Error with `missing`.
-   * @param {{ seat: number, cards: number[], moves: number[] }} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
+  /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Whoever has no answer gets an Error with
+   * `missing`. A question that the worker has begun ends with the worker as soon as nobody needs it: the longest keep a phone busy for seconds, and another
+   * worker is there in a moment.
+   * @param {Pick<import('./types.ts').Kept, 'seat' | 'cards' | 'moves'>} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
   reached({ seat, cards, moves }, step, signal) {
-    return this.#ask({ what: 'reached', rules: RULES, seat, cards, moves, step }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });
-  }
-
-  /** Lets the worker go, and with it whatever waits. The next question brings another. */
-  stop() {
-    const all = this.#running ? [this.#running, ...this.#waiting] : this.#waiting;
-    this.#waiting = [];
-    this.#failures = 0;
-    this.#letGo();
-    for (const one of all) one.fail('off', 'The worker was let go');
-  }
-
-  get #isDown() {
-    return this.#failures > 0 && Date.now() - this.#failedAt < Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST);
-  }
-
-  /** @param {object} asked @param {{ rank: number, signal: AbortSignal, patience: number, tries: number }} how @returns {Promise<any>} */
-  #ask(asked, { signal, ...how }) {
     if (signal.aborted) return Promise.reject(none('dropped', 'Nobody needs the answer'));
     return new Promise((resolve, reject) => {
       const settled = () => signal.removeEventListener('abort', drop);
       /** @type {Asking} */
       const one = {
-        ...how, asked, id: 0,
-        take: answer => { settled(); resolve(answer); },
+        asked: { rules: RULES, seat, cards, moves, step }, id: 0, tries: 0,
+        take: reached => { settled(); resolve(reached); },
         fail: (missing, why) => { settled(); reject(none(missing, why)); },
       };
       const drop = () => {
         this.#waiting = this.#waiting.filter(other => other !== one);
-        if (this.#running === one) {
-          this.#letGo();
-          // At the table somebody else may need the next one in a moment. He has begun to ask the network already, so there will be nobody who wakes it.
-          if (one.rank <= TIP) this.wake();
-        }
+        if (this.#running === one) this.#letGo();
         one.fail('dropped', 'Nobody needs the answer any more');
         this.#next();
       };
@@ -109,63 +59,57 @@ export class Reckoner {
     });
   }
 
-  /** The worker gets the most urgent question, of equals the first that came. One that it has already it keeps, unless the table or a tip goes before it: then that
-   * one waits once more. */
+  /** Lets the worker go, and with it whatever waits. The next question brings another. */
+  stop() {
+    const all = this.#running ? [this.#running, ...this.#waiting] : this.#waiting;
+    this.#waiting = [];
+    this.#letGo();
+    for (const one of all) one.fail('off', 'The worker was let go');
+  }
+
+  /** The worker gets the first question that waits, unless it has one already. */
   #next() {
-    const [first, ...others] = this.#waiting;
-    if (!first) return;
-    const one = others.reduce((one, other) => (other.rank < one.rank ? other : one), first), last = this.#running;
-    if (last && (last.rank <= one.rank || one.rank > TIP)) return;
-    this.#waiting = this.#waiting.filter(other => other !== one);
-    if (last) {
-      this.#letGo();
-      this.#waiting.unshift(last);
-    }
+    const [one, ...others] = this.#waiting;
+    if (this.#running || !one) return;
+    this.#waiting = others;
     this.#running = one;
     one.id = ++this.#questions;
-    this.#patience = deadline(one.patience, () => this.#fail('It says nothing', 'late'));
+    one.tries++;
+    this.#patience = deadline(PATIENCE, () => this.#fail('It says nothing'));
     try {
-      const worker = this.#worker ?? this.#begin();
-      worker.postMessage({ id: one.id, ...one.asked });
+      this.#worker ??= this.#begin();
+      this.#worker.postMessage({ id: one.id, ...one.asked });
     } catch (error) {
-      this.#fail(textOf(error));
+      this.#fail(error instanceof Error ? error.message : String(error));
     }
   }
 
   #begin() {
     const worker = this.#create();
-    worker.onmessage = ({ data: { id, answer, error } }) => {
+    worker.onmessage = ({ data: { id, reached, error } }) => {
       const one = this.#running;
-      if (!one || id !== one.id) return;
+      if (id !== one?.id) return;
       if (error !== undefined) return this.#fail(error);
-      this.#failures = 0;
       this.#free();
-      one.take(answer);
+      one?.take(reached);
       this.#next();
     };
     // Its files did not come, or the browser is too old for it.
     worker.onerror = event => { event.preventDefault?.(); if (this.#worker === worker) this.#fail(event.message || 'The worker did not start'); };
     worker.onmessageerror = () => { if (this.#worker === worker) this.#fail('The worker was not understood'); };
-    this.#worker = worker;
     return worker;
   }
 
-  /** The worker is let go, for one that has failed is of no use any more. What it had, another one may try; and nobody at the table waits for that one, who all have
-   * the engine on the page.
-   * @param {string} why @param {Missing} missing */
-  #fail(why, missing = 'failed') {
+  /** The worker is let go, for one that has failed is of no use any more, and another one tries the question that it had.
+   * @param {string} why */
+  #fail(why) {
     const one = this.#running;
-    this.#failures++;
-    this.#failedAt = Date.now();
     this.#letGo();
-    const cannotWait = this.#waiting.filter(({ rank }) => rank < LOOKS_BACK);
-    this.#waiting = this.#waiting.filter(({ rank }) => rank === LOOKS_BACK);
-    if (one && --one.tries > 0) this.#waiting.unshift(one);
-    else {
-      console.warn(`The worker counts nothing out: ${why}`);
-      one?.fail(missing, why);
+    if (one && one.tries < TRIES) this.#waiting = [one, ...this.#waiting];
+    else if (one) {
+      console.warn(`Nothing is counted out: ${why}`);
+      one.fail('failed', why);
     }
-    for (const other of cannotWait) other.fail('failed', why);
     this.#next();
   }
 
@@ -180,6 +124,3 @@ export class Reckoner {
     this.#running = null;
   }
 }
-
-/** @param {unknown} error */
-const textOf = error => (error instanceof Error ? error.message : String(error));

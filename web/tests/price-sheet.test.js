@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { render } from 'svelte/server';
 import { pictures, REAL } from '../gallery/pictures.js';
-import { ASKED, BACK, BEFORE, CANCEL, CLEAR, CLOSE, KINDS, lastWritten, NO, PRICE, realLine, RESTART, RESTART_QUESTION, SEATS, signed, STANDING, stepOf, sumOf, SWITCHES, WRITE, YES } from '../src/lib/words.de.js';
+import { ASKED, BACK, BEFORE, CANCEL, CLEAR, CLOSE, KINDS, lastWritten, NO, PRICE, REAL_TABLE, realLine, RESTART, RESTART_QUESTION, SEATS, signed, STANDING, stepOf, sumOf, SWITCHES, WRITE, YES } from '../src/lib/words.de.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The sheet for real cards as the gallery shows it, read as a page is read.
@@ -37,7 +37,7 @@ const standing = name => each(foot(name), /<li[^>]*>(.*?)<\/li>/gs).slice(1).map
 test('the way to the bill for real cards is in the sheet for help, whether some help is on or not', () => {
   for (const name of ['help', 'help-on', 'help-loading', 'help-given-up']) {
     const html = sheet(name), own = buttons(html).filter(({ words }) => words.startsWith(PRICE));
-    assert.deepEqual(own, [{ words: PRICE, pressed: undefined, faint: false, look: '' }], name);
+    assert.deepEqual(own, [{ words: `${PRICE} ${REAL_TABLE}`, pressed: undefined, faint: false, look: '' }], name);
     assert.match(html, new RegExp(`aria-haspopup="dialog"[^>]*>(?:(?!</button>).)*${PRICE}`, 's'));
   }
 });

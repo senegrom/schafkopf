@@ -1,21 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { adviceFrom } from '../src/lib/advise.js';
 import { NetworkClient } from '../src/lib/network-client.js';
 import { helped, opponents, strong } from '../src/lib/players.js';
 import init, { Deal } from '../src/wasm/schafkopf.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { chance, sitDown } from './fixtures/evening.js';
-import { leaves, MadeUpReckoner } from './fixtures/made-up-reckoner.js';
 import { closed, last, MadeUpWorker } from './fixtures/made-up-worker.js';
 
 await init({ module_or_path: readFileSync(new URL('../src/wasm/schafkopf_bg.wasm', import.meta.url)) });
 globalThis.document ??= { baseURI: 'https://test.invalid/schafkopf/' };
 
-/** An evening against the network, the small one or by its name the large one, with one of these workers for each time it is started. You say no, play your first card
- * and go on to the next deal, and every move is noted with its time. */
-async function evening(t, workers, { chosen = () => 'klein', seed = 3, name = 'network', reckoner = new MadeUpReckoner(leaves) } = {}) {
+/** An evening against the network, with one of these workers for each time it is started. You say no, play your first card and go on to the next deal, and
+ * every move is noted with its time. */
+async function evening(t, workers, { chosen = () => 'klein', name = 'network', seed = 3 } = {}) {
   const clock = clockFor(t), made = [], states = [], moves = [];
   t.mock.method(console, 'warn', () => {});
   const network = new NetworkClient(({ state }) => states.push(state), () => {
@@ -26,7 +24,7 @@ async function evening(t, workers, { chosen = () => 'klein', seed = 3, name = 'n
   });
   network.start(name);
   await settled();
-  const opponent = opponents(chosen, { gross: strong(adviceFrom({ network, reckoner })), klein: helped(network) });
+  const opponent = opponents(chosen, { gross: strong(network), klein: helped(network) });
   const page = await sitDown(clock, { players: [null, opponent, opponent, opponent], pace: 'flott', random: chance(seed), Deal });
   let known = '';
   const pass = async ms => {
@@ -55,37 +53,27 @@ function theirs({ saved }, answer) {
   return made;
 }
 
-for (const kind of ['gross', 'klein']) test(`the network is asked for every move of the three, once for each of them, also where a single one is open, and the engine has the last word on a card: ${kind}`, async t => {
+for (const kind of ['gross', 'klein']) test(`the network is asked for every move of the three, once for each of them, also where a single one is open, and the engine counts the last tricks: ${kind}`, async t => {
   // The highest of all games, a Solo-Tout, is over with the first trick that somebody else takes, and then there is nothing left to be counted: so the large
   // network plays here with some hands and not with others, by the sum of their numbers, and names the lowest game that it may.
   const wants = planes => planes.subarray(0, 32).reduce((sum, isHis, card) => sum + (isHis ? card : 0), 0) % 3 === 0;
   const lowest = (open, planes) => (open[33] ? (wants(planes) ? 33 : 32) : open.indexOf(1) < 32 ? last(open.slice(0, 32)) : open.indexOf(1)), rate = kind === 'klein' ? last : lowest;
-  /** Counting that likes the last card of every second order. */
-  const counts = question => (question.position.moves.length % 2 ? { card: question.order.at(-1), second: null } : leaves(question));
   let counted = 0, deals = 0;
   for (let seed = 3; seed < 23; seed++) {
-    const reckoner = new MadeUpReckoner(counts), { page, made, states, pass } = await evening(t, [{ rate }], { seed, reckoner, chosen: () => kind, name: kind === 'gross' ? 'large' : 'network' });
+    const { page, made, states, pass } = await evening(t, [{ rate }], { seed, chosen: () => kind, name: kind === 'gross' ? 'large' : 'network' });
     while (page.state.stage !== 'bill' && page.state.deal === 1) await pass(20);
     // Nobody has played the first one.
     if (page.state.deal > 1) { page.session.dispose(); t.mock.restoreAll(); continue; }
-    let doubts = 0, asked = 0;
+    let doubts = 0;
     const all = theirs(page, deal => {
-      const { mask, planes } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), move = rate([...mask], planes), position = kind === 'gross' ? deal.position() : null;
-      let better = kind === 'gross' ? move : deal.corrected(move);
+      const { mask, planes } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), move = rate([...mask], planes);
+      // Of the rest it says the same, so that the lowest number comes next, and of each card that it is as likely in any hand.
+      const better = kind === 'gross' ? deal.counted([move, ...open.filter(other => other !== move)], new Float32Array(96)) : deal.corrected(move);
       // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the small network. And whoever names it is asked again whether he plays.
       if (kind === 'klein' && move === 33 && deal.isThin() || deal.beforeYes()) doubts++;
-      asked++;
-      if (position) {
-        // From the third trick on whoever counts is given the deal as he knows it, the cards as the network likes them, which says the same of all but the first, and
-        // what that very answer said of the other hands.
-        const question = reckoner.asked.shift();
-        assert.deepEqual([question.position, question.order, question.rank, new Set(question.hands)], [position, [move, ...open.filter(other => other !== move)], 0, new Set([asked + doubts])]);
-        better = counts(question).card;
-      }
       if (better !== move) counted++;
       return better;
     });
-    assert.equal(reckoner.asked.length, 0, 'nothing else is counted out');
     assert.ok(all.length > 24, `${all.length} moves`);
     assert.deepEqual(all.filter(([move, wanted]) => move !== wanted), []);
     assert.deepEqual([made.length, made[0].asked, states], [1, all.length + doubts, ['loading', 'ready']]);
@@ -96,9 +84,10 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
   assert.ok(counted > 0 && deals > 5, `${counted} of the cards are the engine's, in ${deals} deals`);
 });
 
-/** How long after the card before it each one came that one of the others has added to another's. */
-function gapsOf(page) {
-  const gaps = [];
+test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
+  const { page, pass, made } = await evening(t, [{ ms: 100 }]), gaps = [];
+  await pass(60000);
+  assert.ok(made[0].asked > 80);
   let lay = [null, null, null, null], since = 0;
   for (const { at, state: { view: { trick } } } of page.shown) {
     const lies = trick?.cards ?? [null, null, null, null], came = lies.findIndex((card, place) => card !== null && lay[place] === null);
@@ -106,38 +95,8 @@ function gapsOf(page) {
     if (came >= 0) since = at;
     lay = lies;
   }
-  return gaps;
-}
-
-test('each card of the others comes as long after the last one, whether there was a choice or not', async t => {
-  const { page, pass, made } = await evening(t, [{ ms: 100 }]);
-  await pass(60000);
-  assert.ok(made[0].asked > 80);
-  const gaps = gapsOf(page);
   assert.ok(gaps.length > 20, `${gaps.length} cards`);
   assert.deepEqual([...new Set(gaps)], [350]);
-});
-
-test('whoever has his cards counted out plays within the pause that he makes anyway, and where that takes longer the table waits for him', async t => {
-  const gaps = {};
-  for (const ms of [0, 200, 1000]) {
-    const reckoner = new MadeUpReckoner(), { page, clock, pass } = await evening(t, [{ ms: 100 }], { reckoner, chosen: () => 'gross', name: 'large' }), since = new Map();
-    while (clock.now < 90_000) {
-      for (const question of reckoner.left) {
-        if (!since.has(question)) since.set(question, clock.now);
-        if (clock.now - since.get(question) >= ms) question.say(leaves(question));
-      }
-      await pass(20);
-    }
-    page.session.dispose();
-    t.mock.restoreAll();
-    assert.ok(since.size > 30, `${since.size} cards counted out`);
-    gaps[ms] = gapsOf(page);
-  }
-  assert.deepEqual([0, 200].map(ms => [...new Set(gaps[ms])]), [[350], [350]], 'as if nothing were counted');
-  // In the first two tricks, and where a single card may go, nothing is, and all the others come as soon as they can.
-  const slow = gaps[1000].filter(gap => gap !== 350);
-  assert.ok(slow.length > 5 && slow.length < gaps[1000].length && slow.every(gap => gap >= 1100 && gap <= 1160), `${gaps[1000]}`);
 });
 
 test('until it is there the careful player moves in its place, and from then on the network', async t => {

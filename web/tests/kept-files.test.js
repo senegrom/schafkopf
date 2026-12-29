@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { keptFiles, noteUsed } from '../src/lib/kept-files.js';
+import { areKept, keptFiles, noteUsed } from '../src/lib/kept-files.js';
 import { cacheStorage } from './fixtures/cache-storage.js';
 import { clockFor, settled } from './fixtures/clock.js';
 
@@ -79,8 +79,10 @@ test('which networks are used here is noted beside the files, at an address of i
     [['network'], ['network'], 'network'], [['network', 'large'], ['network'], 'network'], [['network', 'large'], ['network', 'large'], 'network large'],
     // At the next start neither is there yet, and what was noted before still holds; but not for one that nobody needs any more.
     [['network', 'large'], [], 'network large'], [['large'], [], 'large'], [['network', 'large'], [], 'large'], [['network', 'large'], ['network'], 'network large'], [['network'], [], 'network'],
-    // Without any the small one is brought along, as ever.
-    [['large'], [], 'network'], [[], [], 'network'],
+    // Of one that is chosen and has not come yet nothing was noted: until then the small one is brought along, as ever.
+    [['large'], [], 'network'],
+    // Whoever has chosen neither is sent neither, and that is noted as well, or it would be as on a device of the first versions. Then it begins anew.
+    [[], [], ''], [['network'], [], 'network'], [[], ['large'], ''], [['large'], ['large'], 'large'],
   ]) {
     await noteUsed(needed, there, base);
     assert.equal(await noted(), wanted, JSON.stringify([needed, there]));
@@ -112,6 +114,29 @@ test('a connection that breaks costs what has come no second time: only the rest
   assert.deepEqual([parts[1], parts.at(-1)], [(files[0].bytes + 15) / (files[0].bytes + files[1].bytes), 1]);
   assert.deepEqual((await keptFiles(files, base, () => {})).map(text), [RUNTIME, NETWORK]);
   assert.equal(count['network/network.bin'], 3, 'and is kept in its pieces');
+});
+
+test('whether files are on the device is told without fetching anything: all of each, in however many pieces', async t => {
+  const { count, caches, froms } = browser(t, { cuts: [Infinity, 10] });
+  assert.deepEqual([await areKept(files, base), froms, caches.held(CACHE)], [false, [], []]);
+  await assert.rejects(keptFiles(files, base, () => {}));
+  assert.deepEqual([await areKept([files[0]], base), await areKept(files, base)], [true, false], 'the second has only begun');
+  await keptFiles(files, base, () => {});
+  const before = { ...count };
+  assert.deepEqual([await areKept(files, base), count], [true, before]);
+  // Nor is one of which the last bit is missing, or a piece is empty.
+  const cache = await caches.open(CACHE), key = keyOf(files[0]);
+  for (const length of [files[0].bytes - 1, 0]) {
+    for (const { url } of await cache.keys()) if (url.startsWith(key)) await cache.delete(url);
+    await cache.put(key, new Response(new Uint8Array(length)));
+    assert.equal(await areKept([files[0]], base), false, `${length} bytes of ${files[0].bytes}`);
+  }
+  await keptFiles(files, base, () => {});
+  // Another version of a file is not there because the last one is.
+  assert.equal(await areKept([files[0], { ...files[1], sha256: '0'.repeat(64) }], base), false);
+  // Where the browser keeps nothing all of it comes every time.
+  delete globalThis.caches;
+  assert.equal(await areKept(files, base), false);
 });
 
 test('a large file is kept piece by piece while it comes, so that a page that is closed loses little of it', async t => {
