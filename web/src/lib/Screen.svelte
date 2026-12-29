@@ -104,7 +104,7 @@
 {#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} flags={flagsOfGames} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
-<main class="screen" class:help={picture.flagged} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} bind:this={screen}>
+<main class="screen" class:help={picture.flagged} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} data-news={held.news ? '' : undefined} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} fields={picture.fields} onhurry={hurry} onout={openOut} />
   <p class="line">{picture.line}</p>
