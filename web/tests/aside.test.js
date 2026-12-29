@@ -144,14 +144,14 @@ test('while another card is lifted, or another game picked, the next move is not
         assert.deepEqual([controlsOf(page.state).canStep, controlsOf(page.state).canRun], [false, true]);
         page.side.nextMove();
         clock.pass(10_000);
-        assert.deepEqual([page.record.moves, page.state.held.lifted ?? page.state.held.picked + NAME], [moves, own], 'neither is played, nor yours lost');
+        assert.deepEqual([page.record.moves, what === 'lift' ? page.state.held.lifted : page.state.held.picked + NAME], [moves, own], 'neither is played, nor yours lost');
         down();
         assert.deepEqual([page.state.held.lifted, page.state.held.picked, controlsOf(page.state).canStep, page.record.moves], [null, null, true, moves]);
       }
       if (tip.advice.move < 47) { take(tip.advice.move); assert.equal(controlsOf(page.state).canStep, true, 'its own is no other'); }
       seen.add(what);
     }
-    if (!now.choices.some(move => move < NO)) { page.side.lift(now.view.hand[0]); assert.equal(controlsOf(page.state).canStep, true, 'a card is no answer there'); }
+    if (!now.choices.some(move => move < NO)) { page.side.lift(now.view.hand[0]); assert.equal(controlsOf(page.state).canStep, true, 'a card is no answer there'); page.side.hurry(); }
     page.side.nextMove();
     if (tip.advice) assert.equal(page.record.moves[moves.length], tip.advice.move);
   }
