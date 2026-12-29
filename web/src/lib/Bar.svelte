@@ -14,7 +14,7 @@
     {#if opens}<span class="visually-hidden">, {SAID}</span><svg class="opens" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 4L6 8.5L10.5 4" /></svg>{/if}</button>
   <p>{line}</p>
   {#if onmenu}<button class="menu" class:help aria-label={menu} onclick={onmenu}><svg viewBox={help ? '0 3 24 18' : '0 0 24 24'} aria-hidden="true"><path d="M3 6H21M3 12H21M3 18H21" /></svg>{#if help}<span>{HELP}</span>{/if}{#if dot}<i></i>{/if}</button>{/if}
-  {#if onleave}<button class="menu" class:help={word} aria-label={leave} onclick={onleave}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg>{#if word}<span aria-hidden="true">{word}</span>{/if}</button>{/if}
+  {#if onleave}<button class="menu" class:help={word} aria-label={leave} onclick={onleave}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg>{#if word}<span class="word" aria-hidden="true">{word}</span>{/if}</button>{/if}
 </header>
 
 <style>
@@ -32,6 +32,7 @@
   .help { place-content: center; }
   .help svg { height: 18px; }
   .help span { color: var(--gold-words); font-size: min(.75rem, .86 * var(--size-bar), 40cqi); font-weight: 700; line-height: 1.15; }
+  .help .word { font-size: min(.75rem, .86 * var(--size-bar), 32cqi); }
   /* On a small phone the longest sentence needs a little of the room around the menu. */
   .opens { flex: none; width: 10px; height: 10px; margin-right: -4px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }

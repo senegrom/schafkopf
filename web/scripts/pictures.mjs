@@ -38,7 +38,7 @@ const STILL = [
   { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-given-up', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
   ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
-  { names: Object.keys(SIDE).filter(name => SIDE[name].side.watch), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button' },
+  { names: Object.keys(SIDE).filter(name => SIDE[name].side.watch), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button', onItsSide: 'main > header, .controls, .controls button' },
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;

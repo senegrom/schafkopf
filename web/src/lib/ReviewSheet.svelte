@@ -151,7 +151,7 @@
   }
   /* Five buttons in one row: the words have what the three signs leave. */
   :is(div.back, div.again, div.marks, div.step):is(:has(~ .again), .again, .again ~ *) { --button-inner: 1px; --size-button: min(.9375rem, 4.5vw, 17px); }
-  div.back:has(~ .again) { flex-basis: 64px; }
+  div.back:has(~ .again) { flex-basis: 64px; min-width: 44px; }
   .again ~ div.marks { flex-basis: 44px; }
   .again ~ div.step { flex-basis: 44px; }
   @media (min-width: 360px) {

@@ -145,8 +145,15 @@
   }
 
   .watched { grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
-  /* Under the foot the controls have the edge of the phone. */
-  .watched > :global(footer) { min-height: max(var(--button-high) + 8px, var(--size-button) * 3.75); padding-block: 4px; }
+  /* Under the foot the controls have the edge of the phone. It is as high with one of its own buttons as with a question. */
+  .watched { --least: max(var(--button-high) + 8px, var(--size-button) * 3.75); }
+  .watched > :global(footer) { min-height: var(--least); padding-block: 4px; }
+  /* The table is so much lower for them that on a phone the large words always take the place of the bubble which says the same (Table). */
+  @media (max-width: 760.98px) { .watched :global(.shows .bubble) { display: none; } }
+  /* Where the page is enlarged as well, all games have room only in place of the hand, and the last words of the others in place of yours. */
+  @media (max-height: 500.98px) and (orientation: portrait) {
+    .watched:has(:global(.naming)) > :global(.hand), .watched :global([data-place='0'] .bubble) { display: none; }
+  }
 
   /* On its side: the bar has the line, and the buttons stand in a column beside the table and the hand. */
   @media (max-height: 500.98px) and (orientation: landscape) {
@@ -155,7 +162,7 @@
     .screen > :global(.table) { grid-area: 2 / 1; }
     .screen > :global(.hand) { grid-area: 3 / 1; }
     .screen > :global(footer) { grid-area: 2 / 2 / 4 / 3; }
-    .watched > :global(footer) { grid-area: 2 / 2 / 3 / 3; padding-block: 4px; }
+    .watched > :global(footer) { --button-high: 44px; --size-button: min(.875rem, 2.2vw); grid-area: 2 / 2 / 3 / 3; gap: 4px; min-height: 0; padding-block: 2px; }
     .watched > :global(.controls) { grid-area: 3 / 2 / 4 / 3; align-self: end; }
     .line { display: none; }
     .ask { grid-area: 2 / 2 / 4 / 3; inset: 8px 8px auto; width: auto; }
