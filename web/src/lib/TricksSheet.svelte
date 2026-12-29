@@ -6,8 +6,8 @@
   import { ALL_TRICKS, BACK, cardName, NAMES, NEXT_DEAL, POINTS } from './words.de.js';
 
   // The eight tricks of the deal, a column for each player; a white ring is on the card that took the trick, and the one that led has the mark it had on
-  // the table. On a phone on its side they stand four beside four, and the names over both.
-  let { tricks, trumps, onback, onnext }: { tricks: Bill['all']; trumps: number[]; onback: () => void; onnext: () => void } = $props();
+  // the table. On a phone on its side they stand four beside four, and the names over both. Where no deal comes after this one there is no `onnext`.
+  let { tricks, trumps, onback, onnext }: { tricks: Bill['all']; trumps: number[]; onback: () => void; onnext?: () => void } = $props();
 </script>
 
 {#snippet names()}<td></td>{#each NAMES as name (name)}<th scope="col">{name}</th>{/each}<th class="points" scope="col">{POINTS}</th>{/snippet}
@@ -29,7 +29,7 @@
   </table>
   {#snippet buttons()}
     <Button words={BACK} onpress={onback} />
-    <Button words={NEXT_DEAL} main onpress={onnext} />
+    {#if onnext}<Button words={NEXT_DEAL} main onpress={onnext} />{/if}
   {/snippet}
 </Sheet>
 

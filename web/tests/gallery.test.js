@@ -161,8 +161,8 @@ const BEFORE = {
 };
 test('while no help is on, every picture is what it was before there was any', () => {
   const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
-  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, flagged, ask, flags, tip, fields, ...picture } }]) => {
-    assert.deepEqual([help, flagged, ask, flags, tip, fields], [false, false, null, {}, '', null], name);
+  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
+    assert.deepEqual([help, ask, flags, tip], [false, null, {}, ''], name);
     return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
   });
   assert.deepEqual(Object.fromEntries(now), BEFORE);
@@ -197,14 +197,14 @@ test('the deals of the review are such as the engine gives, at every decision', 
     assert.deepEqual([over, bill, kept.paid], [end.view(), end.bill(), end.bill()?.paid[0] ?? 0], name);
     const choices = moves.map((_, nth) => nth).filter(nth => { const deal = asIt(nth); return deal.turn() === 0 && deal.question().mask.reduce((sum, can) => sum + can) > 1; });
     assert.deepEqual(steps.map(({ at }) => at), choices, name);
-    for (const { at, kind, trick, move, view, open, facts, hands, points: had, after, hand, lies, advice, game, reason } of steps) {
+    for (const { at, kind, trick, move, view, open, facts, hands, points: had, after, hand, lies, like, advice, game, reason } of steps) {
       const deal = asIt(at), where = `${name}, move ${at}`, isCard = kind === 'card', before = bill?.all.slice(0, trick ?? 0) ?? [];
       assert.deepEqual([move, view, open], [moves[at], deal.view(), deal.choices().filter(open => isCard || open >= NO)], where);
       assert.deepEqual([kind, trick], isCard ? ['card', before.length] : [view.phase, null], where);
       assert.deepEqual(facts, Object.fromEntries((isCard ? open : []).map(card => [card, deal.facts(card)])), where);
       assert.deepEqual(hands, [0, 1, 2, 3].map(place => asIt(at, place).view().hand), where);
       assert.deepEqual([had, after], [[0, 1, 2, 3].map(place => before.reduce((sum, { best, points }) => sum + (best === place ? points : 0), 0)), isCard ? bill.all[trick] : null], where);
-      assert.deepEqual(reason, advice && reasonFor(view, deal.question(), { advice, game }), `${where}: the reason is that of a tip`);
+      assert.deepEqual(reason, advice && reasonFor(view, deal.question(), { advice, game }, like === 'same' ? null : move), `${where}: the reason is that of a tip, but for a rule that your own move keeps as well`);
       // Your own lead lies there as you are asked once more, and is still told of as one of your cards.
       assert.equal(lies, isCard ? null : view.trick?.cards[0] ?? null, where);
       assert.deepEqual(hand && hand.strength, isCard ? null : strengthOf([...view.hand, ...lies === null ? [] : [lies]], hand.game), where);
@@ -268,7 +268,7 @@ test('the review says of every state what it is, in the words of the table', () 
     // Whoever has said yes against it all the same names his game alone: there is no mark, and nothing is counted.
     'review-passed': wenz('o≠ *o 1.✓ 2.· 3.✓ 4.✓ 5.✓ 6.≠ 7.≠', 'Was spielst du?', one, 'Die KI hätte „Weiter“ gesagt und nennt darum kein Spiel.'),
     'review-name': lost('o✓ *o✓ 1.✓ 2.≠ 3.≠ 4.≠ 5.≠ 7.✓', 'Was spielst du?', `Dein Blatt für ein Schellen-Solo: ${solo}`, 'Wie die KI.'),
-    'review-lost': lost('o✓ o✓ 1.✓ 2.≠ *3.≠ 4.≠ 5.≠ 7.✓', 'Du 21, sie 17 Augen, Dein Stich: 13', 'Herz-Unter: die kleinste, die sicher reicht.', 'Die KI war klar für Herz-Unter. Warum: 10 Augen liegen schon da, und nach dir kommt keiner mehr.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet: 51 statt 77 Augen.'),
+    'review-lost': lost('o✓ o✓ 1.✓ 2.≠ *3.≠ 4.≠ 5.≠ 7.✓', 'Du 21, sie 17 Augen, Dein Stich: 13', 'Herz-Unter: die kleinste, die sicher reicht.', 'Die KI war klar für Herz-Unter.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet: 51 statt 77 Augen.'),
     'review-worse': lost('o✓ o✓ 1.✓ 2.≠ 3.≠ *4.≠ 5.≠ 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23', 'Eichel-Sau: höchste Eichel, neue Farbe.', 'Eichel-Unter: 2 höhere draußen, zieht Trumpf.', 'Die KI war klar für Eichel-Unter. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.',
       'Mit offenen Karten wären es 37 statt 51 Augen: verloren so oder so.'),
     'review-not-best': wenz('o≠ o 1.✓ 2.· *3.✓ 4.✓ 5.✓ 6.≠ 7.≠', 'Du 14, sie 14 Augen, Dein Stich: 8', 'Eichel-Unter: kein Gegner kann drüber, zieht Trumpf.', 'Wie die KI. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten brächte Eichel-Sau 71 statt 69 Augen: gewonnen so oder so.'),

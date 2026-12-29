@@ -25,14 +25,14 @@ const SILENCE = -1;
 // The hands by seat, from the one who speaks first, and your seat among them. You play as the engine's own player would, but for `says`, by what is
 // asked. That player also has the other three seats, and says no Kontra, so in two deals one of them has said it before the page is opened. In the last
 // three deals the small `network` has them, and says Kontra and Re by itself; and in two of these the large one gives you a tip at each of your turns, as
-// `help` has it. Whoever keeps count of the cards there, with `tally`, is told nothing either that hangs on the cards that he cannot see.
+// `help` has it.
 // With AGAIN=yes a `whole` deal is loaded again at every picture, or with tips at every one in which you are asked: before each the two networks have to start.
 const MY_RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
 const MY_SOLO = { seat: 1, hands: ['EA G8 GU S9 EU HU S7 SA', 'EO EK G10 HO E8 E9 GO GA', 'H9 HA SO S10 E7 H7 S8 SK', 'G7 H8 HK H10 E10 G9 GK SU'] };
 const DEALS = {
   mine: MY_RUFSPIEL,
   // Resi plays, and Sepp has the called Sau. You let the first question pass, and say Kontra once a card lies.
-  theirs: { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK SK', 'EA G7 G10 HK EU E10 H7 H10', 'S7 S9 SO S10 G8 G9 GK H9'], says: { kontra: view => (view.trick ? KONTRA : SILENCE) }, help: { tally: true }, whole: true },
+  theirs: { seat: 3, hands: ['GU GO H8 S8 E7 E8 GA HO', 'HU HA SU SA E9 EO EK SK', 'EA G7 G10 HK EU E10 H7 H10', 'S7 S9 SO S10 G8 G9 GK H9'], says: { kontra: view => (view.trick ? KONTRA : SILENCE) }, whole: true },
   // Sepp plays, and you have the called Sau.
   called: { seat: 0, hands: ['E8 G8 GA H10 G9 S7 S9 S10', 'E7 GK H7 H8 E9 EK GU H9', 'G7 HK SO SK EO EA HO SA', 'GO G10 HU SU EU E10 HA S8'] },
   // You and Toni both want to play, and you go up to a Solo.
@@ -44,7 +44,7 @@ const DEALS = {
   re: { ...MY_RUFSPIEL, moves: [YES, NO, NO, NO, NAME + 2, NO, NO, KONTRA], says: { re: () => KONTRA } },
   tout: { ...MY_SOLO, moves: [YES, YES, YES, YES, NO, NO, NO, NAME + 9, KONTRA], says: { re: () => NO, tout: (_, choices) => choices.find(move => move >= NAME) } },
   // You play with a Sau, and the network says Kontra.
-  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true, help: { tips: 'immer', shares: true, tally: true }, whole: true },
+  'their-kontra': { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'], network: true, help: { tips: 'immer', shares: true }, whole: true },
   // Sepp plays, the network says Kontra before the first card, and Re once it lies.
   'their-re': { seat: 0, hands: ['GO H10 S7 S10 E10 G10 GA H9', 'EK G7 H8 S9 E8 EA G8 GK', 'E7 EU HU SK G9 HK HA SO', 'E9 S8 SU SA EO GU H7 HO'], network: true },
   // You are bold with a Herz-Solo, and after the Kontra you are asked for a Tout.
@@ -109,8 +109,7 @@ const goOn = (page, hurries = true) => page.evaluate(hurries => window.goOn(hurr
  * with the words that it has behind it, or says that it was asked for; and where none comes it is faint with its first ones, and the line has said why. */
 const isAdvised = page => until(page, ([tip, more, passed]) => {
   const button = document.querySelector('.ask button'), words = button?.textContent.trim();
-  // What has become certain stands in the line for a moment, and is not told again as the page is loaded again.
-  return !document.querySelector('main[data-news]') && (!button || (button.hasAttribute('aria-disabled') ? words !== more : !words.startsWith(tip))) && document.querySelector('main > .line')?.textContent !== passed;
+  return (!button || (button.hasAttribute('aria-disabled') ? words !== more : !words.startsWith(tip))) && document.querySelector('main > .line')?.textContent !== passed;
 }, [TIP, MORE, PASSED], 20000);
 
 /** One window with one deal in it. */
@@ -124,7 +123,7 @@ async function sitDown(size, name, { moves = false } = {}) {
   const isThere = async () => {
     await page.waitForSelector(CARDS_THERE);
     if (!network) return;
-    await page.waitForSelector(`main[data-network="ready"]${help?.tips ? '[data-ki="ready"]' : ''}`, { timeout: 60000 }).catch(async error => {
+    await page.waitForSelector(`main[data-network="ready"]${help ? '[data-ki="ready"]' : ''}`, { timeout: 60000 }).catch(async error => {
       throw new Error(`the networks are "${await page.$eval('main', ({ dataset }) => [dataset.network, dataset.ki])}" after a minute, and the page has said ${JSON.stringify(wrong)}`, { cause: error });
     });
     await isAdvised(page);
@@ -185,7 +184,7 @@ async function points({ page, phone }) {
  * heard has had its time. */
 async function comesAgain(table, evening, how) {
   const { page, wrong, isThere } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
-  const words = await seen(), before = await points(table);
+  const words = await seen(), before = await points(table), said = wrong.length;
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
   // Safari's engine now and then gives way when a page is loaded a hundred times within minutes, as nobody does who plays: then once more, but not in silence.
@@ -193,6 +192,8 @@ async function comesAgain(table, evening, how) {
     if (!WEBKIT || table.stumbled) throw error;
     table.stumbled = true;
     console.log(`${file}: ${error.message}; loaded once more`);
+    // What the page has said of that is no fault of this deal.
+    wrong.push(...wrong.splice(said).filter(words => !words.startsWith('The network does not play: ')));
     await page.reload();
     await isThere();
   });

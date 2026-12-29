@@ -49,6 +49,7 @@ export class Reviewer {
   #parts; #Review;
   /** @type {Open | null} */
   #open = null;
+  #isResting = false;
 
   /** @param {Parts} parts @param {Engine} Review */
   constructor(parts, Review = Built) {
@@ -110,6 +111,18 @@ export class Reviewer {
     this.#goOn(open);
   }
 
+  /** Somebody plays on from here at the side table. The deal stays open at its step, but nothing is asked, counted or kept meanwhile, so that the table has the KI and its counting
+   * for itself; and then all that goes on.
+   * @param {boolean} isResting */
+  rest(isResting) {
+    this.#isResting = isResting;
+    const open = this.#open;
+    if (!open) return;
+    if (!isResting) return this.#goOn(open);
+    open.question?.abort();
+    open.count?.abort.abort();
+  }
+
   /** Nothing more is asked or counted, and what was found is kept. */
   close() {
     if (!this.#open) return;
@@ -160,6 +173,7 @@ export class Reviewer {
    * to another step or deal at once.
    * @param {Open} open */
   #goOn(open) {
+    if (this.#isResting) return;
     this.#begin(open);
     open.stands = this.#parts.status().state;
     const { kept, over, bill, on } = open, steps = this.#steps(open), counts = (/** @type {(nth: number) => boolean} */ isThere) => steps.some((step, nth) => step.counts && isThere(nth));
@@ -192,7 +206,8 @@ export class Reviewer {
       deal.free();
       if (open !== this.#open) return;
       open.question = null;
-      this.#hear(open, nth, said);
+      // One that was called off says nothing of the KI, and is asked again.
+      if (!question.signal.aborted) this.#hear(open, nth, said);
       this.#goOn(open);
     });
   }
@@ -212,6 +227,7 @@ export class Reviewer {
   /** Has the cards counted out, of the step on show and then of the others from the last to the first: the first trick takes by far the longest.
    * @param {Open} open */
   #count(open) {
+    if (this.#isResting) return;
     const { decisions, on } = open, isDue = (/** @type {Decision} */ { count }) => count === 'due';
     if (open.count) {
       // So whoever looks at another step does not wait for it. It is begun again later.
@@ -301,7 +317,7 @@ function decisionOf(review, step, nth, known) {
   deal.free();
   const said = unpackedSaid(known, open), counted = isCard ? unpackedCount(known, open) : null;
   return {
-    asked, step: { ...step, view, open, facts, hands: review.hands(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view }, asked, said), isMissed: false,
+    asked, step: { ...step, view, open, facts, hands: review.hands(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
     count: isCard && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, hasStood: false,
   };
 }
@@ -330,9 +346,10 @@ function saidOf(step, { advice, game, isWorse }) {
   return { ...NOTHING, like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
 
-/** Why the KI would have done so, as behind a tip: it follows from what it said, and is not kept.
- * @param {Pick<Decision['step'], 'view'>} step @param {import('./types.ts').Question} asked @param {Said} said @returns {Said} */
-const withReason = ({ view }, asked, said) => ({ ...said, reason: reasonFor(view, asked, said) });
+/** Why the KI would have done so, as behind a tip: it follows from what it said, and is not kept. Where it wanted something else than you did, a rule that your own
+ * move keeps as well is no reason for that.
+ * @param {Pick<Decision['step'], 'view' | 'move'>} step @param {import('./types.ts').Question} asked @param {Said} said @returns {Said} */
+const withReason = ({ view, move }, asked, said) => ({ ...said, reason: reasonFor(view, asked, said, said.like === 'same' ? null : move) });
 
 /** A "Weiter" or "Nein" that nobody gets wrong. @param {number} move @param {Said | null} said */
 const isTrivial = (move, said) => move === NO && said?.like === 'same' && partOf(said.advice?.shares ?? [], NO) >= CERTAIN;

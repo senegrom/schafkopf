@@ -1,21 +1,19 @@
 <script lang="ts">
   import type { NetworkStatus } from './types';
   import Button from './Button.svelte';
-  import Check from './Check.svelte';
   import Sheet from './Sheet.svelte';
   import Tips from './Tips.svelte';
-  import { DONE, EARLY, GUIDE, LEFT_OUT, LOAD_UPDATE, NEXT_DEAL, NOT_PLAYED_OUT, NOT_SAVED, PRICE, REAL_TABLE, TALLY, TALLY_OF, TIPS_THERE } from './words.de.js';
+  import { DONE, EARLY, GUIDE, LEFT_OUT, LOAD_UPDATE, NEXT_DEAL, NOT_PLAYED_OUT, NOT_SAVED, PRICE, REAL_TABLE, TIPS_THERE } from './words.de.js';
 
-  // What belongs to the real table beside the game itself: whether the page keeps count of the cards, as at the other table; whether there are tips, which holds for here alone; the bill, with what everybody has; what the marks mean; and the way to the next deal for
+  // What belongs to the real table beside the game itself: whether there are tips, which holds for here alone; the bill, with what everybody has; what the marks mean; and the way to the next deal for
   // whoever has lost this one. `isKept` says whether the browser keeps what is told, `canLeave` whether there is a deal to be left out, `canEnd` whether it can end before its last card, `waits` whether there is a new version, and `note` why
   // it could not be loaded.
-  let { isOn, isPaid, tally, ki, isKept, canLeave, canEnd, waits = false, note = '', ontally, ontips, onprice, onearly, onguide, onnext, onupdate, onclose }:
-    { isOn: boolean; isPaid: boolean; tally: boolean; ki: NetworkStatus; isKept: boolean; canLeave: boolean; canEnd: boolean; waits?: boolean; note?: string; ontally: (on: boolean) => void; ontips: (on: boolean) => void; onprice: () => void; onearly: () => void; onguide: () => void; onnext: () => void; onupdate: () => void; onclose: () => void } = $props();
+  let { isOn, isPaid, ki, isKept, canLeave, canEnd, waits = false, note = '', ontips, onprice, onearly, onguide, onnext, onupdate, onclose }:
+    { isOn: boolean; isPaid: boolean; ki: NetworkStatus; isKept: boolean; canLeave: boolean; canEnd: boolean; waits?: boolean; note?: string; ontips: (on: boolean) => void; onprice: () => void; onearly: () => void; onguide: () => void; onnext: () => void; onupdate: () => void; onclose: () => void } = $props();
 </script>
 
 <Sheet title={REAL_TABLE} {onclose}>
   <h2>{REAL_TABLE}</h2>
-  <Check words={TALLY} small={TALLY_OF} checked={tally} onchange={ontally} />
   <Tips choices={TIPS_THERE} chosen={isOn ? 'immer' : 'aus'} {isOn} {isPaid} {ki} onchoose={choice => ontips(choice !== 'aus')} />
   <div class="ways">
     <Button words={PRICE} opens arrow onpress={onprice} />

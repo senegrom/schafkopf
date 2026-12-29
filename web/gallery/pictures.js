@@ -33,16 +33,16 @@ const NAME = 34, NO = 32, YES = 33, KONTRA = 57;
 const games = (...numbers) => numbers.map(game => NAME + game);
 
 /** What is set until somebody chooses, once the offers of help are over. */
-const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, tally: false, offered: 3, offeredIn: null, realTips: null };
+const SET = { pace: 'normal', twice: true, cards: SETS[0].id, opponent: 'klein', tips: 'aus', shares: false, offered: 3, offeredIn: null, realTips: null };
 /** Every picture stands at one position, and a tip is for that. */
 const AT = 1;
 
 /** One picture from what is special about it. `hand` is yours sorted for a game that is being named; `words` are put over what `show` says, by the
  * parts of a picture, and `seats` over what it says of each place. */
-export function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
+function made({ stage = 'say', view = {}, choices = [], hand, held = {}, bill = null, totals = [-80, 120, -220, 180], window = null, stands = false, deal = 12, words = {}, seats = [], settings = {}, ...rest }) {
   const state = { stage, choices, bill, deal, totals, window, stands, anew: false, at: AT, view: { phase: 'say', repeats: false, dealer: 0, turn: null, ...MINE, hidden: 0, trumps: [], said: [], holder: null, promised: 0, yes: null,
     game: null, declarer: null, partner: null, stake: 1, trick: null, last: null, won: [0, 0, 0, 0], sie: null, ...view } };
-  const set = { ...SET, ...settings }, isOn = set.tips !== 'aus', all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, tally: null, news: null, does: null, guess: null, ...held }, picture = { ...show(state, all, set), ...words };
+  const set = { ...SET, ...settings }, isOn = set.tips !== 'aus', all = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, ...held }, picture = { ...show(state, all, set), ...words };
   picture.seats = picture.seats.map((seat, place) => ({ ...seat, ...seats[place] }));
   return { state, held: all, hand: hand ?? state.view, picture, settings: set, network: { state: 'ready', part: 1 }, ki: { state: isOn ? 'ready' : 'off', part: Number(isOn) }, costs: FILES.large.bytes, saved: true, note: '', ...rest };
 }

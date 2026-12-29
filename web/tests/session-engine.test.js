@@ -5,7 +5,7 @@ import { RULES } from '../src/lib/settings.js';
 import { cards } from './fixtures/cards.js';
 import { clockFor } from './fixtures/clock.js';
 import { Deal, Review } from './fixtures/engine.js';
-import { assertReloads, chance, doubles, playOut, record, sitDown } from './fixtures/evening.js';
+import { assertReloads, chance, doubles, record, sitDown } from './fixtures/evening.js';
 import { walk } from './fixtures/walk.js';
 
 const EVENINGS = Number(process.env.EVENINGS ?? 90);
@@ -30,33 +30,6 @@ test('a page loaded again in any picture shows that picture', async t => {
     const seen = await assertReloads(clock, { players: [null, plain, doubles, plain], random: chance(seed), Deal });
     assert.deepEqual(seen, ['bill -> full', 'play -> full', 'play -> named', 'say -> dealt']);
   }
-});
-
-test('whoever keeps count of the cards has the same evening, picture by picture and to the millisecond, and is told what the engine knows of each', async t => {
-  const plain = deal => deal.plain(.4), runs = [];
-  for (const counts of [false, true]) {
-    const clock = clockFor(t), told = [], players = [null, plain, doubles, plain];
-    let page = null;
-    page = await sitDown(clock, { players, random: chance(11), Deal, onChange(state, session) {
-      if (!counts) return;
-      // What the page reads with every picture, and as a card is lifted.
-      const tally = session.tally(), { cards, moves } = page?.saved ?? {}, card = state.choices.find(move => move < 32);
-      if (card !== undefined && tally) assert.ok(session.peek(seen => seen.facts(card, true)));
-      if (!cards) return;
-      const deal = Deal.restore(RULES, page.saved.seat, cards, moves);
-      assert.deepEqual(tally, deal.tally());
-      told.push(tally !== null);
-      deal.free();
-    } });
-    for (let deal = 0; deal < 4; deal += 1) { playOut(clock, page, 50); page.session.next(); }
-    runs.push(JSON.stringify([page.shown, page.records]));
-    if (counts) assert.ok(told.filter(Boolean).length > 100 && told.includes(false), `${told.length}`);
-    page.close();
-    assert.equal(page.session.tally(), null, 'nobody plays here any more');
-    assert.equal(clock.timers, 0);
-    t.mock.reset();
-  }
-  assert.equal(runs[1], runs[0]);
 });
 
 // Seat 3 plays with the Gras-Sau, which seat 1 has. Who doubles, with which word, whether the first card lies by then, and what the deal is multiplied by.

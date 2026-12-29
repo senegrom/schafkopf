@@ -23,12 +23,12 @@ function stored(storage) {
  * network, as they were, and nobody who has not chosen the large one is sent it.
  * @param {Storage | null} storage @returns {Settings} */
 export function readSettings(storage) {
-  const { pace, twice, cards, opponent, tips, shares, tally, offered, offeredIn, realTips } = stored(storage);
+  const { pace, twice, cards, opponent, tips, shares, offered, offeredIn, realTips } = stored(storage);
   return {
     pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id,
     opponent: opponent === 'gross' || opponent === 'einfach' ? opponent : 'klein',
     // All help is off until it is chosen.
-    tips: tips === 'wunsch' || tips === 'immer' ? tips : 'aus', shares: shares === true, tally: tally === true,
+    tips: tips === 'wunsch' || tips === 'immer' ? tips : 'aus', shares: shares === true,
     offered: Number.isSafeInteger(offered) ? Math.max(0, Number(offered)) : 0, offeredIn: Number.isSafeInteger(offeredIn) ? Number(offeredIn) : null,
     realTips: typeof realTips === 'boolean' ? realTips : null,
     rules: RULES,

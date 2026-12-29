@@ -4,8 +4,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 <https://senegrom.github.io/schafkopf/>.
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
-- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network, and all that
-  he can conclude; cards counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays in
+- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; cards
+  counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays in
   the app where one likes it easier, and wherever the network does not come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
@@ -131,7 +131,8 @@ What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): w
 is. Beside that stands how much the network is for each move, and where a card was counted out.
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
-network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
+network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Whoever looks back at another card than that of the KI
+reads none that his own keeps as well, as that would not tell the two apart. Nobody has taught it such rules: it has learned
 from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals of the network after 5.5 million:
 
 - in words: it passes after somebody who plays, unless its hand is one for a Wenz or a Solo, 100 %, says no Kontra without a sure trick in trumps 100 %, plays with
@@ -141,41 +142,6 @@ from playing against itself alone, and has found most of them by itself, so that
   other side 92 %, goes over no sure trick of its own side except to add Augen 88 %, and smears on it 88 %;
 - but it passes with a weak hand, of three trumps or fewer or of four and hardly a high one, only 75 %, seeks the called Sau 42 %, and has run away with her in 2 of
   9 cases.
-
-## Keeping count
-
-"Mitzählen", under "Hilfe", does what a good player does in his head: in the lower corners of the table stand the trumps that the others still have, each at its place, the Augen of both
-sides and what they lack, how many cards of each plain suit are out, with Sau, Zehn and König, and who can have the called Sau; at a name what somebody has none of any more; and in the line
-what a lifted card does, and for a moment what has just become certain. "Noch draußen", one press on a field or D, has every card that is out, with who has it where that is
-certain, and who can have what. It is off until it is chosen, and nobody plays a millisecond later for it. At the real table it is the same sheet, and on one's own turn the same fields where no tip is.
-
-All of that is certain, and nothing in it is how one usually plays. It follows from the rules, from one's own cards and from what everybody has said and played, down to who must have
-had a card of his suit to name his game, or four of it to run away. The engine finds it by asking for deals in which all of that can have been (`engine/schafkopf-core/src/tally.rs`): what is so in
-every one of them is certain, and there is no other way to be. The tests go through every deal that fits, from the sixth trick on one by one and before that by sorts of cards: what is told is so in all of them, and whatever they
-all have in common is told. In the page every word of it is held to all four hands as they lie, and to others that would fit (`web/tests/counting.test.js`).
-
-"Die KI schätzt" stands apart from that: who the large network thinks has which card. It says so with every answer, for its own use as it counts cards out. It is asked by what one knows oneself, on
-one's own turn alone, where it is on the device, and what it says is fitted to what is certain (`web/src/lib/reading.js`). Whether it can be believed was measured first, in 1,800 whole deals
-(`web/scripts/measure-reading.mjs`). Of all cards that it gives somebody with so much in a hundred, so many are with him:
-
-| it says | against `stark` | against `mittel` | against `einfach` |
-|---|---|---|---|
-| 45 to 60 %, on average 51 | 51 | 48 | 45 |
-| 60 to 80 %, on average 68 | 69 | 62 | 55 |
-| 80 to 95 %, on average 87 | 87 | 77 | 73 |
-
-It has learned from players like itself, and knows those well. How the cards of the others lie it takes for clearer than it is. So what it says of them is held back by as much as half of these
-deals have shown, and in the other half, from which these numbers are, it keeps what it says then:
-
-| it says | against `stark` | against `mittel` | against `einfach` |
-|---|---|---|---|
-| 45 to 60 %, on average 51 | 51 | 51 | 50 |
-| 60 to 80 %, on average 68 | 69 | 68 | 67 |
-| 80 to 95 %, on average 87 | 87 | 84 | 87 |
-
-These are right to 0.4, 0.7 and 0.8 against the strong ones, and to twice that against the others. Is it better than what is certain alone, by which a card is as likely with each who can have it? In nats
-a card, less being better, that is 1.03 by what is certain and 0.90 by the network against the strong ones, 1.03 and 0.94 against `mittel`, 1.04 and 0.99 against `einfach`, and in every trick it is ahead. With
-real cards nobody has measured it: there it is held back the most, and the sheet says that it is a rough guess.
 
 ## Looking back
 
@@ -196,6 +162,20 @@ own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which h
 
 All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and in the page only `web/src/lib/review.js` and that worker
 may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
+
+## The side table
+
+A second table beside one's own, which stands still behind it. From any step of the look back "Ab hier nochmal" deals the same cards again, with all that was said and
+played before that step, and one plays on oneself, against the opponents that are set. The bill says that it was an exercise, and what the deal came to when it counted.
+From there it goes once more from the same step, or back to it.
+
+"Zuschauen", under "Hilfe", gives one's own seat to the KI. It stops before each move there and shows it with its shares, as a tip does, or goes on by itself. The move is that
+of a tip, by the same function that moves the strong opponents, so it is what one of those would do in that seat, and with it the large network has to be there.
+Where that has no answer the table waits, and nobody else's move passes for one of its own.
+
+Nothing of it is kept, counted into the evening or put among the deals that can be looked back at: the session of the side table (`web/src/lib/aside.js`) is given a store that
+only has the deal to begin with. The tests hold whole deals of every kind to the strong opponent, move for move; play deals on from each of their steps with the moves of then,
+which have to end as they did; and in the built page (`web/scripts/side-check.mjs`) compare all that the browser keeps before and after.
 
 ## An evening with real cards
 

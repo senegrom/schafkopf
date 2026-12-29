@@ -170,11 +170,11 @@ export async function chosen(seen, { advise }, how) {
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. And once the tip stands it is
  * looked up whether a rule of thumb explains it.
- * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise' | 'counts'>} parts @param {import('./types.ts').How} how
+ * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, parts, how) {
   const { advice, game, second } = await chosen(seen, parts, how), { move } = advice, reason = reasonFor(view, seen.question(), { advice, game });
-  if (move < NO) return { advice, facts: seen.facts(move, parts.counts?.() ?? false), second, reason };
+  if (move < NO) return { advice, facts: seen.facts(move), second, reason };
   // With a "Weiter" no game is meant, and your hand is told as it lies there: as in a Rufspiel.
   const named = view.game ? numberOf(view.game) : move === NO ? RUFSPIEL : (game ?? advice).move - NAME;
   return { advice, game, second, hand: seen.strength(named), reason };

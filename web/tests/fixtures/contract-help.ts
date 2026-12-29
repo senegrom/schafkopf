@@ -3,7 +3,6 @@ import { adviceFrom } from '../../src/lib/advise.js';
 import { Adviser as Asks } from '../../src/lib/adviser.js';
 import { Networks } from '../../src/lib/networks.js';
 import { helped, opponents, strong } from '../../src/lib/players.js';
-import { Guesser } from '../../src/lib/guess.js';
 import { reasonFor } from '../../src/lib/reasons.js';
 import { Reckoner } from '../../src/lib/reckoner.js';
 import { moreOf, show } from '../../src/lib/screen.js';
@@ -27,11 +26,6 @@ reckoner.stop();
 adviser.look(now, session);
 adviser.want();
 adviser.drop();
-/** Who the KI thinks has which card is asked by nothing but what you know, and fitted to what you can keep count of. */
-const guesser = new Guesser({ network: networks.large, status: () => networks.review, onChange: guess => { held = { ...held, guess }; } }), tally = session.tally();
-if (tally) guesser.want({ at: now.at, asked: session.peek(seen => seen.question()), tally, players: settings.opponent });
-guesser.look();
-guesser.drop();
 picture = show(now, held, settings);
 more = moreOf(now, held.tip);
 /** A deal is all that help is given. */
