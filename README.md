@@ -4,8 +4,8 @@ Bavarian Schafkopf for one person against three computer players, in the browser
 <https://senegrom.github.io/schafkopf/>.
 
 - [RULES.md](RULES.md): the rules, each with its source, and where the sources differ. Rufspiel, Wenz, Solo, Tout and Sie; Kontra and Re.
-- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network; cards
-  counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays in
+- `engine/schafkopf-core`: the rules in Rust, one deal from the cards to the payment; what a player knows of it as input for a network, and all that
+  he can conclude; cards counted out, and a deal that is over from any of its cards on; and two players by rules of thumb, a plain one and a careful one, who plays in
   the app where one likes it easier, and wherever the network does not come. `engine/schafkopf-ffi` serves many deals at once to
   Python, `engine/schafkopf-wasm` one deal to the page.
 - `neural`: a network that learns the game by playing against itself. Its layers are those of
@@ -126,6 +126,41 @@ from playing against itself alone, and has found most of them by itself, so that
   other side 92 %, goes over no sure trick of its own side except to add Augen 88 %, and smears on it 88 %;
 - but it passes with a weak hand, of three trumps or fewer or of four and hardly a high one, only 75 %, seeks the called Sau 42 %, and has run away with her in 2 of
   9 cases.
+
+## Keeping count
+
+"Mitzählen", under "Hilfe", does what a good player does in his head: in the lower corners of the table stand the trumps that the others still have, each at its place, the Augen of both
+sides and what they lack, how many cards of each plain suit are out, with Sau, Zehn and König, and who can have the called Sau; at a name what somebody has none of any more; and in the line
+what a lifted card does, and for a moment what has just become certain. "Noch draußen", one press on a field or D, has every card that is out, with who has it where that is
+certain, and who can have what. It is off until it is chosen, and nobody plays a millisecond later for it. At the real table it is the same sheet, and on one's own turn the same fields where no tip is.
+
+All of that is certain, and nothing in it is how one usually plays. It follows from the rules, from one's own cards and from what everybody has said and played, down to who must have
+had a card of his suit to name his game, or four of it to run away. The engine finds it by asking for deals in which all of that can have been (`engine/schafkopf-core/src/tally.rs`): what is so in
+every one of them is certain, and there is no other way to be. The tests go through every deal that fits, from the sixth trick on one by one and before that by sorts of cards: what is told is so in all of them, and whatever they
+all have in common is told. In the page every word of it is held to all four hands as they lie, and to others that would fit (`web/tests/counting.test.js`).
+
+"Die KI schätzt" stands apart from that: who the large network thinks has which card. It says so with every answer, for its own use as it counts cards out. It is asked by what one knows oneself, on
+one's own turn alone, where it is on the device, and what it says is fitted to what is certain (`web/src/lib/reading.js`). Whether it can be believed was measured first, in 1,800 whole deals
+(`web/scripts/measure-reading.mjs`). Of all cards that it gives somebody with so much in a hundred, so many are with him:
+
+| it says | against `stark` | against `mittel` | against `einfach` |
+|---|---|---|---|
+| 45 to 60 %, on average 51 | 51 | 48 | 45 |
+| 60 to 80 %, on average 68 | 69 | 62 | 55 |
+| 80 to 95 %, on average 87 | 87 | 77 | 73 |
+
+It has learned from players like itself, and knows those well. How the cards of the others lie it takes for clearer than it is. So what it says of them is held back by as much as half of these
+deals have shown, and in the other half, from which these numbers are, it keeps what it says then:
+
+| it says | against `stark` | against `mittel` | against `einfach` |
+|---|---|---|---|
+| 45 to 60 %, on average 51 | 51 | 51 | 50 |
+| 60 to 80 %, on average 68 | 69 | 68 | 67 |
+| 80 to 95 %, on average 87 | 87 | 84 | 87 |
+
+These are right to 0.4, 0.7 and 0.8 against the strong ones, and to twice that against the others. Is it better than what is certain alone, by which a card is as likely with each who can have it? In nats
+a card, less being better, that is 1.03 by what is certain and 0.90 by the network against the strong ones, 1.03 and 0.94 against `mittel`, 1.04 and 0.99 against `einfach`, and in every trick it is ahead. With
+real cards nobody has measured it: there it is held back the most, and the sheet says that it is a rough guess.
 
 ## Looking back
 
