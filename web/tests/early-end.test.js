@@ -156,6 +156,9 @@ test('"Zurück" takes its bill off again, also one that was put right by hand, a
   assert.notDeepEqual(page.evening.state.totals, paid);
   page.table.back();
   assert.deepEqual([page.evening.state.totals, bills()], [NOUGHT, 0]);
+  page.table.early(true);
+  assert.deepEqual(page.evening.state.told, { ...truth, kontra: !truth.kontra, re: false }, 'and the sheet has it as it was put right');
+  page.table.early(false);
   // Taken back there, it lies on the sheet, and is written at the table: then it does not lie there any more.
   write();
   page.evening.back();

@@ -143,8 +143,8 @@ decisions the page says what the large network would do in his place, by the fun
 Nobody at such a table waits for a phone, so the page asks for one thing at a time, offers only what that player can still have by all that was played, and asks nothing
 that has a single answer, nor what is nearly always the same: that all others pass, and that nobody says Kontra. A deal takes 39 taps on average, 8 of them for one's own
 hand. Each can be taken back, and a card, a word, the game or the player that was entered wrongly is put right where it lies, while all that came after it stays, if
-it can still have been. At the end the bill goes into the totals of "Abrechnung". Everything is kept in the browser after each tap, and all but the tips works without
-the network.
+it can still have been. At the end the bill goes into the totals of "Abrechnung". Where nobody plays the rest out, "Schon aus" opens that sheet with all that is certain
+by the cards that were seen, and asks only for what is missing. Everything is kept in the browser after each tap, and all but the tips works without the network.
 
 What can have been is the engine's to say (`engine/schafkopf-core/src/real.rs`), and what is asked and kept is in `web/src/lib/real-table.js`. The tests tell 160
 recorded deals to it, from each of the four seats: every question has an answer, the bill is the one that the engine paid, and at 1,300 decisions, some of them with the

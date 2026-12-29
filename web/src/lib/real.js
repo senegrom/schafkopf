@@ -120,7 +120,11 @@ export class RealEvening {
     this.#lookAgain();
     const paid = told && this.#parts.price(told).price?.paid, bill = this.#all.bills.findLast(other => (deal ? other.deal === deal : isSame(other, { told, paid })));
     if (!bill) return false;
-    this.#changes.push(kept => without(kept, bill));
+    // What was put right by hand after such a deal was written is what its sheet says from then on.
+    this.#changes.push(kept => {
+      const left = without(kept, bill), { early } = left;
+      return deal && early?.known?.deal === deal ? { ...left, early: { ...early, told: bill.told } } : left;
+    });
     this.#lookAgain();
     return true;
   }
