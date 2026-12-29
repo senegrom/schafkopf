@@ -19,7 +19,7 @@ import { Real } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
-import { deals, isSame, sitDownAt } from '../tests/fixtures/real-game.js';
+import { deals, isSame, sitDownAt, tellAll } from '../tests/fixtures/real-game.js';
 import { reckonerInNode } from '../tests/fixtures/reckoner-in-node.js';
 import { browser as storageOf } from '../tests/fixtures/storage.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, until, WEBKIT } from './browser-harness.mjs';
@@ -360,13 +360,15 @@ try {
 
   for (const [name, device] of [['320x568', SMALL], ['390x664', PHONE], ['568x268', SIDE]]) {
     await check(`a deal that ends early at ${name} goes to the bill with what is known, is there after a reload, is written once, and comes back with "Zurück"`, async () => {
-      const page = await open({ device }), deal = first(0, deal => isLong(deal) && gameOf(deal) < NAME + 3 && hasKontra(deal) === 1), { table, evening } = page.table;
-      const early = () => footButton(pictureOf(page), 'early'), textOf = selector => page.$eval(selector, one => one.textContent.trim());
+      // The first tricks were told before the page was opened: that they can be told by finger the evenings above have shown.
+      const here = sitDownAt(storageOf().window()), { table, evening } = here;
       table.open(true);
-      await tellHand(page, deal);
-      assert.equal(await page.$$eval('footer button', (all, words) => all.filter(one => one.textContent.includes(words)).length, EARLY), 0, 'before the first card there is nothing to be ended');
       let left = 16;
-      await tellRest(page, deal, () => (left-- ? null : 'stop'));
+      await tellAll(here, first(0, deal => isLong(deal) && gameOf(deal) < NAME + 3 && hasKontra(deal) === 1), () => { if (!left--) throw new Error('enough'); }).catch(error => { if (error.message !== 'enough') throw error; });
+      const page = Object.assign(await open({ device, record: here.storage.getItem(TABLE_KEY) }), { table: here });
+      await follows(page, 'the deal that was kept');
+      assert.equal(await page.$$eval('footer button', (all, words) => all.filter(one => one.textContent.trim() === words).length, EARLY), 1);
+      const textOf = selector => page.$eval(selector, one => one.textContent.trim());
       /** The sheet is there, with what the evening here has. */
       const isThere = async where => {
         await page.waitForSelector(`dialog[open][aria-label="${PRICE}"] .price`);
@@ -377,15 +379,14 @@ try {
         assert.deepEqual(await page.$$eval('dialog[open] .anew span', all => all.map(one => one.textContent)), augenSoFar(evening.state), where);
         await settle();
       };
-      const begin = async where => { await tap(page, early()); table.early(true); await isThere(where); };
+      const begin = async where => { await tap(page, footButton(pictureOf(page), 'early')); table.early(true); await isThere(where); };
+      /** "Zurück" lies over the way to the sheet, and a tap that comes close upon it there would be the second half of a double one. */
+      const leave = async (words, where) => { await press(page, words); table.early(false); await until(page, () => !document.querySelector('dialog[open]')); await follows(page, where); await settle(); };
       await begin('as it is opened');
       assert.ok(evening.state.told.kontra && evening.state.priced.lacks, JSON.stringify(evening.state.told));
       await page.screenshot({ path: `${pictures}${name}-early.png` });
       // "Zurück" and the cross both lead back to the deal as long as nothing is told there.
-      await press(page, BACK);
-      table.early(false);
-      await until(page, () => !document.querySelector('dialog[open]'));
-      await follows(page, 'back from the sheet');
+      await leave(BACK, 'back from the sheet');
       await begin('once more');
       const { told } = evening.state;
       if (told.partner === null) {
@@ -399,10 +400,7 @@ try {
       await page.reload();
       page.zone = null;
       await isThere('after a reload');
-      await press(page, CLOSE);
-      table.early(false);
-      await until(page, () => !document.querySelector('dialog[open]'));
-      await follows(page, 'closed again');
+      await leave(CLOSE, 'closed again');
       await begin('and what was told is there');
       const { paid } = evening.state.priced.price;
       await press(page, WRITE);
