@@ -1,17 +1,15 @@
 /** Holds what the large network says of the other hands to how the cards did lie, in whole deals: of the cards that it gives somebody with 45 to 60 in 100, how many are
- * with him? And is it better than what is certain alone, by which every card is as likely with each who can have it? One card in some decisions of whoever asks, who has the
- * large network himself, as the strong opponents do; against him play three of the `players`: gross, who all ask, klein or einfach.
+ * with him? And is it better than what is certain alone, by which every card is as likely with each who can have it? Somebody asks at each of his cards, and plays them as the
+ * strong opponents do. Against him play three of the `players` that the settings have: gross, who all ask too, klein or einfach.
  *   node scripts/measure-reading.mjs <players> <deals> [first deal] [file for the answers]
  *   node scripts/measure-reading.mjs read <file> ...      the tables of all these answers together
- * Each line of such a file is a card that is not certain: the deal, the trick, the card, who has it, by place from 1, who can, and for each of the three how likely the
- * network finds it, before anything is fitted and as logarithms, and how likely it is by what is certain alone; then the same decision's number, so that hands can be fitted anew. */
+ * Each line of such a file is one decision: the cards that are out, who has each, by place from 1, who can have it, how many each has left, and what the network says of them. */
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { fitted } from '../src/lib/reading.js';
+import { fitted, likely } from '../src/lib/reading.js';
 
 const CARDS = 32, PASS = 32;
 const [players, ...rest] = process.argv.slice(2);
 
-/** One line for each decision: `out` are the cards that somebody else has, `where` who has them, by place, and `hands` what the network says of these alone. */
 async function gather(kind, deals, first, file) {
   const [{ Deal }, { networkInNode }, { helped }, { ranked }, { RULES }, { chance }] = await Promise.all([import('../tests/fixtures/engine.js'), import('../tests/fixtures/network-in-node.js'),
     import('../src/lib/players.js'), import('../src/lib/advise.js'), import('../src/lib/settings.js'), import('../tests/fixtures/evening.js')]);
@@ -40,11 +38,11 @@ async function gather(kind, deals, first, file) {
   report.push(...lines);
 }
 
-/** What is said of the cards of one decision: for each that is not certain where it is, who has it, and three numbers that make a whole. `sharpness` 0 is what is certain alone. */
-function told({ out, where, left, may, hands }, sharpness) {
+/** What is said of the cards of one decision: for each that is not certain where it is, who has it, and three numbers that make a whole. `how` is given to the fitting. */
+function told({ out, where, left, may, hands }, how) {
   const all = new Float64Array(3 * CARDS);
-  hands.forEach((row, at) => row.forEach((number, nth) => { all[at * CARDS + out[nth]] = sharpness * number; }));
-  const rows = fitted(all, { left, may: [[], ...[1, 2, 3].map(place => out.filter((_, nth) => may[nth].includes(place)))] });
+  hands.forEach((row, at) => row.forEach((number, nth) => { all[at * CARDS + out[nth]] = number; }));
+  const rows = how(all, { left, may: [[], ...[1, 2, 3].map(place => out.filter((_, nth) => may[nth].includes(place)))] });
   return out.flatMap((card, nth) => (may[nth].length > 1 ? [{ card, has: where[nth], parts: rows.map(row => row[card]) }] : []));
 }
 
@@ -68,16 +66,19 @@ const report = [];
 if (players === 'read') for (const file of rest) report.push(...readFileSync(file, 'utf8').trim().split('\n'));
 else await gather(players, Number(rest[0]), Number(rest[1] ?? 0), rest[2]);
 
-const decisions = report.map(line => JSON.parse(line)), kinds = [...new Set(decisions.map(({ kind }) => kind))];
-for (const kind of [...kinds, ...(kinds.length > 1 ? ['all'] : [])]) {
-  const those = decisions.filter(decision => kind === 'all' || decision.kind === kind), deals = [...Map.groupBy(those, ({ kind, deal }) => `${kind} ${deal}`).values()];
-  const at = (sharpness, some = deals) => some.map(deal => deal.flatMap(decision => told(decision, sharpness)));
-  console.log(`\n${kind}: ${deals.length} deals, ${those.length} decisions, ${at(0).flat().length} cards that are not certain`);
-  const LOOKS = [0, .5, .6, .7, .8, .9, 1, 1.1, 1.2];
-  console.log(`nats a card by how sharp it is taken, 0 for what is certain alone: ${LOOKS.map(sharp => `${sharp}: ${lossOf(at(sharp).flat()).toFixed(4)}`).join(', ')}`);
+// By how much it is held back was found with the deals of an even number (HOLDS in reading.js), so those of the others say whether that is right.
+const decisions = report.map(line => JSON.parse(line)).filter(({ deal }) => players !== 'read' || deal % 2);
+for (const kind of new Set(decisions.map(({ kind }) => kind))) {
+  const deals = [...Map.groupBy(decisions.filter(decision => decision.kind === kind), ({ deal }) => deal).values()], at = (how, some = deals) => some.map(deal => deal.flatMap(decision => told(decision, how)));
+  const certain = (hands, tally) => fitted(hands, tally, 0), shown = (hands, tally) => likely(hands, tally, kind);
+  console.log(`\n${kind}: ${deals.length} deals, ${deals.flat().length} decisions, ${at(certain).flat().length} cards that are not certain`);
+  console.log(`nats a card: ${[['what is certain alone', certain], ['the network as it is', fitted], ['as it is shown', shown]].map(([name, how]) => `${name} ${lossOf(at(how).flat()).toFixed(4)}`).join(', ')}`);
   for (let trick = 0; trick < 8; trick += 1) {
-    const some = deals.map(deal => deal.filter(decision => decision.trick === trick)).filter(deal => deal.length), all = at(1, some).flat();
-    if (all.length) console.log(`trick ${trick + 1}: ${all.length} cards, ${lossOf(at(0, some).flat()).toFixed(4)} by what is certain, ${lossOf(all).toFixed(4)} by the network`);
+    const some = deals.map(deal => deal.filter(decision => decision.trick === trick)).filter(deal => deal.length);
+    if (at(certain, some).flat().length) console.log(`trick ${trick + 1}: ${lossOf(at(certain, some).flat()).toFixed(4)} by what is certain, ${lossOf(at(shown, some).flat()).toFixed(4)} as it is shown`);
   }
-  for (const sharp of [1, .8]) { console.log(`as sharp as ${sharp}:`); table(at(sharp)); }
+  console.log('the network as it is:');
+  table(at(fitted));
+  console.log('as it is shown:');
+  table(at(shown));
 }
