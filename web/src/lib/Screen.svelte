@@ -10,6 +10,7 @@
   import HelpSheet from './HelpSheet.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import Naming from './Naming.svelte';
+  import OutSheet from './OutSheet.svelte';
   import PriceSheet from './PriceSheet.svelte';
   import ReviewSheet from './ReviewSheet.svelte';
   import SaidSheet from './SaidSheet.svelte';
@@ -20,6 +21,7 @@
   import { heard } from './heard.js';
   import { Shapes } from './faces.js';
   import { ready, showSet } from './card-pictures.js';
+  import { guessesOf, outOf } from './counting.js';
   import { pastOf } from './past.js';
   import { cameTooSoon, isForTheTable } from './press.js';
   import { moreOf, moveOf } from './screen.js';
@@ -28,12 +30,12 @@
   // The whole of what is seen, from data alone: five rows that fill the window and stay where they are, and the sheet that lies over them.
   // `hand` is yours as it lies now, sorted for the game you are about to name; `note` is what the settings have to say, `network` how it stands with the
   // opponents that are chosen, and `ki` with whoever gives the tips and looks back at a deal with you, which `costs` so many bytes whoever has not got it yet; `on` holds
-  // what every press leads to, with the engine's numbers for cards and games.
-  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, ki = { state: 'off', part: 0 }, costs = 0, saved = true, note = '', on }: {
-    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; costs?: number; saved?: boolean; note?: string;
+  // what every press leads to, with the engine's numbers for cards and games. `canGuess` says that the KI is here to guess who has which card, and `part` how much of it has come.
+  let { state: now, held, picture, hand, settings, network = { state: 'off', part: 0 }, ki = { state: 'off', part: 0 }, costs = 0, canGuess = false, part = 0, saved = true, note = '', on }: {
+    state: State; held: Held; picture: Picture; hand: { hand: number[]; gap: number; trumps: number[] }; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; costs?: number; canGuess?: boolean; part?: number; saved?: boolean; note?: string;
     on: { press(id: string): void; sheet(open: Held['sheet']): void; hurry(): void; lift(card: number | null): void; play(card: number): void; closed(move: number | null): void;
       pick(game: number): void; tout(on: boolean): void; pace(pace: Settings['pace']): void; twice(on: boolean): void; cards(id: string): void; opponent(id: Settings['opponent']): void;
-      tips(when: Settings['tips']): void; shares(on: boolean): void; there(): void; restart(): void; update(): void; next(): void;
+      tips(when: Settings['tips']): void; shares(on: boolean): void; tally(on: boolean): void; guess(on: boolean): void; there(): void; restart(): void; update(): void; next(): void;
       part(line: number | null): void; look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; bring(): void; leave(): void; explain(on: boolean): void;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> | null };
   } = $props();
@@ -51,6 +53,9 @@
   // The place of your card stays empty until the trick is gone, and where you lead the next one until then, so that no card moves as you press it.
   let leads = $derived(view.turn === 0 && !view.trick);
   let played = $derived((now.stage === 'full' || leads ? view.last : view.trick)?.cards[0] ?? null);
+  // So many letters of the full size the line has room for on every phone. Only what one is told while one counts can be longer.
+  const ROOM = 30;
+  let long = $derived(Boolean(held.tally) && picture.line.length > ROOM);
   // Another number with every deal, every card of yours and every turn.
   let turn = $derived(now.deal * 100 + view.hand.length * 2 + (mine.length ? 1 : 0));
   // Kontra is asked for twice, before the lead and with the first card.
@@ -60,6 +65,8 @@
   let flagsOfGames = $derived(Object.fromEntries(Object.entries(picture.flags).filter(([move]) => Number(move) >= NAME_A_GAME).map(([move, flag]) => [Number(move) - NAME_A_GAME, flag])));
   const flagOn = (button: Choice | null): Flag | null => (button && button.id !== 'name' ? picture.flags[moveOf(button.id, now, held) ?? -1] ?? null : null);
   let more = $derived(held.sheet === 'more' ? moreOf(now, held.tip) : null);
+  let out = $derived(held.sheet === 'out' && held.tally ? outOf(held.tally, view) : null);
+  let guesses = $derived(out && held.tally && held.guess?.parts ? guessesOf(held.guess.parts, held.tally, view).slice(0, Math.max(3, out.who.length)) : []);
   let past = $derived(held.sheet === 'review' && held.review ? pastOf(held.review, held.asked, ki) : null);
 
   // The button in the corner comes where the bare table was, with the last word of the others: just where somebody may be tapping to get on. And it changes its
@@ -69,6 +76,12 @@
   $effect.pre(() => { void shown; since = performance.now(); });
   const hurry = () => { tapped = performance.now(); on.hurry(); };
   const ask = (event: MouseEvent) => { if (corner && !cameTooSoon(event, since) && !isForTheTable(event, since, tapped)) on.press(corner.id); };
+
+  // The fields lie on the table, where somebody may be tapping to get on: one that comes close upon a tap there still belongs to that.
+  let came = 0;
+  const areThere = $derived(picture.fields !== null);
+  $effect.pre(() => { void areThere; came = performance.now(); });
+  const openOut = (event: MouseEvent) => { if (event.detail === 0 || event.timeStamp - tapped > 400 && !isForTheTable(event, came, tapped)) on.sheet('out'); };
 
   // Going to the last trick and back changes the cards on the table without anybody playing them.
   let still = $state.raw(false), looked = false;
@@ -94,13 +107,13 @@
 {#snippet naming()}<Naming open={games ?? []} picked={held.picked} tout={held.tout} flags={flagsOfGames} onpick={on.pick} ontout={on.tout} onclosed={game => on.closed(game === null ? null : NAME_A_GAME + game)} />{/snippet}
 
 <Shapes />
-<main class="screen" class:help={picture.help} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} bind:this={screen}>
-  <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
-  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} onhurry={hurry} />
-  <p class="line">{picture.line}</p>
+<main class="screen" class:help={picture.flagged} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} data-news={held.news ? '' : undefined} bind:this={screen}>
+  <Bar text={picture.bar} stake={picture.stake} line={picture.line} {long} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={() => on.sheet('settings')} />
+  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} fields={picture.fields} onhurry={hurry} onout={openOut} />
+  <p class="line" class:long>{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
   <Foot left={picture.left} right={picture.right} ask={corner ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
-    you={picture.seats[0]} onpress={on.press} />
+    fields={picture.fields} you={picture.seats[0]} onpress={on.press} onout={openOut} />
   {#if corner}<div class="ask" class:above={picture.seats[0].words !== ''}><Button words={corner.words} faint={corner.faint} opens={corner.id !== 'tip'} onpress={ask} /></div>{/if}
 </main>
 <p class="visually-hidden" role="status">{told}</p>
@@ -111,8 +124,9 @@
 {#if held.sheet === 'bill' && now.bill && view.game}<BillSheet bill={now.bill} game={view.game} trumps={view.trumps} totals={now.totals} open={held.part} decided={held.decided} onopen={on.part} ontricks={() => on.sheet('tricks')} onreview={() => on.sheet('review')} onnext={on.next} />{/if}
 {#if held.sheet === 'tricks' && now.bill}<TricksSheet tricks={now.bill.all} trumps={view.trumps} onback={() => on.sheet('bill')} onnext={on.next} />{/if}
 {#if held.sheet === 'settings'}<SettingsSheet {settings} {network} {costs} {saved} {note} help={picture.help} waits={held.waits} onpace={on.pace} onhelp={() => on.sheet('help')} oncards={on.cards} onopponent={on.opponent} onrestart={on.restart} onupdate={on.update} onclose={() => on.sheet(null)} />{/if}
-{#if held.sheet === 'help'}<HelpSheet {settings} {ki} {costs} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onreal={on.there} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'help'}<HelpSheet {settings} {ki} {costs} ontally={on.tally} ontips={on.tips} onshares={on.shares} ontwice={on.twice} onreal={on.there} onprice={() => on.sheet('price')} onguide={() => on.sheet('guide')} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
+{#if out}<OutSheet {out} guess={held.guess} cards={guesses} {part} {canGuess} onguess={on.guess} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price' && held.real && on.real}<PriceSheet real={held.real} on={on.real} onclose={() => on.sheet(null)} />{/if}
 <!-- Back to where it was opened from: a deal that was thrown in has no bill. -->
@@ -123,7 +137,9 @@
   /* The table takes what the other rows leave, and is lit a little in the middle. */
   .screen { position: fixed; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 95% 75% at 50% 40%, var(--felt-light), var(--felt) 65%, var(--felt-dark));
     touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* What one is told while one counts may be longer than all else, up to "Schellen-Sieben: kann gestochen werden", and is written a little smaller then, so that it stands there in one row. */
   .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: var(--size-line); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+  .long { font-size: min(var(--size-line), 4.6vw); }
   /* As long as there are tips the hand has room for their flags above it, so that nothing moves as one comes. */
   .help { --flags: var(--flag); }
   /* Where the foot asks something, the button for a tip is above it in the lower right corner of the table: under the card there, which ends so far below the

@@ -150,6 +150,12 @@ export class TableSession {
     return read(this.#deal);
   }
 
+  /** What you can keep count of in the picture that is on the screen, whoever has the turn. None of it hangs on how the cards lie that you cannot see.
+   * @returns {import('./types.ts').Tally | null} */
+  tally() {
+    return this.#isClosed || this.state.at !== this.#at ? null : this.#deal.tally();
+  }
+
   /** You have been shown a tip in this deal, which its record keeps. A page that nobody sees writes that down only with your next move, or it would take the
    * game from the window in which you play. */
   tipped() {

@@ -1,7 +1,8 @@
 /** What is drawn of the deal: one pure function from what the session shows, and what the page itself knows, to the words and cards on the screen. */
 
+import { fieldsOf } from './counting.js';
 import {
-  again, atLeast, BACK, because, called, cardDoes, cardName, countedOut, dealing, doubles, HELP_OFFER, LAST_TRICK, likes, LINE, MORE, NAMES, nearly, NO, NO_CALL, noTip, only, onlyHigher,
+  again, atLeast, BACK, because, called, cardDoes, cardName, countedOut, dealing, doubles, freeSpoken, HELP_OFFER, LAST_TRICK, liftedDoes, likes, LINE, MORE, NAMES, nearly, newsOut, NO, NO_CALL, noTip, only, onlyHigher,
   percent, percentSpoken, plays, REVIEW, said, SIE, signed, tag, takes, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, wants, why, YOUR_GAME, yourHand,
 } from './words.de.js';
 
@@ -16,7 +17,7 @@ import {
  * @typedef {import('./types.ts').Advice} Advice
  * @typedef {import('./types.ts').Picture} Picture
  * What of the settings is about help.
- * @typedef {Pick<import('./types.ts').Settings, 'tips' | 'shares' | 'offered' | 'offeredIn'>} Help */
+ * @typedef {Pick<import('./types.ts').Settings, 'tips' | 'shares' | 'tally' | 'offered' | 'offeredIn'>} Help */
 
 // The engine's moves: 0 to 31 a card, and then these.
 const PASS = 32, PLAY = 33, NAME = 34, KONTRA = 57;
@@ -28,7 +29,7 @@ const isCard = (/** @type {number} */ move) => move < PASS;
 /** In so many deals the page offers its help. */
 export const OFFERS = 3;
 /** @type {Help} */
-const NO_HELP = { tips: 'aus', shares: false, offered: OFFERS, offeredIn: null };
+const NO_HELP = { tips: 'aus', shares: false, tally: false, offered: OFFERS, offeredIn: null };
 /** The least share that is told, one in a hundred. */
 const LEAST = .01;
 
@@ -36,16 +37,19 @@ const LEAST = .01;
  * @param {State} state @param {Held} held @param {Help} settings @returns {Picture} */
 export function show(state, held, settings = NO_HELP) {
   const { stage, view, choices } = state, buttons = foot(state, held);
+  // The fields are there while cards are played and until the bill, and not while something is asked.
+  const tally = settings.tally && (stage === 'play' || stage === 'full') ? held.tally : null;
   return {
     bar: bar(state),
     stake: view.stake > 1 ? times(view.stake) : '',
-    line: line(state, held),
+    line: line(state, held, tally !== null),
     ...large(state),
-    seats: NAMES.map((name, place) => ({ name, total: signed(state.totals[place]), tag: tagOf(place, view), ...onTable(place, state, held) })),
+    seats: NAMES.map((name, place) => ({ name, total: signed(state.totals[place]), tag: tagOf(place, view), ...onTable(place, state, held), ...(tally?.free[place].length && { free: { suits: tally.free[place], spoken: freeSpoken(place, tally.free[place]) } }) })),
     outline: stage === 'play' && !held.last && choices.some(isCard),
     ...buttons,
     dot: held.waits,
     ...helpOf(state, held, settings, buttons),
+    fields: tally && fieldsOf(tally, view),
   };
 }
 
@@ -87,12 +91,14 @@ function bar({ stage, view, deal }) {
   return holder === null ? dealing(deal, dealer) : wants(holder, promised);
 }
 
-/** @param {State} state @param {Held} held */
-function line({ stage, view, choices, anew }, held) {
+/** `counts`: you keep count of the cards, and so are told what has become certain, and what a lifted card does.
+ * @param {State} state @param {Held} held @param {boolean} counts */
+function line({ stage, view, choices, anew }, held, counts) {
   const { phase, trick, last, promised } = view, cards = choices.filter(isCard);
   if (held.why) return 'missing' in held.why ? noTip(held.why) : why(held.why, promised);
   if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
-  if (held.lifted !== null && hasLifted(cards, held)) return again(held.lifted);
+  if (counts && held.news) return newsOut(held.news);
+  if (held.lifted !== null && hasLifted(cards, held)) return counts && held.does ? liftedDoes(held.lifted, held.does) : again(held.lifted);
   if (anew && (stage === 'dealt' || stage === 'say')) return LINE.anew;
   if (!choices.length) return '';
   if (stage === 'say' || phase === 'tout' || choices.includes(KONTRA)) return questionOf(view);
@@ -225,16 +231,16 @@ const button = (id, words, small = '', faint = false) => ({ id, words, small, fa
 
 /** What help adds: the button for a tip, or the offer of help where that would stand; and once the tip is there, its flag, and what is heard of it.
  * @param {State} state @param {Held} held @param {Help} settings @param {Pick<Picture, 'left' | 'wide'>} buttons
- * @returns {Pick<Picture, 'help' | 'ask' | 'flags' | 'tip'>} */
-function helpOf(state, held, { tips, shares, offered, offeredIn }, { left, wide }) {
+ * @returns {Pick<Picture, 'help' | 'flagged' | 'ask' | 'flags' | 'tip'>} */
+function helpOf(state, held, { tips, shares, tally = false, offered, offeredIn }, { left, wide }) {
   // The deal in which it is offered for the last time has been counted already.
   const isOffered = left?.id === 'pass' && (offered < OFFERS || offeredIn === state.deal);
-  if (tips === 'aus') return { help: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
+  if (tips === 'aus') return { help: tally, flagged: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
   // A tip for another position is none.
   const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide, tips === 'immer');
-  if (tip?.state !== 'there' || !tip.advice) return { help: true, ask, flags: {}, tip: '' };
+  if (tip?.state !== 'there' || !tip.advice) return { help: true, flagged: true, ask, flags: {}, tip: '' };
   const { flags, tip: heard } = flagsOf(state, tip.advice, shares, held.picked);
-  return { help: true, ask, flags: held.last ? {} : flags, tip: heard };
+  return { help: true, flagged: true, ask, flags: held.last ? {} : flags, tip: heard };
 }
 
 /** What the KI thinks of each move, on its card or button, and what is heard of it as it comes. `picked` is the game that you are about to name.

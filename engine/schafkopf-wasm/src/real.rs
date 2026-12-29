@@ -268,7 +268,7 @@ mod tests {
     /// T51: the real table is asked by the same functions as any other, and gives the same answers to the last byte, though it knows a single hand.
     #[test]
     fn at_the_real_table_every_decision_is_the_one_of_the_deal_itself() {
-        let (mut asked, mut counted, mut changed, mut positions, mut long) = (HashMap::<String, usize>::new(), 0, 0, 0, 0);
+        let (mut asked, mut counted, mut changed, mut positions, mut long, mut tallies) = (HashMap::<String, usize>::new(), 0, 0, 0, 0, 0);
         for (seed, whole) in of_every_kind() {
             for seat in 0..4 {
                 let mut rng = Rng(seed);
@@ -279,6 +279,13 @@ mod tests {
                     let may = real.may();
                     assert!((0..4).all(|place| cards(deal.by_place(game.hands)[place]).all(|card| may[place].contains(&card))), "{}", how());
                     let is_round = matches!(game.phase, Phase::Kontra | Phase::Re);
+                    // One counts there by oneself all evening, and has the same help with it.
+                    let tally = deal.tally();
+                    assert_eq!(same.tally(), tally, "{}", how());
+                    tallies += usize::from(tally.is_some());
+                    if deal.turn() == Some(0) && tally.is_some() && game.on_table == 2 {
+                        assert!((0..PASS).all(|card| same.facts(card, true) == deal.facts(card, true)), "{}", how());
+                    }
                     if deal.turn() != Some(0) {
                         // Before the person is asked in a round the question stands before them already.
                         assert!(is_round || real.mine().is_err() && same.choices().is_empty(), "{}", how());
@@ -289,7 +296,12 @@ mod tests {
                     assert_eq!(mine.before_lead(), deal.before_lead(), "{}", how());
                     assert_eq!(mine.choices(), deal.choices(), "{}", how());
                     for action in 0..ACTIONS {
-                        assert_eq!((mine.why(action), mine.facts(action)), (deal.why(action), deal.facts(action)), "{action}, {}", how());
+                        assert_eq!(
+                            (mine.why(action), mine.facts(action, false)),
+                            (deal.why(action), deal.facts(action, false)),
+                            "{action}, {}",
+                            how()
+                        );
                     }
                     for name in 0..NAMES {
                         assert_eq!((mine.sorted(name), mine.strength(name)), (deal.sorted(name), deal.strength(name)), "game {name}, {}", how());
@@ -479,7 +491,7 @@ mod tests {
         assert_eq!(real.exchange(usize::MAX, entry(None, PASS)), Err(format!("there is no entry {}", usize::MAX)));
         real.play(entry(None, PASS)).unwrap();
         // It is the turn of somebody whose cards nobody knows.
-        assert!(real.mine().is_err() && real.deal().choices().is_empty() && real.deal().facts(card("EO")).is_none());
+        assert!(real.mine().is_err() && real.deal().choices().is_empty() && real.deal().facts(card("EO"), true).is_none());
         // Whatever comes, in any order: it is taken or refused, and nothing else happens.
         let (mut rng, mut taken, mut exchanged) = (Rng(3), 0, 0);
         for _ in 0..200 {

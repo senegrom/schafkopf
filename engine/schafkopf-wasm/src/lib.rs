@@ -87,8 +87,12 @@ impl Deal {
         js(&self.0.before_lead())
     }
 
-    pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
-        js(&self.0.facts(whole(card)?))
+    pub fn facts(&self, card: f64, counts: Option<bool>) -> Result<JsValue, JsError> {
+        js(&self.0.facts(whole(card)?, counts.unwrap_or(false)))
+    }
+
+    pub fn tally(&self) -> Result<JsValue, JsError> {
+        js(&self.0.tally())
     }
 
     pub fn strength(&self, game: f64) -> Result<JsValue, JsError> {
@@ -175,8 +179,12 @@ impl Real {
         js(&self.0.deal().bill())
     }
 
-    pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
-        js(&self.0.deal().facts(whole(card)?))
+    pub fn facts(&self, card: f64, counts: Option<bool>) -> Result<JsValue, JsError> {
+        js(&self.0.deal().facts(whole(card)?, counts.unwrap_or(false)))
+    }
+
+    pub fn tally(&self) -> Result<JsValue, JsError> {
+        js(&self.0.deal().tally())
     }
 
     pub fn strength(&self, game: f64) -> Result<JsValue, JsError> {

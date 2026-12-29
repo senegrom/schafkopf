@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import { laid, THERE } from '../gallery/real-table.js';
 import { SETS } from '../src/cards/sets.js';
 import { heardThere } from '../src/lib/heard.js';
-import { rowsOf, showReal, sortedHand } from '../src/lib/real-screen.js';
+import { canCount, rowsOf, showReal, sortedHand } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { cardName, LEAVE, MORE, NAMES_THERE } from '../src/lib/words.de.js';
 import { price, Real } from '../src/wasm/schafkopf.js';
@@ -22,7 +22,7 @@ const shown = name => laid(name, { Real, price }), pictureOf = name => { const {
 const drawn = name => { const { settings, ...rest } = shown(name); return render(RealScreen, { props: { ...rest, settings: { ...settings, cards: SETS[0].id }, on } }).body; };
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found), plain = html => html.split(/<[^>]*>/).join('');
 const main = html => html.slice(html.indexOf('<main'), html.indexOf('</main>')), sheet = html => html.slice(html.indexOf('<dialog'));
-const HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: { state: 'off', part: 0 } };
+const HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: { state: 'off', part: 0 }, tally: null, guess: null };
 
 /** What stands on a button, and on its flag. */
 const button = one => one && `${one.words}${one.flag ? ` (${one.flag.words})` : ''}${one.faint ? ' -' : ''}`;
@@ -60,6 +60,9 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'there-turn-counted': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern', 'Tipp: Schellen-Unter Sticht nicht. Kostet am wenigsten Augen. Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Schellen-Unter mehr.'],
     'there-own-lead': ['Drüben: Gras-Sau', 'Du kommst raus', 'tip', 'Zurück | Kontra (Tipp 71 %) | Genauer | Karte ändern',
       'Tipp: Herz-Acht 7 höhere sind noch draußen. Zieht Trumpf. Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen. Fast genauso gern: Schellen-Unter.'],
+    'there-tally': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus | Noch draußen | Karte ändern'],
+    'there-tally-tips': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus | Noch draußen | Karte ändern', 'Tipp: Gras-Unter Sticht, Links kann noch drüber, 16 Augen.'],
+    'there-tally-card': ['Links: Gras-Sau', 'Rechts: was liegt?', 'keys 17', 'Zurück | Schon aus | Noch draußen | Karte ändern'],
     'there-refused': ['Links: Gras-Sau', 'Die hast du selbst', 'keys 17', 'Zurück | Schon aus |  | Karte ändern'],
     'there-instead': ['Links: Gras-Sau', 'Was lag statt Herz-Sieben?', 'keys 22', 'Zurück |  |  | '],
     'there-instead-refused': ['Links: Gras-Sau', '3. Stich: Drüben hatte keinen Trumpf', 'keys 22', 'Zurück |  |  | '],
@@ -80,6 +83,19 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'longest-there': ['Drüben: Schellen-Solo-Tout ×4', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern'],
     'longest-there-own': ['Du: Schellen-Solo ×2', 'Links: was liegt?', 'keys 24', 'Zurück | Re (36 %) | Tout (9 %) | Karte ändern'],
   });
+});
+
+test('the two fields stand on your own turn alone, and never beside a tip; the sheet with all that is out is there while something is asked, and not at the bill', () => {
+  const fields = name => pictureOf(name).fields;
+  assert.deepEqual(['there-tally', 'there-tally-tips', 'there-tally-card', 'there-turn'].map(name => fields(name) !== null), [true, false, false, false]);
+  const { state, held } = shown('there-tally');
+  assert.ok(held.tally);
+  // The tip that is on its way has that room too.
+  for (const tip of [{ state: 'asked', missing: null }, { state: 'none', missing: 'late' }]) assert.equal(showReal(state, { ...held, tips: [{ ...shown('there-tally-tips').held.tips[0], at: state.mine[0].state.at, advice: null, ...tip }] }).fields, null);
+  assert.deepEqual([canCount(state, held), canCount(state, { tally: null }), canCount({ ...state, isEarly: true }, held)], [true, false, false]);
+  // The engine still counts after the last card, and there is nothing out any more.
+  const { state: over } = shown('there-bill');
+  assert.equal(canCount(over, held), false);
 });
 
 test('every one of the 32 cards has a place of its own for the whole deal, trumps first, and there is room for all of them', () => {
