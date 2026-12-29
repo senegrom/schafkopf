@@ -521,16 +521,29 @@ impl Deal {
         if self.game.phase != Phase::Name {
             return None;
         }
+        self.last_asked(|_, action| action == PLAY)
+    }
+
+    /// The question for Kontra or Re to which whoever is asked for it once more now has said no before the lead, as it was asked. None where nothing is asked again.
+    pub fn before_lead(&self) -> Option<Question> {
+        if !self.repeats() {
+            return None;
+        }
+        self.last_asked(|game, _| game.phase == self.game.phase && game.on_table == 0)
+    }
+
+    /// Of all that whoever has the turn now was asked before, the last question that is meant, by the deal as it stood and what he answered.
+    fn last_asked(&self, is_meant: impl Fn(&Game, usize) -> bool) -> Option<Question> {
         let Record { cards, moves } = self.record();
         let mut deal = Deal::restore(self.game.rules, self.seat, &cards, &[]).ok()?;
-        let mut before = None;
+        let mut last = None;
         for action in moves {
-            if action == PLAY && deal.game.turn == self.game.turn {
-                before = Some(asked(&deal.game));
+            if deal.game.turn == self.game.turn && is_meant(&deal.game, action) {
+                last = Some(asked(&deal.game));
             }
             deal.play(action).ok()?;
         }
-        before
+        last
     }
 
     /// The move to be made in place of the first of these, which are the open ones in the order in which a network likes them: another card only in the
@@ -640,7 +653,7 @@ pub(super) fn in_order(set: u32, contract: Contract) -> Vec<Card> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use super::*;
 
@@ -736,6 +749,7 @@ pub(super) mod tests {
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
                     assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
+                    assert_eq!(world.before_lead(), deal.before_lead());
                     assert_eq!((world.is_thin(), world.position()), (deal.is_thin(), deal.position()));
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
@@ -1101,7 +1115,8 @@ pub(super) mod tests {
 
         // Nor is there anything to ask once the deal is over, and a move that was refused has changed nothing.
         assert!(deal.play(PASS).is_err() && deal.plain(1).is_err() && deal.question().is_err() && deal.sorted(NAMES).is_err());
-        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.facts(5), deal.position()), (None, false, None, None, None));
+        assert_eq!((deal.if_yes(), deal.is_thin(), deal.before_yes(), deal.before_lead(), deal.facts(5)), (None, false, None, None, None));
+        assert_eq!(deal.position(), None);
         assert_eq!((deal.corrected(5), deal.corrected(usize::MAX)), (5, usize::MAX));
         let counted = |order: &[usize]| deal.counted(order, None);
         assert_eq!((counted(&[5, 6]), counted(&[usize::MAX]), counted(&[]).is_err()), (Ok(5), Ok(usize::MAX), true));
@@ -1184,7 +1199,7 @@ pub(super) mod tests {
                 let mut deal = Deal::restore(Rules::default(), seat, &dealt, &[PASS, PASS, PLAY, PASS, RUF_GRAS]).unwrap();
                 let place = |other: usize| (other + 4 - seat) % 4;
                 let mut heard = deal.view().said;
-                let mut before = HashSet::new();
+                let mut before = HashMap::new();
                 assert_eq!(heard.len(), 5, "four words and the game");
                 for (leads, questions) in [(0, lead), (1, second)] {
                     for question in questions.split_whitespace() {
@@ -1192,7 +1207,12 @@ pub(super) mod tests {
                         let may = if is_kontra { [1, 3] } else { [0, 2] }.contains(&asked);
                         let view = deal.view();
                         assert_eq!((view.phase.as_str(), view.turn), (if is_kontra { "kontra" } else { "re" }, Some(place(leads))));
-                        assert_eq!(view.repeats, before.contains(&question[..2]), "{lead} | {second}: {question}");
+                        // Whoever is asked once more was asked before the lead, and that question is still known.
+                        assert_eq!(view.repeats, leads == 1 && before.contains_key(&question[..2]), "{lead} | {second}: {question}");
+                        assert_eq!(deal.before_lead().as_ref(), before.get(&question[..2]).filter(|_| leads == 1), "{lead} | {second}: {question}");
+                        if leads == 0 {
+                            before.insert(&question[..2], deal.question().unwrap());
+                        }
                         assert_eq!((&view.said, deal.turn()), (&heard, Some(place(asked))), "no \"no\" is heard, and nobody sees who is asked");
                         let choices = deal.choices();
                         let answers: Vec<usize> = choices.iter().copied().filter(|action| *action >= PASS).collect();
@@ -1214,7 +1234,6 @@ pub(super) mod tests {
                     }
                     let view = deal.view();
                     assert_eq!((view.phase.as_str(), view.turn, view.repeats), ("play", Some(place(leads)), false), "nothing more is asked");
-                    before.extend(questions.split_whitespace().map(|question| &question[..2]));
                     // Seat 1 holds the called Sau, and by its Re everybody sees it (R40).
                     let shown = seat == 0 || view.said.contains(&Said { place: place(0), word: Word::Re, class: 0, game: None });
                     assert_eq!((view.declarer, view.partner), (Some(place(2)), shown.then_some(place(0))));

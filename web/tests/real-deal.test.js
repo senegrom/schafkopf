@@ -61,11 +61,11 @@ test('at every decision of yours the real table asks what the deal itself asks, 
     if (deal.turn() !== 0) {
       // In a round for Kontra or Re your question stands before you as soon as it begins, and else there is nothing to ask of anybody else's cards.
       if (phase === 'kontra' || phase === 're') return;
-      assert.deepEqual([real.choices(), real.ifYes(), real.beforeYes(), real.position()], [[], null, null, null]);
+      assert.deepEqual([real.choices(), real.ifYes(), real.beforeYes(), real.beforeLead(), real.position()], [[], null, null, null, null]);
       for (const ask of [() => real.question(), () => real.counted([0]), () => real.best([0], null)]) assert.throws(ask, deal.turn() < 0 ? /the deal is over/ : /not your turn/);
       return;
     }
-    assert.deepEqual([real.question(), real.ifYes(), real.beforeYes(), real.position(), real.choices()], [deal.question(), deal.ifYes(), deal.beforeYes(), deal.position(), deal.choices()]);
+    assert.deepEqual([real.question(), real.ifYes(), real.beforeYes(), real.beforeLead(), real.position(), real.choices()], [deal.question(), deal.ifYes(), deal.beforeYes(), deal.beforeLead(), deal.position(), deal.choices()]);
     for (const move of MOVES) assert.deepEqual([real.why(move), real.facts(move)], [deal.why(move), deal.facts(move)]);
     for (let game = 0; game < 23; game++) assert.deepEqual([real.strength(game), real.sorted(game)], [deal.strength(game), deal.sorted(game)]);
     const advice = await advised(real);

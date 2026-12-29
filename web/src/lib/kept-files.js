@@ -38,6 +38,22 @@ export async function keptFiles(files, base, onProgress, current = null) {
   return contents;
 }
 
+/** Whether all of these files are on the device. Nothing is fetched for that, nor looked at but how long the pieces are.
+ * @param {KeptFile[]} files @param {string} base */
+export async function areKept(files, base) {
+  const cache = await open(base);
+  for (const file of files) {
+    const key = keyOf(file, base);
+    let from = 0;
+    while (from < file.bytes) {
+      const piece = await cache?.match(pieceOf(key, from)).then(response => response?.blob()).catch(() => undefined);
+      if (!piece?.size) return false;
+      from += piece.size;
+    }
+  }
+  return true;
+}
+
 /** Loads a file while nobody else here does: another window of the game, or the worker of another network, which needs the same runtime. Whoever comes second
  * finds it kept. Each file has a lock of its own, so that a small network never waits until a large one has come.
  * @template T @param {string} name @param {() => Promise<T>} load @returns {Promise<T>} */
@@ -54,13 +70,13 @@ async function alone(name, load) {
 }
 
 /** Notes beside the files which networks are used here, by their names in network/files.js, for the service worker to read: of those that are `needed` the ones
- * that are `there`, and the ones that were noted before and are still on their way. Where that leaves none it is the small one. Before two could be used at
- * once the note was a single name.
+ * that are `there`, and the ones that were noted before and are still on their way. Where that leaves none it is the small one, and nothing where none is needed.
+ * Before two could be used at once the note was a single name.
  * @param {string[]} needed @param {string[]} there @param {string} base */
 export async function noteUsed(needed, there, base) {
   const cache = await open(base), address = new URL('__network__/played', base).href;
-  const before = await cache?.match(address).then(note => note?.text()).catch(() => undefined) ?? '', known = before.split(' ');
-  const now = needed.filter(name => there.includes(name) || known.includes(name)).join(' ') || 'network';
+  const before = await cache?.match(address).then(note => note?.text()).catch(() => undefined), known = before?.split(' ') ?? [];
+  const now = needed.filter(name => there.includes(name) || known.includes(name)).join(' ') || (needed.length ? 'network' : '');
   if (now !== before) await cache?.put(address, new Response(now)).catch(() => {});
 }
 

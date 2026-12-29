@@ -62,7 +62,7 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
   const lowest = (open, planes) => (open[33] ? (wants(planes) ? 33 : 32) : open.indexOf(1) < 32 ? last(open.slice(0, 32)) : open.indexOf(1)), rate = kind === 'klein' ? last : lowest;
   /** Counting that likes the last card of every second order. */
   const counts = question => (question.position.moves.length % 2 ? { card: question.order.at(-1), second: null } : leaves(question));
-  let counted = 0, deals = 0;
+  let counted = 0, deals = 0, twice = 0;
   for (let seed = 3; seed < 23; seed++) {
     const reckoner = new MadeUpReckoner(counts), { page, made, states, pass } = await evening(t, [{ rate }], { seed, reckoner, chosen: () => kind, name: kind === 'gross' ? 'large' : 'network' });
     while (page.state.stage !== 'bill' && page.state.deal === 1) await pass(20);
@@ -73,7 +73,9 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
       const { mask, planes } = deal.question(), open = [...mask.keys()].filter(move => mask[move]), move = rate([...mask], planes), position = kind === 'gross' ? deal.position() : null;
       let better = kind === 'gross' ? move : deal.corrected(move);
       // The highest game is a Solo-Tout, for which the engine leaves a thin hand to the small network. And whoever names it is asked again whether he plays.
+      // For a Kontra or a Re the large one is asked once more as the first card lies, and that with a single question too.
       if (kind === 'klein' && move === 33 && deal.isThin() || deal.beforeYes()) doubts++;
+      if (deal.beforeLead()) twice++;
       asked++;
       if (position) {
         // From the third trick on whoever counts is given the deal as he knows it, the cards as the network likes them, which says the same of all but the first, and
@@ -93,7 +95,7 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
     t.mock.restoreAll();
     deals += 1;
   }
-  assert.ok(counted > 0 && deals > 5, `${counted} of the cards are the engine's, in ${deals} deals`);
+  assert.ok(counted > 0 && deals > 5 && (kind === 'klein' || twice > 5), `${counted} of the cards are the engine's, in ${deals} deals, and ${twice} questions came once more`);
 });
 
 /** How long after the card before it each one came that one of the others has added to another's. */

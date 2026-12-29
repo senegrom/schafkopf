@@ -3,13 +3,14 @@
  * opponents lets it go and brings it back, or brings the large one, of which nothing is asked for before, and which a phone that has closed the page over it
  * does not load again by itself. With tips the large one is there beside it. The moves are held against the same network in Node. The cards of the large one the
  * engine counts out from the third trick on, in a worker of its own, or where that one does not come the last tricks on the page.
- * How long an answer of either takes, and how long the engine counts for a card of each trick, is measured too, also with the processor slowed down four and
- * six times, as on a phone; the times are written to test-results/network-times.json. */
+ * How long an answer of either takes, how long the engine counts for a card of each trick, and how long it takes over a deal with open cards, is measured too, also
+ * with the processor slowed down four and six times, as on a phone; the times are written to test-results/network-times.json. */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as reviews from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { adviceFrom } from '../src/lib/advise.js';
 import { helped, strong } from '../src/lib/players.js';
@@ -108,8 +109,16 @@ async function open(browser, { deal = null, opponent = 'klein', tips = 'aus', is
   await page.waitForSelector('main .hand button', { timeout: 60000 });
   return page;
 }
-/** Until it stands so with the network of the opponents, and with the one that gives the tips. */
-const stands = (page, state, tips = null) => page.waitForSelector(`main[data-network="${state}"]${tips ? `[data-ki="${tips}"]` : ''}`, { timeout: 60000 });
+/** Until it stands so with the network of the opponents, and with the one that gives the tips. Where it does not come to that this says what there is to be seen: which files are
+ * being loaded, and which wait for that, and how many pieces are kept, if the browser's cache still answers. */
+const stands = (page, state, tips = null) => page.waitForSelector(`main[data-network="${state}"]${tips ? `[data-ki="${tips}"]` : ''}`, { timeout: 60000 }).catch(async error => {
+  const seen = await page.evaluate(async name => {
+    const { held, pending } = await navigator.locks.query(), files = locks => locks.map(lock => lock.name.split('/').at(-1).slice(0, 12));
+    const pieces = await Promise.race([caches.open(name).then(cache => cache.keys()).then(({ length }) => length), new Promise(done => { setTimeout(done, 2000, 'no answer'); })]);
+    return { ...document.querySelector('main').dataset, held: files(held), pending: files(pending), pieces };
+  }, `schafkopf-network-v1:${cacheOf}`);
+  throw new Error(`a minute later there is ${JSON.stringify(seen)}`, { cause: error });
+});
 const comeBack = page => page.evaluate(() => window.comeBack());
 const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
 
@@ -163,6 +172,13 @@ const pick = async (page, opponent) => {
 
 const cacheOf = '/schafkopf/', keyOf = file => new URL(`__network__/${file.sha256}`, site.url).href;
 const isKept = (page, file) => page.evaluate(async (cache, key) => Boolean(await (await caches.open(`schafkopf-network-v1:${cache}`)).match(key)), cacheOf, keyOf(file));
+/** Until every piece of this file is kept. */
+const isWhole = (page, file) => page.waitForFunction(async (name, key, bytes) => {
+  const cache = await caches.open(name);
+  let from = 0;
+  for (let piece; from < bytes && (piece = await (await cache.match(from ? `${key}/${from}` : key))?.blob()); from += piece.size);
+  return from === bytes;
+}, { timeout: 60000, polling: 100 }, `schafkopf-network-v1:${cacheOf}`, keyOf(file), file.bytes);
 /** Until these networks are noted, by their names in network/files.js, as those that a new version brings. */
 const isNoted = (page, name) => page.waitForFunction(async (cache, name) => await (await (await caches.open(`schafkopf-network-v1:${cache}`)).match(new URL('__network__/played', location.href)))?.text() === name,
   { timeout: 10000, polling: 100 }, cacheOf, name);
@@ -336,6 +352,34 @@ try {
     }
   });
 
+  await check('what the cards of a deal come to with open hands is counted out while one looks at the first of them, also with the processor slowed down', async () => {
+    const assets = await readdir(new URL('../dist/assets/', import.meta.url)), worker = `${site.url}assets/${assets.find(file => file.startsWith('reckoner.worker-'))}`;
+    // The cards of the first trick take by far the longest.
+    const asks = Object.values(reviews).flatMap(({ kept: { seat, cards, moves }, steps }) => steps.flatMap(({ trick }, step) => (trick === null ? [] : [{ trick, asked: { what: 'reached', rules: RULES, seat, cards, moves, step } }])));
+    for (const slowed of [1, 4, 6]) {
+      // As with the networks the worker's script runs in a page, which is that script's own, since it finds the engine beside itself.
+      const browser = await launch(), page = await browser.newPage();
+      await page.goto(worker);
+      if (slowed > 1) await page.emulateCPUThrottling(slowed);
+      const took = await page.evaluate(async (worker, asks) => {
+        let heard = () => {};
+        window.postMessage = data => heard(data);
+        await import(worker);
+        const took = [];
+        for (const [id, { asked }] of asks.entries()) {
+          const begun = performance.now(), { answer, error } = await new Promise(done => { heard = done; window.onmessage({ data: { id, ...asked } }); });
+          if (error || !answer) throw new Error(error ?? 'given up');
+          took.push(performance.now() - begun);
+        }
+        return took;
+      }, worker, asks);
+      const [first, later] = [trick => trick === 0, trick => trick > 0].map(is => took.filter((_, at) => is(asks[at].trick)));
+      times[`a deal with open cards, ${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { 'the first trick': summary(first), later: summary(later) };
+      assert.ok(first.length > 4 && later.length > 30 && Math.max(...later) < 2500 && Math.max(...first) < 20000, `${slowed}: ${JSON.stringify([summary(first), summary(later)])}`);
+      await browser.close();
+    }
+  });
+
   await check('without a connection after the first time, the network plays and nothing is asked of the server', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'schafkopf-network-'));
     folders.push(folder);
@@ -437,8 +481,8 @@ try {
     await page.screenshot({ path: join(results, 'network-large.png') });
     await areWorkers(page, 1);
     assert.ok(!page.workers().includes(first), 'the small one is gone');
-    // Both are kept now, so that whoever goes back and forth loads nothing again. A new version brings the one that plays, and no large one for the simple ones.
-    for (const [opponent, words, noted] of [['klein', COSTS, 'network'], ['gross', '', 'large'], ['einfach', COSTS, 'network'], ['gross', '', 'large']]) {
+    // Both are kept now, so that whoever goes back and forth loads nothing again. A new version brings the one that plays, and none for the simple ones.
+    for (const [opponent, words, noted] of [['klein', COSTS, 'network'], ['gross', '', 'large'], ['einfach', COSTS, ''], ['gross', '', 'large']]) {
       await pick(page, opponent);
       await says(page, words);
       await isNoted(page, noted);
@@ -513,6 +557,8 @@ try {
   for (const needs of [{ opponent: 'gross' }, { opponent: 'einfach', tips: 'wunsch' }]) await check(`where the browser closes the page as the large network gets ready, it is only loaded again as it is chosen again: ${JSON.stringify(needs)}`, async () => {
     const isForTips = Boolean(needs.tips), browser = await launch(), page = await open(browser, { ...needs, isStuck: true }), gone = new Promise(done => { page.once('error', done); });
     await page.waitForFunction(() => localStorage.getItem('schafkopf.starting.v1'), { timeout: 60000 });
+    // What gets ready is kept by then, all of it. A page that goes while the last piece is being written may leave Chrome's cache waiting for good.
+    await isWhole(page, FILES.large);
     // As on a phone without memory: no page hears that it goes.
     (await page.createCDPSession()).send('Page.crash').catch(() => {});
     await gone;

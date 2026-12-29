@@ -166,7 +166,7 @@ export async function wordsContrast(page, selector) {
         for (const box of range.getClientRects()) {
           // Only what a box that scrolls or clips lets be seen of it.
           let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
-          for (let up = parent.parentElement; up; up = up.parentElement) {
+          for (let up = parent; up; up = up.parentElement) {
             const style = getComputedStyle(up);
             if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
             const clip = up.getBoundingClientRect();

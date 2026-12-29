@@ -4,7 +4,7 @@
   import Screen from '../src/lib/Screen.svelte';
   import Notice from '../src/lib/Notice.svelte';
   import Cards from './Cards.svelte';
-  import { pictures, SIZES } from './pictures.js';
+  import { endsAt, pictures, SIZES } from './pictures.js';
   import { laid, THERE } from './real-table.js';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
@@ -13,8 +13,16 @@
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
-  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'there', 'restart', 'update', 'next'].map(what => [what, nothing]));
+  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'there', 'restart', 'update', 'next', 'bring', 'leave'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
+  // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, a review whose steps are all known, and the way to another sheet.
+  let held = $state.raw(shown?.held);
+  const change = part => { held = { ...held, ...part }; }, look = on => change({ asked: null, review: { ...held.review, on, ...endsAt(held.review.steps, on) } });
+  function go(by) {
+    const { on, steps } = held.review, nth = by < 0 ? steps.findLastIndex(({ counts }, nth) => counts && nth < on) : steps.findIndex(({ counts }, nth) => counts && nth > on);
+    if (nth >= 0) look(nth);
+  }
+  Object.assign(on, { look, go, sheet: sheet => change({ sheet }), part: part => change({ part }), ask: asked => change({ asked }), explain: explains => change({ explains }) });
   /** The real table is told tap by tap, for which the built engine has to be there (npm run wasm). */
   const atRealTable = async () => {
     const { default: init, price, Real } = await import('../src/wasm/schafkopf.js');
@@ -28,7 +36,7 @@
 {#if name === 'cards'}
   <Cards set={setOf(cards)} size={Number(asked.get('size'))} />
 {:else if shown}
-  <Screen state={shown.state} held={shown.held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} ki={shown.ki} saved={shown.saved} note={shown.note} {on} />
+  <Screen state={shown.state} {held} picture={shown.picture} hand={shown.hand} settings={{ ...shown.settings, cards }} network={shown.network} ki={shown.ki} costs={shown.costs} saved={shown.saved} note={shown.note} {on} />
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else if name in THERE}
   {#await atRealTable() then { settings, ...table }}<RealScreen {...table} settings={{ ...settings, cards }} on={there} />{/await}

@@ -82,6 +82,11 @@ impl Deal {
         js(&self.0.before_yes())
     }
 
+    #[wasm_bindgen(js_name = beforeLead)]
+    pub fn before_lead(&self) -> Result<JsValue, JsError> {
+        js(&self.0.before_lead())
+    }
+
     pub fn facts(&self, card: f64) -> Result<JsValue, JsError> {
         js(&self.0.facts(whole(card)?))
     }
@@ -190,6 +195,11 @@ impl Real {
     #[wasm_bindgen(js_name = beforeYes)]
     pub fn before_yes(&self) -> Result<JsValue, JsError> {
         js(&self.0.mine().ok().and_then(deal::Deal::before_yes))
+    }
+
+    #[wasm_bindgen(js_name = beforeLead)]
+    pub fn before_lead(&self) -> Result<JsValue, JsError> {
+        js(&self.0.mine().ok().and_then(deal::Deal::before_lead))
     }
 
     pub fn counted(&self, order: JsValue, hands: Option<Vec<f32>>) -> Result<usize, JsError> {

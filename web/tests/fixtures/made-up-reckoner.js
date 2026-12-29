@@ -9,7 +9,7 @@ export class MadeUpReckoner {
   /** Every question that came, in its order, and how often it was woken. */
   asked = []; woken = 0;
 
-  /** @param says what it answers at once to a question */
+  /** @param says what it answers at once to a question about a card; one about a deal that is over always waits */
   constructor(says = null) { this.says = says; }
 
   /** The questions that wait for an answer. */
@@ -27,7 +27,7 @@ export class MadeUpReckoner {
       const question = { ...what, isOver: false, isAnswered: false, say: answer(resolve), fail: answer(missing => reject(no(missing))) };
       what.signal.addEventListener('abort', () => { question.isOver = true; reject(no('dropped')); });
       this.asked.push(question);
-      if (this.says) question.say(this.says(question));
+      if (this.says && what.order) question.say(this.says(question));
     });
   }
 }

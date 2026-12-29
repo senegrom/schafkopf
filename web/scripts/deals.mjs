@@ -52,7 +52,7 @@ const DEALS = {
     says: { say: () => YES, name: () => NAME + 11, tout: () => NO } },
 };
 /** What the game itself shows, one picture after another, and what stands behind a tip; the deals together have to bring them all. */
-const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie', 'more'];
+const KINDS = ['dealt', 'words', 'say', 'name', 'named', 'kontra', 're', 'tout', 'play', 'card', 'full', 'table', 'bill', 'thrown', 'sie', 'more', 'review'];
 /** The one good reason why there is no tip where you have a choice: you name a game with a hand on which the KI would have passed. The line says so for a moment. */
 const PASSED = noTip({ missing: 'passed', part: 1 });
 
@@ -318,13 +318,28 @@ async function lookBehind(table, asked, show) {
   if (!before.equals(await points(table))) wrong.push(`${where}: the table is another after a look behind the tip`);
 }
 
-/** From the bill over all tricks to the next deal. */
+/** Looks back at a deal that is over, at one decision after another as soon as all of them are known, and goes back. Without tips there is no KI, but the offer to load it. */
+async function lookBack({ page, press }, opens, show) {
+  await press(opens);
+  // Three dots are a mark that is still to come, and the line under a trick has no colour until that is counted.
+  await until(page, () => document.querySelector('.strip') && !document.querySelector('.says.waits') && ![...document.querySelectorAll('.column')].some(column => column.querySelectorAll('circle').length > 1 || column.querySelector('.halves i:not(.won, .lost)')), null, 60000);
+  await press('.column');
+  for (const steps = await page.$$eval('.column', all => all.length); ;) {
+    await show('review');
+    if (await page.$eval('.strip', strip => Number(strip.getAttribute('aria-valuenow'))) === steps) break;
+    await press('.step:last-child button');
+  }
+  await press('.back button');
+}
+
+/** From the bill over all tricks and back over your decisions to the next deal. */
 async function settle({ page, press, evening }, show) {
   const { paid, all } = dealOf(await record(page)).bill();
   if (all.length) {
     await press('.buttons button:first-child');
     await show('tricks');
     await press('.buttons button:first-child');
+    await lookBack({ page, press }, '.buttons button:nth-child(2)', show);
   }
   await press('.buttons button:last-child');
   await show('dealt');
@@ -346,6 +361,7 @@ async function playStill(table) {
       await comesAgain(table, evening, 'loading again');
     }
     if (kind === 'bill') return settle(table, show);
+    if (kind === 'thrown') await lookBack(table, RIGHT, show);
     await lookBehind(table, asked, show);
     if (kind === 'card' && kinds.has('full') && !kinds.has('last')) await lookAround(table, show);
     if (asked) await answer(table, asked, show);

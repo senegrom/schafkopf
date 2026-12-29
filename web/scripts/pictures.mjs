@@ -23,12 +23,12 @@ const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1
 const chosen = process.argv.slice(2);
 const names = [...Object.keys(pictures), ...Object.keys(THERE)].filter(name => !chosen.length || chosen.includes(name));
 
-// What shows cards in the hand, in a trick, in all tricks, in the settings, as small as they get and in a line of words: that is enough to see that another
-// set is at home everywhere.
-const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'more', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
+// What shows cards in the hand, in a trick, in all tricks, in the settings, among the trumps, as small as they get, in the review, and in a line of words: that is enough
+// to see that another set is at home everywhere.
+const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'review', 'more', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
 /** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
  * card is, and that of a trick. */
-const sizesOf = id => (id === SETS[0].id ? SIZES : [28, 36, 44, 59, 60, 96]);
+const sizesOf = id => (id === SETS[0].id ? SIZES : [24, 28, 36, 44, 59, 60, 96]);
 
 /** Pictures in which each of these parts has the same place, in one window and one size of the words: whatever can be pressed in the settings, with each of the opponents;
  * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side, and where the page is enlarged, the hand comes and goes there. */
@@ -86,7 +86,8 @@ async function photograph({ page, show, text }, name, cards, size) {
   const shot = await shotOf(page, `${out}${cards}/${name}-${where}.png`);
   const found = [...await page.evaluate(look, false), ...(whole ? await outOfSight(page) : []), ...await page.evaluate(lookAtPictures, shot), ...await page.evaluate(lookAtEdges, shot), ...await moved(page, name, `${cards} ${where}`)];
   // The colours are the same everywhere, so it is enough to read them in one engine.
-  const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
+  // What the marks mean may lie over the review.
+  const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]:has([data-mark])', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
   if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
   await text(32);
   await atRest(page);

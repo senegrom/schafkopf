@@ -120,6 +120,12 @@ export class MadeUpDeal {
     this.#use();
     return this.#phase === 'name' ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number([PASS, PLAY].includes(move))) } : null;
   }
+  /** Whoever may say Kontra or Re once more was asked for it before the lead. */
+  beforeLead() {
+    this.#use();
+    return this.#repeats() ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(this.#legal().includes(move))) } : null;
+  }
+  #repeats() { return this.#lying() > 0 && (this.#phase === 'kontra' || (this.#phase === 're' && this.#isEarly)); }
   /** What there is to say is the engine's to know. This is for a card of yours that may go, and says no more than what lies there with it. */
   facts(card) {
     this.#use();
@@ -240,7 +246,7 @@ export class MadeUpDeal {
     const seat = this.#seat, isYours = this.#phase === 'say' && this.#turn === seat, last = this.#tricks.at(-1);
     const isOpen = this.#partner !== null && (this.#partner === seat || this.#re === this.#partner || this.#shown());
     return {
-      phase: this.#phase, repeats: this.#lying() > 0 && (this.#phase === 'kontra' || (this.#phase === 're' && this.#isEarly)), dealer: this.#place(3), turn: this.#place(this.#next()), ...this.sorted(), hidden: 0, said: this.#said.map(entry => ({ ...entry })),
+      phase: this.#phase, repeats: this.#repeats(), dealer: this.#place(3), turn: this.#place(this.#next()), ...this.sorted(), hidden: 0, said: this.#said.map(entry => ({ ...entry })),
       holder: this.#place(this.#holder), promised: this.#holder === null ? 0 : 1, yes: isYours ? { word: this.#holder === null ? 'spiele' : 'auch', class: 1, least: 1 } : null,
       game: this.#sie ? { kind: 'sie', suit: null, tout: false } : this.#n === null ? null : gameOf(this.#n),
       declarer: this.#place(this.#declarer), partner: isOpen ? this.#place(this.#partner) : null,

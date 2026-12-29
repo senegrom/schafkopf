@@ -29,7 +29,7 @@ const isAsked = ({ entries }) => entries.length > 0 && !entries.some(({ move }) 
 /** Tells these deals at the real table and holds every tip to the strong opponent, who is given the deal itself: the cards of all four, and the moves up to this decision. Gives back how
  * many there were of each kind. */
 async function holdToTheStrongOne(network, played) {
-  const advise = adviceFrom({ network, reckoner: reckonerInNode }), opponent = strong(advise), seen = { counted: 0, decided: 0 };
+  const advise = adviceFrom({ network, reckoner: reckonerInNode }), opponent = strong(advise), seen = { counted: 0, decided: 0, earlier: 0 };
   for (const deal of played) {
     const page = sitDownAt(browser().window());
     let waiting = null;
@@ -46,10 +46,13 @@ async function holdToTheStrongOne(network, played) {
         // In a round for Kontra or Re everybody has said no who is asked before him.
         const table = Deal.restore(RULES, deal.seat, deal.cards, ['kontra', 're'].includes(view.phase) ? [...before, ...Array(deal.seat).fill(NO)] : before);
         assert.deepEqual([table.turn(), table.choices()], [0, choices], where);
-        const tip = tips.tips[index], move = await opponent(table, signal).catch(({ missing }) => missing);
+        // Where he would have said Kontra or Re before the lead he has said so by then, and nobody asks him once more: the tip says it still.
+        const lead = table.beforeLead(), first = lead && (await network.answer(lead, { rank: 0, signal })).ratings, hasSaid = first !== null && first[KONTRA] > first[NO];
+        const tip = tips.tips[index], move = hasSaid ? KONTRA : await opponent(table, signal).catch(({ missing }) => missing);
         assert.deepEqual(tip.advice?.move ?? tip.missing, move, where);
         seen[about] = (seen[about] ?? 0) + 1;
         seen.counted += Number(tip.advice?.by === 'counted');
+        seen.earlier += Number(hasSaid);
         asked.add(before.length);
         table.free();
       }
@@ -81,7 +84,7 @@ const byChance = { status: READY, async answer({ planes, mask }) {
 test('at every decision the tip is what the strong opponent does there, whatever the network says', async t => {
   const seen = await holdToTheStrongOne(byChance, deals(60, 500).filter(isAsked));
   t.diagnostic(JSON.stringify(seen));
-  for (const [what, least] of [['plays', 150], ['higher', 50], ['game', 30], ['kontra', 120], ['re', 30], ['tout', 1], ['card', 700], ['counted', 60], ['decided', 1200]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of [['plays', 150], ['higher', 50], ['game', 30], ['kontra', 120], ['re', 30], ['tout', 1], ['card', 700], ['counted', 60], ['earlier', 20], ['decided', 1200]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 const DEALS = Number(process.env.DEALS ?? 5);
