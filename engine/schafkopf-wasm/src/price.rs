@@ -54,10 +54,15 @@ pub struct Told {
     tout: bool,
     schwarz: bool,
     all: Option<bool>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_nought")]
     knocks: u8,
     kontra: bool,
     re: bool,
+}
+
+/// Where nobody has knocked nobody is told of it, as in most rounds there is no such thing.
+fn is_nought(knocks: &u8) -> bool {
+    *knocks == 0
 }
 
 impl Told {
