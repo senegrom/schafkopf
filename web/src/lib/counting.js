@@ -49,19 +49,19 @@ export function outOf(tally, { game }, four = NAMES) {
   };
 }
 
-/** What has become certain between two tallies of one deal, the trumps first: who has none of a suit any more, that nobody has any, and who has the called Sau. With a single card left
+/** What has become certain between two tallies of one deal: who has the called Sau, and then, the trumps first, who has none of a suit any more, or that nobody has any. With a single card left
  * you decide nothing, and are told nothing.
  * @param {Tally | null} before @param {Tally | null} now @param {Pick<View, 'game'>} view @returns {News[]} */
 export function newsOf(before, now, { game }) {
   if (!before || !now || now.left[0] < 2 || before.out.length < now.out.length) return [];
   /** @type {News[]} */
   const news = [];
+  if (now.sau?.length === 1 && before.sau && before.sau.length > 1 && game && game.suit !== null) news.push({ what: 'sau', place: /** @type {Place} */ (now.sau[0]), suit: game.suit });
   now.sorts.forEach(({ suit, out }, at) => {
     const places = OTHERS.filter(place => now.free[place].includes(suit) && !before.free[place].includes(suit));
     if (out.length && places.length) news.push({ what: 'free', places, suit });
     else if (!out.length && before.sorts[at].out.length) news.push({ what: 'gone', suit });
   });
-  if (now.sau?.length === 1 && before.sau && before.sau.length > 1 && game && game.suit !== null) news.push({ what: 'sau', place: /** @type {Place} */ (now.sau[0]), suit: game.suit });
   return news;
 }
 

@@ -28,7 +28,7 @@ test('nobody gets a card that he cannot have, each card is with one of the three
   let looks = 0, sharper = 0;
   for (const { tally } of turns(120)) {
     const random = chance(looks), hands = numbers(random), all = ['gross', 'klein', 'einfach'].map(players => likely(hands, tally, players));
-    for (const rows of [...all, fitted(hands, tally, 0)]) {
+    for (const rows of [...all, fitted(hands, tally, () => 0)]) {
       for (const card of Array(CARDS).keys()) {
         const parts = rows.map(row => row[card]), can = OTHERS.map(place => tally.may[place].includes(card));
         assert.ok(parts.every((part, at) => (can[at] ? part > 0 : part === 0)) && Math.abs(sum(parts) - Number(tally.out.includes(card))) < 1e-9, `${card}: ${parts}`);
@@ -41,7 +41,23 @@ test('nobody gets a card that he cannot have, each card is with one of the three
     looks += 1;
   }
   assert.ok(looks > 700 && sharper > .97 * looks, `${sharper} of ${looks}`);
-  assert.deepEqual(HOLDS.gross, { sharp: 1, trust: 1 });
+  assert.deepEqual(HOLDS.gross, { all: 1 });
+});
+
+test('against those who play by rules of thumb the network says nothing of the Ober, however sure it is, and less of a Zehn', () => {
+  let looks = 0;
+  for (const { tally } of turns(60)) {
+    const random = chance(looks), hands = numbers(random), other = Float32Array.from(hands, (number, at) => ((at & 7) === 4 ? 12 * random() - 6 : number));
+    // What it says of them changes nothing in what is shown, neither of them nor of any other card.
+    assert.deepEqual(likely(other, tally, 'einfach'), likely(hands, tally, 'einfach'));
+    if (tally.out.some(card => (card & 7) === 4 && OTHERS.filter(place => tally.may[place].includes(card)).length > 1)) { assert.notDeepEqual(likely(other, tally, 'klein'), likely(hands, tally, 'klein')); looks += 1; }
+  }
+  assert.ok(looks > 150, `${looks}`);
+  const may = [[], [6, 7, 14, 15], [6, 7, 14, 15], []], sure = new Float32Array(96);
+  for (const card of [6, 7]) sure[card] = 2;
+  for (const card of [14, 15]) sure[32 + card] = 2;
+  const [[zehn, sau]] = likely(sure, { may, left: [2, 2, 2, 0] }, 'einfach').map(row => [row[6], row[7]]);
+  assert.ok(zehn > .6 && zehn < sau - .1, `${zehn}, ${sau}`);
 });
 
 test('by nothing but what is certain two who can both have it are as likely, but for how many cards they have left', () => {
@@ -60,7 +76,7 @@ test(`in ${DEALS} deals the real network is nearer to the hands as they lie than
     const seat = number % 4, deal = Deal.fresh(RULES, seat, number, 4242), { cards } = deal.record();
     for (let turn = deal.turn(); turn >= 0; turn = deal.turn()) {
       const { all: [{ move }], hands } = await ranked(answer, deal.question()), tally = turn === 0 && move < 32 ? deal.tally() : null;
-      if (tally) for (const [name, rows] of [['certain', fitted(hands, tally, 0)], ['network', likely(hands, tally, 'gross')]]) for (const card of tally.out.filter(card => OTHERS.filter(place => tally.may[place].includes(card)).length > 1)) {
+      if (tally) for (const [name, rows] of [['certain', fitted(hands, tally, () => 0)], ['network', likely(hands, tally, 'gross')]]) for (const card of tally.out.filter(card => OTHERS.filter(place => tally.may[place].includes(card)).length > 1)) {
         losses[name] -= Math.log(rows[((cards.indexOf(card) >> 3) - seat + 4) % 4 - 1][card]);
         count += Number(name === 'network');
       }

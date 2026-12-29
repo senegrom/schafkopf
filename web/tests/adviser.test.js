@@ -182,6 +182,24 @@ function alone(reckoner = new MadeUpReckoner(leaves)) {
   return page;
 }
 
+test('what a card does is told by all that can be concluded while you count, and else as a tip has always told it', async t => {
+  clockFor(t);
+  // The Eichel-Sau is with the one on the left, who alone can have her, and he has to bring her: only whoever counts is told so.
+  const position = { seat: 3, plays: 2, game: 'E', hand: 'EO GU GA H7 E7 E8 SU SA', played: 'E10 EK' }, [E7, E8] = cards('E7 E8'), told = [];
+  for (const isOn of [false, true, undefined]) {
+    const network = new MadeUpNetwork(), deal = dealAt(position);
+    let tip = null;
+    const adviser = new Adviser({ advise: adviceFrom({ network, reckoner: new MadeUpReckoner(leaves) }), status: () => network.status, when: () => 'immer', ...isOn !== undefined && { counts: () => isOn }, onChange: one => { tip = one; } });
+    adviser.look({ at: 1, choices: deal.choices(), window: null, view: deal.view() }, { peek: read => read(deal), hold() {}, tipped() {} });
+    await answer({ network }, { [E7]: .9, [E8]: .1 });
+    assert.deepEqual(tip.facts, deal.facts(E7, isOn ?? false));
+    told.push([tip.facts.about, tip.facts.who]);
+    adviser.drop();
+    deal.free();
+  }
+  assert.deepEqual(told, [['misses', [1]], ['comes', []], ['misses', [1]]]);
+});
+
 test('why the KI does so comes with the tip where a rule of thumb says it, and the tip and all else of it are the same without', async t => {
   const clock = clockFor(t);
   /** What is told in this position as the KI is so much for these moves, one question after another. */
