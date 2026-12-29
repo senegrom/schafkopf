@@ -5,7 +5,7 @@ import { render } from 'svelte/server';
 import { laid, THERE } from '../gallery/real-table.js';
 import { SETS } from '../src/cards/sets.js';
 import { heardThere } from '../src/lib/heard.js';
-import { rowsOf, showReal, sortedHand } from '../src/lib/real-screen.js';
+import { canCount, rowsOf, showReal, sortedHand } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { cardName, LEAVE, MORE, NAMES_THERE } from '../src/lib/words.de.js';
 import { Reviewer } from '../src/lib/review.js';
@@ -84,6 +84,19 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'longest-there': ['Drüben: Schellen-Solo-Tout ×4', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern'],
     'longest-there-own': ['Du: Schellen-Solo ×2', 'Links: was liegt?', 'keys 24', 'Zurück | Re (36 %) | Tout (9 %) | Karte ändern'],
   });
+});
+
+test('the two fields stand on your own turn alone, and never beside a tip; the sheet with all that is out is there while something is asked, and not at the bill', () => {
+  const fields = name => pictureOf(name).fields;
+  assert.deepEqual(['there-tally', 'there-tally-tips', 'there-tally-card', 'there-turn'].map(name => fields(name) !== null), [true, false, false, false]);
+  const { state, held } = shown('there-tally');
+  assert.ok(held.tally);
+  // The tip that is on its way has that room too.
+  for (const tip of [{ state: 'asked', missing: null }, { state: 'none', missing: 'late' }]) assert.equal(showReal(state, { ...held, tips: [{ ...shown('there-tally-tips').held.tips[0], at: state.mine[0].state.at, advice: null, ...tip }] }).fields, null);
+  assert.deepEqual([canCount(state, held), canCount(state, { tally: null }), canCount({ ...state, isEarly: true }, held)], [true, false, false]);
+  // The engine still counts after the last card, and there is nothing out any more.
+  const { state: over } = shown('there-bill');
+  assert.equal(canCount(over, held), false);
 });
 
 test('every one of the 32 cards has a place of its own for the whole deal, trumps first, and there is room for all of them', () => {

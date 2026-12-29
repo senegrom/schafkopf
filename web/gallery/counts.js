@@ -37,6 +37,7 @@ export const COUNTED = {
   tally: counted(TWELVE, 10),
   'tally-lifted': counted(TWELVE, 10, { held: { lifted: c('HO') } }),
   'tally-open': counted(TWELVE, 10, { held: { lifted: c('GU') } }),
+  'tally-comes': counted(KNOWN, 2, { held: { lifted: c('E7') } }),
   'tally-tips': counted(TWELVE, 10, { settings: TIPS, ki: { state: 'ready', part: 1 } }),
   'tally-news': counted(TWELVE, 10, { news: 0 }),
   'tally-news-two': counted(LATE, 25, { news: 0 }),

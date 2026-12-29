@@ -36,6 +36,10 @@ export function showReal(state, held) {
   };
 }
 
+/** Whether there is anything to look at in "Noch draußen": while something is asked, and not at the bill nor while the deal is told on the sheet for it.
+ * @param {Pick<RealState, 'stage' | 'isEarly'>} state @param {Pick<Held, 'tally'>} held */
+export const canCount = ({ stage, isEarly }, { tally }) => tally !== null && stage === 'asks' && !isEarly;
+
 /** What lies between what is asked and your hand: the cards to tap on, the games, who it was, or on your own turn what the KI would do.
  * @param {RealState} state @param {Held} held @returns {Picture['zone']} */
 function zoneOf({ stage, asks, change }, { aside }) {
@@ -155,7 +159,7 @@ function foot(state, held, zone) {
     return { id: `aside-${word}`, words: ASIDES[word], entry: open.length === 1 ? open[0] : null, flag: own ? flagOn(state, held, index, own.move) : null };
   });
   const early = canEndEarly(state) ? { id: 'early', words: EARLY, entry: null, flag: null } : null;
-  const out = held.tally && stage === 'asks' ? { id: 'out', words: OUT, entry: null, flag: null } : null;
+  const out = canCount(state, held) ? { id: 'out', words: OUT, entry: null, flag: null } : null;
   return [back, asides[0] ?? early, asides[1] ?? more(state, held, zone) ?? out, stage === 'asks' ? { id: 'change', words: CHANGE, entry: null, flag: null } : null];
 }
 

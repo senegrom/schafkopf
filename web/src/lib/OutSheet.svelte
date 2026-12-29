@@ -21,17 +21,17 @@
 <Sheet title={OUT} {onclose}>
   <h2>{OUT}</h2>
   <div class="all">
-    <div>
-      <ul class="rows">
-        {#each out.rows as { suit, words, spoken, cards } (suit)}
-          <li>
-            <span class="visually-hidden">{spoken}{#each cards.filter(one => one.with) as one (one.card)}{` ${one.with}: ${cardName(one.card)}.`}{/each}</span>
-            <strong aria-hidden="true">{words}</strong>
-            <span class="cards" aria-hidden="true">{#each cards as one (one.card)}<span><i><Chip card={one.card} trump={suit === null} /></i>{#if one.with}<small>{one.with}</small>{/if}</span>{/each}</span>
-          </li>
-        {/each}
-        {#if out.augen.length}<li><strong>{POINTS}</strong><span class="augen">{#each out.augen as words, index (index)}<span>{words}</span>{' '}{/each}</span></li>{/if}
-      </ul>
+    <ul class="rows">
+      {#each out.rows as { suit, words, spoken, cards } (suit)}
+        <li>
+          <span class="visually-hidden">{spoken}{#each cards.filter(one => one.with) as one (one.card)}{` ${one.with}: ${cardName(one.card)}.`}{/each}</span>
+          <strong aria-hidden="true">{words}</strong>
+          <span class="cards" aria-hidden="true">{#each cards as one (one.card)}<span><i><Chip card={one.card} trump={suit === null} /></i>{#if one.with}<small>{one.with}</small>{/if}</span>{/each}</span>
+        </li>
+      {/each}
+    </ul>
+    <div class="sums">
+      {#if out.augen.length}<div class="row"><strong>{POINTS}</strong><span class="augen">{#each out.augen as words, index (index)}<span>{words}</span>{' '}{/each}</span></div>{/if}
       {#if out.sau}<p><Words words={out.sau} /></p>{/if}
     </div>
     <div class="below">
@@ -66,8 +66,10 @@
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
-  .rows { display: grid; gap: 5px; margin-bottom: 7px; font-size: min(1em, 5vw); }
-  li { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: start; }
+  .rows { display: grid; gap: 5px; margin-bottom: 5px; }
+  .rows, .row { font-size: min(1em, 5vw); }
+  .row { margin-bottom: 7px; }
+  li, .row { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: start; }
   strong { font-size: .94em; font-weight: 700; line-height: 25px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 25px; }
   .cards > span { display: grid; justify-items: center; align-content: start; gap: 2px; }
@@ -87,13 +89,15 @@
   .likely { color: var(--gold-words); }
   .guess .says { display: grid; place-content: center; min-height: var(--least, 3em); margin: 0; font-size: 1em; text-align: center; }
   @media (min-width: 761px) and (min-height: 501px) { strong { line-height: 30px; } .cards { min-height: 30px; } .cards i { width: 46px; height: 30px; } }
-  /* On its side both stand beside each other. */
+  /* On its side the cards stand beside all the rest, and what one asks for most often is at the top there. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .all { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 14px; }
-    .below { margin-top: 0; padding: 0 0 0 12px; border-top: 0; border-left: 1px solid var(--edge-quiet); }
+    .all { display: grid; grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 14px; }
+    .rows { grid-area: 1 / 1 / 3 / 2; align-content: start; }
+    .sums, .below { margin-top: 0; padding: 0 0 0 12px; border-top: 0; border-left: 1px solid var(--edge-quiet); }
     li { grid-template-columns: minmax(0, 1fr); }
-    .rows { font-size: min(1em, 2.9vw); }
-    strong { line-height: 1.3; }
+    .rows, .row { font-size: min(1em, 2.9vw); }
+    .row { margin-bottom: 4px; }
+    strong { line-height: 1.35; }
   }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
 </style>
