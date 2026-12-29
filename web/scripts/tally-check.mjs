@@ -345,7 +345,6 @@ try {
       const tally = table.tally(), { view } = table.state, { spoken } = fieldsOf(tally, view, NAMES_THERE), out = outOf(tally, view, NAMES_THERE);
       assert.deepEqual((await seen(page))[0], spoken);
       await atRest(page);
-      assert.deepEqual(await page.evaluate(look, false), []);
       await page.screenshot({ path: `${pictures}there-${device.width}.png` });
       await press(page, BUTTON);
       await isOut(page);

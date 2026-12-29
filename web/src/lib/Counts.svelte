@@ -13,7 +13,7 @@
 {#snippet rank(number: number)}<svg class="rank" viewBox="0 0 {RANKS[number].wide} 66"><use href="#rank-{number}" width={RANKS[number].wide} height="66" /></svg>{/snippet}
 {#snippet slots(all: Slot[], by: 'suit' | 'rank')}{#each all as { card, isOut } (card)}<i>{#if !isOut}<u></u>{:else if by === 'suit'}<span class="sign"><Sign suit={card >> 3} /></span>{:else}{@render rank(card & 7)}{/if}</i>{/each}{/snippet}
 {#snippet suits()}{#each fields.suits as { suit, out, slots: all } (suit)}<span class="row plain"><span class="sign"><Sign {suit} /></span><b>{out}</b>{@render slots(all, 'rank')}</span>{/each}{/snippet}
-{#snippet lines(all: string[])}{#each all as words, index (index)}<span class="words" style:--letters={Math.max(...all.map(({ length }) => length))}>{words}</span>{/each}{/snippet}
+{#snippet lines(all: string[], narrow = 1)}{#each all as words, index (index)}<span class="words" style:--letters={Math.max(...all.map(({ length }) => length)) * narrow}>{words}</span>{/each}{/snippet}
 
 {#if small}
   <button class="tally small" aria-haspopup="dialog" aria-label={fields.spoken.join(' ')} onclick={onopen}><span aria-hidden="true"><b>{fields.trumps}</b>{#if fields.brief}{@render lines([fields.brief])}{/if}</span></button>
@@ -31,7 +31,7 @@
     <span class="whole" aria-hidden="true">
       <b>{SUITS_OUT}</b>
       {@render suits()}
-      {#if fields.sau}{@render lines(fields.sau)}{/if}
+      {#if fields.sau}{@render lines(fields.sau, 1.05)}{/if}
     </span>
     <span class="short" aria-hidden="true">{@render suits()}</span>
     <span class="least numbers" aria-hidden="true">{#each fields.suits as { suit, out } (suit)}<span><span class="sign"><Sign {suit} /></span><b>{out}</b></span>{/each}</span>
@@ -54,8 +54,8 @@
   @container field (max-height: 59.98px) { .least { display: flex; } }
   :is(.whole, .short, .least) > * { display: block; flex: none; height: var(--row); line-height: var(--row); }
   b { font-weight: 700; font-variant-numeric: tabular-nums; }
-  /* The longest sentence is written a little smaller, so that it stands there in one row. */
-  .words { font-size: min(1em, var(--inside) / max(1, var(--letters)) * 2.3); font-variant-numeric: tabular-nums; }
+  /* The longest sentence is written a little smaller, so that it stands there in one row, in the wider fonts of some phones too; names are wider than numbers. */
+  .words { font-size: min(1em, var(--inside) / max(1, var(--letters)) * 2.1); font-variant-numeric: tabular-nums; }
   :is(.whole, .short) > .row { display: grid; grid-template-columns: 1.35em repeat(6, minmax(0, 1fr)); align-items: center; }
   .whole > .few { grid-template-columns: 1.35em repeat(4, minmax(0, 1fr)); }
   :is(.whole, .short) > .plain { grid-template-columns: 1.35em 1fr repeat(3, minmax(0, 1fr)); }

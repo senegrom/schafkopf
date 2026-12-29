@@ -66,9 +66,9 @@
 
 <style>
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
-  .rows { display: grid; gap: 5px; margin-bottom: 7px; }
+  .rows { display: grid; gap: 5px; margin-bottom: 7px; font-size: min(1em, 5vw); }
   li { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: start; }
-  strong { font-size: min(1em, 5vw); font-weight: 700; line-height: 25px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  strong { font-weight: 700; line-height: 25px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 25px; }
   .cards > span { display: grid; justify-items: center; align-content: start; gap: 2px; }
   .cards i { container-type: size; width: 38px; height: 25px; }
@@ -76,11 +76,11 @@
   small { font-size: min(.75rem, 3.4vw); line-height: 1.2; }
   .augen > span { display: block; line-height: 1.35; }
   p { margin-bottom: 4px; line-height: 1.3; font-variant-numeric: tabular-nums; }
-  .below { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--edge-quiet); }
+  .below { container-type: inline-size; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--edge-quiet); }
   .guess { min-height: var(--least, 0); }
   .below p { margin-top: 3px; font-size: .875em; }
   /* The longest of these words fits three times beside the longest name of a suit. */
-  table { width: 100%; font-size: min(1em, 4.9vw); border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+  table { width: 100%; font-size: min(1em, 5.5cqw); border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
   th, td { height: 1.45em; padding: 0; line-height: 1.3; text-align: left; font-weight: 400; }
   thead th, .likely, .free, .has { font-weight: 700; }
   .may { color: var(--faint); }
@@ -90,9 +90,9 @@
   /* On its side both stand beside each other. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     .all { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); column-gap: 14px; }
-    .below { margin-top: 0; padding: 0 0 0 12px; border-top: 0; border-left: 1px solid var(--edge-quiet); font-size: min(1em, 2.2vw); }
-    table { font-size: 1em; }
+    .below { margin-top: 0; padding: 0 0 0 12px; border-top: 0; border-left: 1px solid var(--edge-quiet); }
     li { grid-template-columns: minmax(0, 1fr); }
+    .rows { font-size: min(1em, 2.9vw); }
     strong { line-height: 1.3; }
   }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
