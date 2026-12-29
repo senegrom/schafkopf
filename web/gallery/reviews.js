@@ -136,7 +136,7 @@ function likeOf(step, advice, isWorse) {
 
 /** A deal by its number, your seat, the hands by place, its record, and what was `found` of each of your decisions: what the KI `says`, and nothing where you name
  * a game with a hand on which it would have passed; the card that was counted out
- * `instead`, and whether that is surely better than yours (`isWorse`); which `game` it would name, if it says yes; `why`, if a rule of thumb says that; and what the cards come to with `open` hands, in Augen
+ * `instead`, and whether that is surely better than yours (`isWorse`); which `game` it would name, if it says yes; `why`, if a rule of thumb says that and your own move does not keep it as well; and what the cards come to with `open` hands, in Augen
  * or as "all" tricks. */
 function reviewed({ deal, seat, hands, record, found }) {
   const dealt = hands.map(cards), moves = record.split(' ').map(moveOf), decisions = [], { over, all, bill } = through({ seat, dealt, moves }, step => decisions.push(step));
@@ -220,8 +220,8 @@ export const LOST = reviewed({
     { says: 'spiele 100', game: 'S-Solo 100' },
     { says: 'S-Solo 100' },
     { says: 'S10 99.8, S8 .2', why: { rule: 'home', card: 30 }, open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
-    { says: 'EO 99.7, EU .3', why: { rule: 'draws' }, open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
-    { says: 'HU 89.8, E8 9.7, SO .3, EU .2', why: { rule: 'takes', count: 10 }, open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
+    { says: 'EO 99.7, EU .3', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
+    { says: 'HU 89.8, E8 9.7, SO .3, EU .2', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
     { says: 'EU 96.8, HU 3.1', why: { rule: 'draws' }, open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
     { says: 'HU 94, EU 6', open: 'SO 36, EU 37, HU 37, E8 37' },
     { says: 'HU 95.3, EU 4.7', open: 'EU 46, HU 46' },
@@ -267,8 +267,8 @@ export const LONG = reviewed({
     { says: 'nein 92, S-Solo-Tout 8' },
     { says: 'kontra 98.8, nein 1.2' },
     { says: 'S10 100', why: { rule: 'home', card: 30 }, open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
-    { says: 'EO 94.2, EU 5.1, HU .6, S8 .1', why: { rule: 'draws' }, open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
-    { says: 'HU 96.6, SO 2.9, EU .5', why: { rule: 'takes', count: 10 }, open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
+    { says: 'EO 94.2, EU 5.1, HU .6, S8 .1', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
+    { says: 'HU 96.6, SO 2.9, EU .5', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
     { says: 'EU 93.9, HU 5.4, EA .7', why: { rule: 'draws' }, open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
     { says: 'HU 72.1, EU 27.7, SO .2', open: 'SO 36, EU 37, HU 37, E8 37' },
     { says: 'HU 87.7, EU 12.3', open: 'EU 46, HU 46' },
@@ -303,7 +303,7 @@ export const LED = reviewed({
     { says: 'nein 66.7, kontra 33.3' },
     { says: 'HK 62.9, HU 18.4, SA 13.1, G10 4.2, GU 1.4', open: 'GO 63, GU 72, HU 72, HA 68, HK 71, G10 77, SA 53, S9 64' },
     { says: 'nein 92.7, kontra 7.3' },
-    { says: 'HK 93.3, HU 6.6, GU .1', why: { rule: 'draws' }, open: 'GU 61, HU 61, HA 58, HK 61, G10 61, SA 50, S9 50' },
+    { says: 'HK 93.3, HU 6.6, GU .1', open: 'GU 61, HU 61, HA 58, HK 61, G10 61, SA 50, S9 50' },
     { says: 'HA 100', open: 'HU 52, HA 54, HK 54, G10 61, SA 61, S9 50' },
     { says: 'SA 100', open: 'HU 46, HK 46, G10 54, SA 54, S9 54' },
     { says: 'SA 100', open: 'SA 46, S9 46' },
@@ -319,7 +319,7 @@ export const NEITHER = reviewed({
     { says: 'G-Solo 90.4, G 9.6' },
     { says: 'HA 100', open: 'EO 73, HO 79, SU 86, HA 86, H9 84, G10 63, GK 69, G7 69' },
     { says: 'H9 52.2, SU 16.6, HO 13, G7 9.1, GK 4.3, HA 4, G10 .8', open: 'HO 54, SU 60, HA 52, H9 60, G10 67, GK 73, G7 73' },
-    { says: 'H9 83.2, SU 8.3, G7 8, GK .3, HA .1', why: { rule: 'draws' }, open: 'SU 59, HA 56, H9 59, G10 69, GK 75, G7 75' },
+    { says: 'H9 83.2, SU 8.3, G7 8, GK .3, HA .1', open: 'SU 59, HA 56, H9 59, G10 69, GK 75, G7 75' },
     { says: 'HA 100', open: 'HA 65, H9 54, G10 75, GK 69, G7 65' },
     { says: 'GK 95.3, G7 3.4, HA .7, G10 .7', open: 'HA 29, G10 48, GK 54, G7 54' },
     { says: 'GK 94, G10 6', open: 'G10 48, GK 54' },

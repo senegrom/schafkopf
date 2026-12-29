@@ -317,7 +317,7 @@ function decisionOf(review, step, nth, isOpen, known) {
   deal.free();
   const said = unpackedSaid(known, open), isCounted = isCard && isOpen, counted = isCounted ? unpackedCount(known, open) : null;
   return {
-    asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view }, asked, said), isMissed: false,
+    asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
     count: isCounted && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, hasStood: false,
   };
 }
@@ -346,9 +346,10 @@ function saidOf(step, { advice, game, isWorse }) {
   return { ...NOTHING, like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
 
-/** Why the KI would have done so, as behind a tip: it follows from what it said, and is not kept.
- * @param {Pick<Decision['step'], 'view'>} step @param {import('./types.ts').Question} asked @param {Said} said @returns {Said} */
-const withReason = ({ view }, asked, said) => ({ ...said, reason: reasonFor(view, asked, said) });
+/** Why the KI would have done so, as behind a tip: it follows from what it said, and is not kept. Where it wanted something else than you did, a rule that your own
+ * move keeps as well is no reason for that.
+ * @param {Pick<Decision['step'], 'view' | 'move'>} step @param {import('./types.ts').Question} asked @param {Said} said @returns {Said} */
+const withReason = ({ view, move }, asked, said) => ({ ...said, reason: reasonFor(view, asked, said, said.like === 'same' ? null : move) });
 
 /** A "Weiter" or "Nein" that nobody gets wrong. @param {number} move @param {Said | null} said */
 const isTrivial = (move, said) => move === NO && said?.like === 'same' && partOf(said.advice?.shares ?? [], NO) >= CERTAIN;
