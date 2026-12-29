@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as reviews from '../gallery/reviews.js';
 import { pastOf } from '../src/lib/past.js';
+import { reasonFor } from '../src/lib/reasons.js';
 import { gameOf, wordsOf } from '../src/lib/screen.js';
 import { RULES } from '../src/lib/settings.js';
+import { because } from '../src/lib/words.de.js';
 import { isSame, nameOf } from './fixtures/by-the-rules.js';
 import { Review } from './fixtures/engine.js';
 import { lookedBack } from './fixtures/looked-back.js';
@@ -41,12 +43,15 @@ for (const [name, { kept, over, bill, steps }] of Object.entries(reviews)) test(
   assert.deepEqual([now.over, now.bill, now.steps.map(byTheCards)], [over, bill, steps.map(byTheCards)]);
   for (const [nth, step] of now.steps.entries()) {
     const deal = review.at(nth), { kind, like, advice } = step, first = now.steps.findIndex(other => other.kind === kind), asked = review.at(first), [mark, its] = await saysOf(deal, step, asked);
+    // The reason is that of a tip.
+    const reason = advice && reasonFor(step.view, deal.question(), step), why = reason ? ` ${because(reason)}` : '';
     deal.free();
     asked.free();
-    assert.deepEqual([like, advice?.move ?? null], [mark, its], `step ${nth}`);
+    assert.deepEqual([like, advice?.move ?? null, step.reason], [mark, its, reason], `step ${nth}`);
+    assert.ok(!reason || advice.by === 'ki', 'and there is none where counting has decided');
     // And that stands there.
     const says = pastOf({ ...now, on: nth }, null, READY).says.map(({ words }) => words).filter(words => /\bdie KI\b/i.test(words)), wanted = mark === 'passed' ? '„Weiter“' : wordsOf(its, step);
-    assert.ok(says.length === 1 && (mark === 'same' && its === step.move ? says[0] === 'Wie die KI.' : says[0].includes(wanted) && says[0].startsWith('Wie die KI') === (mark === 'same')), `step ${nth}, ${mark}: ${says}`);
+    assert.ok(says.length === 1 && (mark === 'same' && its === step.move ? says[0] === `Wie die KI.${why}` : says[0].includes(wanted) && says[0].endsWith(why) && says[0].startsWith('Wie die KI') === (mark === 'same')), `step ${nth}, ${mark}: ${says}`);
   }
   // After a lost deal it begins at the last card without which it would still have been won.
   const hasLost = ({ move, reached }) => bill?.paid[0] < 0 && reached?.some(({ paid }) => paid > 0) && reached.find(({ card }) => card === move).paid < 0;

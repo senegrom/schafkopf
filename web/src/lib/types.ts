@@ -354,7 +354,7 @@ export type Like = 'same' | 'other' | 'far' | 'passed' | 'tout';
  * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `points` and `after` as in `Review`. `lies` is your own
  * card where you had led already as you were asked for a word, else null.
  *
- * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice` and `game` are those of a tip,
+ * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice`, `game` and `reason` are those of a tip,
  * and null as long as `like` is null, and where it is 'passed'. `counts`: the step stands in the strip. A "Weiter" or "Nein" does not once the KI has said
  * the same and was sure to 99 in 100, unless you had nothing else to decide, or it has been on show by then, and so the step on show always does; and `tells`: it is one of
  * those by which is told how often you did as the KI, which such a word is not, shown or not. `hand` is what you held, for a word: in the game that is named; in the
@@ -363,7 +363,7 @@ export type Like = 'same' | 'other' | 'far' | 'passed' | 'tout';
  * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
 export interface Judged extends Step {
   view: View; open: number[]; facts: Record<number, Facts>; hands: number[][]; points: number[]; after: (Trick & { points: number }) | null;
-  lies: number | null; asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; counts: boolean; tells: boolean; hand: { game: Game; strength: Strength } | null;
+  lies: number | null; asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; reason: Reason | null; counts: boolean; tells: boolean; hand: { game: Game; strength: Strength } | null;
   counting: boolean; reached: Reached[] | null;
 }
 /** What the review shows (review.js): a deal that is over, how it stood in the end, with its bill or null if it was thrown in, and all your decisions in the

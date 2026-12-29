@@ -5,6 +5,7 @@ import { Review as Built } from '../wasm/schafkopf.js';
 import { chosen, numberOf } from './adviser.js';
 import { areAlike } from './alike.js';
 import { isSame } from './deals.js';
+import { reasonFor } from './reasons.js';
 import { gameOf } from './screen.js';
 import { RULES } from './settings.js';
 
@@ -15,11 +16,11 @@ import { RULES } from './settings.js';
  * @typedef {import('./types.ts').Share} Share
  * @typedef {typeof import('./types.ts').Review} Engine
  * @typedef {ConstructorParameters<typeof import('./types.ts').Reviewer>[0]} Parts
- * What the KI has said to a step.
- * @typedef {Pick<Judged, 'like' | 'advice' | 'game'>} Said
- * One of your decisions. `step` is what is known of it from the start, and `said` the KI's answer. `isMissed`: its last question brought none; `count`: what its
+ * What the KI has said to a step, and why, if a rule of thumb says it.
+ * @typedef {Pick<Judged, 'like' | 'advice' | 'game' | 'reason'>} Said
+ * One of your decisions. `step` is what is known of it from the start, `asked` the question as the KI is asked it, and `said` its answer. `isMissed`: its last question brought none; `count`: what its
  * cards come to is still due, done, or lost for this time; `hasStood`: it has been on show.
- * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies'>, said: Said | null, isMissed: boolean,
+ * @typedef {{ step: Pick<Judged, 'at' | 'kind' | 'trick' | 'move' | 'view' | 'open' | 'facts' | 'hands' | 'points' | 'after' | 'lies'>, asked: import('./types.ts').Question, said: Said | null, isMissed: boolean,
  *   count: 'due' | 'done' | 'lost', reached: Judged['reached'], hasStood: boolean }} Decision
  * The deal that is open. `net` is the name of the KI whose answers these are: another version of the game may have had another one. `from`: where to begin, at what there is
  * most to be seen of, or at the first or the last step; `isLate`: that has been awaited long enough. `question` and `count` are on their way; `isNew`: something was found
@@ -40,7 +41,7 @@ const CERTAIN = .99;
 const SOON = 1000;
 
 /** @type {Said} */
-const NOTHING = { like: null, advice: null, game: null };
+const NOTHING = { like: null, advice: null, game: null, reason: null };
 /** You have named a game with a hand on which the KI would have passed, and so it has none for you. @type {Said} */
 const PASSED = { ...NOTHING, like: 'passed' };
 
@@ -179,14 +180,14 @@ export class Reviewer {
     else open.timer ??= setTimeout(() => { open.isLate = true; this.#goOn(open); }, SOON);
   }
 
-  /** Asks the KI as for a tip, about the step on show and then about the others in their order. No rule of thumb is looked up for what it says.
+  /** Asks the KI as for a tip, about the step on show and then about the others in their order.
    * @param {Open} open */
   #ask(open) {
     if (open.question || this.#parts.status().state !== 'ready') return;
     const isKnown = open.net === this.#parts.net, nth = nextOf(open.on, [...open.decisions.keys()], ({ said, isMissed }) => !isMissed && !(isKnown && said), open.decisions);
     if (nth === undefined) return;
-    const { step } = open.decisions[nth], deal = open.review.at(nth), question = open.question = new AbortController();
-    const answer = chosen(deal, this.#parts, { rank: 2, signal: question.signal, own: step.move }).then(its => saidOf(step, its));
+    const { step, asked } = open.decisions[nth], deal = open.review.at(nth), question = open.question = new AbortController();
+    const answer = chosen(deal, this.#parts, { rank: 2, signal: question.signal, own: step.move }).then(its => withReason(step, asked, saidOf(step, its)));
     answer.catch(error => (error?.missing === 'passed' ? PASSED : null)).then(said => {
       deal.free();
       if (open !== this.#open) return;
@@ -296,11 +297,11 @@ const nextOf = (on, order, waits, decisions) => (on !== null && waits(decisions[
 /** @param {import('./types.ts').Review} review @param {import('./types.ts').Step} step @param {number} nth @param {unknown} known what was found earlier @returns {Decision} */
 function decisionOf(review, step, nth, known) {
   const deal = review.at(nth), isCard = step.kind === 'card', open = deal.choices().filter(move => isCard || move >= NO);
-  const facts = Object.fromEntries((isCard ? open : []).map(card => [card, /** @type {import('./types.ts').Facts} */ (deal.facts(card))])), view = deal.view();
+  const facts = Object.fromEntries((isCard ? open : []).map(card => [card, /** @type {import('./types.ts').Facts} */ (deal.facts(card))])), view = deal.view(), asked = deal.question();
   deal.free();
   const said = unpackedSaid(known, open), counted = isCard ? unpackedCount(known, open) : null;
   return {
-    step: { ...step, view, open, facts, hands: review.hands(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said, isMissed: false,
+    asked, step: { ...step, view, open, facts, hands: review.hands(nth), points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view }, asked, said), isMissed: false,
     count: isCard && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, hasStood: false,
   };
 }
@@ -326,8 +327,12 @@ function saidOf(step, { advice, game, isWorse }) {
   const { move, kind } = step, { move: its, shares, by } = advice, part = partOf(shares, move);
   const isFar = by === 'counted' ? isWorse : part < FAR && partOf(shares, its) >= CLEAR;
   const like = move === its || kind === 'card' && areAlike(step, move, its) ? 'same' : kind === 'name' && move >= TOUT && part < HARDLY ? 'tout' : isFar ? 'far' : 'other';
-  return { like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
+  return { ...NOTHING, like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
+
+/** Why the KI would have done so, as behind a tip: it follows from what it said, and is not kept.
+ * @param {Pick<Decision['step'], 'view'>} step @param {import('./types.ts').Question} asked @param {Said} said @returns {Said} */
+const withReason = ({ view }, asked, said) => ({ ...said, reason: reasonFor(view, asked, said) });
 
 /** A "Weiter" or "Nein" that nobody gets wrong. @param {number} move @param {Said | null} said */
 const isTrivial = (move, said) => move === NO && said?.like === 'same' && partOf(said.advice?.shares ?? [], NO) >= CERTAIN;
@@ -349,7 +354,7 @@ function unpackedSaid(known, open) {
   const shares = unpackedShares(known?.shares, move => open.includes(move)), game = unpackedShares(known?.game, move => move >= NAME && move < KONTRA);
   if (!['same', 'other', 'far', 'tout'].includes(known?.like) || !['ki', 'counted'].includes(known.by) || !open.includes(known.move) || !shares) return null;
   return {
-    like: known.like, advice: { move: known.move, shares: [...shares, ...open.filter(move => !partOf(shares, move)).map(move => ({ move, part: 0 }))], by: known.by, alone: shares[0].move },
+    ...NOTHING, like: known.like, advice: { move: known.move, shares: [...shares, ...open.filter(move => !partOf(shares, move)).map(move => ({ move, part: 0 }))], by: known.by, alone: shares[0].move },
     game: game && { move: game[0].move, shares: game, by: 'ki', alone: game[0].move },
   };
 }

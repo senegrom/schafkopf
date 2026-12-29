@@ -108,11 +108,12 @@ const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafk
 async function review(page) {
   const evening = await record(page), at = () => page.$eval('.strip', strip => Number(strip.getAttribute('aria-valuenow'))), sheet = () => page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label')), bill = await sheet();
   await doubleTap(page, 'dialog[open] .buttons button:nth-child(2)');
-  // Where no KI is on the device it is on offer, and the review begins at the first decision.
-  await until(page, () => document.querySelector('dialog[open] .strip') && document.querySelector('.loads button'), null, 10000);
+  // Where no KI is on the device it is on offer.
+  await until(page, () => document.querySelector('dialog[open] .strip') && document.querySelector('.offer button'), null, 10000);
+  await ownPress();
+  await page.touchscreen.tap(...await middle(page, '.column'));
   assert.deepEqual([await sheet(), await at()], [reviewOf(evening.deal), 1]);
   // To a step on either side everybody may tap as quickly as he likes.
-  await ownPress();
   if (await page.$eval('.strip', strip => Number(strip.getAttribute('aria-valuemax'))) > 2) { await doubleTap(page, '.step:last-child button'); assert.equal(await at(), 3); }
   await ownPress();
   await doubleTap(page, '.back button');

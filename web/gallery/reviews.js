@@ -136,7 +136,7 @@ function likeOf(step, advice, isWorse) {
 
 /** A deal by its number, your seat, the hands by place, its record, and what was `found` of each of your decisions: what the KI `says`, and nothing where you name
  * a game with a hand on which it would have passed; the card that was counted out
- * `instead`, and whether that is surely better than yours (`isWorse`); which `game` it would name, if it says yes; and what the cards come to with `open` hands, in Augen
+ * `instead`, and whether that is surely better than yours (`isWorse`); which `game` it would name, if it says yes; `why`, if a rule of thumb says that; and what the cards come to with `open` hands, in Augen
  * or as "all" tricks. */
 function reviewed({ deal, seat, hands, record, found }) {
   const dealt = hands.map(cards), moves = record.split(' ').map(moveOf), decisions = [], { over, all, bill } = through({ seat, dealt, moves }, step => decisions.push(step));
@@ -146,12 +146,12 @@ function reviewed({ deal, seat, hands, record, found }) {
     return { card: moveOf(card), points, all, none: false, paid: billOf(over, isYours ? points : 120 - points, isYours ? tricks : 8 - tricks, dealt, []).paid[0] };
   });
   const steps = decisions.map((step, n) => {
-    const { says = null, instead = null, isWorse = false, game: names = null, open = null } = found[n], advice = says && adviceOf(says, step.open, instead), game = names && adviceOf(names);
+    const { says = null, instead = null, isWorse = false, game: names = null, why = null, open = null } = found[n], advice = says && adviceOf(says, step.open, instead), game = names && adviceOf(names);
     const like = advice ? likeOf(step, advice, isWorse) : 'passed', counts = decisions.length === 1 || !(step.move === NO && like === 'same' && partOf(advice, NO) >= .99);
     // Where nobody names a game your hand is told as in a Rufspiel, and with the card that you had led by then.
     const named = over.declarer === 0 || step.view.game ? over.game : gameOf(game ? game.move - NAME : 0), held = [...step.view.hand, ...step.lies === null ? [] : [step.lies]];
     return {
-      ...step, after: step.trick === null ? null : all[step.trick], asking: false, like, advice, game, counts, tells: counts, hand: step.kind === 'card' ? null : { game: named, strength: handIn(named, held.map(nameOf)) },
+      ...step, after: step.trick === null ? null : all[step.trick], asking: false, like, advice, game, reason: why, counts, tells: counts, hand: step.kind === 'card' ? null : { game: named, strength: handIn(named, held.map(nameOf)) },
       counting: false, reached: open && reachedOf(open),
     };
   });
@@ -168,14 +168,14 @@ export const TWELVE = reviewed({
   record: 'spiele nein nein nein G nein nein nein kontra nein nein nein nein GO nein nein nein nein H7 HA EO G10 G8 GA G9 HK S10 HO H9 S9 HU SK S8 EU EA E9 H8 SO G7 EK SU E10 E8 SA H10 GU E7 S7 GK',
   found: [
     { says: 'nein 100' },
-    { says: 'kontra 100' },
-    { says: 'EO 97.9, H8 2.1', open: 'EO 67, HO 50, GU 58, SU 58, H10 50, H8 60' },
+    { says: 'kontra 100', why: { rule: 'kontra', who: 1 } },
+    { says: 'EO 97.9, H8 2.1', why: { rule: 'takes', count: 14 }, open: 'EO 67, HO 50, GU 58, SU 58, H10 50, H8 60' },
     { says: 'H8 92.5, SU 7, GU .5', open: 'HO 64, GU 61, SU 61, H10 53, H8 61, G10 67, S9 65' },
     { says: 'SU 39.1, HO 33.3, GU 27.6', open: 'HO 69, GU 66, SU 66, H10 58, H8 52' },
     { says: 'H8 89.1, GU 10.8, SU .1', open: 'GU 69, SU 69, H10 61, H8 69, S9 69' },
-    { says: 'H8 97.6, SU 2, GU .4', open: 'GU 71, SU 71, H10 63, H8 71' },
+    { says: 'H8 97.6, SU 2, GU .4', why: { rule: 'little' }, open: 'GU 71, SU 71, H10 63, H8 71' },
     { says: 'SU 99.7, GU .3', open: 'GU 71, SU 71, H10 63' },
-    { says: 'H10 100', open: 'GU 71, H10 71' },
+    { says: 'H10 100', why: { rule: 'home', card: 22 }, open: 'GU 71, H10 71' },
   ],
 });
 
@@ -188,7 +188,7 @@ export const RECKONED = reviewed({
     { says: 'G 90.6, S 9.4' },
     { says: 'EO 58.6, H7 41, SU .2, EU .1', open: 'EO 70, EU 54, SU 55, HK 53, H7 55' },
     { says: 'G8 98, G10 2', open: 'G10 45, G8 55' },
-    { says: 'G10 100', open: 'EO 63, EU 71, SU 71, HK 71, G10 71' },
+    { says: 'G10 100', why: { rule: 'smears' }, open: 'EO 63, EU 71, SU 71, HK 71, G10 71' },
     { says: 'EU 99.5, EO .5', instead: 'EO', open: 'EO 71, EU 63, HK 61' },
     { says: 'HK 44.8, EU 28.6, G10 26.7', instead: 'EU', isWorse: true, open: 'EU 71, HK 71, G10 71' },
     { says: 'EU 98.4, HK 1.6', open: 'EU 71, HK 71' },
@@ -202,13 +202,13 @@ export const TOUT = reviewed({
   found: [
     { says: 'spiele 100', game: 'H-Solo 94, S-Solo 6' },
     { says: 'H-Solo 94, S-Solo 6' },
-    { says: 'SO 88.9, HO 8.8, GO 2.3', open: 'EO all, GO all, HO all, SO all, HA 87, H10 88, SA 103, S10 104' },
-    { says: 'HO 94.9, GO 3.3, SO 1.8', open: 'GO all, HO all, SO all, HA 89, H10 90, SA 103, S10 104' },
+    { says: 'SO 88.9, HO 8.8, GO 2.3', why: { rule: 'draws' }, open: 'EO all, GO all, HO all, SO all, HA 87, H10 88, SA 103, S10 104' },
+    { says: 'HO 94.9, GO 3.3, SO 1.8', why: { rule: 'draws' }, open: 'GO all, HO all, SO all, HA 89, H10 90, SA 103, S10 104' },
     { says: 'H10 78.8, HA 21.2', open: 'GO 105, HO 105, SO 105, HA 105, H10 105, S10 80' },
-    { says: 'HO 99.8, GO .2', open: 'GO 105, HO 105, SO 105, H10 89, S10 82' },
-    { says: 'HO 99.5, SO .5', open: 'HO 105, SO 105, H10 89, S10 89' },
+    { says: 'HO 99.8, GO .2', why: { rule: 'draws' }, open: 'GO 105, HO 105, SO 105, H10 89, S10 82' },
+    { says: 'HO 99.5, SO .5', why: { rule: 'draws' }, open: 'HO 105, SO 105, H10 89, S10 89' },
     { says: 'SO 100', open: 'SO 105, H10 105, S10 105' },
-    { says: 'S10 100', open: 'H10 105, S10 105' },
+    { says: 'S10 100', why: { rule: 'stops' }, open: 'H10 105, S10 105' },
   ],
 });
 
@@ -219,10 +219,10 @@ export const LOST = reviewed({
   found: [
     { says: 'spiele 100', game: 'S-Solo 100' },
     { says: 'S-Solo 100' },
-    { says: 'S10 99.8, S8 .2', open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
-    { says: 'EO 99.7, EU .3', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
-    { says: 'HU 89.8, E8 9.7, SO .3, EU .2', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
-    { says: 'EU 96.8, HU 3.1', open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
+    { says: 'S10 99.8, S8 .2', why: { rule: 'home', card: 30 }, open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
+    { says: 'EO 99.7, EU .3', why: { rule: 'draws' }, open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
+    { says: 'HU 89.8, E8 9.7, SO .3, EU .2', why: { rule: 'takes', count: 10 }, open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
+    { says: 'EU 96.8, HU 3.1', why: { rule: 'draws' }, open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
     { says: 'HU 94, EU 6', open: 'SO 36, EU 37, HU 37, E8 37' },
     { says: 'HU 95.3, EU 4.7', open: 'EU 46, HU 46' },
   ],
@@ -237,7 +237,7 @@ export const SAVED = reviewed({
     {},
     { says: 'SK 100', open: 'SA 63, SK 43, S7 43' },
     { says: 'S7 92.1, SA 7.9', open: 'SA 71, S7 48' },
-    { says: 'EU 100', open: 'EU 69, EA 71, E9 28, GA 71, H7 62, S7 20' },
+    { says: 'EU 100', why: { rule: 'draws' }, open: 'EU 69, EA 71, E9 28, GA 71, H7 62, S7 20' },
     { says: 'EA 97.8, S7 1.7, GA .5', open: 'EA 69, E9 36, GA 69, H7 60, S7 69' },
     { says: 'GA 99.2, S7 .7, E9 .1', open: 'E9 82, GA 82, H7 64, S7 82' },
     { says: 'S7 99.3, E9 .7', open: 'E9 82, H7 68, S7 82' },
@@ -248,7 +248,7 @@ export const SAVED = reviewed({
 /** The deal after the twelfth, which all four of you have thrown in: you with a hand on which the KI would have played. */
 export const THROWN = reviewed({
   deal: 13, seat: 2, hands: ['EO HO GU SU H10 H8 G10 S9', 'HK H7 EA E8 GA G7 SK S7', 'GO SO EU HU H9 E10 E7 G8', 'HA EK E9 GK G9 SA S10 S8'], record: 'nein nein nein nein',
-  found: [{ says: 'spiele 100', game: 'G 100' }],
+  found: [{ says: 'spiele 100', game: 'G 100', why: { rule: 'strong', class: 1 } }],
 });
 /** Another one, in which the KI would have passed as well. */
 export const AGREED = reviewed({
@@ -266,10 +266,10 @@ export const LONG = reviewed({
     { says: 'kontra 98.8, nein 1.2' },
     { says: 'nein 92, S-Solo-Tout 8' },
     { says: 'kontra 98.8, nein 1.2' },
-    { says: 'S10 100', open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
-    { says: 'EO 94.2, EU 5.1, HU .6, S8 .1', open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
-    { says: 'HU 96.6, SO 2.9, EU .5', open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
-    { says: 'EU 93.9, HU 5.4, EA .7', open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
+    { says: 'S10 100', why: { rule: 'home', card: 30 }, open: 'EO 34, SO 64, EU 64, HU 64, S10 64, S8 62, EA 33, E8 33' },
+    { says: 'EO 94.2, EU 5.1, HU .6, S8 .1', why: { rule: 'draws' }, open: 'EO 64, SO 56, EU 57, HU 57, S8 51, EA 42, E8 41' },
+    { says: 'HU 96.6, SO 2.9, EU .5', why: { rule: 'takes', count: 10 }, open: 'EO 51, SO 77, EU 77, HU 77, EA 45, E8 50' },
+    { says: 'EU 93.9, HU 5.4, EA .7', why: { rule: 'draws' }, open: 'SO 50, EU 51, HU 51, EA 37, E8 37' },
     { says: 'HU 72.1, EU 27.7, SO .2', open: 'SO 36, EU 37, HU 37, E8 37' },
     { says: 'HU 87.7, EU 12.3', open: 'EU 46, HU 46' },
   ],
@@ -280,15 +280,15 @@ export const EARLIER = reviewed({
   deal: 22, seat: 1, hands: ['GO HO EU GU HU H9 H8 G9', 'H10 HK E7 GA GK G7 S10 SK', 'EO SO SU EA E10 EK E9 SA', 'HA H7 E8 G10 G8 S9 S8 S7'],
   record: 'nein nein nein spiele E-Solo nein nein nein nein S8 nein kontra nein nein nein nein H8 SK SA EO E8 HU E7 SU G10 GO S10 G9 GA EK G8 E9 S7 GU H10 H9 HK EA H7 SO S9 EU G7 E10 HA HO GK',
   found: [
-    { says: 'spiele 100', game: 'H-Solo 63.9, G 36.1' },
-    { says: 'kontra 100' },
-    { says: 'kontra 100' },
+    { says: 'spiele 100', game: 'H-Solo 63.9, G 36.1', why: { rule: 'strong', class: 5 } },
+    { says: 'kontra 100', why: { rule: 'kontra', who: 2 } },
+    { says: 'kontra 100', why: { rule: 'kontra', who: 2 } },
     { says: 'HU 62.1, GU 31.6, G9 4.7, EU 1.1, H9 .2, H8 .2', open: 'GO 78, HO 78, EU 78, GU 78, HU 78, G9 65, H9 65, H8 65' },
     { says: 'GU 90.6, EU 8.5, HU 1', open: 'GO 74, HO 74, EU 75, GU 75, HU 75' },
     { says: 'GU 84.3, EU 15.7', open: 'GO 75, HO 75, EU 75, GU 75' },
-    { says: 'G9 89.3, H9 10.7', open: 'HO 66, EU 66, GU 66, G9 75, H9 75' },
+    { says: 'G9 89.3, H9 10.7', why: { rule: 'plain' }, open: 'HO 66, EU 66, GU 66, G9 75, H9 75' },
     { says: 'GU 96.8, EU 2.6, HO .5', open: 'HO 65, EU 70, GU 70' },
-    { says: 'H9 100', open: 'HO 65, EU 65, H9 70' },
+    { says: 'H9 100', why: { rule: 'plain' }, open: 'HO 65, EU 65, H9 70' },
     { says: 'HO 100', open: 'HO 70, EU 65' },
   ],
 });
@@ -298,12 +298,12 @@ export const LED = reviewed({
   deal: 23, seat: 0, hands: ['GO GU HU HA HK G10 SA S9', 'EO HO SO SU H8 E7 GK G7', 'H10 H9 E10 EK E9 E8 G9 S8', 'EU H7 EA GA G8 S10 SK S7'],
   record: 'spiele nein nein nein G nein kontra nein nein nein nein GO nein nein nein nein H8 H9 H7 GU EO H10 EU E7 E8 EA HA HU HO S8 G8 G7 G9 GA G10 SK SA SU E10 SO EK S10 HK GK E9 S7 S9',
   found: [
-    { says: 'spiele 100', game: 'G 100' },
+    { says: 'spiele 100', game: 'G 100', why: { rule: 'strong', class: 1 } },
     { says: 'G 100' },
     { says: 'nein 66.7, kontra 33.3' },
     { says: 'HK 62.9, HU 18.4, SA 13.1, G10 4.2, GU 1.4', open: 'GO 63, GU 72, HU 72, HA 68, HK 71, G10 77, SA 53, S9 64' },
     { says: 'nein 92.7, kontra 7.3' },
-    { says: 'HK 93.3, HU 6.6, GU .1', open: 'GU 61, HU 61, HA 58, HK 61, G10 61, SA 50, S9 50' },
+    { says: 'HK 93.3, HU 6.6, GU .1', why: { rule: 'draws' }, open: 'GU 61, HU 61, HA 58, HK 61, G10 61, SA 50, S9 50' },
     { says: 'HA 100', open: 'HU 52, HA 54, HK 54, G10 61, SA 61, S9 50' },
     { says: 'SA 100', open: 'HU 46, HK 46, G10 54, SA 54, S9 54' },
     { says: 'SA 100', open: 'SA 46, S9 46' },
@@ -319,7 +319,7 @@ export const NEITHER = reviewed({
     { says: 'G-Solo 90.4, G 9.6' },
     { says: 'HA 100', open: 'EO 73, HO 79, SU 86, HA 86, H9 84, G10 63, GK 69, G7 69' },
     { says: 'H9 52.2, SU 16.6, HO 13, G7 9.1, GK 4.3, HA 4, G10 .8', open: 'HO 54, SU 60, HA 52, H9 60, G10 67, GK 73, G7 73' },
-    { says: 'H9 83.2, SU 8.3, G7 8, GK .3, HA .1', open: 'SU 59, HA 56, H9 59, G10 69, GK 75, G7 75' },
+    { says: 'H9 83.2, SU 8.3, G7 8, GK .3, HA .1', why: { rule: 'draws' }, open: 'SU 59, HA 56, H9 59, G10 69, GK 75, G7 75' },
     { says: 'HA 100', open: 'HA 65, H9 54, G10 75, GK 69, G7 65' },
     { says: 'GK 95.3, G7 3.4, HA .7, G10 .7', open: 'HA 29, G10 48, GK 54, G7 54' },
     { says: 'GK 94, G10 6', open: 'G10 48, GK 54' },

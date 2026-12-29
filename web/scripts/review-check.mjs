@@ -1,6 +1,6 @@
 /** A deal that is over, looked back at in the built game, in Chrome or, with ENGINE=webkit, in Safari's engine: step by step in every phone, with what the same parts say
- * of it here in Node; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; with the large network on offer,
- * refused, on its way and closed over; and once more from what is kept, without any network. The pictures are written to test-results/review. */
+ * of it here in Node; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; with what its marks mean over it; with
+ * the large network on offer, refused, on its way, called off and closed over; and once more from what is kept, without any network. The pictures are written to test-results/review. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { SAVED, THROWN, TWELVE } from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { pastOf } from '../src/lib/past.js';
 import { RULES } from '../src/lib/settings.js';
-import { loadKi, noTip, REVIEW, TRY_AGAIN } from '../src/lib/words.de.js';
+import { CANCEL, kiLoads, loadKi, REVIEW, REVIEW_MARKS, TRY_AGAIN, WITHOUT_KI } from '../src/lib/words.de.js';
 import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
@@ -34,13 +34,12 @@ const browser = await launchBrowser(), { answer } = await networkInNode('large')
 // ---- What the page has to say, as the same parts say it here.
 const READY = { state: 'ready', part: 1 }, OFFER = { state: 'off', part: 0, size: FILES.large.bytes };
 /** All that a review draws of one of its steps in words: where the strip stands, and every sentence. */
-const drawn = (review, on, ki) => { const { spoken, says } = pastOf({ ...review, on }, null, ki); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim())]; };
-/** Of this deal each step of the strip, that at which the review begins once all of it is known, and how often you did as the KI, or as `all` steps stand in it; `without` the KI
- * all of its steps; and its number with the mark of each step, as they are kept. */
+const drawn = (review, on, ki) => { const { spoken, says } = pastOf({ ...review, on }, null, ki); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim()).filter(Boolean)]; };
+/** Of this deal each step of the strip, that at which the review begins once all of it is known, and how often you did as the KI; `without` the KI all of its steps; and its number with the mark of each step, as they are kept. */
 async function wantedOf({ kept }) {
-  const review = await lookedBack(kept, answer), { steps } = review, { columns, count: same } = pastOf(review, null, READY), all = steps.map(step => ({ ...step, counts: true }));
-  const bare = { ...review, steps: all.map(step => ({ ...step, like: null, advice: null, game: null })) };
-  return { same, all: pastOf({ ...review, steps: all }, null, READY).count, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
+  const review = await lookedBack(kept, answer), { steps } = review, { columns, count: same } = pastOf(review, null, READY);
+  const bare = { ...review, steps: steps.map(step => ({ ...step, counts: true, like: null, advice: null, game: null, reason: null })) };
+  return { same, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
     without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like }) => like)] };
 }
 const [twelve, thrown, saved] = await Promise.all([TWELVE, THROWN, SAVED].map(wantedOf));
@@ -72,7 +71,7 @@ async function open(evening, { settings = {}, deals = [], size = PHONE, context 
   await page.waitForSelector('main', { timeout: 60000 });
   return page;
 }
-const BILL = 'dialog[open] .price', ON_BILL = 'dialog[open] .buttons button:nth-child(2)', REVIEWED = 'dialog[open] .past', BACK = '.back button', LOADS = '.loads button', FORTH = '.step:last-child button';
+const BILL = 'dialog[open] .price', ON_BILL = 'dialog[open] .buttons button:nth-child(2)', REVIEWED = 'dialog[open] .past', BACK = '.back button', LOADS = '.offer button', MARKS = '.marks button', FORTH = '.step:last-child button';
 const tap = async (page, selector) => page.touchscreen.tap(...await middle(page, selector));
 const press = async (page, selector) => { await ownPress(); await tap(page, selector); };
 const words = (page, selector) => page.$$eval(selector, all => all.map(one => one.textContent.trim()).join(' | '));
@@ -88,6 +87,9 @@ async function lookBack(page) {
   await ownPress();
 }
 const shown = page => page.evaluate(() => [document.querySelector('.strip')?.getAttribute('aria-valuetext'), ...[...document.querySelectorAll('dialog[open] .says')].map(one => one.innerText.trim())]);
+/** What loads something or lies over the review takes a press only once whoever taps slowly has seen that it is another button. */
+const pressLate = async (page, selector) => { await ownPress(true); await tap(page, selector); };
+const offers = (page, words, ms = 10000) => until(page, words => document.querySelector('.offer button')?.textContent.trim() === words, words, ms);
 /** Until the page says this, word for word. */
 async function says(page, wanted, what, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end && JSON.stringify(await shown(page)) !== JSON.stringify(wanted); await wait(50));
@@ -152,6 +154,33 @@ try {
     assert.notEqual(page.url(), site.url);
   });
 
+  await check('what the marks of the review mean stands over it at a press on "?", and "Fertig", Escape and the phone\'s own way back lead from there to the same step', async () => {
+    const page = await open(eveningOf(TWELVE)), names = () => page.$$eval('dialog[open] [data-mark]', all => all.map(one => one.dataset.mark));
+    await lookBack(page);
+    await press(page, '.column:last-child');
+    await tap(page, MARKS);
+    await wait(100);
+    assert.deepEqual(await names(), [], 'as it may be meant for "Rückblick" still');
+    // By then its cards are counted out, and nothing more comes to be said.
+    await until(page, () => !document.querySelector('.says.waits'), null, 60000);
+    const at = await shown(page);
+    for (const close of [() => press(page, 'dialog[open]:has([data-mark]) .buttons button'), () => page.keyboard.press('Escape'), () => page.goBack()]) {
+      await pressLate(page, MARKS);
+      await page.waitForSelector('[data-mark]', { timeout: 5000 });
+      assert.deepEqual(await names(), REVIEW_MARKS.map(({ mark }) => mark));
+      await atRest(page);
+      await page.screenshot({ path: `${pictures}marks.png` });
+      await close();
+      await until(page, () => !document.querySelector('[data-mark]') && document.querySelector('.past'), null, 5000);
+      await until(page, () => history.state?.fills === 1, null, 5000);
+      assert.deepEqual(await shown(page), at);
+    }
+    await page.goBack();
+    await isBill(page);
+    await isOwnHistory(page);
+    assert.deepEqual(page.wrong, []);
+  });
+
   await check('a deal that was thrown in is looked back at from the table, where it stays for as long as that takes, and then the next one comes', async () => {
     const page = await open(eveningOf(THROWN, THROWN.kept.moves.slice(0, THROWN.kept.seat)), { settings: { tips: 'wunsch', pace: 'ruhig' } });
     await stands(page, 'ready');
@@ -179,6 +208,8 @@ try {
     await lookBack(page);
     await page.waitForSelector(LOADS, { timeout: 10000 });
     assert.equal(await words(page, LOADS), loadKi(FILES.large.bytes));
+    // As long as it says nothing the review begins at the first card.
+    await press(page, '.column');
     for (const [nth, wanted] of twelve.without.entries()) {
       await says(page, wanted, `step ${nth} without the KI`);
       if (nth === twelve.without.length - 2) { await atRest(page); await page.screenshot({ path: `${pictures}offered.png` }); }
@@ -187,24 +218,31 @@ try {
     assert.deepEqual([asked(), await words(page, LOADS)], [once, loadKi(FILES.large.bytes)], 'nothing is loaded before somebody says so');
     lost = true;
     try {
-      await press(page, LOADS);
-      await until(page, words => document.querySelector('.loads button')?.textContent.trim() === words, TRY_AGAIN, 60000);
-      await says(page, twelve.without.at(-1), 'refused');
+      await pressLate(page, LOADS);
+      await offers(page, TRY_AGAIN, 60000);
+      await says(page, [...twelve.without.at(-1).slice(0, 2), WITHOUT_KI, ...twelve.without.at(-1).slice(2)], 'refused');
       await atRest(page);
       await page.screenshot({ path: `${pictures}refused.png` });
     } finally { lost = false; }
     hold();
     try {
       await press(page, LOADS);
-      const isOnItsWay = new RegExp(`^${noTip({ missing: 'loading', part: 0 }).replace('0', '\\d+')}$`);
-      await until(page, () => document.querySelector('dialog[open] .waits') && !document.querySelector('.loads'), null, 20000);
-      assert.match(await words(page, 'dialog[open] .waits'), isOnItsWay);
+      await offers(page, CANCEL, 20000);
+      assert.match(await words(page, 'dialog[open] .waits'), new RegExp(`^${kiLoads(0).replace('0', '\\d+')}$`));
       await atRest(page);
       await page.screenshot({ path: `${pictures}on-its-way.png` });
+      // Whoever has thought better of it calls it off, and has it on offer again.
+      await press(page, LOADS);
+      await offers(page, loadKi(FILES.large.bytes));
+      await stands(page, 'off');
+      await says(page, twelve.without.at(-1), 'called off');
+      await press(page, LOADS);
+      await offers(page, CANCEL, 20000);
     } finally { held.goOn(); }
     await isFound(page, TWELVE.kept.deal);
     await stands(page, 'ready');
-    assert.deepEqual([await kept(page), await words(page, '.count')], [[twelve.marks], twelve.all], 'every step was on show, and so each stays in the strip');
+    assert.deepEqual([await kept(page), await words(page, '.count')], [[twelve.marks], twelve.same]);
+    assert.equal((await page.$$('.column')).length, twelve.without.length, 'every step was on show, and so each stays in the strip');
     await press(page, BACK);
     await isBill(page);
     await stands(page, 'off');
@@ -219,8 +257,8 @@ try {
     await page.waitForSelector(LOADS, { timeout: 10000 });
     hold();
     try {
-      await press(page, LOADS);
-      await until(page, () => document.querySelector('dialog[open] .waits') && !document.querySelector('.loads'), null, 20000);
+      await pressLate(page, LOADS);
+      await offers(page, CANCEL, 20000);
       await press(page, BACK);
       await isBill(page);
       await wait(500);

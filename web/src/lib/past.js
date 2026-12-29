@@ -4,7 +4,7 @@ import { areAlike } from './alike.js';
 import { places } from './hand.js';
 import { gameOf, questionOf, tagOf, wordsOf } from './screen.js';
 import {
-  asTheKi, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
+  asTheKi, because, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
   stepSpoken, THROWN, times, tookIt, TRY_AGAIN, WITHOUT_KI, yourHand,
 } from './words.de.js';
 
@@ -128,14 +128,14 @@ const known = (words, press = null) => ({ about: '', words, known: true, press }
 /** What stands in place of something that is still to come. @param {string} words @param {Sentence['press']} press @returns {Sentence} */
 const waits = (words, press = null) => ({ about: '', words, known: false, press });
 
-/** What the KI would have done, or how it stands with it. Where it is not on the device it is on offer there for what it costs, it can be called off as long as it comes on that
+/** What the KI would have done, and why, as behind a tip; or how it stands with it. Where it is not on the device it is on offer there for what it costs, it can be called off as long as it comes on that
  * word, and tried again if it did not come.
  * @param {Judged} step @param {number} card @param {NetworkStatus} network @param {boolean} isAlike @returns {Sentence} */
 function kiOf(step, card, { state, part, size, isAsked }, isAlike) {
-  const { kind, move, like, advice, asking } = step, isCard = kind === 'card';
+  const { kind, move, like, advice, reason, asking } = step, isCard = kind === 'card';
   if (like) {
     const its = wordsOf(advice?.move ?? move, step), isAnother = isAlike && card !== advice?.move, of = card === move ? like : isAnother ? 'same' : 'other';
-    return known([kiSays(of, advice?.by ?? 'ki', its, isCard, isAnother), likedBy(step)].filter(Boolean).join(' '));
+    return known([kiSays(of, advice?.by ?? 'ki', its, isCard, isAnother), likedBy(step), reason ? because(reason) : ''].filter(Boolean).join(' '));
   }
   if (state === 'loading') return waits(part < 1 ? kiLoads(part) : KI_ASKED, isAsked ? { does: 'stop', words: CANCEL } : null);
   if (asking) return waits(KI_ASKED);

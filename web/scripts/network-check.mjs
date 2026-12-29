@@ -354,7 +354,7 @@ try {
   await check('what the cards of a deal come to with open hands is counted out while one looks at the first of them, also with the processor slowed down', async () => {
     const assets = await readdir(new URL('../dist/assets/', import.meta.url)), worker = `${site.url}assets/${assets.find(file => file.startsWith('reckoner.worker-'))}`;
     // The cards of the first trick take by far the longest.
-    const asks = Object.values(reviews).flatMap(({ kept: { seat, cards, moves }, steps }) => steps.flatMap(({ trick }, step) => (trick === null ? [] : [{ trick, asked: { rules: RULES, seat, cards, moves, step } }])));
+    const asks = Object.values(reviews).flatMap(({ kept: { seat, cards, moves }, steps }) => steps.flatMap(({ trick }, step) => (trick === null ? [] : [{ trick, asked: { what: 'reached', rules: RULES, seat, cards, moves, step } }])));
     for (const slowed of [1, 4, 6]) {
       // As with the networks the worker's script runs in a page, which is that script's own, since it finds the engine beside itself.
       const browser = await launch(), page = await browser.newPage();
@@ -366,8 +366,8 @@ try {
         await import(worker);
         const took = [];
         for (const [id, { asked }] of asks.entries()) {
-          const begun = performance.now(), { reached, error } = await new Promise(done => { heard = done; window.onmessage({ data: { id, ...asked } }); });
-          if (error || !reached) throw new Error(error ?? 'given up');
+          const begun = performance.now(), { answer, error } = await new Promise(done => { heard = done; window.onmessage({ data: { id, ...asked } }); });
+          if (error || !answer) throw new Error(error ?? 'given up');
           took.push(performance.now() - begun);
         }
         return took;

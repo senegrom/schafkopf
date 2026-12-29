@@ -74,14 +74,14 @@ test('of a card that you ask about everything is said as if it had been played, 
   // About the KI's own card there is nothing to be set beside it but the best of all.
   assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: SU })), ['Schellen-Unter: sticht, Resi kommt noch.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten brächte Herz-Ober 69 statt 66 Augen: gewonnen so oder so.']);
   // Whoever played like the KI hears what it would have played as soon as he asks about another.
-  assert.deepEqual(says(look(TWELVE, inTrick(1), { asked: card('H8') })).slice(-2), ['Die KI hätte Eichel-Ober gespielt.', 'Mit offenen Karten wären es 60 statt 67 Augen: gewonnen so oder so.']);
+  assert.deepEqual(says(look(TWELVE, inTrick(1), { asked: card('H8') })).slice(-2), ['Die KI hätte Eichel-Ober gespielt. Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 'Mit offenen Karten wären es 60 statt 67 Augen: gewonnen so oder so.']);
   assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI hat durchgerechnet: Eichel-Ober.', 'Mit offenen Karten wären es 63 statt 71 Augen: gewonnen so oder so.']);
 });
 
 test('a card that makes no difference beside the KI\'s counts as its own, whether you played it or only ask about it', () => {
   const [GO, SO, HA] = cards('GO SO HA'), first = asked => says(look(TOUT, inTrick(1), { asked }));
-  assert.deepEqual([null, GO, SO].map(asked => first(asked)[1]), ['Wie die KI: Schellen-Ober wäre hier dasselbe.', 'Wie die KI: Schellen-Ober wäre hier dasselbe.', 'Die KI hätte Schellen-Ober gespielt.']);
-  assert.deepEqual(first(HA), ['Herz-Sau: 4 höhere draußen.', 'Schellen-Ober: kein Gegner kann drüber.', 'Die KI hätte Schellen-Ober gespielt.', 'Mit offenen Karten hätte diese Karte das Spiel gekostet.']);
+  assert.deepEqual([null, GO, SO].map(asked => first(asked)[1]), ['Wie die KI: Schellen-Ober wäre hier dasselbe.', 'Wie die KI: Schellen-Ober wäre hier dasselbe.', 'Die KI hätte Schellen-Ober gespielt.'].map(words => `${words} Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.`));
+  assert.deepEqual(first(HA), ['Herz-Sau: 4 höhere draußen.', 'Schellen-Ober: kein Gegner kann drüber.', 'Die KI hätte Schellen-Ober gespielt. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten hätte diese Karte das Spiel gekostet.']);
   assert.equal(look(TOUT, inTrick(1)).columns.find(({ words }) => words === '1.').mark, 'same');
 });
 
@@ -124,9 +124,10 @@ test('of two answers both stand there, and of many games at most four: yours, th
 
 test('where the KI would have played and you did not, it says with what', () => {
   const said = known => says(look(THROWN, at('say'), { known }))[1];
-  assert.equal(said({}), 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau.');
-  assert.equal(said({ move: YES, like: 'same' }), 'Wie die KI.');
-  assert.equal(said({ move: YES, like: 'other', advice: ki(NO, [NO, .7], [YES, .3]) }), 'Die KI hätte „Weiter“ gesagt.');
+  assert.equal(said({}), 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau. Warum: Das ist Trumpf genug für ein Rufspiel.');
+  assert.equal(said({ move: YES, like: 'same' }), 'Wie die KI. Warum: Das ist Trumpf genug für ein Rufspiel.');
+  assert.equal(said({ reason: null }), 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau.', 'where no rule of thumb says it there is no such sentence');
+  assert.equal(said({ move: YES, like: 'other', advice: ki(NO, [NO, .7], [YES, .3]), reason: null }), 'Die KI hätte „Weiter“ gesagt.');
 });
 
 test('the KI is brought by a button in place of what it would say, only where that is missing; the button says what has to be loaded, and calls it off while that comes as you wished', () => {

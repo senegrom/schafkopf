@@ -316,12 +316,12 @@ const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, e
   return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, explains, review: { ...deal, on, steps, ...endsAt(steps, on), ...ends } }, ki: { state: 'ready', part: 1 }, ...rest });
 };
 /** What is not known of a step, and will not be, or is still to come. */
-const NO_ANSWER = { like: null, advice: null, game: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
+const NO_ANSWER = { like: null, advice: null, game: null, reason: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
 /** As many decisions as fit into the strip, and in every place the longest words that it has to take, though they do not come together. */
 function longest() {
   const [say] = LONG.steps, shown = LONG.steps[inTrick(4)(LONG)], [own, its] = cards('SO EU'), ends = { [own]: { points: 66, paid: 600 }, [its]: { points: 58, paid: -600 } };
   const step = {
-    ...shown, move: own, like: 'other', advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
+    ...shown, move: own, like: 'other', advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reason: { rule: 'takes', count: 14 }, reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
     facts: { ...shown.facts, [own]: facts('ruffed', 3, { who: [1, 2, 3], does: [does('frees', 0, 3)] }), [its]: facts('takes', 2, { does: [does('lowest')] }) },
   };
   const steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : other))];

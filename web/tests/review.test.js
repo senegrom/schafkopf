@@ -644,6 +644,26 @@ test('asked once more for a Kontra or a Re that it would have said before the le
   page.reviewer.close();
 });
 
+test('why the KI would have done so is said as behind a tip, it is there again with a deal that is kept, though that has only the shares, and there is none where counting has decided', async t => {
+  let some = 0;
+  for (const wanted of [TWELVE, RECKONED, LOST]) {
+    const page = openAt(t, wanted), reasons = () => page.now.steps.map(({ reason }) => reason), { length } = page.network.asked;
+    assert.deepEqual(reasons(), wanted.steps.map(() => null), 'and none before it has said anything');
+    await answerAll(page, wanted);
+    assert.deepEqual(reasons(), wanted.steps.map(({ reason }) => reason));
+    assert.ok(page.now.steps.every(({ reason, advice }) => !reason || advice.by === 'ki'));
+    some += reasons().filter(Boolean).length;
+    page.reviewer.close();
+    assert.doesNotMatch(JSON.stringify(page.deals.all()[0].found), /rule/, 'it is not kept');
+    const { length: all } = page.network.asked;
+    page.reviewer.open(wanted.kept);
+    assert.deepEqual([reasons(), page.network.asked.length, all > length], [wanted.steps.map(({ reason }) => reason), all, true]);
+    page.reviewer.close();
+    t.mock.restoreAll();
+  }
+  assert.ok(some > 8, `${some} reasons`);
+});
+
 test('for a game that you name as a Tout, as it hardly ever does, the KI is no measure, but what it would have named is told; and where it thinks of a Tout it is one', async t => {
   const HERZ_TOUT = 55;
   for (const [part, wanted] of [[.009, 'tout'], [.011, 'far'], [.2, 'other'], [.9, 'same']]) {
