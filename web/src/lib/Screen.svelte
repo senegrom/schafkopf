@@ -146,7 +146,7 @@
 
   .watched { grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; }
   /* Under the foot the controls have the edge of the phone. */
-  .watched > :global(footer) { --foot-high: 56px; min-height: calc(max(var(--foot-high), var(--size-button) * 3.75)); padding-block: 4px; }
+  .watched > :global(footer) { min-height: max(var(--button-high) + 8px, var(--size-button) * 3.75); padding-block: 4px; }
 
   /* On its side: the bar has the line, and the buttons stand in a column beside the table and the hand. */
   @media (max-height: 500.98px) and (orientation: landscape) {

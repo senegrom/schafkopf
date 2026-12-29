@@ -72,7 +72,7 @@ const SAID = [
   ...CLASSES.slice(1).map(words.onlyHigher),
   ...codes('Rule').flatMap(rule => PLACES.flatMap(who => [21, 22, 23].flatMap(card => [1, 2, 4].flatMap(count => [1, 4, 5].map(level => words.because({ rule, who, card, count, class: level })))))),
   ...['kontra', 're', 'tout'].flatMap(word => [words.doubles(word), words.doubles(word, { tout: true, suit: 1 })]),
-  ...MISSING.map(missing => words.noTip({ missing, part: .41 })), words.noTip({ missing: 'loading', part: 1 }), words.KI.costs(53e6), words.KI.loading(.41), words.KI.failed(), words.KI.givenUp(), words.KI.ready(), words.HELP_IS(true), words.HELP_IS(false), words.MENU(false, true), words.MENU(true, true),
+  ...MISSING.flatMap(missing => [words.noTip({ missing, part: .41 }), words.noMove({ missing, part: .41 })]), ...[true, false].flatMap(is => [words.exercised(is), words.backThen({ paid: -40, isThrown: is })]), words.noTip({ missing: 'loading', part: 1 }), words.KI.costs(53e6), words.KI.loading(.41), words.KI.failed(), words.KI.givenUp(), words.KI.ready(), words.HELP_IS(true), words.HELP_IS(false), words.MENU(false, true), words.MENU(true, true),
   words.percent(.57), words.percentSpoken(.57), words.tipPercent(.57), words.tipSpoken(), words.tipSpoken(.57), words.tipFor('Gras-Unter'), words.tipHeard('Gras-Unter'), words.tipHeard('Gras-Unter', .57), words.nearly('Herz-Zehn'), words.countedOut('Gras-Acht', 'Gras-Zehn'),
   ...Array.from({ length: 32 }, (_, card) => [words.cardName(card), words.cardName(card, true), words.again(card)]).flat(),
   ...PLACES.flatMap(place => [words.dealing(12, place), words.takes(place), words.SIE(place), ...CLASSES.map(level => words.wants(place, level)), ...GAMES.map(game => words.plays(place, game)),
@@ -135,6 +135,13 @@ test('help is on or off, comes from the KI, and says why there is none', () => {
   assert.deepEqual(['loading', 'failed', 'off', 'late', 'passed', 'broken'].map(missing => words.noTip({ missing, part: .419 })),
     ['Lädt noch: 41\u00a0%', 'Kein Tipp: nicht geladen', 'Kein Tipp: nicht geladen', 'Kein Tipp: dauert zu lange', 'Kein Tipp: Die KI sagt hier Weiter', 'Kein Tipp: da ging etwas schief']);
   assert.deepEqual([.999, 1].map(part => words.noTip({ missing: 'loading', part })), ['Lädt noch: 99\u00a0%', 'Tipp kommt gleich'], 'all has come, and gets ready');
+});
+
+test('of the side table it is said that it was an exercise and what it was then, and why the KI makes no move', () => {
+  assert.deepEqual([true, false].map(words.exercised), ['Übung: gewonnen', 'Übung: verloren']);
+  assert.deepEqual([{ paid: -40, isThrown: false }, { paid: 1340, isThrown: false }, { paid: 0, isThrown: true }].map(words.backThen), ['Damals −40', 'Damals +1.340', 'Damals zusammengeworfen']);
+  assert.deepEqual(['loading', 'failed', 'off', 'late', 'passed', 'broken'].map(missing => loose(words.noMove({ missing, part: .419 }))),
+    ['Lädt noch: 41 %', 'Die KI ist nicht geladen', 'Die KI ist nicht geladen', 'Die KI braucht zu lange', 'Die KI hätte „Weiter“ gesagt', 'Da ging etwas schief']);
 });
 
 test('a share is in hundredths and never all of them, and is spoken in full', () => {
