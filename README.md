@@ -40,8 +40,9 @@ layers that weigh what both say of every move. It sees what its player knows, pl
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
 is surely with whom. The large network sees all of them, the small one the first 205. Both learned from nothing, by playing at all four seats, the small one
-820,000 deals and the large one 5.5 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
-theirs wins a deal, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have in the page:
+820,000 deals and the large one 7.0 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
+theirs wins a deal, of the large one as it was after 5.5 million, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have
+in the page:
 
 | | small | large | give or take |
 |---|---|---|---|
@@ -65,6 +66,7 @@ it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing 
 | from the third trick on, over 64 deals | from the fourth over 64 | 0.43 | 0.05 |
 | both of these together | from the fourth over 16 | 0.76 | 0.06 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
+| the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
 next to nothing.
@@ -113,7 +115,7 @@ is. Beside that stands how much the network is for each move, and where a card w
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
 network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
-from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals:
+from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals of the network after 5.5 million:
 
 - in words: it passes after somebody who plays, unless its hand is one for a Wenz or a Solo, 100 %, says no Kontra without a sure trick in trumps 100 %, plays with
   six trumps, or with five if two are high and a Sau is beside them, 90 %, calls the Sau of its shortest suit 89 %;
