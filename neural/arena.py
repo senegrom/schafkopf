@@ -57,6 +57,10 @@ _ALONE = ["Wenz", "Geier", *[f"{s}-Wenz" for s in _SUITS], *[f"{s}-Solo" for s i
 #: The games in the order of their moves, and last the Sie, which nobody names.
 NAMES = ["Ruf Eichel", "Ruf Gras", "Ruf Schellen", *_ALONE, *[f"{name}-Tout" for name in _ALONE], "Sie"]
 assert ACTIONS == NAME + len(NAMES) - 1 + 2
+#: The move that says Kontra, and Re after one.
+KONTRA = NAME + len(NAMES) - 1
+#: The planes with all cards that have been played, by who played them.
+PLAYED = slice(2, 6)
 
 
 class Arena:
