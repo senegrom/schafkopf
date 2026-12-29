@@ -480,8 +480,8 @@ try {
     await page.screenshot({ path: join(results, 'network-large.png') });
     await areWorkers(page, 1);
     assert.ok(!page.workers().includes(first), 'the small one is gone');
-    // Both are kept now, so that whoever goes back and forth loads nothing again. A new version brings the one that plays, and no large one for the simple ones.
-    for (const [opponent, words, noted] of [['klein', COSTS, 'network'], ['gross', '', 'large'], ['einfach', COSTS, 'network'], ['gross', '', 'large']]) {
+    // Both are kept now, so that whoever goes back and forth loads nothing again. A new version brings the one that plays, and none for the simple ones.
+    for (const [opponent, words, noted] of [['klein', COSTS, 'network'], ['gross', '', 'large'], ['einfach', COSTS, ''], ['gross', '', 'large']]) {
       await pick(page, opponent);
       await says(page, words);
       await isNoted(page, noted);

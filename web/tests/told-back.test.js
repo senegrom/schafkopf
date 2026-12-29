@@ -9,6 +9,7 @@ import { isSame, nameOf } from './fixtures/by-the-rules.js';
 import { Deal, Review } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { lookedBack } from './fixtures/looked-back.js';
+import { assertSo } from './fixtures/so.js';
 
 const DEALS = Number(process.env.DEALS ?? 200), AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], OBER = 4, UNTER = 3, SAU = 7, HERZ = 2;
 const points = card => AUGEN[card & 7], byName = name => Array.from({ length: 32 }, (_, card) => card).find(card => cardName(card) === name), placeOf = name => NAMES.indexOf(name);
@@ -69,7 +70,7 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
 const areSame = ({ view, hands }, one, other) => isSame(view.game, [...hands.slice(1).flat(), ...view.trick?.cards ?? []].filter(card => card !== null).map(nameOf), nameOf(one), nameOf(other));
 
 test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`, async t => {
-  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0 };
+  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0, why: 0 };
   // One that likes any move, now and then is quite sure of it, and thinks anything of the other hands.
   const answer = async ({ mask }) => { const sharp = random() < .5 ? 9 : 2; return { ratings: Float32Array.from(mask, can => (can ? random() * sharp : -Infinity)), hands: Float32Array.from({ length: 96 }, () => 6 * random()) }; };
   for (let number = 0; number < DEALS; number += 1) {
@@ -85,10 +86,18 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     const review = await lookedBack({ deal: number + 1, seat, cards, moves, paid: 0, tipped: false, found: null }, answer), { over, bill, steps } = review;
     for (const [on, step] of steps.entries()) {
       if (step.kind !== 'card') continue;
-      const { move, advice, like, reached, open } = step;
+      const { move, advice, like, reached, open, reason } = step;
+      // Why the KI would have done so stands behind all that is said of it, and is so. It is of the KI's card, whichever is asked about.
+      let why = '';
+      if (reason) {
+        const then = Deal.restore(RULES, seat, cards, moves.slice(0, step.at));
+        why = ` ${assertSo(reason, advice.move, then)}`;
+        then.free();
+        sums.why += 1;
+      }
       for (const asked of open) {
         const { says } = pastOf({ ...review, on }, asked, { state: 'ready', part: 1 }), where = `deal ${number}, step ${on}, about ${cardName(asked)}`, partOf = of => advice.shares.find(share => share.move === of).part, isIts = areSame(step, asked, advice.move);
-        const about = says.filter(({ about }) => about), [ki, opened] = says.filter(({ about }) => !about).map(({ words }) => words.replaceAll('\u00a0', ' ')), comesTo = of => reached?.find(one => one.card === of);
+        const about = says.filter(({ about }) => about), [said, opened] = says.filter(({ about }) => !about).map(({ words }) => words.replaceAll('\u00a0', ' ')), ki = said.slice(0, said.length - why.length), comesTo = of => reached?.find(one => one.card === of);
         for (const { about: head, words } of about) {
           // What both cards do is said of yours, and that the other one does it too.
           const [, said, also = null] = new RegExp(`^(.*?)\\.(?: (${CARD}) auch\\.)?$`).exec(words.replaceAll('\u00a0', ' ')), both = [byName(head.slice(0, -1)), ...also ? [byName(also)] : []];
@@ -108,6 +117,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         sums.cards += about.length;
         // What the KI would have done, and how clearly.
         const its = cardName(advice.move), isFar = advice.by === 'ki' && partOf(move) < .05 && partOf(advice.move) >= .6;
+        assert.ok(said.endsWith(why) && !/Warum/.test(ki), where);
         assert.equal(like === 'same', areSame(step, move, advice.move), where);
         if (ki === 'Wie die KI.') assert.deepEqual([asked, like], [advice.move, 'same'], where);
         else if (ki === `Wie die KI: ${its} wäre hier dasselbe.`) {
@@ -143,5 +153,5 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     }
   }
   t.diagnostic(`${JSON.stringify(sums)}, ${seen.size} kinds of pieces`);
-  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
+  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 30 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
 });

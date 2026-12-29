@@ -3,7 +3,7 @@
  * what is said in the review where the window is not much higher than the smallest phone. */
 export function look(large) {
   const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501, mayWords = large || innerHeight < 600;
-  const over = document.querySelector('.notice') ?? document.querySelector('dialog[open]') ?? document.querySelector('main');
+  const over = document.querySelector('.notice') ?? [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main');
   const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.getAttribute('class') || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');
@@ -40,6 +40,11 @@ export function look(large) {
     if (!card && Math.min(box.width, box.height) < least) wrong.add(`the button ${called(button)} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
   }
 
+  // Your cards are whole at every step of the review, before anybody has scrolled. Only in large text, where the sentences stand below them, the sheet is longer.
+  if (!large || innerWidth > innerHeight) for (const card of over.querySelectorAll('.yours .own')) {
+    if (!within(card.getBoundingClientRect(), card.closest('.content').getBoundingClientRect(), .5)) wrong.add(`${called(card.parentElement)} of your hand is not whole`);
+  }
+
   // A flag is for one card or button: it touches no other, and is whole.
   const lieOn = (box, its) => box.left < its.right - .5 && box.right > its.left + .5 && box.top < its.bottom - .5 && box.bottom > its.top + .5;
   for (const flag of over.querySelectorAll('button > .flag')) {
@@ -59,7 +64,7 @@ export function look(large) {
 
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    const parent = text.parentElement, held = parent.closest('.flag, button, a, .seat, .bubble, .you, .line, .what, .other > p, .aside li, header, .sheet') ?? parent;
+    const parent = text.parentElement, held = parent.closest('.flag, .yours b, button, a, .seat, .bubble, .you, .line, .what, .other > p, .aside li, header, .sheet') ?? parent;
     const holder = getComputedStyle(held).display === 'contents' ? held.parentElement : held;
     if (!text.textContent.trim() || !shown(parent) || large && !parent.closest('button, a, label')) continue;
     const range = document.createRange();
@@ -90,7 +95,7 @@ export function look(large) {
 /** Where a photograph of the screen does not show that a list or a sheet goes on beyond its edge, or shows it where it does not, as sentences: a shadow lies
  * there, darker than the sheet. Runs in the page. */
 export async function lookAtEdges(shot) {
-  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = [], SHEET = [22, 54, 39];
+  const image = new Image(), over = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main'), wrong = [], SHEET = [22, 54, 39];
   image.src = shot;
   await image.decode();
   const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d', { willReadFrequently: true }), scale = image.width / innerWidth;
@@ -114,7 +119,7 @@ export async function lookAtEdges(shot) {
 /** What a photograph of the screen does not show of the cards that are drawn from pictures, as sentences: each has to be there as it was drawn, point for
  * point. A browser may leave one out, or a part of it, and one that is stretched by a single point is blurred. Runs in the page. */
 export async function lookAtPictures(shot) {
-  const image = new Image(), over = document.querySelector('dialog[open]') ?? document.querySelector('main'), wrong = new Set(), VEIL = [27, 66, 48], VEILED = .62;
+  const image = new Image(), over = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main'), wrong = new Set(), VEIL = [27, 66, 48], VEILED = .62;
   image.src = shot;
   await image.decode();
   const surface = (width, height) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', { willReadFrequently: true });

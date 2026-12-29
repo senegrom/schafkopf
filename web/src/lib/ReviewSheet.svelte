@@ -119,8 +119,8 @@
   .own { position: relative; display: block; width: var(--mine); margin-inline: auto; transition: transform .12s ease-out; }
   .played .own { transform: translateY(calc(-1 * var(--lift))); }
   .own > :global(.over) { bottom: calc(100% + 3px); }
-  /* Your lead lies on the table already. Its mark is that of the others' rows, and as high as a flag. */
-  b { position: absolute; inset: auto 0 calc(100% + 3px); display: grid; place-content: center; width: max-content; height: var(--flag); margin-inline: auto; padding: 0 .4em; border: 1px solid var(--gold-words); border-radius: 5px; font-size: var(--size-flag); line-height: 1; }
+  /* Your lead lies on the table already. Its mark is that of the others' rows, as high as a flag, and the line around it takes nothing from it either. */
+  b { position: absolute; inset: auto 0 calc(100% + 3px); display: grid; place-content: center; width: max-content; height: var(--flag); margin-inline: auto; padding: 0 .4em; border-radius: 4px; box-shadow: 0 0 0 1px var(--gold-words); font-size: var(--size-flag); line-height: 1; }
   .split { margin-left: var(--group); }
 
   /* An answer is no button, for nothing comes of a press on it. Yours has the ring of the card that you played. */
@@ -148,8 +148,8 @@
   }
   @media (min-width: 360px) { .past { --size-flag: min(.75rem, .36 * var(--mine)); } }
   @media (min-width: 360px) and (min-height: 600px) {
-    .past { --size-names: min(1.0625rem, 4.9vw); --row: clamp(50px, (var(--high) - 454px) / 3, 66px); }
-    .says { font-size: 1em; }
+    .past { --size-names: min(1.0625rem, 4.9vw); --row: clamp(50px, (var(--high) - 480px) / 3, 66px); }
+    .says { font-size: min(1rem, 1em); }
   }
   /* In a low window everything is as on the smallest phone, however wide it is. */
   @media (max-height: 599.98px) and (orientation: portrait) {
@@ -159,7 +159,7 @@
     div.press { --button-high: 44px; }
   }
   @media (min-width: 761px) and (min-height: 501px) {
-    .past { --size-strip: 1rem; --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 500px) / 3, 100px); --size-flag: min(.875rem, max(13px, 2vh), .36 * var(--mine)); --lift: 12px; }
+    .past { --size-strip: 1rem; --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 530px) / 3, 100px); --size-flag: min(.875rem, max(13px, 2vh), .36 * var(--mine)); --lift: 12px; }
     button { flex-basis: calc(var(--mine) + var(--gap)); }
     .says { font-size: 1em; }
   }
@@ -169,11 +169,13 @@
   @media (max-height: 600px) and (orientation: landscape) {
     .past { --size-flag: min(.75rem, 2.2vw, .366 * (var(--mine) + 7px)); --flag: calc(1.2 * var(--size-flag)); --inner: calc(var(--across) - 16px); --size-names: min(1rem, 2.8vw, max(.875rem, 5.2vh)); --lift: 8px; --mine: var(--small);
       --size-head: min(var(--size-bar), 5.3vh); --size-count: min(var(--size-small), 4.3vh); --size-strip: min(.875rem, 2.4vw, 4.7vh); --size-had: min(.9375rem, 5vh);
-      --over: calc(1.35 * var(--size-head) + 1.3 * var(--size-count) + max(44px, 3.1 * var(--size-strip)) + 1.4 * var(--size-had) + 1.2 * min(.75rem, 2.2vw, 5vh) + 31px);
+      --over: calc(1.35 * var(--size-head) + 1.3 * var(--size-count) + max(44px, 3.1 * var(--size-strip)) + 1.4 * var(--size-had) + 1.2 * min(.75rem, 2.2vw, 5vh) + 35px);
       --fits: min((var(--high) - var(--over)) / 7.2, (var(--inner) - var(--names) - 24px) / 8); }
     .yours { justify-content: start; margin-inline: 0; padding-left: calc(var(--names) - .2 * var(--mine)); }
     button { flex-basis: max(44px, 1.4 * var(--mine)); }
     .own > :global(.over) { inset-inline: -3.5px; }
+    /* Beside the cards there is no room for every answer in one row. */
+    ul { flex-wrap: wrap; row-gap: calc(var(--flag) / 2 + 8px); }
     .says { font-size: 1em; }
     div.back { flex: 1 1 auto; }
     div.marks, div.step { flex: 0 1 60px; min-width: 44px; }

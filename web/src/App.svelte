@@ -256,8 +256,8 @@
     networks.serve(isChosen);
     letCountingGo();
   }
-  /** Without the large network nobody has a card counted out but whoever looks back at a deal. */
-  const letCountingGo = () => { if (networks.large.status.state === 'off' && held.sheet !== 'review') reckoner.stop(); };
+  /** Without the large network nobody has a card counted out but whoever looks back at a deal. For him alone it may still be on its way. */
+  const letCountingGo = () => { if (settings.opponent !== 'gross' && networks.tips.state === 'off' && held.sheet !== 'review') reckoner.stop(); };
   const letGo = () => { networks.stop(); reckoner.stop(); };
 
   /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */

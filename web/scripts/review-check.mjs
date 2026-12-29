@@ -13,6 +13,7 @@ import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { LEFT, middle, record, RIGHT } from './game-page.mjs';
+import { look } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url)), pictures = `${results}review/`;
@@ -124,6 +125,8 @@ try {
       for (const [nth, wanted] of twelve.steps.entries()) {
         await says(page, wanted, `${where}, step ${nth}`, 5000);
         await atRest(page);
+        // In the machine's own font, which is wider than those of the phones that the gallery is looked at with.
+        assert.deepEqual(await page.evaluate(look, false), [], `${where}, step ${nth}`);
         if (LOOKED_AT.includes(where)) await page.screenshot({ path: `${pictures}${where}-${nth}.png` });
         if (nth < twelve.steps.length - 1) await tap(page, FORTH);
       }
@@ -170,6 +173,8 @@ try {
       assert.deepEqual(await names(), REVIEW_MARKS.map(({ mark }) => mark));
       await atRest(page);
       await page.screenshot({ path: `${pictures}marks.png` });
+      await page.$eval('dialog[open]:has([data-mark]) .list', list => { list.scrollTop = list.scrollHeight; });
+      await page.screenshot({ path: `${pictures}marks-end.png` });
       await close();
       await until(page, () => !document.querySelector('[data-mark]') && document.querySelector('.past'), null, 5000);
       await until(page, () => history.state?.fills === 1, null, 5000);

@@ -76,7 +76,7 @@
   .aside { flex: 1 0 4.4em; min-height: 0; padding: 3px 8px 0; }
   /* The edge between the two may lie on a broken point, where the covers would not reach all of a shadow as wide as they are. */
   .whole .content, .aside { background-size: 100% 28px, 100% 28px, calc(100% - 4px) 12px, calc(100% - 4px) 12px; background-position-x: 0, 0, 50%, 50%; }
-  .whole .buttons { flex-wrap: wrap; gap: 8px; padding: 6px 8px 8px; }
+  .whole .buttons { gap: 8px; padding: 6px 8px 8px; }
   @media (min-width: 761px) and (min-height: 501px) { .whole { font-size: 1.125rem; } }
   @media (max-height: 600px) and (orientation: landscape) {
     .whole { --aside: min(38.5vw, 320px); --across: calc(min(var(--wide), 1000px) - var(--aside)); font-size: min(1rem, 4vw, max(.875rem, 5.2vh)); }
