@@ -335,6 +335,76 @@ export const doubles = (word, { tout = false, suit = null } = {}) => ({
   tout: 'Verdoppelt noch einmal. Dafür brauchst du alle Stiche.',
 })[word];
 
+// What you can keep count of: the two fields at the table, what is known of the others, and the sheet behind that. All of it is certain, but for what the KI guesses.
+export const TALLY = 'Mitzählen';
+/** Under that word, where it is chosen. */
+export const TALLY_OF = 'Trumpf, Farben, Augen';
+export const OUT = 'Noch draußen';
+const TRUMP = 'Trumpf';
+export const SUITS_OUT = 'Farben';
+/** Over the trumps that the others still have: "Trumpf 4". @param {number} count */
+export const trumpsOut = count => `${TRUMP} ${count}`;
+/** The trumps, or a plain suit. @param {number | null} suit */
+export const sortName = suit => (suit === null ? TRUMP : suitName(suit));
+/** Who plays together, in one word: "Ihr", "sie", or whoever plays alone. @param {number[]} places @param {string[]} four */
+const sideName = (places, four) => (places.length === 1 ? four[places[0]] : places.includes(0) ? 'Ihr' : 'sie');
+/** The Augen of a side and what it still lacks, as one counts them: "Ihr 17, fehlen 43", with a tick once it has won.
+ * @param {import('./types.ts').Side} side */
+export const sideHas = ({ places, points, lacks, won }, four = NAMES) => `${sideName(places, four)} ${points}${won ? ' ✓' : lacks ? `, fehlen ${lacks}` : ''}`;
+/** Both in few words, where there is little room: "Ihr 17 : 21". @param {import('./types.ts').Side[]} sides */
+export const bothHave = ([ours, theirs], four = NAMES) => `${sideName(ours.places, four)} ${ours.points} : ${theirs.points}`;
+/** As long as one cannot know who plays together: "Du 11, Resi 28". @param {number[]} taken @param {number[]} places */
+export const eachHas = (taken, places, four = NAMES) => places.map(place => `${four[place]} ${taken[place]}`).join(', ');
+/** Whose the called Sau can be, under "Gras-Sau:". @param {number[]} places */
+export const sauWith = (places, four = NAMES) => (places.length > 2 ? 'noch offen' : places.length > 1 ? places.map(place => four[place]).join(' oder ') : `hat ${four[places[0]]}`);
+/** @param {number} suit */
+export const sauOf = suit => `${sau(suit)}:`;
+/** What is heard of that as a side: "Ihr 17 Augen, es fehlen 43". @param {import('./types.ts').Side} side @param {string[]} four */
+const sideSpoken = ({ places, points, lacks, won }, four) => `${sideName(places, four)} ${some(points, POINTS)}${won ? ', gewonnen' : lacks ? `, es fehlen ${lacks}` : ''}`;
+/** The Augen as they are heard, nothing in a Tout. @param {Pick<import('./types.ts').Tally, 'taken' | 'sides'>} tally */
+export const augenSpoken = ({ taken, sides }, four = NAMES) => (sides ? `${sides.map(side => sideSpoken(side, four)).join(', ')}.` : taken ? `${eachHas(taken, [0, 1, 2, 3], four)} ${POINTS}.` : '');
+/** The two fields, which lead to the sheet: what is out, by its number and by name. @param {number | null} suit @param {number[]} cards */
+export const outSpoken = (suit, cards) => `${suit === null ? some(cards.length, cards.length === 1 ? TRUMP : 'Trümpfe') : `${suitName(suit)} ${cards.length}`}${cards.length ? `: ${cards.map(card => cardName(card)).join(', ')}` : ''}.`;
+/** What somebody has none of, after his name: "hat keinen Trumpf mehr". @param {(number | null)[]} suits @param {Facts['who']} who */
+const lacksAll = (suits, who, four = NAMES) => `${names(who, four)} ${who.length < 2 ? 'hat' : 'haben'} ${all(suits.map(suit => (suit === null ? 'keinen Trumpf' : NONE_OF[suit])))} mehr`;
+/** At a seat, heard. @param {number} place @param {(number | null)[]} suits */
+export const freeSpoken = (place, suits, four = NAMES) => lacksAll(suits, [/** @type {import('./types.ts').Place} */ (place)], four);
+/** What has just become certain: "Toni hat keinen Trumpf mehr", "Kein Gras mehr draußen", "Toni hat die Gras-Sau". @param {import('./types.ts').News} news */
+export const newsOut = (news, four = NAMES) => {
+  if (news.what === 'sau') return `${four[news.place]} hat die ${sau(news.suit)}`;
+  if (news.what === 'free') return lacksAll([news.suit], news.places, four);
+  const none = news.suit === null ? 'kein Trumpf' : NONE_OF[news.suit];
+  return `${none.charAt(0).toUpperCase()}${none.slice(1)} mehr draußen`;
+};
+/** Under who can have what. */
+export const SURELY = 'Sicher, nach allem, was du weißt.';
+/** Whether somebody has any of them. */
+export const HAS = { free: 'frei', has: 'hat', may: 'vielleicht' };
+/** What a lifted card does, in the line and after its name, and nothing where there is nothing to be said: "Herz-Ober: Stich sicher". All of it is so by what you can know.
+ * @param {number} card @param {Facts} facts */
+export const liftedDoes = (card, { about, who, count, over, does }, four = NAMES) => {
+  const above = who.length === 1 ? `${four[who[0]]} kann drüber` : 'noch nicht sicher', seeks = does.some(({ what }) => what === 'seeks');
+  const stand = about && {
+    comes: seeks ? 'sucht die Sau' : 'die Sau muss kommen', safe: 'Stich sicher', higher: count === 1 ? '1 höherer draußen' : `${count} höhere draußen`,
+    ruffed: who.length === 1 ? `${four[who[0]]} kann stechen` : 'kann gestochen werden', under: `${RANKS[(over ?? 0) & 7]} noch draußen`, top: 'noch nicht sicher', takes: 'Stich sicher', open: above, misses: 'sticht nicht',
+    ours: 'gehört euch', oursOpen: above, robs: 'schon euer Stich',
+  }[about];
+  return stand ? `${cardName(card)}: ${stand}` : again(card);
+};
+/** What the KI thinks of the cards that are out, in place of what is certain; and under it, that it is a guess. */
+export const GUESS = 'Die KI schätzt';
+export const GUESS_MEANS = 'So oft liegt die Karte dort. Sicher ist es nicht.', GUESS_MEANS_THERE = 'Grob geschätzt: Gegen Menschen ist das nicht erprobt.';
+export const GUESS_NOTHING = 'Dazu weiß die KI auch nichts.';
+/** How likely a card is with somebody: never all and never nothing, but where he cannot have it. @param {number} part */
+export const guessed = part => (part === 0 ? '–' : `${Math.max(1, Math.min(99, Math.round(part * 100)))} %`);
+/** @param {number} part */
+export const guessedSpoken = part => (part === 0 ? 'hat sie nicht' : `${Math.max(1, Math.min(99, Math.round(part * 100)))} Prozent`);
+/** Why it says nothing. `part` of its files has come. @param {import('./types.ts').NoGuess} none */
+export const noGuess = ({ missing, part }) => ({
+  turn: 'Die KI schätzt, wenn du dran bist.', loading: part < 1 ? `${kiLoads(part)}.` : 'Die KI kommt gleich.', failed: 'Die KI ist nicht geladen.', off: 'Die KI ist nicht geladen.', late: 'Das dauert der KI zu lange.',
+  broken: 'Da ging etwas schief.',
+})[missing];
+
 // The bill, line by line: what each stands for, once it is tapped.
 /** Schneider are those who have lost: whoever plays is out of it with 31 Augen, and the others with 30. After the sentence on the Laufende come the cards.
  * @param {import('./types.ts').Part} what @param {Pick<import('./types.ts').Bill, 'side' | 'won'>} bill @returns {string} */
@@ -477,28 +547,6 @@ export const TRY_AGAIN = 'Nochmal versuchen';
 export const loadKi = bytes => `KI laden, ${megabytes(bytes)}`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
-
-// The side table: a deal once more from one of your decisions on, and deals in which the KI plays for you.
-export const FROM_HERE = 'Ab hier nochmal';
-/** Under the cross, and before the bill. */
-export const EXERCISE = 'Übung';
-/** "Übung: gewonnen" @param {boolean} isWon */
-export const exercised = isWon => `${EXERCISE}: ${isWon ? 'gewonnen' : 'verloren'}`;
-/** What it was when it counted: "Damals −40". @param {{ paid: number, isThrown: boolean }} then */
-export const backThen = ({ paid, isThrown }) => `Damals ${isThrown ? 'zusammengeworfen' : signed(paid)}`;
-export const ONCE_MORE = 'Nochmal';
-export const WATCH = 'Zuschauen';
-export const WATCHING = 'Die KI spielt für dich';
-/** The cross, which is only heard. */
-export const END = { exercise: `${EXERCISE} beenden`, watch: `${WATCH} beenden` };
-export const BY_ITSELF = 'Von selbst';
-export const HALT = 'Halt';
-export const NEXT_MOVE = 'Nächster Zug';
-/** Why the KI makes no move, in the line. @param {import('./types.ts').NoTip} none */
-export const noMove = ({ missing, part }) => ({
-  loading: kiLoads(part), failed: 'Die KI ist nicht geladen', off: 'Die KI ist nicht geladen', late: 'Die KI braucht zu lange', passed: 'Die KI hätte „Weiter“ gesagt', broken: 'Da ging etwas schief',
-})[missing];
-
 // The marks of the table, explained: by `mark` the page draws a sample of each, whose `name` is read out. The keys are for a screen with a mouse alone.
 export const GUIDE = 'Zeichen erklärt';
 export const MARKS = [
@@ -510,14 +558,18 @@ export const MARKS = [
   { mark: 'next', name: 'Goldener Rahmen um einen Namen', means: 'Der ist dran.' },
   { mark: 'won', name: 'Kartenrücken mit einer Zahl', means: 'So viele Stiche hat er schon.' },
   { mark: 'time', name: 'Goldene Linie', means: 'Deine Zeit für Kontra oder Re. Danach gilt es als Nein.' },
-  { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Tipps sind an.' },
+  { mark: 'help', name: 'Hilfe unter dem Menü', means: 'Mitzählen oder Tipps sind an.' },
+  { mark: 'trumps', name: 'Trumpf 4', means: 'So viele Trümpfe haben die anderen noch, darunter welche. Ein Punkt: Die Karte ist weg oder bei dir.' },
+  { mark: 'suits', name: 'Farben', means: 'So viele Karten von jeder Farbe haben die anderen noch, und ob Sau, Zehn und König dabei sind.' },
+  { mark: 'lacks', name: 'fehlen 43', means: 'So viele Augen fehlen noch zum Gewinnen. Hat eine Seite gewonnen, dann fehlen sie der anderen aus dem Schneider.' },
+  { mark: 'free', name: 'Durchgestrichenes Zeichen', means: 'Hat davon nichts mehr. Die goldene Karte steht für Trumpf.' },
   { mark: 'ki', name: 'KI', means: 'Dieselbe, die als „stark“ gegen dich spielt.' },
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'clear', name: `Helles Fähnchen, ${percent(.57)}`, means: 'Auch das ist der Tipp, und so klar ist die KI dafür. Ob du gewinnst, sagt das nicht.' },
   { mark: 'share', name: `Dunkles Fähnchen, ${percent(.35)}`, means: 'Eine andere Karte, und so klar ist die KI für die. Schlechter muss sie nicht sein.' },
   { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },
   { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
-  { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer.' },
+  { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer, D Noch draußen.' },
 ];
 /** Those of the review, which mean something else there, from the top to the bottom of the screen. */
 export const REVIEW_MARKS = [
