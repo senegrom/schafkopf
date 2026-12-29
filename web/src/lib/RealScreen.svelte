@@ -32,8 +32,8 @@
   // A game with real cards, told by whoever holds the phone, from data alone: the four at the table with the cards of this trick, what is asked, the zone in which it is answered, your hand and
   // the foot. All of it stays where it is from one answer to the next, and only the zone holds something else. `on` holds what every press leads to; `ledger` is the evening, whose totals
   // stand under the bill; `isPaid` says that the large network is loaded for the other table as well, `waits` that there is a new version, and `note` why it could not be loaded.
-  let { state: now, held, settings, ledger, isPaid = false, canGuess = false, waits = false, note = '', on }: {
-    state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips' | 'tally'>; ledger: Ledger; isPaid?: boolean; canGuess?: boolean; waits?: boolean; note?: string;
+  let { state: now, held, settings, ledger, isPaid = false, canGuess = false, part = 0, waits = false, note = '', on }: {
+    state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips' | 'tally'>; ledger: Ledger; isPaid?: boolean; canGuess?: boolean; part?: number; waits?: boolean; note?: string;
     on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void; early(isEarly: boolean): void; finish(): void;
       lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; tally(on: boolean): void; guess(on: boolean): void; update(): void; leave(): void;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> };
@@ -160,7 +160,7 @@
 {#if held.sheet === 'change'}<ChangeSheet state={now} onchange={on.change} onown={on.own} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'said' && view}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} four={NAMES_THERE} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
-{#if out}<OutSheet {out} guess={held.guess} cards={guesses} part={held.ki.part} {canGuess} means={GUESS_MEANS_THERE} onguess={on.guess} onclose={() => on.sheet(null)} />{/if}
+{#if out}<OutSheet {out} guess={held.guess} cards={guesses} {part} {canGuess} means={GUESS_MEANS_THERE} onguess={on.guess} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price'}<PriceSheet real={ledger} on={on.real} onclose={() => on.sheet(null)} />{/if}
 {#if now.isEarly && ledger.early}<PriceSheet real={ledger} on={on.real} onwrite={on.finish} onclose={() => on.early(false)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
