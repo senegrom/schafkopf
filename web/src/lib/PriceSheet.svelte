@@ -6,16 +6,18 @@
   import Stepper from './Stepper.svelte';
   import { heardReal } from './heard.js';
   import { onePress } from './press.js';
-  import { ASKED, BACK, BEFORE, CANCEL, CLEAR, CLOSE, KINDS, lastWritten, NO, NOT_SAVED, pointsOf, PRICE, realLine, RESTART, runsFrom, SEATS, signed, STANDING, sumOf, SWITCHES, WRITE, YES } from './words.de.js';
+  import { AND_ON, ASKED, augenSoFar, BACK, BEFORE, CANCEL, CLEAR, CLOSE, KINDS, lastWritten, NO, NOT_SAVED, pointsOf, PRICE, realLine, RESTART, runsSoFar, SEATS, signed, STANDING, sumOf, SWITCHES, WRITE, YES } from './words.de.js';
 
   // What a game with real cards costs, tapped in from the top down, and how the four stand. What it comes to is there as soon as all is told, over the buttons, where it stays
   // in sight. What does not belong to the game that was played leaves its place empty, so that nothing moves, and a faint button says why it cannot be. The totals are
   // those without this game, and are called so, until "Aufschreiben" adds it. "Zurück" clears what is told, and takes back a game that was written only from an empty
   // sheet. Starting anew asks first, and is answered with the same two buttons.
-  let { real, on, onclose }: { real: Ledger; on: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'>; onclose: () => void } = $props();
+  // A deal of the real table that has ended early comes with what the table knows of it. Its Augen so far stand where one could begin anew, "Zurück" leads from there to its
+  // cards again, and `onwrite` writes it down as the bill of that deal.
+  let { real, on, onclose, onwrite = () => on.write() }: { real: Ledger; on: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'>; onclose: () => void; onwrite?: () => void } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3], GAMES = Object.keys(KINDS) as (keyof typeof KINDS)[], PARTS = Object.keys(SWITCHES) as (keyof typeof SWITCHES)[];
-  let { told, begun, priced, open, totals, last, asks } = $derived(real);
+  let { told, begun, priced, open, totals, last, asks, early } = $derived(real);
   let isSie = $derived(told.kind === 'sie'), isAlone = $derived(told.kind !== null && told.kind !== 'ruf');
   let line = $derived(realLine(real)), price = $derived(asks ? null : priced.price), standing = $derived(price ? BEFORE : STANDING);
   let isNew = $derived(!begun && !last && totals.every(total => total === 0));
@@ -40,7 +42,10 @@
   <div class="price" bind:this={sheet}>
     <div class="head">
       <h2>{PRICE}</h2>
-      <div class="anew"><Button words={RESTART} faint={isNew || asks} onpress={() => { if (!isNew) on.ask(true); }} /></div>
+      <div class="anew">
+        {#if early}<p role="status">{#each augenSoFar(real) as words (words)}<span>{words}</span> {/each}</p>
+        {:else}<Button words={RESTART} faint={isNew || Boolean(asks)} onpress={() => { if (!isNew) on.ask(true); }} />{/if}
+      </div>
     </div>
     <div class="question" role="group" aria-labelledby="told-declarer">
       <p id="told-declarer">{ASKED.declarer}</p>
@@ -61,7 +66,7 @@
       {:else}
         <Stepper part="points" label={pointsOf(isAlone)} value={told.points} open={open.points} ontype={(points, goesOn) => on.type(points, goesOn)} onstep={up => on.step('points', up)} />
       {/if}
-      <Stepper part="runs" label={runsFrom(priced.laufende?.[0])} value={told.runs} open={open.runs} onstep={up => on.step('runs', up)} />
+      <Stepper part="runs" label={runsSoFar(real)} value={told.runs} open={open.runs} onstep={up => on.step('runs', up)} />
     </div>
     <div class="four" class:gone={isSie}>{#each PARTS as part (part)}<Button words={SWITCHES[part]} pressed={told[part]} faint={!open[part]} onpress={() => on.tell(part, !told[part])} />{/each}</div>
     <p class="visually-hidden" role="status">{heard}</p>
@@ -78,9 +83,9 @@
     </div>
     <div class="pair">
       <button class="close" aria-label={CLOSE} onclick={onePress(onclose)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3L13 13M13 3L3 13" /></svg></button>
-      <Button words={asks ? CANCEL : BACK} small={asks ? '' : begun ? CLEAR : lastWritten(last)} faint={!asks && !begun && !last} onpress={() => (asks ? on.ask(false) : on.back())} />
+      <Button words={asks ? CANCEL : BACK} small={asks ? '' : begun ? CLEAR : early ? '' : lastWritten(last)} faint={!asks && !begun && !last && !early} onpress={() => (asks ? on.ask(false) : early && !begun ? onclose() : on.back())} />
     </div>
-    <Button words={asks ? RESTART : WRITE} main={!asks} costs={asks} faint={!asks && !price} onpress={() => (asks ? on.restart() : on.write())} />
+    <Button words={asks === true ? RESTART : WRITE} small={early && !asks ? AND_ON : ''} main={asks !== true} costs={asks === true} faint={!asks && !price} onpress={() => (asks === true ? on.restart() : onwrite())} />
   {/snippet}
 </Sheet>
 
@@ -91,6 +96,8 @@
   .price { --size-button: min(.9375rem, 4.4vw, 22px); --button-inner: 2px; display: grid; gap: var(--between); }
   .head { --size-button: min(.9375rem, 4.6vw, 22px); --button-high: 44px; --button-inner: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h2 { font-size: min(1.25em, 6.2vw); font-weight: 700; }
+  .anew p { font-size: min(.875em, 4.1vw); line-height: 1.3; text-align: right; font-variant-numeric: tabular-nums; }
+  .anew span { display: block; }
   .question, .all { display: grid; gap: var(--over) 6px; }
   p { line-height: 1.2; }
   .four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
