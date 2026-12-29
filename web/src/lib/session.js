@@ -22,8 +22,6 @@ const isCard = (/** @type {number} */ move) => move < NO;
 /** How long a picture stands before the next move, in milliseconds at the pace "normal". A player thinks within that time. */
 const PAUSES = { dealt: 600, say: 900, named: 1600, play: 700, full: 1400, thrown: 1800, sie: 3000, bill: 0 };
 const PACES = { ruhig: 1.6, normal: 1, flott: 0.5 };
-/** The picture of a deal thrown in stands no shorter at a quick pace either: from there alone one can look back at it. */
-const LEAST = PAUSES.thrown;
 /** The time for Kontra or Re: enough to read the game and to look at a hand that is sorted anew, so at a quick pace it is no shorter. After it
  * silence means no. */
 const WINDOW = 6000;
@@ -156,15 +154,6 @@ export class TableSession {
     if (this.#isClosed || this.#evening.tipped) return;
     this.#evening = { ...this.#evening, tipped: true };
     if (!this.#held.has('away')) this.#save();
-  }
-
-  /** The deal on the table for whoever keeps it and looks back at it, from the picture in which it ends until the next one is dealt. While it goes on there is
-   * none, since all its cards are in it.
-   * @returns {import('./types.ts').Kept | null} */
-  kept() {
-    if (this.#isClosed || this.state.view.phase !== 'over' || this.state.at !== this.#at) return null;
-    const { deal, seat, tipped = false } = this.#evening;
-    return { deal, seat, ...this.#deal.record(), paid: this.#deal.bill()?.paid[0] ?? 0, tipped, found: null };
   }
 
   /** Stops for good. An answer that comes later is dropped. */
@@ -360,7 +349,7 @@ export class TableSession {
   #enter(stage) {
     this.#stage = stage;
     this.#isStale = true;
-    this.#setTimer(Math.max(PAUSES[stage] * PACES[this.#parts.settings().pace], stage === 'thrown' ? LEAST : 0));
+    this.#setTimer(PAUSES[stage] * PACES[this.#parts.settings().pace]);
   }
 
   #openWindow() {
@@ -429,7 +418,7 @@ export class TableSession {
 
 /** The bill as it is read: whoever is Schwarz is Schneider too, and a Re answers a Kontra, so each two are one line under the name of the second.
  * @param {Bill | null} bill @returns {Bill | null} */
-function inLines(bill) {
+export function inLines(bill) {
   /** @type {Bill['parts']} */
   const lines = [];
   for (const part of bill?.parts ?? []) {

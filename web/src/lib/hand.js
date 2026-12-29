@@ -4,7 +4,7 @@
  * @param {number[]} cards @param {number} gap @param {number[]} trumps @param {number | null} played */
 export function places(cards, gap, trumps, played) {
   if (played === null) return { slots: cards, gap };
-  const rank = (/** @type {number} */ card) => (trumps.includes(card) ? trumps.indexOf(card) : 32 + (card & ~7) + 7 - (card & 7));
+  const rank = card => (trumps.includes(card) ? trumps.indexOf(card) : 32 + (card & ~7) + 7 - (card & 7));
   const at = cards.filter(card => rank(card) < rank(played)).length;
   return { slots: [...cards.slice(0, at), played, ...cards.slice(at)], gap: gap + (trumps.includes(played) ? 1 : 0) };
 }

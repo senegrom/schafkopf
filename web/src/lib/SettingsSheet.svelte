@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FILES } from '../../network/files.js';
   import { SETS } from '../cards/sets.js';
   import type { NetworkStatus, Settings } from './types';
   import Button from './Button.svelte';
@@ -8,15 +9,14 @@
 
   // Which cards lie on the table, who plays against you, how fast the three play and whether some help is on, which has a sheet of its own; and what else
   // belongs to the page. Starting anew asks first, in the same place. `saved` says whether the browser keeps the game, `waits` whether there is a new
-  // version, `note` why it could not be loaded, `network` how it stands with the opponents that are chosen, and `costs` what the strong ones would cost in bytes, if
-  // anything.
-  let { settings, network = { state: 'off', part: 0 }, costs = 0, saved = true, help = false, waits = false, note = '', onpace, onhelp, oncards, onopponent, onrestart, onupdate, onclose }:
-    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; costs?: number; saved?: boolean; help?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; onhelp: () => void;
+  // version, `note` why it could not be loaded, and `network` how it stands with the opponents that are chosen.
+  let { settings, network = { state: 'off', part: 0 }, saved = true, help = false, waits = false, note = '', onpace, onhelp, oncards, onopponent, onrestart, onupdate, onclose }:
+    { settings: Omit<Settings, 'rules'>; network?: NetworkStatus; saved?: boolean; help?: boolean; waits?: boolean; note?: string; onpace: (pace: Settings['pace']) => void; onhelp: () => void;
       oncards: (id: string) => void; onopponent: (id: Settings['opponent']) => void; onrestart: () => void; onupdate: () => void; onclose: () => void } = $props();
   // Whoever has tips has what the strong ones need already.
   let isPaid = $derived(settings.opponent === 'gross' || settings.tips !== 'aus');
   let failed = $derived(network.isGivenUp ? STRONG.givenUp() : STRONG.failed());
-  let stands = $derived(network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? failed : isPaid || !costs ? '' : STRONG.costs(costs));
+  let stands = $derived(network.state === 'loading' ? STRONG.loading(network.part) : network.state === 'failed' ? failed : isPaid ? '' : STRONG.costs(FILES.large.bytes));
   let asking = $state(false);
 
   // Each set shows its Eichel-Ober, its Gras-Unter and its Herz-Sau, in one small picture, as the others of a set come only when it is chosen.

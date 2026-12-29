@@ -117,12 +117,12 @@ mod tests {
     use crate::deal::{Facts, Position, Question, Strength, View};
 
     /// All that a deal tells the person while it goes on.
-    type Told = (View, Vec<usize>, Question, [Option<Question>; 3], Vec<Option<Facts>>, Vec<Strength>, Vec<usize>, Option<Position>);
+    type Told = (View, Vec<usize>, Question, [Option<Question>; 2], Vec<Option<Facts>>, Vec<Strength>, Vec<usize>, Option<Position>);
     fn told(deal: &Deal) -> Told {
         let facts = (0..32).map(|card| deal.facts(card)).collect();
         let strength = (0..NAMES).map(|name| deal.strength(name).unwrap()).collect();
         let corrected = (0..ACTIONS).map(|action| deal.corrected(action)).collect();
-        let questions = [deal.if_yes(), deal.before_yes(), deal.before_lead()];
+        let questions = [deal.if_yes(), deal.before_yes()];
         (deal.view(), deal.choices(), deal.question().unwrap(), questions, facts, strength, corrected, deal.position())
     }
 
@@ -216,7 +216,7 @@ mod tests {
         Review::of(Rules::default(), seat, &table(hands), &moves).unwrap()
     }
 
-    /// These numbers were counted by another program, which shares nothing with this one.
+    /// The numbers are those of another program, which the design of the review rests on.
     #[test]
     fn the_twelfth_deal_comes_to_what_was_counted_before() {
         let review = twelve(3);

@@ -99,16 +99,15 @@ function prepare() {
 const PIECE = 2 ** 20;
 /** Brings this version's network along where another one is kept: else the
  * first start after the update would be without any if it has no connection.
- * Of several only those that are used, against you or for your tips, and none
- * where the note is empty; the first versions had the small one alone, and noted
- * nothing at all. It is kept in pieces, at the addresses where the page looks
- * for them (lib/kept-files.js). The page checks the whole, and fetches the rest
- * of one that `isOver` or a lost connection has cut off. */
+ * Of several only those that are used, against you or for your tips; the first
+ * versions had the small one alone, and noted nothing. It is kept in pieces, at
+ * the addresses where the page looks for them (lib/kept-files.js). The page
+ * checks the whole, and fetches the rest of one that `isOver` or a lost
+ * connection has cut off. */
 async function bring(isOver) {
   const cache = await caches.open(NETWORK_CACHE);
   if ((await cache.keys()).every(({ url }) => url === USED || isOfNetwork(url))) return;
-  const used = (await (await cache.match(USED))?.text() ?? 'network').split(' ').filter(Boolean);
-  if (!used.length) return;
+  const used = (await (await cache.match(USED))?.text() ?? 'network').split(' ');
   for (const entry of NETWORK.filter(({ name }) => name === 'runtime' || used.includes(name))) {
     const key = networkKey(entry);
     if (isOver()) return;

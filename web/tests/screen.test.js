@@ -242,10 +242,6 @@ test('12, all passed', () => {
   const picture = look(stateOf('thrown', { phase: 'over', deal: 13, dealer: 1, said: 'sepp weiter, toni weiter, du weiter, resi weiter' }));
   assert.deepEqual([picture.bar, across(picture), each(picture, 'words'), each(picture, 'tag')], ['Spiel 13 · Resi gibt', ['Zusammengeworfen', null, null], ['Weiter', 'Weiter', 'Weiter', 'Weiter'], ['', 'gibt', '', '']]);
   assert.deepEqual([picture.line, buttons(picture)], ['', [null, null, false]]);
-  // It has no bill, so one looks back at it from the foot, but only where there was something to decide.
-  const { right, left, wide } = look(stateOf('thrown', { phase: 'over' }), { decided: true });
-  assert.deepEqual([left, right, wide], [null, { id: 'review', words: 'Rückblick', small: '', faint: false }, false]);
-  assert.equal(look(stateOf('play', named({ turn: 1, won: [1, 0, 0, 0] })), { decided: true }).right, null);
 });
 
 test('13, a Sie: first the cards are dealt like any others', () => {

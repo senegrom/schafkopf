@@ -1,12 +1,12 @@
 /** The built game under the finger, played in Chrome or, with ENGINE=webkit, in Safari's engine: whole deals in which everything is tapped twice and is
- * one move all the same, and is looked back at from its bill; a slow double tap, and a hasty one after the bill; a card that is pushed up, or slid over; a tap on the table; the keys; two
+ * one move all the same; a slow double tap, and a hasty one after the bill; a card that is pushed up, or slid over; a tap on the table; the keys; two
  * windows; a new evening; and a browser that has kept the evening badly or not at all. What a press has done is read from the saved record, which has
  * every move. The cards come from a seed, another one in each run on GitHub, so that a failure can be played again: SEED=7 node scripts/play-check.mjs */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { RULES } from '../src/lib/settings.js';
-import { LINE, LOAD_UPDATE, MENU, NOT_SAVED, OTHER_WINDOW, reviewOf } from '../src/lib/words.de.js';
+import { LINE, LOAD_UPDATE, MENU, NOT_SAVED, OTHER_WINDOW } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { dealOf, isCard, LEFT, middle, NAME, NO, record, RIGHT, waitsFor, YES, yours } from './game-page.mjs';
@@ -102,33 +102,12 @@ async function lookBack(page) {
   await ownPress();
 }
 
-/** The deals that are over and kept, by their cards. */
-const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1') ?? '[]').map(({ cards }) => cards.join()));
-/** Looks back at the deal from its bill, every press a double tap: the second half of the first does nothing in the review, nor that of the last anything on the bill. */
-async function review(page) {
-  const evening = await record(page), at = () => page.$eval('.strip', strip => Number(strip.getAttribute('aria-valuenow'))), sheet = () => page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label')), bill = await sheet();
-  await doubleTap(page, 'dialog[open] .buttons button:nth-child(2)');
-  // Where no KI is on the device it is on offer, and the review begins at the first decision.
-  await until(page, () => document.querySelector('dialog[open] .strip') && document.querySelector('.loads button'), null, 10000);
-  assert.deepEqual([await sheet(), await at()], [reviewOf(evening.deal), 1]);
-  // To a step on either side everybody may tap as quickly as he likes.
-  await ownPress();
-  if (await page.$eval('.strip', strip => Number(strip.getAttribute('aria-valuemax'))) > 2) { await doubleTap(page, '.step:last-child button'); assert.equal(await at(), 3); }
-  await ownPress();
-  await doubleTap(page, '.back button');
-  await until(page, () => document.querySelector('dialog[open] .price'), null, 5000);
-  await wait(100);
-  assert.deepEqual([await sheet(), await record(page)], [bill, evening], 'the bill lies there again, and nothing has happened');
-  await ownPress();
-}
-
 /** Taps twice whatever is asked, until the bill lies there or the cards have been thrown in. Now and then you play, too. */
 async function playDeal(page) {
   const { deal } = await record(page);
   for (let step = 0, hasLooked = false; step < 60; step++) {
     const what = await asked(page), evening = await record(page);
     if (evening.deal !== deal) return 'thrown in';
-    assert.equal((await kept(page)).includes(evening.cards.join()), what === 'sheet', 'a deal is kept once it is over, and not before');
     if (what === 'sheet') return 'bill';
     if (what === 'say') {
       await moveOnce(page, evening.moves.length % 3 === 0 ? RIGHT : LEFT);
@@ -161,7 +140,6 @@ try {
       assert.ok(deals < 14, 'two of fourteen deals are played');
       if (await playDeal(page) !== 'bill') continue;
       bills++;
-      await review(page);
       const { totals, deal } = await record(page);
       await doubleTap(page, NEXT);
       const after = await record(page);

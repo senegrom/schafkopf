@@ -275,13 +275,6 @@ test('whoever tried the large network and went back is not sent the next one, an
   for (const key of [networkAddress(A_LARGE_ONE), `${networkAddress(A_LARGE_ONE)}/4`]) await cache.delete(key);
   await full.install();
   assert.deepEqual(Object.fromEntries(full.counts), { 'app.js': 1 });
-  // Whoever has chosen neither, and has one from before or for a deal that he looked back at, is sent none.
-  const neither = await playedOn('large'), empty = worker({ files, played: networkOf('a better network', 'a better large one', 'a newer runtime'), caches: neither.old.caches });
-  await (await neither.old.caches.open(NETWORK_CACHE)).put(NOTE, new Response(''));
-  await empty.install();
-  assert.deepEqual(Object.fromEntries(empty.counts), { 'app.js': 1 });
-  await empty.activate();
-  assert.deepEqual(neither.held(), [NOTE], 'and what was for the version before goes with it');
   // And whoever plays against the simple ones alone has the note, and is sent none.
   const simple = worker();
   await simple.install();

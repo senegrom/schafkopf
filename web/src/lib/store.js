@@ -1,6 +1,5 @@
 /** The evening in the browser's storage: the cards as they were dealt and every move, so that a better player, another shuffle or new words break
  * no save. One window plays at a time, the one that wrote last. */
-import { giveWay } from './deals.js';
 
 /** @typedef {import('./types.ts').Saved} Saved */
 
@@ -45,10 +44,10 @@ export class Store {
    * @param {Saved} record */
   save(record) {
     if (!this.#open || !this.#storage || this.newer) return;
-    const storage = this.#storage, text = JSON.stringify(record), write = () => storage.setItem(SAVE_KEY, text);
+    const text = JSON.stringify(record);
     try {
       if (this.#isTaken()) return;
-      try { write(); } catch { giveWay(storage, write); }
+      this.#storage.setItem(SAVE_KEY, text);
       this.#last = text;
     } catch {
       this.#on.warning();

@@ -8,7 +8,7 @@
   // Under the hand: the buttons when something is to be said, the harmless one left and the costly one right and red, and else you, between
   // the buttons of the play. A gold line over them runs down while a question waits only `window` milliseconds; it stands while the game does.
   // `question` is another one with every question, also where the buttons are the same, and `deal` counts the deals. `ask` is the button for a tip where it
-  // stands here, and `flags` are what the KI thinks of the other two. One that is right of you asks nothing, and opens a sheet.
+  // stands here, and `flags` are what the KI thinks of the other two.
   let { left = null, right = null, ask = null, flags = [null, null], wide = false, window: time = null, paused = false, question = '', deal = 0, you, onpress }:
     { left?: Choice | null; right?: Choice | null; ask?: Ask | null; flags?: [Flag | null, Flag | null]; wide?: boolean; window?: number | null; paused?: boolean; question?: string; deal?: number; you: SeatView; onpress: (id: string) => void } = $props();
 
@@ -50,7 +50,7 @@
       {#if you.tag || you.won}<p class="more">{#if you.tag}<b>{you.tag}</b>{/if}<Tricks won={you.won} /></p>{/if}
     </section>
   {/if}
-  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} opens={!wide} onpress={chosen(right)} /></div>{/if}
+  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} onpress={chosen(right)} /></div>{/if}
   {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{/if}
 </footer>
 
@@ -59,7 +59,7 @@
     min-height: calc(max(var(--foot-high), var(--size-button) * 3.75) + env(safe-area-inset-bottom, 0px)); padding: 6px max(8px, (100% - 560px) / 2) calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--felt-deep); }
   /* At the side a button's two words stand one over the other. */
   footer:not(.wide) { --size-button: min(.9375rem, 4.6vw); --button-inner: 14px; }
-  footer:not(.wide) :is(.ask, .right) { --button-inner: 6px; }
+  footer:not(.wide) .ask { --button-inner: 6px; }
   /* Half of a flag lies on its button, and the words keep clear of it. */
   .wide { --under-flag: calc(var(--flags) / 2 + 1px); grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
   .beside { grid-template-columns: 2fr 3fr; }

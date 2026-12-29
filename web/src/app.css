@@ -15,8 +15,6 @@
   --gold: #e0a526;
   --gold-words: #f0c869;
   --red: #a52b17;
-  /* Of a line on a sheet, where the red of the buttons is hardly seen. */
-  --lost: #e0604a;
   --blue: #6db3ff;
   --ink: #1d1a16;
 
@@ -173,9 +171,9 @@ dd {
 }
 
 /* Windows' high contrast draws no shadow and no background of the page's: the cards keep theirs, with their rings, veils and flags, as do the bars that
-   show a time or a share or how a deal went, and what is chosen gets an outline. */
+   show a time or a share, and what is chosen gets an outline. */
 @media (forced-colors: active) {
-  .card, .spot, .time, .scale, .flag, .bar, .halves { forced-color-adjust: none; }
+  .card, .spot, .time, .scale, .flag, .bar { forced-color-adjust: none; }
   :is([aria-pressed='true'], [aria-checked='true'], .chosen):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
 }
 
