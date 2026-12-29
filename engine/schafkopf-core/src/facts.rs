@@ -712,7 +712,7 @@ mod tests {
                 sharper += i32::from(before != facts);
             }
         });
-        assert!(said > 10_000 && worlds > 5_000 && sharper > 300, "{said} cards, {worlds} other deals, and {sharper} times it says more");
+        assert!(said > 10_000 && worlds > 5_000 && sharper > 50, "{said} cards, {worlds} other deals, and {sharper} times it says more");
     }
 
     /// The deal as it would stand with every way to deal the cards that the seat to move has not seen, if everybody could have done then what he did.

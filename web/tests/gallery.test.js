@@ -161,8 +161,8 @@ const BEFORE = {
 };
 test('while no help is on, every picture is what it was before there was any', () => {
   const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
-  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, ask, flags, tip, ...picture } }]) => {
-    assert.deepEqual([help, ask, flags, tip], [false, null, {}, ''], name);
+  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, flagged, ask, flags, tip, fields, ...picture } }]) => {
+    assert.deepEqual([help, flagged, ask, flags, tip, fields], [false, false, null, {}, '', null], name);
     return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
   });
   assert.deepEqual(Object.fromEntries(now), BEFORE);
@@ -275,7 +275,7 @@ test('the review says of every state what it is, in the words of the table', () 
     'review-saved': wenz('o≠ o 1.✓ *2.· 3.✓ 4.✓ 5.✓ 6.≠ 7.≠', 'Du 0, sie 14 Augen, Dein Stich: 14', 'Schellen-Sau: Stich sicher.', 'Schellen-Sieben: sticht nicht, kostet am wenigsten Augen.', 'Die KI hätte Schellen-Sieben gespielt.',
       'Mit offenen Karten hätte deine Karte das Spiel gerettet: 71 statt 48 Augen.'),
     'review-counted': ['Du spielst mit der Gras-Sau', 'Spiel 14 · gewonnen mit 71 · 5 von 8 wie die KI', 'o✓ o✓ 1.· 2.✓ 4.≠ 5.✓ *6.≠ 7.✓', 'Ihr 24, sie 49 Augen, Dein Stich: 24', 'Gras-Zehn: Resi hat kein Gras, macht dich in Gras frei.', 'Eichel-Unter: 1 höherer draußen, zieht Trumpf.',
-      'Die KI hat durchgerechnet: Eichel-Unter.', 'Mit offenen Karten wären beide gleich: 71 Augen, gewonnen.'],
+      'Die KI hat durchgerechnet: Eichel-Unter.', 'Mit offenen Karten wären alle gleich: 71 Augen, gewonnen.'],
     // Of all four Ober in one hand it is the same which one goes.
     'review-alike': tout('o✓ o *1.✓ 2.≠ 3.· 4.✓ 5.✓ 6.✓ 7.≠', 'Du 0, sie 0 Stiche, Dein Stich', 'Eichel-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Wie die KI: Schellen-Ober wäre hier dasselbe. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten wäre es gewonnen.'),
     'review-tout': tout('o✓ o 1.✓ *2.≠ 3.· 4.✓ 5.✓ 6.✓ 7.≠', 'Du 1, sie 0 Stiche, Stich für Sepp', 'Schellen-Sau: höchste Schellen, neue Farbe.', 'Herz-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Die KI war klar für Herz-Ober. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet.'),

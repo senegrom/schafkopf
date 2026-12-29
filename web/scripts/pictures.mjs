@@ -10,6 +10,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { COUNTED } from '../gallery/counts.js';
 import { pictures, REAL, SIZES } from '../gallery/pictures.js';
 import { THERE } from '../gallery/real-table.js';
 import { SETS } from '../src/cards/sets.js';
@@ -21,11 +22,11 @@ const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-re
 // do. Safari knows no broken ones.
 const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1.5] };
 const chosen = process.argv.slice(2);
-const names = [...Object.keys(pictures), ...Object.keys(THERE)].filter(name => !chosen.length || chosen.includes(name));
+const names = [...Object.keys(pictures), ...Object.keys(COUNTED), ...Object.keys(THERE)].filter(name => !chosen.length || chosen.includes(name));
 
 // What shows cards in the hand, in a trick, in all tricks, in the settings, among the trumps, as small as they get, in the review, and in a line of words: that is enough
 // to see that another set is at home everywhere.
-const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'review', 'more', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
+const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'review', 'more', 'tally', 'tally-late', 'out', 'there-turn', 'there-lead'], isPart = (name, id) => id === SETS[0].id || WITH_EACH_SET.includes(name);
 /** The widths at which every card of the first set is looked at, and those of the others: the smallest, those of the hand, on either side of what a small
  * card is, and that of a trick. */
 const sizesOf = id => (id === SETS[0].id ? SIZES : [24, 28, 36, 44, 59, 60, 96]);

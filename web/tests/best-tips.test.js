@@ -58,11 +58,11 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
         deal.play(open[0]);
         continue;
       }
-      // Asked for a Kontra or a Re once more it says what it would have said before the lead, and the strong opponent with it. Alone it may think of it otherwise by now.
+      // Asked for a Kontra or a Re once more it says what it would have said before the lead. The strong opponent goes by the second question alone, as nobody asks him that who has not said no to the first.
       const lead = deal.beforeLead(), its = lead && await answer(lead);
       if (lead && best(its.ratings, openIn(lead.mask)) === KONTRA) {
         const part = 1 / (1 + Math.exp(its.ratings[PASS] - its.ratings[KONTRA]));
-        assert.deepEqual([tip.state, tip.advice.move, tip.advice.by, Math.abs(tip.advice.shares[0].part - part) < 1e-9, await opponent(deal, signal)], ['there', KONTRA, 'ki', true, KONTRA], where);
+        assert.deepEqual([tip.state, tip.advice.move, tip.advice.by, Math.abs(tip.advice.shares[0].part - part) < 1e-9, await opponent(deal, signal)], ['there', KONTRA, 'ki', true, first], where);
         seen.earlier += 1;
         seen.otherwise += Number(first === PASS);
         deal.play(PASS);

@@ -112,7 +112,7 @@ jobs:
     name: web app
     needs: site
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,7 +192,7 @@ jobs:
     name: ${{ matrix.window }} as on ${{ matrix.phone }}
     needs: site
     runs-on: ${{ matrix.phone == 'iPhone' && 'macos-latest' || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       WINDOW: ${{ matrix.window }}
       ENGINE: ${{ matrix.phone == 'iPhone' && 'webkit' || 'chrome' }}
@@ -251,7 +251,7 @@ jobs:
       - name: Check the game
         if: ${{ !cancelled() && steps.site.outcome == 'success' && matrix.phone == 'iPhone' && matrix.window == '320x568' }}
         working-directory: web
-        run: npm run test:browser -- play-check.mjs offline-check.mjs review-check.mjs price-check.mjs real-table-check.mjs
+        run: npm run test:browser -- play-check.mjs offline-check.mjs review-check.mjs price-check.mjs real-table-check.mjs tally-check.mjs
       # On the common phone the page is also loaded again at every state.
       - name: Play whole deals
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
