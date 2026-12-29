@@ -202,7 +202,7 @@ test('a game with real cards is told in few and plain words, and nobody there is
   assert.deepEqual(['written', 'back', 'cleared', 'nothing'].map(what => lineOf({ news: { what } })), ['Aufgeschrieben', 'Zurückgenommen', 'Eingabe geleert', 'Noch nichts aufgeschrieben']);
   // Of more games than can be taken back something is written all the same.
   assert.equal(lineOf({ news: { what: 'nothing' }, totals: [-150, 450, -150, -150] }), 'Weiter zurück geht es nicht');
-  assert.deepEqual([lineOf({ asks: true, priced: { price: PRICES[0] } }), lineOf({ saved: false }), lineOf({})], ['Alle Punkte auf null?', 'Hier wird nichts gespeichert.', '']);
+  assert.deepEqual([lineOf({ asks: true, priced: { price: PRICES[0] } }), lineOf({ asks: 'twice', priced: { price: PRICES[0] } }), lineOf({ saved: false }), lineOf({})], ['Alle Punkte auf null?', 'Steht schon da. Nochmal?', 'Hier wird nichts gespeichert.', '']);
   assert.deepEqual([priceOf(true, [['game', 20]], 20), priceOf(false, [['game', 50], ['schneider', 10]], 60), priceOf(true, [['game', 50], ['schneider', 10], ['schwarz', 10], ['laufende', 990], ['kontra', 0, 2], ['re', 0, 2]], 4240)].map(price => [words.outcome(price), words.sumOf(price)]),
     [['Gewonnen, macht 20', ''], ['Schneider verloren, macht 60', '50 + 10'], ['Schwarz gewonnen, macht 4.240', '(50 + 10 + 10 + 990) × 4']]);
   assert.equal(words.sumOf(priceOf(true, [['game', 20], ['kontra', 0, 2]], 40)), '20 × 2');
@@ -228,8 +228,8 @@ test('at the real table one thing is asked in a few words, and what cannot have 
   assert.deepEqual(['own', 'missing', 'less'].flatMap(reason => [0, 1].map(place => refused(reason, { place, view: NAMING }))), ['Die hast du selbst', 'Links hat sie selbst', 'Dir fehlt Gras', 'Links fehlt Gras', 'Mindestens Wenz', 'Mindestens Wenz']);
   assert.deepEqual([refused('shown', { place: 2, suit: null, trick: 3 }), refused('shown', { place: 3, suit: 0 })], ['3. Stich: Drüben hatte keinen Trumpf', 'Rechts hatte keine Eichel']);
   assert.deepEqual([[1, GAMES[1]], [0, GAMES[5]], [2, GAMES[12]], [3, GAMES.at(-1)]].map(([place, game]) => words.playsThere(place, game)), ['Links: Gras-Sau', 'Du: Gras-Solo', 'Drüben: Schellen-Solo-Tout', 'Rechts hat einen Sie']);
-  assert.deepEqual([words.WHOLE, words.LOADS_ONCE(55157472), words.LEAVE, words.NOBODY, words.CHANGE, words.WRONG, words.YOUR_HAND, words.AND_ON, words.NOT_WRITTEN, words.LEFT_OUT], ['Ganzes Spiel', 'lädt einmal 55 MB', 'Zurück zu Resi, Sepp und Toni', 'Keiner', 'Karte ändern', 'Welche stimmt nicht?', 'Dein Blatt', 'und nächstes Spiel',
-    'ohne Aufschreiben', 'dieses weglassen']);
+  assert.deepEqual([words.WHOLE, words.LOADS_ONCE(55157472), words.LEAVE, words.NOBODY, words.CHANGE, words.WRONG, words.YOUR_HAND, words.AND_ON, words.NOT_WRITTEN, words.LEFT_OUT, words.EARLY, words.NOT_PLAYED_OUT], ['Ganzes Spiel', 'lädt einmal 55 MB', 'Zurück zu Resi, Sepp und Toni', 'Keiner', 'Karte ändern', 'Welche stimmt nicht?', 'Dein Blatt', 'und nächstes Spiel',
+    'ohne Aufschreiben', 'dieses weglassen', 'Schon aus', 'Rest nicht ausgespielt']);
   // The line is one row, and its letters get smaller for a long one (RealScreen.svelte), but not too small to be read. Nobody there is called "Sie", but the game is.
   for (const said of THERE) { assert.ok(said.length <= 46, said); assert.doesNotMatch(said.replaceAll('einen Sie', ''), /\b(Sie|Ihnen|Ihre?n?)\b/, said); }
 });

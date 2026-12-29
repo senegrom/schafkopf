@@ -156,7 +156,7 @@ test('a deal is begun anew from what the browser has kept of it, also from less 
 /** What TypeScript has to say about these lines, as if they stood in a file beside types.ts. */
 function complaints(lines) {
   const file = fileURLToPath(new URL('../src/lib/real-values.ts', import.meta.url)).replaceAll('\\', '/');
-  const source = ['import type { Bill, Entry, Facts, Real, Refused, Strength, View, Why } from \'./types\';', ...lines].join('\n');
+  const source = ['import type { Bill, Entry, Facts, Real, Refused, SoFar, Strength, View, Why } from \'./types\';', ...lines].join('\n');
   const options = { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler };
   const host = ts.createCompilerHost(options), read = host.getSourceFile;
   host.getSourceFile = (name, ...more) => name === file ? ts.createSourceFile(name, source, options.target) : read(name, ...more);
@@ -175,6 +175,7 @@ test('everything that the real table says is as types.ts describes it, and every
     keep('Entry[]', real.open());
     keep('ReturnType<Real[\'may\']>', real.may());
     keep('ReturnType<Real[\'record\']>', real.record());
+    keep('SoFar | null', real.soFar());
     if (number < 4) {
       keep('View', real.view());
       keep('Bill | null', real.bill());

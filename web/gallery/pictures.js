@@ -119,7 +119,7 @@ const LAST = { told: { ...NOT_TOLD, declarer: 2, kind: 'solo', points: 71 }, pai
 const real = ({ told = {}, priced = {}, open = {}, ...more } = {}) => made({ ...third, held: { sheet: 'price', real: {
   told: { ...NOT_TOLD, ...told }, begun: Object.keys(told).length > 0, priced: { cannot: null, lacks: null, laufende: null, price: null, ...priced },
   open: { tout: true, schwarz: false, kontra: true, re: Boolean(told.kontra), points: [true, true], runs: [told.runs > 0, true], ...open },
-  news: null, totals: [-140, -20, 120, 40], last: LAST, asks: false, saved: true, newer: false, ...more,
+  news: null, totals: [-140, -20, 120, 40], last: LAST, asks: false, saved: true, newer: false, early: null, ...more,
 } } });
 const NOTHING_YET = { priced: { lacks: 'declarer' }, open: { schwarz: true, runs: [false, false] } };
 const RUF_AT_71 = { told: { declarer: 2, kind: 'ruf', partner: 3, points: 71, runs: 3, kontra: true }, open: { tout: false },

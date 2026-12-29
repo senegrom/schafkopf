@@ -13,6 +13,8 @@ table.open(true);
 table.deals(2);
 table.tap(4);
 table.tell({ place: 1, move: 33 });
+table.early(true);
+table.finish();
 table.changed(new StorageEvent('storage', { key }));
 const asked: number | null = table.peek(table.state.mine[0].state.at, seen => seen.question().mask.length);
 void [first, wasOpen, asked, now!];
