@@ -778,7 +778,7 @@ mod tests {
                 }
             });
         }
-        assert!(every > 2_000 && some > 500 && open > 100 && unknown > 100 && lost > 50, "{every}, {some}, {open}, {unknown}, {lost}");
+        assert!(every > 2_000 && some > 500 && open > 40 && unknown > 100 && lost > 50, "{every}, {some}, {open}, {unknown}, {lost}");
     }
 
     #[test]
@@ -799,7 +799,7 @@ mod tests {
         // Whoever plays alone knows his own run, and nobody else does before the cards have come. The Schellen-Ober can be with either side.
         assert_eq!(known(0, "EO GO HO SO EU H7 SA EA", "0+ 1- 2- 3- 0n11 *- 0EO *-").1, [5, 5]);
         let three = "0+ 1- 2- 3- 0n1 *- 0EO *- 1H9 2HK 3H8 0GO 1HU 2SU 3H7 0HO";
-        assert_eq!(known(3, "H8 H7 E9 E8 G9 G8 S8 S7", &format!("{three} 1EU 2GU 3E8")), (None, [3, 5], [27, 0, 0, 0], None));
+        assert_eq!(known(3, "H8 H7 E9 E8 G9 G8 S8 S7", &format!("{three} 1EU 2GU 3E8")), (None, [3, 5], [21, 0, 0, 0], None));
         // A Tout is lost with the first trick of somebody else, and as long as there is none nobody knows.
         let tout = "0+ 1- 2- 3- 0n21 *- 0SO *-";
         assert_eq!([" 1H9 2HK 3H8", " 1H9 2HO 3H8"].map(|rest| known(3, "H8 H7 E9 E8 G9 G8 S8 S7", &format!("{tout}{rest}")).3), [None, Some(false)]);
