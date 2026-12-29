@@ -46,6 +46,8 @@ TOLD = 1.0
 #: Below this logarithm of its chance a move is hardly ever drawn. A Kontra that was forced stands there, and as soon as it becomes a little likelier it would
 #: weigh more in the mean that ends the epochs than all other moves together.
 HARDLY = -7.0
+#: So many times as likely as when it was played a move may become before a lesson stops to pull it back.
+FAR = 3.0
 #: The games with a called Sau are the first of `NAMES`.
 RUFE = 3
 
@@ -305,6 +307,9 @@ def lesson(net: Combined, args: argparse.Namespace):
         # Against what the policy would get here as it is now, by the judge's word when the deal was played.
         gain = (target[:, 0] - (chances.detach() * worth).sum(-1)) / spread
         surrogate = torch.min(ratio * gain, ratio.clamp(1 - args.clip, 1 + args.clip) * gain)
+        # A move that has lost and has become a thousand times as likely meanwhile would be the whole of its batch. Beyond this it is left alone until the
+        # next generation ("dual-clip PPO", arXiv 1912.09729).
+        surrogate = torch.where(gain < 0, torch.max(surrogate, FAR * gain), surrogate)
         # Where it is known what each card brings, no chance is left in it: what the policy brings on average is what is to rise.
         brought = (chances * worth).sum(-1)
         surrogate = torch.where(own > 0, surrogate, brought / spread).mean()
