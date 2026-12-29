@@ -148,6 +148,8 @@
   /* Under the foot the controls have the edge of the phone. It is as high with one of its own buttons as with a question. */
   .watched { --least: max(var(--button-high) + 8px, var(--size-button) * 3.75); }
   .watched > :global(footer) { min-height: var(--least); padding-block: 4px; }
+  /* "mindestens Wenz-Tout" stands in one line there, in the iPhone's font too. */
+  @media (max-width: 359.98px) { .watched > :global(footer small) { font-size: .74em; } }
   /* The table is so much lower for them that on a phone the large words always take the place of the bubble which says the same (Table). */
   @media (max-width: 760.98px) { .watched :global(.shows .bubble) { display: none; } }
   /* Where the page is enlarged as well, all games have room only in place of the hand, and the last words of the others in place of yours. */
