@@ -95,6 +95,21 @@ The page loads each that it needs in a worker of its own with ONNX Runtime, buil
 checked by their SHA-256 and kept for play without a connection, piece by piece as they come, and a new version of the page brings along the networks that
 were used last. Until they are there, and wherever they fail, the careful player moves.
 
+### What the training learns from beside its own games
+
+In four of five deals of the training (`--counted`) the engine counts out the last tricks for all four, and what comes before them is learned for endings that are
+played so. Of half of these cards (`--told`) the network is told what each open one brings on average over the deals that were counted, and learns to
+play those that bring more. From the other half it learns nothing.
+
+Kontra and Re are asked for before the lead and once more at the first card. Whoever is for it says so the first time, so in self-play the second question would
+come only to hands that are against it. With `--held` a share of these first words is turned into a no, from which nothing is learned. When these players are asked
+once more, half of them say it whatever they draw, and from that answer the network learns as from any other.
+
+Whoever calls a Sau makes somebody a partner who was not asked, and who pays as much as the caller where they lose. The network learns from its own payment, in which
+that does not show. So with `--thin` a call costs something in the lesson if it is made with a hand on which nobody would call a Sau, three trumps or fewer, or
+four and no Ober: it is learned from as if it had paid so many points less. That is so in the lesson alone. It changes no payment, no measurement and nothing in the
+app. Without `--held` and `--thin` neither of these two is done.
+
 ## Tips
 
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
@@ -105,7 +120,7 @@ by the same function (`web/src/lib/advise.js`), so they would do in your place j
 what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays, with a hand on which the
 network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand. And whoever is asked for a Kontra or a Re once
 more, as the first card lies, is told what the network would have said before that card, if that was one: in its own games it has met the second question only with
-hands with which it had just said no.
+hands with which it had just said no. A strong opponent is not asked for that again, as he has just said no to it himself.
 
 Against the strong opponents tips and table have one and the same network. Against the others the large one, 55 MB, is loaded beside that of the table, and is
 there for as long as tips are on (`web/src/lib/networks.js`). Without it there is no tip, and the line says why. The table never waits for one: its network

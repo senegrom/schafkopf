@@ -1,6 +1,7 @@
 /** A deal that is over, looked back at in the built game, in Chrome or, with ENGINE=webkit, in Safari's engine: step by step in every phone, with what the same parts say
- * of it here in Node; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; with what its marks mean over it; with
- * the large network on offer, refused, on its way, called off and closed over; and once more from what is kept, without any network. The pictures are written to test-results/review. */
+ * of it here in Node; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; on a page
+ * that was opened by the address of the real table; with what its marks mean over it; with the large network on offer, refused, on its way, called off and closed over; and once
+ * more from what is kept, without any network. The pictures are written to test-results/review. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { SAVED, THROWN, TWELVE } from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { pastOf } from '../src/lib/past.js';
 import { RULES } from '../src/lib/settings.js';
-import { CANCEL, kiLoads, loadKi, REVIEW, REVIEW_MARKS, TRY_AGAIN, WITHOUT_KI } from '../src/lib/words.de.js';
+import { CANCEL, HELP, kiLoads, loadKi, REVIEW, REVIEW_MARKS, TRY_AGAIN, WITHOUT_KI } from '../src/lib/words.de.js';
 import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
@@ -56,7 +57,7 @@ function prepare({ evening, settings, deals }) {
   sessionStorage.setItem('begun', 'yes');
   for (const [key, value] of Object.entries({ table: evening, settings, deals })) localStorage.setItem(`schafkopf.${key}.v1`, JSON.stringify(value));
 }
-async function open(evening, { settings = {}, deals = [], size = PHONE, context = null } = {}) {
+async function open(evening, { settings = {}, deals = [], size = PHONE, context = null, hash = '' } = {}) {
   const device = deviceOf(size), page = await (context ?? await openContext(browser, { ...device, ...(WEBKIT && { reducedMotion: 'reduce' }) })).newPage();
   page.wrong = [];
   page.on('pageerror', error => page.wrong.push(error.message));
@@ -68,7 +69,7 @@ async function open(evening, { settings = {}, deals = [], size = PHONE, context 
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   }
   await beforeLoad(page, prepare, { evening, settings: { pace: 'flott', twice: true, opponent: 'einfach', tips: 'aus', offered: 3, offeredIn: null, ...settings }, deals });
-  await page.goto(site.url, { waitUntil: 'domcontentloaded' });
+  await page.goto(site.url + hash, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('main', { timeout: 60000 });
   return page;
 }
@@ -155,6 +156,35 @@ try {
     assert.deepEqual([page.url(), page.wrong], [site.url, []]);
     await page.goBack();
     assert.notEqual(page.url(), site.url);
+  });
+
+  await check('whoever came by the address of the real table and plays here is not led there as he closes a review; and whoever goes there from a bill finds it again', async () => {
+    const page = await open(eveningOf(TWELVE), { hash: '#tisch' }), isThere = () => page.$('main.real').then(Boolean), help = `dialog[open][aria-label="${HELP}"]`;
+    await page.waitForSelector(help, { timeout: 20000 });
+    await ownPress();
+    await page.keyboard.press('Escape');
+    await isBill(page);
+    assert.equal(page.url(), site.url);
+    // The marks first, which have a step of their own in the history, and then the review.
+    await lookBack(page);
+    await pressLate(page, MARKS);
+    await page.waitForSelector('[data-mark]', { timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await until(page, () => !document.querySelector('[data-mark]') && document.querySelector('.past') && history.state?.fills === 1, null, 5000);
+    assert.equal(await isThere(), false);
+    await press(page, BACK);
+    await isBill(page);
+    await isOwnHistory(page);
+    assert.equal(await isThere(), false);
+    // By the address of the page, as somebody would who types it there.
+    for (const leave of [() => page.goBack(), () => page.evaluate(() => { location.hash = ''; })]) {
+      await page.evaluate(() => { location.hash = '#tisch'; });
+      await page.waitForSelector('main.real', { timeout: 20000 });
+      await leave();
+      await page.waitForSelector('main:not(.real)', { timeout: 20000 });
+      await isBill(page);
+    }
+    assert.deepEqual([await words(page, ON_BILL), page.wrong], [REVIEW, []]);
   });
 
   await check('what the marks of the review mean stands over it at a press on "?", and "Fertig", Escape and the phone\'s own way back lead from there to the same step', async () => {

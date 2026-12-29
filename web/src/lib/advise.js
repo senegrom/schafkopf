@@ -33,10 +33,10 @@ export async function ranked(answer, asked) {
  *
  * And as it says no before the lead wherever it is asked for a Kontra or a Re once more as the first card lies, it has learned that second question with such hands alone.
  * So the first one is put to it as well, and a Kontra or a Re there, with its shares, is its word for the second one too. A network that has learned that one with every
- * hand has no need of this.
+ * hand has no need of this. Whoever moves at the table (rank 0) has been asked that first question and has said no, or he would not be asked again: it would only take him time.
  * @param {Parts} parts @returns {import('./types.ts').Advise} */
 export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
-  const answer = (/** @type {Question} */ asked) => network.answer(asked, how), before = seen.beforeYes(), lead = seen.beforeLead(), position = seen.position();
+  const answer = (/** @type {Question} */ asked) => network.answer(asked, how), before = seen.beforeYes(), lead = how.rank > 0 ? seen.beforeLead() : null, position = seen.position();
   // While the network thinks its worker can start, also in the deal's first tricks, where there is nothing to count yet.
   if (network.status.state === 'ready') reckoner.wake();
   const yes = before && (await ranked(answer, before)).all.find(({ move }) => move === PLAY);

@@ -162,10 +162,11 @@
     if (move !== null) session?.choose(move);
   }
 
-  /** Nothing goes on under a sheet. The bill holds the game by itself. Whoever has found the help needs no more offers of it. */
-  function openSheet(sheet: Open) {
-    if (sheet !== 'out') guess(false);
-    const isLeft = held.sheet === 'review' && sheet !== 'review', kept = sheet === 'review' ? session?.kept() : null;
+  /** Nothing goes on under a sheet. The bill holds the game by itself, and is there again as another sheet is closed over it, for a deal that is over has nothing else to go on
+   * from. Whoever has found the help needs no more offers of it. */
+  function openSheet(wanted: Open) {
+    if (wanted !== 'out') guess(false);
+    const sheet = wanted ?? (session && !real ? under() : null), isLeft = held.sheet === 'review' && sheet !== 'review', kept = sheet === 'review' ? session?.kept() : null;
     if (sheet === 'review' && !kept) return;
     note = '';
     // Whoever comes back to it is not asked again what he left without an answer.
@@ -174,7 +175,7 @@
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     seeWhoIsThere();
     // The phone's own way back closes the review and not the game. What that has needed is let go with it.
-    if (kept) { wayBack.open(() => openSheet(under())); reviewer.open(kept); }
+    if (kept) { wayBack.open(() => openSheet(null)); reviewer.open(kept); }
     if (isLeft) { wayBack.close(true); reviewer.close(); networks.lookBack(false); letCountingGo(); }
     // Both say what the large network costs, unless it is on the device already.
     if (sheet === 'help' || sheet === 'settings' || sheet === 'out') networks.weigh();
@@ -229,8 +230,10 @@
     if (session) serve(); else if (!isThere) letGo();
     look();
     if (isThere && location.hash !== THERE) history.pushState({ isThere }, '', THERE);
-    else if (!isThere && location.hash === THERE) { if (history.state?.isThere) history.back(); else history.replaceState(null, '', location.pathname + location.search); }
+    else if (!isThere && location.hash === THERE) { if (history.state?.isThere) history.back(); else forgetThere(); }
   }
+  /** The address is that of this table again, without a step in the history. */
+  const forgetThere = () => history.replaceState(null, '', location.pathname + location.search);
 
   const onThere = {
     update: () => on.update(), get real() { return evening(); },
@@ -337,10 +340,12 @@
     if (store.newer) change({ waits: true });
     seeWhoIsThere();
     serve();
-    // Whoever was at the real table as the page was closed is there again. Somebody who has only been given its address is told first what it loads.
+    // Whoever was at the real table as the page was closed is there again. Somebody who has only been given its address is told first what it loads. If he plays here then, that
+    // address must not stay, or the next step in the history, as at the end of a review, would lead him there unasked.
     if (location.hash !== THERE && !realTable().wasOpen) return;
-    if (settings.realTips === null) openSheet('help');
-    else goThere(true);
+    if (settings.realTips !== null) return goThere(true);
+    if (location.hash === THERE) forgetThere();
+    openSheet('help');
   }
 
   /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */

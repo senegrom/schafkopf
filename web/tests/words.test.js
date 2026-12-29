@@ -26,9 +26,12 @@ const facts = (about, more) => ({ about, who: [], count: 0, over: null, ours: nu
 const strength = more => ({ trumps: 0, ober: 0, unter: 0, saus: 0, free: [], ...more });
 /** Why there may be no tip: that nobody waits for it any more is no reason to be told, but that the KI has not learned to answer is, and that the page has a fault. */
 const MISSING = [...codes('Missing').filter(code => code !== 'dropped'), 'passed', 'broken'];
-/** What cards come to with open hands. The better one wins in a Rufspiel, and both that and the other are paid 20. */
+/** What cards come to with open hands. The better one wins in a Rufspiel, and both that and the other are paid 20, 30 with Schneider and 40 with Schwarz. */
 const reached = (points, isWon = points > 59) => ({ card: 14, points, all: points === 120, none: false, paid: isWon ? 20 : -20 });
-const OPEN = [[69, 66], [66, 66], [45, 50], [58, 66], [66, 58]].map(both => both.map(points => reached(points)));
+const SCHNEIDER = { paid: 30 }, SCHWARZ = { all: true, paid: 40 }, priced = (points, more, isWon = points > 59) => ({ ...reached(points, isWon), all: false, ...more, ...!isWon && { paid: -(more?.paid ?? 20), all: false, none: Boolean(more?.all) } });
+/** Two on the same side at another price, the one with less Augen first. */
+const PRICED = [[priced(19, SCHNEIDER), priced(34)], [priced(0, SCHWARZ), priced(5, SCHNEIDER)], [priced(0, SCHWARZ), priced(0, SCHNEIDER)], [priced(85), priced(90, SCHNEIDER)], [priced(110, SCHNEIDER), priced(120, SCHWARZ)], [priced(120, SCHNEIDER), priced(120, SCHWARZ)]];
+const OPEN = [...[[69, 66], [66, 66], [45, 50], [58, 66], [66, 58]].map(both => both.map(points => reached(points))), ...PRICED, ...PRICED.map(both => both.toReversed())];
 const [LIKES, KINDS, BYS] = ['Like', 'StepKind', 'by'].map(codes);
 /** Without the blanks that keep a number at its word. */
 const loose = said => said.replaceAll('\u00a0', ' ');
@@ -327,6 +330,27 @@ test('with open cards the review says what your card would have come to, beside 
   // A card that you only ask about was not played.
   assert.deepEqual([says(58, 66, 66, { isPlayed: false }), says(66, 58, 66, { isPlayed: false }), says(64, 66, 69, { isPlayed: false }), says(71, null, 71, { isPlayed: false })],
     ['hätte diese Karte das Spiel gekostet: 58 statt 66 Augen', 'hätte diese Karte das Spiel gerettet: 66 statt 58 Augen', 'wären es 64 statt 66 Augen: gewonnen so oder so', 'brächte diese Karte das Meiste: 71 Augen, gewonnen'].map(what => `Mit offenen Karten ${what}.`));
+});
+
+test('where two cards end on the same side of the game but at another price the review says what makes that, and where every card comes to the same it praises none', () => {
+  const says = (own, other, best = other, more = {}) => loose(words.openCards(own, other, best, more)).replace(/^Mit offenen Karten (.*)\.$/, '$1');
+  assert.deepEqual(PRICED.map(([less, more]) => [says(less, more), says(more, less)]), [
+    ['wären es 19 statt 34 Augen: verloren, und mit Schneider', 'wären es 34 statt 19 Augen: verloren, aber ohne Schneider'],
+    ['wären es 0 statt 5 Augen: verloren, und Schwarz', 'wären es 5 statt 0 Augen: verloren, aber nicht Schwarz'],
+    // A single trick without any Augen is enough against Schwarz.
+    ['wären es auch 0 Augen: verloren, und Schwarz', 'wären es auch 0 Augen: verloren, aber nicht Schwarz'],
+    ['wären es 85 statt 90 Augen: gewonnen, aber ohne Schneider', 'wären es 90 statt 85 Augen: gewonnen, und mit Schneider'],
+    ['wären es 110 statt 120 Augen: gewonnen, aber nicht Schwarz', 'wären es 120 statt 110 Augen: gewonnen, und Schwarz'],
+    ['wären es auch 120 Augen: gewonnen, aber nicht Schwarz', 'wären es auch 120 Augen: gewonnen, und Schwarz'],
+  ]);
+  // Beside the best of all it is that one of which it is said.
+  assert.deepEqual(PRICED.map(([less, more]) => says(less, null, more)), [
+    'brächte Gras-Zehn 34 statt 19 Augen: verloren, aber ohne Schneider', 'brächte Gras-Zehn 5 statt 0 Augen: verloren, aber nicht Schwarz', 'brächte Gras-Zehn auch 0 Augen: verloren, aber nicht Schwarz',
+    'brächte Gras-Zehn 90 statt 85 Augen: gewonnen, und mit Schneider', 'brächte Gras-Zehn 120 statt 110 Augen: gewonnen, und Schwarz', 'brächte Gras-Zehn auch 120 Augen: gewonnen, und Schwarz',
+  ]);
+  const [low, high] = [reached(21), reached(105)], isAll = true;
+  assert.deepEqual([says(low, null, low, { isAll }), says(high, high, high, { isAll }), says(low, low, low, { isAll, isPlayed: false }), says(low, null, low, { isAll, isTout: true })],
+    ['wären alle gleich: 21 Augen, verloren', 'wären alle gleich: 105 Augen, gewonnen', 'wären alle gleich: 21 Augen, verloren', 'wären alle gleich: verloren']);
 });
 
 test('nothing that is said of open cards can be taken for how the deal did end', () => {

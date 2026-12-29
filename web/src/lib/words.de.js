@@ -508,23 +508,31 @@ export const kiSays = (like, by, move, isCard = true, isAlike = false) => {
 };
 /** What a card would have come to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all, which has its name
  * there. That one is named too where both of them would have lost, and it would not. The deal may have ended otherwise, as nobody saw all of that: so it says what would have
- * been. `isPlayed`: it is the card that you played, and not another that you ask about. In a Tout no Augen are counted.
+ * been, and where two cards end on the same side of the game but at another price, what makes that. `isPlayed`: it is the card that you played, and not another that you ask
+ * about; `isAll`: whatever goes comes to the same. In a Tout no Augen are counted.
  * @param {import('./types.ts').Reached} own @param {import('./types.ts').Reached | null} other @param {import('./types.ts').Reached} best */
-export const openCards = (own, other, best, { isTout = false, isPlayed = true } = {}) => {
-  const beside = other ?? best, isWon = own.paid > 0, ended = isWon ? 'gewonnen' : 'verloren', isEqual = isTout || own.points === beside.points, its = cardName(best.card);
+export const openCards = (own, other, best, { isTout = false, isPlayed = true, isAll = false } = {}) => {
+  const beside = other ?? best, isWon = own.paid > 0, ended = isWon ? 'gewonnen' : 'verloren', isLevel = isTout || own.points === beside.points, isEqual = isLevel && own.paid === beside.paid, its = cardName(best.card);
   const says = (/** @type {string} */ what) => `Mit offenen Karten ${what}.`, all = some(own.points, POINTS), counts = `${own.points} statt ${some(beside.points, POINTS)}`, which = `${isPlayed ? 'deine' : 'diese'} Karte`;
+  if (isAll) return says(`wären alle gleich: ${isTout ? '' : `${all}, `}${ended}`);
   if (isWon !== beside.paid > 0) {
     const turned = `hätte ${which} das Spiel ${isWon ? 'gerettet' : 'gekostet'}`;
     if (other) return says(isTout ? turned : `${turned}: ${counts}`);
     return says(isTout ? `${turned}, mit ${its} wäre es gewonnen` : `${turned}: ${its} brächte ${best.points} statt ${all}`);
   }
   if (other && !isWon && best.paid > 0) {
-    const both = isEqual ? all : `${own.points} und ${some(other.points, POINTS)}`;
+    const both = isLevel ? all : `${own.points} und ${some(other.points, POINTS)}`;
     return `${says(`wäre es mit beiden verloren${isTout ? '' : `: ${both}`}`)} Gewonnen hätte ${its}${isTout ? '' : `: ${best.points}`}.`;
   }
-  if (other) return says(isEqual ? `wären beide gleich: ${isTout ? '' : `${all}, `}${ended}` : `wären es ${counts}: ${ended} so oder so`);
+  /** Of two that end on the same side only Schneider or Schwarz makes another price, and it is the dearer one that has it. @param {import('./types.ts').Reached} one @param {import('./types.ts').Reached} than */
+  const ends = (one, than) => {
+    if (one.paid === than.paid) return `${ended} so oder so`;
+    const isDearer = Math.abs(one.paid) > Math.abs(than.paid), dearer = isDearer ? one : than, isSchwarz = isWon ? dearer.all : dearer.none;
+    return `${ended}, ${isDearer ? `und ${isSchwarz ? 'Schwarz' : 'mit Schneider'}` : `aber ${isSchwarz ? 'nicht Schwarz' : 'ohne Schneider'}`}`;
+  };
+  if (other) return says(isEqual ? `wären beide gleich: ${isTout ? '' : `${all}, `}${ended}` : `wären es ${isLevel ? `auch ${all}` : counts}: ${ends(own, other)}`);
   if (isTout) return says(`wäre es ${ended}`);
-  return says(isEqual ? `brächte ${which} das Meiste: ${all}, ${ended}` : `brächte ${its} ${best.points} statt ${all}: ${ended} so oder so`);
+  return says(isEqual ? `brächte ${which} das Meiste: ${all}, ${ended}` : `brächte ${its} ${isLevel ? 'auch' : `${best.points} statt`} ${all}: ${ends(best, own)}`);
 };
 /** Of a Tout that you have named, from your first card on. @param {boolean} isWon */
 export const openTout = isWon => `Mit offenen Karten wäre er ${isWon ? 'gewonnen' : 'verloren'}.`;
