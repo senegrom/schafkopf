@@ -19,7 +19,7 @@ import { deals, movesOf, sitDownAt, tellAll } from './fixtures/real-game.js';
 import { reckonerInNode } from './fixtures/reckoner-in-node.js';
 import { browser } from './fixtures/storage.js';
 
-const NO = 32, NAME = 34, KONTRA = 57, READY = { state: 'ready', part: 1 }, PLACES = [0, 1, 2, 3];
+const NO = 32, NAME = 34, KONTRA = 57, READY = { state: 'ready', part: 1 };
 const isCard = ({ move }) => move < NO, cardsIn = ({ entries }) => entries.filter(isCard).length, kindOf = ({ moves }) => moves.find(move => move >= NAME && move < KONTRA) ?? null, isSie = ({ entries }) => entries.at(-1)?.move === 59 || !entries.length;
 
 /** A network that hangs on every number of what it is asked, and on nothing else: the same question has the same answer, and hardly any other one has. */
@@ -77,7 +77,7 @@ test('the same deal played at the page\'s own table and entered by hand at the r
     assert.deepEqual(real, its, where);
     const [mine, theirs] = [allDrawn(here), allDrawn(there)];
     mine.forEach((past, nth) => assert.equal(wordsOf(theirs[nth]), renamed(wordsOf(past)), where));
-    if (deal.number % 8 === 0) assert.equal(drawn(theirs[0], NAMES_THERE), renamed(drawn(mine[0])), `${where}, as it is drawn`);
+    if (deal.number % 8 === 0) assert.equal(drawn(theirs[0], NAMES_THERE).replace(' there', ''), renamed(drawn(mine[0])), `${where}, as it is drawn`);
     for (const { kind, like, advice } of real.steps) { count(kind); count(like); if (advice) count(advice.by); }
     count(real.over.game.tout ? 'tout' : real.over.game.kind);
     if (real.steps.some(({ reached }) => reached)) count('open cards');
@@ -344,5 +344,4 @@ test('one pages through the deals of the real table alone, and what was found in
   const [first] = page.deals.all();
   page.deals.found({ ...first, entries: first.entries.slice(1) }, { net: 'y', steps: [] });
   assert.equal(page.deals.all()[0].found.net, first.found.net);
-  assert.ok(PLACES.length === 4);
 });

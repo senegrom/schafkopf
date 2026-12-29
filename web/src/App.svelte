@@ -12,6 +12,7 @@
   import { Deals, isSame, REAL_DEALS_KEY } from './lib/deals.js';
   import { Guesser } from './lib/guess.js';
   import { Networks } from './lib/networks.js';
+  import { Teller } from './lib/news.js';
   import { keepAlso, startOffline, takeUpdate, watchOffline } from './lib/offline.js';
   import { helped, opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
@@ -20,6 +21,7 @@
   import { RealTips } from './lib/real-tips.js';
   import { Reckoner } from './lib/reckoner.js';
   import { Reviewer } from './lib/review.js';
+  import { canCount } from './lib/real-screen.js';
   import { ScreenOn } from './lib/screen-on.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { askedBy, pictureOf, pointsOf } from './lib/side-screen.js';
@@ -28,7 +30,7 @@
   import { Store } from './lib/store.js';
   import { WayBack } from './lib/way-back.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Aside, Facts, Held, Ledger, News, Open, Place, RealHeld, RealKept, RealState, Reviewed, Seen, Settings, SideState, State, Tally, Tip, Why } from './lib/types';
+  import type { Aside, Facts, Held, Ledger, Open, Place, RealHeld, RealKept, RealState, Reviewed, Seen, Settings, SideState, State, Tally, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import RealScreen from './lib/RealScreen.svelte';
   import Screen from './lib/Screen.svelte';
@@ -36,7 +38,7 @@
 
   // Behind the screen: the start of the engine, the evening and where it is kept, the settings, and what only the screen knows (`held`). Every
   // change of these is a new picture, and every press on the picture leads back here.
-  const PATIENCE = 60000, CARDS_STORED = 3000, CARDS_NEW = 400, WHY_STANDS = 2000, NEWS = 3;
+  const PATIENCE = 60000, CARDS_STORED = 3000, CARDS_NEW = 400, WHY_STANDS = 2000;
   const isCard = (move: number) => move < 32;
 
   let storage: Storage | null = null;
@@ -83,16 +85,7 @@
 
   // What you can keep count of, as long as you have chosen to: with every picture what the engine concludes from what you know. What has become certain with a move stands in the line for a
   // moment, one thing after another, until you lift a card, of which the line has to speak then.
-  let news: News[] = [], turning: ReturnType<typeof setTimeout>;
-  const count = (): Tally | null => (settings.tally ? session?.tally() ?? null : null);
-  function tellNews() {
-    const [first = null, ...others] = news;
-    news = others;
-    clearTimeout(turning);
-    if (held.news !== first) change({ news: first });
-    if (first) turning = setTimeout(tellNews, WHY_STANDS);
-  }
-  const noNews = () => { clearTimeout(turning); news = []; return { news: null }; };
+  const count = (): Tally | null => (settings.tally ? session?.tally() ?? null : null), teller = new Teller(news => change({ news }));
   /** What a lifted card does, by all that you can conclude. */
   const doesNow = (card: number | null): Facts | null => (settings.tally && card !== null ? session?.peek(seen => seen.facts(card, true)) ?? null : null);
 
@@ -125,12 +118,11 @@
     // What the line says for a moment stands its time where only a pause has ended, and is no longer true once somebody has moved.
     const why = now?.at === next.at ? held.why : null;
     const tally = count(), added = now?.deal === next.deal && now.at !== next.at ? newsOf(held.tally, tally, view) : [];
-    news = [...news, ...added].slice(-NEWS);
     if (kept && next.at !== now?.at) deals.add(kept);
     now = next;
     const lifted = stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) });
-    change({ lifted, does: doesNow(lifted), tally, ...(!tally && noNews()), why, sheet, picked: naming ? held.picked : null, tout: naming && held.tout, part: stage === 'bill' ? held.part : null, decided: kept !== null && reviewer.has(kept) });
-    if (added.length && !held.news) tellNews();
+    change({ lifted, does: doesNow(lifted), tally, why, sheet, picked: naming ? held.picked : null, tout: naming && held.tout, part: stage === 'bill' ? held.part : null, decided: kept !== null && reviewer.has(kept) });
+    if (tally) teller.look(added, { isFull: stage === 'full', isYours: choices.length > 0 }); else teller.drop();
     // A deal in which help is offered is counted as soon as it is seen, once: whoever closes the page at the bill does not begin anew.
     if (settings.offeredIn !== null && settings.offeredIn !== next.deal) set({ offeredIn: null });
     if (picture?.ask?.id === 'help' && settings.offeredIn === null) set({ offered: settings.offered + 1, offeredIn: next.deal });
@@ -244,7 +236,7 @@
     // What only the screen knew of the last question is over with it.
     if (next.at !== real.at) holdThere({ lifted: null, aside: null });
     real = next;
-    holdThere({ tally: countThere() });
+    recountThere();
     if (next.newer) change({ waits: true });
     screenOn.touch();
     look();
@@ -337,15 +329,26 @@
   /** You keep count of the cards from now on, here and at the real table, or do not any more. */
   function keepCount(tally: boolean) {
     set({ tally });
-    change({ tally: count(), does: doesNow(held.lifted), ...noNews() });
+    recount();
+    teller.drop();
+  }
+  /** The same settings may have been changed in another window, and there the real table goes on too. The sheet with all that is out goes with what it shows, or it would hold the game unseen. */
+  function recount() {
+    change({ tally: count(), does: doesNow(held.lifted) });
+    if (!held.tally) teller.drop();
+    if (held.sheet === 'out' && !held.tally) openSheet(null);
+    recountThere();
+  }
+  function recountThere() {
     holdThere({ tally: countThere() });
+    if (there.sheet === 'out' && !(real && canCount(real, there))) onThere.sheet(null);
   }
 
   const on = {
     press, sheet: openSheet,
     pick: (game: number) => change({ ...pick(game, now!, held), why: null }),
     hurry: () => session?.hurry(),
-    lift: (lifted: number | null) => change({ lifted, does: doesNow(lifted), why: null, ...noNews() }),
+    lift: (lifted: number | null) => { change({ lifted, does: doesNow(lifted), why: null }); teller.drop(); },
     play: (card: number) => session?.choose(card),
     closed: sayWhy,
     tout: (tout: boolean) => change({ tout, why: null }),
@@ -451,7 +454,7 @@
       on.real?.changed(event);
       table?.changed(event);
       if (there.sheet === 'menu') holdThere({ canLook: lastThere() !== null });
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); change({ tally: count(), does: doesNow(held.lifted) }); holdThere({ tally: countThere() }); loadCards(); if (session || real) serve(); }
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); recount(); loadCards(); if (session || real) serve(); }
       else if (session || real) networks.changed();
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
@@ -466,7 +469,7 @@
       leave();
       clearInterval(late);
       clearTimeout(standing);
-      clearTimeout(turning);
+      teller.drop();
       wayBack.dispose();
       unwatch();
       document.removeEventListener('visibilitychange', away);
@@ -486,7 +489,7 @@
   const isOut = ({ key, ctrlKey, altKey, metaKey, repeat }: KeyboardEvent) => key.toLowerCase() === 'd' && !(ctrlKey || altKey || metaKey || repeat);
   function key(event: KeyboardEvent) {
     if (heldPress(event)) event.preventDefault();
-    if (real) { if (isOut(event) && !there.sheet && there.tally) { event.preventDefault(); onThere.sheet('out'); } return; }
+    if (real) { if (isOut(event) && !there.sheet && canCount(real, there)) { event.preventDefault(); onThere.sheet('out'); } return; }
     const { sheet } = side?.held ?? held, drawn = side ? pictureOf(side, settings) : picture, asks = side ? askedBy(side, settings) : picture?.ask?.id;
     const meant = event.ctrlKey || event.altKey || event.metaKey || event.repeat || sheet ? undefined : LETTERS[event.key.toLowerCase()];
     if (meant && asks === meant) { event.preventDefault(); return sideTable ? sideTable.press(meant) : press(meant); }

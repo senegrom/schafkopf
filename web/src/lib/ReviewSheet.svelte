@@ -56,7 +56,7 @@
 <svelte:window onkeydown={key} />
 
 <Sheet title={past.title} whole {onclose}>
-  <div class="past">
+  <div class="past" class:there={four !== NAMES}>
     <p class="visually-hidden" role="status">{told}</p>
     <h2>{past.played}{#if past.stake}{' '}<strong>{past.stake}</strong>{/if}</h2>
     <p class="count">{past.count}</p>
@@ -102,9 +102,11 @@
 <style>
   /* The cards of the others are as large as the height lets them be with all that can be said still under them (`--row`), and no wider than eight of them have
      room beside a name. Where the browser can round, everything down to them has whole points: on a broken one a veil lies beside its card, not over it. */
-  .past { --inner: calc(min(100vw, var(--across)) - 16px); --size-names: min(1rem, 5.2vw); --names: calc(4.1 * var(--size-names)); --row: clamp(50px, (var(--high) - 415px) / 3, 66px);
+  .past { --inner: calc(min(100vw, var(--across)) - 16px); --size-names: min(1rem, 5.2vw); --longest: 4.1; --names: calc(var(--longest) * var(--size-names)); --row: clamp(50px, (var(--high) - 415px) / 3, 66px);
     --fits: min((var(--row) - 4px) / 1.8, (var(--inner) - var(--names) - 24px) / 8); --small: var(--fits); --line: calc(var(--small) * 1.8 + 4px); --mine: min(var(--card), (var(--inner) - 7 * var(--gap) - var(--group)) / 8);
     --size-flag: min(.6875rem, .36 * var(--mine)); --lift: 10px; }
+  /* "Drüben" with the mark of the first card beside it is longer than any name at the page's own table. */
+  .there { --longest: 5.2; }
   h2 { padding-top: 3px; overflow: hidden; font-size: var(--size-head, var(--size-bar)); font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   h2 strong { color: var(--gold-words); }
   /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 10 von 14 wie die KI", is some 25 times as wide as its letters are high. */
@@ -209,7 +211,7 @@
     div.back { --button-inner: 2px; }
   }
   @supports (width: round(1px, 1px)) {
-    .past { --small: round(down, var(--fits), 1px); --names: round(up, 4.1 * var(--size-names), 1px); --line: round(up, var(--small) * 1.8 + 4px, 1px); }
+    .past { --small: round(down, var(--fits), 1px); --names: round(up, var(--longest) * var(--size-names), 1px); --line: round(up, var(--small) * 1.8 + 4px, 1px); }
     h2 { line-height: round(1.35em, 1px); }
     .count { line-height: round(1.3em, 1px); }
     .had { min-height: round(1.4em, 1px); line-height: round(1.4em, 1px); }

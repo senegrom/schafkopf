@@ -96,8 +96,8 @@ function bar({ stage, view, deal }) {
 function line({ stage, view, choices, anew }, held, counts) {
   const { phase, trick, last, promised } = view, cards = choices.filter(isCard);
   if (held.why) return 'missing' in held.why ? noTip(held.why) : why(held.why, promised);
-  if (counts && held.news) return newsOut(held.news);
   if (last && (held.last || (stage === 'full' && !hasLifted(cards, held)))) return takes(last.best);
+  if (counts && held.news) return newsOut(held.news);
   if (held.lifted !== null && hasLifted(cards, held)) return counts && held.does ? liftedDoes(held.lifted, held.does) : again(held.lifted);
   if (anew && (stage === 'dealt' || stage === 'say')) return LINE.anew;
   if (!choices.length) return '';

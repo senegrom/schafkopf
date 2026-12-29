@@ -109,7 +109,7 @@
 <main class="screen" class:help={picture.flagged} class:watched={controls} data-side={side ? '' : undefined} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} data-news={held.news ? '' : undefined} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={side ? undefined : () => on.sheet('settings')} leave={side?.end} word={side?.word} onleave={side?.onend} />
   <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} fields={picture.fields} onhurry={hurry} onout={openOut} />
-  <p class="line">{picture.line}</p>
+  <p class="line" style:--letters={held.tally ? picture.line.length : null}>{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
   <Foot left={picture.left} right={picture.right} ask={corner ? null : picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
     fields={picture.fields} you={picture.seats[0]} onpress={on.press} onout={openOut} />
@@ -138,7 +138,8 @@
   /* The table takes what the other rows leave, and is lit a little in the middle. */
   .screen { position: fixed; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto auto / minmax(0, 1fr); height: var(--high); background: radial-gradient(ellipse 95% 75% at 50% 40%, var(--felt-light), var(--felt) 65%, var(--felt-dark));
     touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: var(--size-line); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+  /* What one is told while one counts may be longer than all else, and is written a little smaller then, so that it stands there in one row. */
+  .line { min-height: max(26px, var(--size-line) * 1.7); padding-inline: 8px; overflow: hidden; font-size: min(var(--size-line), 178vw / max(1, var(--letters, 1))); font-weight: 700; line-height: max(26px, var(--size-line) * 1.7); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
   /* As long as there are tips the hand has room for their flags above it, so that nothing moves as one comes. */
   .help { --flags: var(--flag); }
   /* Where the foot asks something, the button for a tip is above it in the lower right corner of the table: under the card there, which ends so far below the

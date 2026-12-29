@@ -3,6 +3,7 @@
 import { Adviser } from './adviser.js';
 import { newsOf } from './counting.js';
 import { stillLifted } from './press.js';
+import { Teller } from './news.js';
 import { moveOf, pick } from './screen.js';
 import { TableSession } from './session.js';
 import { FORMAT } from './store.js';
@@ -16,12 +17,12 @@ import { hasPassed, isYours, Watcher } from './watcher.js';
  * @typedef {ConstructorParameters<typeof import('./types.ts').SideTable>[0]} Parts
  * @typedef {ConstructorParameters<typeof import('./types.ts').SideTable>[1]} From */
 
-const WHY_STANDS = 2000, NEWS = 3;
+const WHY_STANDS = 2000;
 const isCard = (/** @type {number} */ move) => move < 32;
 /** @type {Held} */
 const NOTHING_HELD = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, tally: null, news: null, does: null, guess: null };
 /** Nothing is lifted or picked. */
-const DOWN = { lifted: null, picked: null, tout: false };
+const DOWN = { lifted: null, picked: null, tout: false, does: null };
 /** Why there is no tip where nobody is told, or it is seen. */
 const UNTOLD = [null, 'single', 'turn', 'dropped'];
 
@@ -67,10 +68,8 @@ export class SideTable {
   #askedAt = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   #standing;
-  /** What has become certain and is still to be told, one thing after another. @type {import('./types.ts').News[]} */
-  #news = [];
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  #turning;
+  /** What has become certain is told as at your own table, until you lift a card. */
+  #teller = new Teller(news => this.#change({ news }));
   #isClosed = false;
 
   /** @param {Parts} parts @param {From} from */
@@ -95,9 +94,10 @@ export class SideTable {
 
   #begin() {
     const { Deal, opponent, settings, random } = this.#parts, from = this.#from;
+    this.#teller.drop();
     this.#session?.dispose();
     this.#round += 1;
-    this.#held = { ...NOTHING_HELD, ...this.#noNews() };
+    this.#held = NOTHING_HELD;
     this.#askedAt = null;
     this.#session = new TableSession(Deal, {
       players: [null, opponent, opponent, opponent], store: new Nowhere(from && upTo(from.kept, from.at, settings().rules)), settings, random, isOnce: from !== null, isPatient: true,
@@ -117,30 +117,15 @@ export class SideTable {
     const { stage, view, choices } = next, held = this.#held, isNaming = view.phase === 'name' && choices.length > 0, isBill = held.sheet === 'bill' || held.sheet === 'tricks';
     const why = this.#now.at === next.at ? held.why : null, tally = this.#parts.settings().tally ? this.#session.tally() : null, added = this.#now.deal === next.deal && this.#now.at !== next.at ? newsOf(held.tally, tally, view) : [];
     const lifted = stillLifted(held.lifted, { cards: view.hand, open: choices.filter(isCard) });
-    this.#news = [...this.#news, ...added].slice(-NEWS);
     this.#now = next;
     this.#held = {
       ...held, why, lifted, does: this.#doesNow(lifted), tally, sheet: stage === 'bill' ? held.sheet ?? 'bill' : isBill ? null : held.sheet,
       picked: isNaming ? held.picked : null, tout: isNaming && held.tout, part: stage === 'bill' ? held.part : null,
     };
-    if (added.length && !held.news) this.#tellNews();
+    if (tally) this.#teller.look(added, { isFull: stage === 'full', isYours: choices.length > 0 });
+    else this.#teller.drop();
     this.#show();
     this.look();
-  }
-
-  /** What you can keep count of is told as at your own table: what has become certain stands in the line for a moment, until you lift a card. */
-  #tellNews() {
-    const [first = null, ...others] = this.#news;
-    this.#news = others;
-    clearTimeout(this.#turning);
-    if (this.#held.news !== first) this.#change({ news: first });
-    if (first) this.#turning = setTimeout(() => this.#tellNews(), WHY_STANDS);
-  }
-
-  #noNews() {
-    clearTimeout(this.#turning);
-    this.#news = [];
-    return { news: null };
   }
 
   /** @param {number | null} card */
@@ -232,7 +217,8 @@ export class SideTable {
   /** Whoever lifts a card may be about to play it, so nothing goes on by itself any more. @param {number | null} lifted */
   lift(lifted) {
     if (lifted !== null && this.#now.choices.length) this.#halt();
-    this.#change({ lifted, does: this.#doesNow(lifted), why: null, ...this.#noNews() });
+    this.#change({ lifted, does: this.#doesNow(lifted), why: null });
+    this.#teller.drop();
   }
 
   /** @param {number} card */
@@ -316,7 +302,7 @@ export class SideTable {
     if (this.#isClosed) return;
     this.#isClosed = true;
     clearTimeout(this.#standing);
-    clearTimeout(this.#turning);
+    this.#teller.drop();
     this.#watcher.stop();
     this.#session.dispose();
     this.#adviser.drop();

@@ -147,9 +147,7 @@ impl Known {
             (Some(_), None) => side[other] = sau,
             _ => {}
         }
-        // Her suit was led before, and she did not come: so whoever has her has run away, and is free to play what he likes (R37).
-        let ran_away =
-            game.tricks[..game.trick].iter().any(|trick| trick.cards[trick.leader].is_some_and(|card| self.contract().group(card) & sau != 0));
+        let ran_away = self.ran_away();
         let could = |card: &u32| {
             let mut not = side;
             for (not, only) in not.iter_mut().zip(only(other, *card)) {
@@ -163,6 +161,22 @@ impl Known {
             self.can(not)
         };
         cards(self.may[other] & above).map(bit).filter(could).sum()
+    }
+
+    /// Whether her suit was led before, and the called Sau did not come: so whoever has her has run away, and is free to play what he likes (R37).
+    fn ran_away(&self) -> bool {
+        let (game, sau) = (self.game(), self.hidden_sau());
+        game.tricks[..game.trick].iter().any(|trick| trick.cards[trick.leader].is_some_and(|card| self.contract().group(card) & sau != 0))
+    }
+
+    /// The called Sau, if she still has to come to this trick, to which these are `led`, from somebody who is against this seat (R35): whoever can have her has yet to play.
+    /// She is with whoever plays, so she is against all others but him.
+    pub fn sau_to_come(&self, led: u32) -> Option<Card> {
+        let (game, sau) = (self.game(), self.hidden_sau());
+        let still_plays = |seat: usize| game.tricks[game.trick].cards[seat].is_none();
+        let comes =
+            sau & led != 0 && game.declarer != Some(self.seat) && !self.ran_away() && (0..4).all(|seat| !self.partners[seat] || still_plays(seat));
+        game.called().filter(|_| comes)
     }
 
     fn contract(&self) -> Contract {
@@ -314,6 +328,8 @@ mod tests {
         sure: usize,
         open: usize,
         cards: usize,
+        comes: usize,
+        robs: usize,
     }
 
     /// Holds a tally, and what is said of each card, to the deals that fit: what is certain is so in all of them, and what is so in all of them is certain. Of `worlds`
@@ -407,14 +423,29 @@ mod tests {
                 (1..4 - game.on_table).filter(|step| could(*step, Some(false)) & above != 0).map(|step| (seat + step) % 4).collect::<Vec<_>>()
             };
             let goes_over = to_beat & bit(card) != 0;
+            seen.robs += usize::from(about == Some(About::Robs) && !who.is_empty());
+            // In every deal that fits somebody who is against him has the called Sau, and can play nothing else.
+            let over = if goes_over { above(card) } else { to_beat };
+            let brings = |sau: Card| (0..worlds.len()).all(|at| answers.iter().any(|by| !by[at].0 && by[at].1 == bit(sau)));
+            let sau_comes = game.on_table > 0 && about != Some(About::Misses) && game.called().is_some_and(|sau| over & bit(sau) != 0 && brings(sau));
+            assert_eq!(game.on_table > 0 && about == Some(About::Comes), sau_comes, "card {card}, {how}");
+            seen.comes += usize::from(sau_comes);
             match about {
                 Some(About::Safe | About::Takes) => assert!(against(above(card)).is_empty(), "card {card}, {how}"),
-                Some(About::Open) => assert_eq!(who, against(above(card)), "card {card}, {how}"),
+                Some(About::Open | About::Robs | About::Top) => assert_eq!(who, against(above(card)), "card {card}, {how}"),
                 Some(About::Ours | About::OursOpen) => assert_eq!((who, goes_over), (against(to_beat), false), "card {card}, {how}"),
-                Some(About::Ruffed | About::Higher | About::Under | About::Top) | None => {
+                Some(About::Ruffed | About::Higher | About::Under) | None => {
                     assert!(!against(above(card)).is_empty(), "card {card}, {how}")
                 }
-                Some(About::Comes | About::Misses | About::Robs) => {}
+                Some(About::Comes) if sau_comes => {
+                    let over_her = above(game.called().unwrap());
+                    let with = (1..4 - game.on_table)
+                        .filter(|step| could(*step, Some(true)) & over_her != 0)
+                        .map(|step| (seat + step) % 4)
+                        .collect::<Vec<_>>();
+                    assert_eq!(who, with, "card {card}, {how}")
+                }
+                Some(About::Comes | About::Misses) => {}
             }
             seen.cards += 1;
             seen.sure += usize::from(matches!(about, Some(About::Safe | About::Takes | About::Ours)));
@@ -437,9 +468,9 @@ mod tests {
                 }
             });
         }
-        let Seen { positions, sharper, has, free, partners, sure, open, cards } = &seen;
+        let Seen { positions, sharper, has, free, partners, sure, open, cards, robs, .. } = &seen;
         assert!(
-            *positions > 5_000 && *sharper > 1_000 && *has > 5_000 && *free > 5_000 && *cards > 3_000 && *sure > 1_000 && *open > 200,
+            *positions > 5_000 && *sharper > 1_000 && *has > 5_000 && *free > 5_000 && *cards > 3_000 && *sure > 1_000 && *open > 200 && *robs > 20,
             "{seen:?}"
         );
         assert!(partners[1] > 200 && partners[2] > 30 && partners[3] > 10, "{seen:?}");
@@ -463,7 +494,13 @@ mod tests {
             });
         }
         assert!(
-            tricks.iter().all(|count| *count > 20) && seen.cards > 500 && seen.sure > 100 && seen.open > 50 && seen.sharper > 20,
+            tricks.iter().all(|count| *count > 20)
+                && seen.cards > 500
+                && seen.sure > 100
+                && seen.open > 50
+                && seen.sharper > 20
+                && seen.comes > 4
+                && seen.robs > 3,
             "{tricks:?} by trick, {seen:?}"
         );
     }
