@@ -145,6 +145,11 @@ impl Real {
         js(&self.0.record())
     }
 
+    #[wasm_bindgen(js_name = soFar)]
+    pub fn so_far(&self) -> Result<JsValue, JsError> {
+        js(&self.0.so_far())
+    }
+
     pub fn view(&self) -> Result<JsValue, JsError> {
         js(&self.0.deal().view())
     }

@@ -2,7 +2,7 @@
  * says what its tips load, and the deal at the other table waits. On two phones, on one on its side, where the page is enlarged by half and in large text four deals are told one after
  * another, with one that nobody plays, a Sie, Kontra and a Tout among them. After every tap the browser keeps what it should, the line asks what comes next, every card that can be told is
  * in sight under the finger and nothing else has moved; the bills are the engine's, and the dealer moves on. Each tip in one deal is what the strong opponent does there. "Zurück" goes
- * back to the first card, wrong cards and words are put right in two taps, and all of it is there again after the page was loaded anew, without a connection too. Two windows, a
+ * back to the first card, wrong cards and words are put right in two taps, a deal that ends early goes to the bill with what is known of it, and all of it is there again after the page was loaded anew, without a connection too. Two windows, a
  * browser that keeps nothing or has no room, a broken record and one of a newer version cost nobody his game. On a laptop the keys are enough. The pictures are written to
  * test-results/real-table. */
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { TABLE_KEY } from '../src/lib/real-table.js';
 import { REAL_KEY } from '../src/lib/real.js';
 import { showReal } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
-import { cardName, HELP, LEAVE, LOADS_ONCE, NOT_SAVED, playerThere, PRICE, REAL_TABLE, saidThere, times, TIPS_THERE, WHOLE, WRONG } from '../src/lib/words.de.js';
+import { augenSoFar, BACK, cardName, CLOSE, EARLY, HELP, KINDS, LEAVE, LOADS_ONCE, NOT_SAVED, playerThere, PRICE, REAL_TABLE, realLine, saidThere, SEATS, stepOf, SWITCHES, times, TIPS_THERE, WHOLE, WRITE, WRONG } from '../src/lib/words.de.js';
 import { Real } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
@@ -132,8 +132,9 @@ const layout = page => page.evaluate(() => {
 
 /** Until the page has kept what the table here has, and its line asks the same. Then nothing has moved, and what can be told is in sight. */
 async function follows(page, where) {
-  const { dealt } = page.table.kept, picture = pictureOf(page);
-  await until(page, ([key, dealt, line]) => JSON.stringify(JSON.parse(localStorage.getItem(key))?.dealt) === dealt && document.querySelector('main > .line').textContent === line, [TABLE_KEY, JSON.stringify(dealt), picture.line], 8000)
+  // The name of a deal has the time in it, which is another one here.
+  const dealt = { ...page.table.kept.dealt, name: undefined }, picture = pictureOf(page);
+  await until(page, ([key, dealt, line]) => JSON.stringify({ ...JSON.parse(localStorage.getItem(key))?.dealt, name: undefined }) === dealt && document.querySelector('main > .line').textContent === line, [TABLE_KEY, JSON.stringify(dealt), picture.line], 8000)
     .catch(async () => assert.fail(`${where}: ${JSON.stringify([await keptBy(page, TABLE_KEY), await lineOf(page)])} is not ${JSON.stringify([dealt, picture.line])}`));
   const { places, hidden, count } = await layout(page);
   page.places ??= places;
@@ -355,6 +356,66 @@ try {
     await tap(page, 'footer > div:last-child button');
     await page.waitForSelector(`dialog[open][aria-label="${WRONG}"]`);
     await settle();
+  }
+
+  for (const [name, device] of [['320x568', SMALL], ['390x664', PHONE], ['568x268', SIDE]]) {
+    await check(`a deal that ends early at ${name} goes to the bill with what is known, is there after a reload, is written once, and comes back with "Zurück"`, async () => {
+      const page = await open({ device }), deal = first(0, deal => isLong(deal) && gameOf(deal) < NAME + 3 && hasKontra(deal) === 1), { table, evening } = page.table;
+      const early = () => footButton(pictureOf(page), 'early'), textOf = selector => page.$eval(selector, one => one.textContent.trim());
+      table.open(true);
+      await tellHand(page, deal);
+      assert.equal(await page.$$eval('footer button', (all, words) => all.filter(one => one.textContent.includes(words)).length, EARLY), 0, 'before the first card there is nothing to be ended');
+      let left = 16;
+      await tellRest(page, deal, () => (left-- ? null : 'stop'));
+      /** The sheet is there, with what the evening here has. */
+      const isThere = async where => {
+        await page.waitForSelector(`dialog[open][aria-label="${PRICE}"] .price`);
+        await atRest(page);
+        const { told } = evening.state, chosen = [SEATS[told.declarer], KINDS[told.kind], ...told.partner === null ? [] : [SEATS[told.partner]], ...['tout', 'schwarz', 'kontra', 're'].filter(part => told[part]).map(part => SWITCHES[part])];
+        assert.deepEqual(await page.$$eval('dialog[open] button[aria-pressed="true"]', all => all.map(one => one.textContent.trim())), chosen, where);
+        assert.deepEqual([await page.$eval('dialog[open] input', field => field.value), await textOf('dialog[open] .stepper b'), await textOf('dialog[open] .says')], [`${told.points ?? ''}`, `${told.runs}`, realLine(evening.state)], where);
+        assert.deepEqual(await page.$$eval('dialog[open] .anew span', all => all.map(one => one.textContent)), augenSoFar(evening.state), where);
+        await settle();
+      };
+      const begin = async where => { await tap(page, early()); table.early(true); await isThere(where); };
+      await begin('as it is opened');
+      assert.ok(evening.state.told.kontra && evening.state.priced.lacks, JSON.stringify(evening.state.told));
+      await page.screenshot({ path: `${pictures}${name}-early.png` });
+      // "Zurück" and the cross both lead back to the deal as long as nothing is told there.
+      await press(page, BACK);
+      table.early(false);
+      await until(page, () => !document.querySelector('dialog[open]'));
+      await follows(page, 'back from the sheet');
+      await begin('once more');
+      const { told } = evening.state;
+      if (told.partner === null) {
+        const partner = [1, 2, 3, 0].find(place => place !== told.declarer);
+        await tap(page, `[aria-labelledby="told-partner"] .four > div:nth-child(${[0, 1, 2, 3].filter(place => place !== told.declarer).indexOf(partner) + 1}) button`);
+        evening.tell('partner', partner);
+      }
+      await tap(page, `dialog[open] [aria-label="${stepOf('points', true)}"]`);
+      evening.step('points', true);
+      await isThere('with the Augen');
+      await page.reload();
+      page.zone = null;
+      await isThere('after a reload');
+      await press(page, CLOSE);
+      table.early(false);
+      await until(page, () => !document.querySelector('dialog[open]'));
+      await follows(page, 'closed again');
+      await begin('and what was told is there');
+      const { paid } = evening.state.priced.price;
+      await press(page, WRITE);
+      table.finish();
+      await until(page, () => !document.querySelector('dialog[open]'));
+      await follows(page, 'the next deal');
+      assert.deepEqual([table.state.stage, table.state.deal, (await keptBy(page, REAL_KEY)).totals], ['hand', 2, paid]);
+      await settle();
+      await tap(page, 'footer > div:first-child button');
+      table.back();
+      await follows(page, 'back in the deal');
+      assert.deepEqual([table.state.stage, (await keptBy(page, REAL_KEY)).totals, page.wrong], ['asks', [0, 0, 0, 0], []]);
+    });
   }
 
   if (!WEBKIT) await check('without a connection all of it goes on, and after every reload it stands as it stood', async () => {

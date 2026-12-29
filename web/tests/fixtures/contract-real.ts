@@ -14,6 +14,7 @@ const now: Ledger = evening.state, told: Told = now.told, line: string = realLin
 evening.tell('declarer', 2);
 evening.tell('points', null);
 evening.step('runs', true);
+evening.lay(null);
 evening.changed(new StorageEvent('storage', { key: REAL_KEY }));
 void [answer, told, line, key];
 

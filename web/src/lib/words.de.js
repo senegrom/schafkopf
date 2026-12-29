@@ -367,6 +367,19 @@ export const pointsOf = isAlone => `${POINTS} ${isAlone ? 'des Spielers' : 'der 
 const RUNS = 'Laufende', COUNTED = { points: POINTS, runs: RUNS };
 /** From how many on they count is said as soon as that is known. @param {number | undefined} from */
 export const runsFrom = from => (from ? `${RUNS} ab ${from}` : RUNS);
+/** The same in a deal that has ended early: so many as the cards have shown, if there may be more. @param {import('./types.ts').Ledger} real */
+export const runsSoFar = ({ early, told: { kind }, priced: { laufende } }) => {
+  const [least, most] = early?.told.kind === kind ? early.runs : [0, 0], words = runsFrom(laufende?.[0]);
+  return least === most ? words : least ? `${RUNS}, mind. ${least}` : `${words}?`;
+};
+/** What lies in the tricks of such a deal, for whoever counts the rest: over it that these are no more than that, and then both sides. Nothing as long as one cannot say who plays
+ * together, nor in a Tout, where nobody counts them. @param {import('./types.ts').Ledger} real @returns {string[]} */
+export const augenSoFar = ({ early, told: { declarer, partner, kind, tout } }) => {
+  const all = early?.taken.reduce((sum, taken) => sum + taken, 0);
+  if (!early || !all || tout || declarer === null || !kind || kind === 'sie' || kind === 'ruf' && partner === null) return [];
+  const theirs = early.taken[declarer] + (partner === null ? 0 : early.taken[partner]);
+  return [`${POINTS} bisher`, `Spieler ${theirs}, Gegner ${all - theirs}`];
+};
 /** One of the two numbers, as it is heard: "71 Augen". @param {keyof typeof COUNTED} part @param {number} count */
 export const numberOf = (part, count) => some(count, COUNTED[part]);
 /** The buttons on either side of it, which are only heard. @param {keyof typeof COUNTED} part @param {boolean} up */
@@ -376,6 +389,8 @@ export const BEFORE = 'Bisher';
 export const WRITE = 'Aufschreiben';
 export const WRITTEN = 'Aufgeschrieben';
 const TAKEN_BACK = 'Zurückgenommen';
+/** The same game was told by hand just before, and at the real table as well. */
+const TWICE_QUESTION = 'Steht schon da. Nochmal?';
 export const CLOSE = 'Schließen';
 /** What "Zurück" does first, as long as anything is told that is not written down. */
 export const CLEAR = 'Eingabe leeren';
@@ -406,7 +421,7 @@ const newsOf = (news, { tout }, totals) => {
 /** The line over the totals: whether they shall all go; why something cannot be, or what is missing; what the game comes to; and else that nothing is kept.
  * @param {Pick<import('./types.ts').Ledger, 'told' | 'priced' | 'news' | 'totals' | 'asks' | 'saved'>} real */
 export const realLine = ({ told, priced: { price }, news, totals, asks, saved }) => {
-  if (asks) return RESTART_QUESTION;
+  if (asks) return asks === 'twice' ? TWICE_QUESTION : RESTART_QUESTION;
   if (news) return newsOf(news, told, totals);
   return price ? outcome(price) : saved ? '' : NOT_SAVED;
 };
@@ -438,6 +453,8 @@ export const wrongThere = (name, card, trump) => `${name}: ${cardName(card, trum
 export const ASIDES = { sie: 'Sie', higher: 'Höheres Spiel', kontra: said({ word: 'kontra' }), re: said({ word: 're' }), tout: TOUT };
 export const NOBODY = 'Keiner';
 export const CHANGE = 'Karte ändern';
+/** Somebody lays his cards down, or all see how it ends, and nobody plays on. Under it, where there is room. */
+export const EARLY = 'Schon aus', NOT_PLAYED_OUT = 'Rest nicht ausgespielt';
 export const WRONG = 'Welche stimmt nicht?';
 /** Who plays, and which game, on the two buttons that put it right. @param {number} place */
 export const playerThere = place => `Es spielt: ${SEATS[place]}`;

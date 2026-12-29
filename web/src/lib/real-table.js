@@ -7,7 +7,7 @@
  *
  * Each answer is kept as it comes, with the entries that it stands for, so that it can be taken back as a whole. The storage has the last word: if another window has gone on
  * with the game this one follows it, and a tap that was meant for the older picture does nothing. What cannot be stored goes on here all the same. */
-import { toldOf } from './real.js';
+import { toldOf, UNTOLD } from './real.js';
 import { inLines } from './session.js';
 
 /** @typedef {import('./types.ts').Real} Real
@@ -17,8 +17,9 @@ import { inLines } from './session.js';
  * @typedef {import('./types.ts').RealState} RealState
  * @typedef {import('./types.ts').RealMine} Mine
  * @typedef {ConstructorParameters<typeof import('./types.ts').RealTable>[0]} Parts
- * One deal as it is kept: `answers` are the entries, those together that one tap has told.
- * @typedef {{ deal: number, dealer: Place | null, hand: number[], answers: Entry[][], isWritten: boolean }} Dealt
+ * One deal as it is kept: `answers` are the entries, those together that one tap has told; `name` is how its bill is found again, as soon as it can have one; and `isEarly` that it
+ * has ended before its last card, and is being told on the sheet for the bill.
+ * @typedef {{ deal: number, dealer: Place | null, hand: number[], answers: Entry[][], isWritten: boolean, name?: string, isEarly?: boolean }} Dealt
  * How far a deal goes by itself after what was told: `entries` are all of it, `steps` what is taken to have come since, each with what could have come instead, and `asides`
  * all of these by the word that tells them. `mine` is what you have to decide on the way, with the engine as it stands then.
  * @typedef {{ real: Real, view: import('./types.ts').View, entries: Entry[], open: Entry[], steps: { entry: Entry, others: Entry[] }[], asides: Map<Mine['about'], Entry[]>,
@@ -78,6 +79,7 @@ export class RealTable {
     if (isOpen === this.#isOpen) return;
     if (this.#look()) this.#lay();
     this.#isOpen = isOpen;
+    this.#endEarly();
     this.#save();
     this.#show({ change: null });
   }
@@ -150,13 +152,29 @@ export class RealTable {
     return Array.from({ length: NO }, (_, move) => ({ place: PLACES[0], move })).filter(({ move }) => !this.#dealt.hand.includes(move));
   }
 
+  /** @param {boolean} isEarly */
+  early(isEarly) {
+    if (this.#isBehind() || !this.#isOpen || isEarly && !canEndEarly(this.state)) return;
+    this.#dealt = { ...this.#named, isEarly };
+    this.#endEarly();
+    this.#save();
+    this.#show({});
+  }
+
+  finish() {
+    if (this.#isBehind() || !this.state.isEarly || !this.#parts.evening.write()) return;
+    this.#dealt = { ...this.#dealt, isWritten: true, isEarly: false };
+    this.#begun();
+  }
+
   /** @param {boolean} writes */
   next(writes) {
     if (this.#isBehind()) return;
     const told = this.#told(this.#way);
     if (writes && told) {
-      this.#parts.evening.add(told);
-      this.#dealt = { ...this.#dealt, isWritten: true };
+      const dealt = this.#named;
+      this.#parts.evening.add(told, dealt.name);
+      this.#dealt = { ...dealt, isWritten: true };
     }
     // From here a deal goes to its review, once there is one for real cards: the engine's `record` has all of it by now, but of a Sie and of one that was thrown in.
     this.#begun();
@@ -282,15 +300,18 @@ export class RealTable {
    * @param {RealState['news']} news */
   #begun(news = null) {
     const { deal, dealer } = this.#last = this.#dealt;
-    this.#set({ ...FIRST, deal: deal + 1, dealer: /** @type {Place} */ (((dealer ?? 0) + 1) % 4) }, news);
+    // The name of the one is none for the other.
+    this.#dealt = FIRST;
+    this.#set({ deal: deal + 1, dealer: /** @type {Place} */ (((dealer ?? 0) + 1) % 4) }, news);
   }
 
   /** Back to the deal before this one, with its bill off the evening again, unless somebody has taken it off there already: either way it can be written anew. And of one that was thrown in, to the question who plays.
    * @param {Dealt} last */
   #comeBack(last) {
-    const way = this.#follow(last), told = this.#told(way), isThrown = way?.view.phase === 'over' && !told, isTakenBack = last.isWritten && told !== null && this.#parts.evening.drop(told);
+    const way = this.#follow(last), told = this.#told(way), isThrown = way?.view.phase === 'over' && !told, isTakenBack = last.isWritten && (told !== null || last.name !== undefined) && this.#parts.evening.drop(told, last.name);
     this.#leave(way);
     this.#last = null;
+    this.#dealt = FIRST;
     this.#set({ ...last, answers: isThrown ? last.answers.slice(0, -1) : last.answers, isWritten: false }, isTakenBack ? { what: 'back' } : null);
   }
 
@@ -344,18 +365,31 @@ export class RealTable {
     return bill && way?.view.game ? toldOf(bill, way.view.game) : null;
   }
 
+  /** This deal with a name that no other one has, also on another evening. */
+  get #named() {
+    return { ...this.#dealt, name: this.#dealt.name ?? `${this.#dealt.deal}-${this.#parts.now()}` };
+  }
+
+  /** Lays what is certain of a deal that has ended early on the sheet for the bill, as long as somebody is at this table, and takes it off again. */
+  #endEarly() {
+    const { isEarly, name = '' } = this.#dealt, soFar = isEarly && this.#isOpen && canEndEarly(this.state) ? this.#way?.real.soFar() ?? null : null;
+    this.#parts.evening.lay(soFar && { ...soFar, told: { ...UNTOLD, ...soFar.told }, deal: name });
+    this.state = { ...this.state, isEarly: soFar !== null };
+  }
+
   /** Lays the deal as it was told last on the table. */
   #lay() {
     this.#free();
     this.#way = this.#follow(this.#dealt);
     this.#count += 1;
     this.state = this.#picture();
+    this.#endEarly();
   }
 
   /** @returns {RealState} */
   #picture() {
     const { deal, dealer, hand, answers } = this.#dealt, way = this.#way, at = this.#count * PLACES.length;
-    const rest = { at, deal, dealer, hand, canGoBack: answers.length + hand.length > 0 || this.#last !== null, change: null, news: null, isKept: this.#isKept, newer: this.#newer };
+    const rest = { at, deal, dealer, hand, canGoBack: answers.length + hand.length > 0 || this.#last !== null, isEarly: false, change: null, news: null, isKept: this.#isKept, newer: this.#newer };
     if (!way) return { stage: 'hand', ...rest, ...NOTHING };
     const { real, view, entries, open, asides, mine } = way, plays = asides.get('plays') ?? [], told = answers.flat();
     const all = { tricks: tricksOf(entries, told.length, view), ...wordsOf(told) };
@@ -439,6 +473,10 @@ export class RealTable {
   }
 }
 
+/** Whether this deal can end before its last card: once the first one lies there, and as long as nothing is being put right.
+ * @param {RealState} state */
+export const canEndEarly = ({ stage, tricks, change }) => stage === 'asks' && tricks.length > 0 && !change;
+
 /** @param {Real} real */
 function viewOf(real) {
   const view = real.view();
@@ -487,8 +525,8 @@ function parsed(text) {
 /** A deal as a record has it, null if it is none. Whether its entries can have been is the engine's to judge.
  * @param {any} record @returns {Dealt | null} */
 function dealtOf(record) {
-  const { deal, dealer, hand, answers, isWritten } = record ?? {}, isEntry = (/** @type {any} */ entry) => (entry?.place === null || PLACES.includes(entry?.place)) && Number.isInteger(entry?.move);
+  const { deal, dealer, hand, answers, isWritten, name, isEarly } = record ?? {}, isEntry = (/** @type {any} */ entry) => (entry?.place === null || PLACES.includes(entry?.place)) && Number.isInteger(entry?.move);
   if (!Number.isSafeInteger(deal) || deal < 1 || dealer !== null && !PLACES.includes(dealer) || !Array.isArray(hand) || hand.length > HAND || !hand.every(isCard) || new Set(hand).size < hand.length) return null;
   const isAnswer = (/** @type {any} */ answer) => Array.isArray(answer) && answer.length > 0 && answer.every(isEntry), first = Array.isArray(answers) ? answers.findIndex(answer => !isAnswer(answer)) : 0;
-  return { deal, dealer, hand, answers: first < 0 ? answers : (answers ?? []).slice(0, first), isWritten: isWritten === true };
+  return { deal, dealer, hand, answers: first < 0 ? answers : (answers ?? []).slice(0, first), isWritten: isWritten === true, ...typeof name === 'string' ? { name, isEarly: isEarly === true } : {} };
 }
