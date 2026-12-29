@@ -184,7 +184,7 @@ async function points({ page, phone }) {
  * heard has had its time. */
 async function comesAgain(table, evening, how) {
   const { page, wrong, isThere } = table, file = `${table.where}-${String(table.number).padStart(2, '0')}`, seen = () => page.evaluate(() => window.seen());
-  const words = await seen(), before = await points(table);
+  const words = await seen(), before = await points(table), said = wrong.length;
   await page.evaluate(text => localStorage.setItem('schafkopf.table.v1', text), JSON.stringify(evening));
   await page.reload();
   // Safari's engine now and then gives way when a page is loaded a hundred times within minutes, as nobody does who plays: then once more, but not in silence.
@@ -192,6 +192,8 @@ async function comesAgain(table, evening, how) {
     if (!WEBKIT || table.stumbled) throw error;
     table.stumbled = true;
     console.log(`${file}: ${error.message}; loaded once more`);
+    // What the page has said of that is no fault of this deal.
+    wrong.push(...wrong.splice(said).filter(words => !words.startsWith('The network does not play: ')));
     await page.reload();
     await isThere();
   });
