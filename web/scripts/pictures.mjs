@@ -86,7 +86,8 @@ async function photograph({ page, show, text }, name, cards, size) {
   const shot = await shotOf(page, `${out}${cards}/${name}-${where}.png`);
   const found = [...await page.evaluate(look, false), ...(whole ? await outOfSight(page) : []), ...await page.evaluate(lookAtPictures, shot), ...await page.evaluate(lookAtEdges, shot), ...await moved(page, name, `${cards} ${where}`)];
   // The colours are the same everywhere, so it is enough to read them in one engine.
-  const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
+  // What the marks mean may lie over the review.
+  const words = WEBKIT ? { ratio: Infinity } : await wordsContrast(page, await page.evaluate(() => ['.notice', 'dialog[open]:has([data-mark])', 'dialog[open]', 'main'].find(over => document.querySelector(over))));
   if (words.ratio < 4.5) found.push(`"${words.text}" is only ${words.ratio.toFixed(2)} to 1, ${words.colour} on ${words.ground}`);
   await text(32);
   await atRest(page);

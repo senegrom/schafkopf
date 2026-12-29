@@ -120,7 +120,7 @@
   .played .own { transform: translateY(calc(-1 * var(--lift))); }
   .own > :global(.over) { bottom: calc(100% + 3px); }
   /* Your lead lies on the table already. Its mark is that of the others' rows, as high as a flag, and the line around it takes nothing from it either. */
-  b { position: absolute; inset: auto 0 calc(100% + 3px); display: grid; place-content: center; width: max-content; height: var(--flag); margin-inline: auto; padding: 0 .4em; border-radius: 4px; box-shadow: 0 0 0 1px var(--gold-words); font-size: var(--size-flag); line-height: 1; }
+  b { position: absolute; inset: auto 0 calc(100% + 3px); display: grid; place-content: center; overflow: hidden; width: max-content; height: var(--flag); margin-inline: auto; padding: 0 .4em; border-radius: 4px; box-shadow: 0 0 0 1px var(--gold-words); font-size: var(--size-flag); line-height: 1; }
   .split { margin-left: var(--group); }
 
   /* An answer is no button, for nothing comes of a press on it. Yours has the ring of the card that you played. */
