@@ -7,7 +7,7 @@
 
 const CARDS = 32;
 /** Rounds of fitting are over once every hand is as large as this close to it, and at the latest after so many. */
-const CLOSE = 1e-4, MOST = 300;
+const CLOSE = 1e-3, MOST = 2000;
 
 /** By who plays against you: how much of its distances counts, and how much of what comes of that, beside what is certain alone. With real cards nobody has measured it, and
  * there it is held back the most.
@@ -33,14 +33,17 @@ export function fitted(hands, { may, left }, sharp = 1) {
     const most = Math.max(...among.map(row => hands[row * CARDS + card]));
     for (const row of among) rows[row][card] = Math.exp(sharp * (hands[row * CARDS + card] - most));
   }
-  for (let round = 0; round < MOST; round += 1) {
+  const sizes = () => rows.map(row => row.reduce((sum, part) => sum + part, 0));
+  const whole = () => {
     for (const { card, among } of out) {
       const all = among.reduce((sum, row) => sum + rows[row][card], 0);
       for (const row of among) rows[row][card] /= all;
     }
-    const sizes = rows.map(row => row.reduce((sum, part) => sum + part, 0));
-    if (sizes.every((size, row) => Math.abs(size - left[row + 1]) < CLOSE)) break;
-    rows.forEach((row, at) => { for (const { card } of out) row[card] *= sizes[at] ? left[at + 1] / sizes[at] : 0; });
+  };
+  whole();
+  for (let round = 0, size = sizes(); round < MOST && !size.every((all, row) => Math.abs(all - left[row + 1]) < CLOSE); round += 1, size = sizes()) {
+    rows.forEach((row, at) => { for (const { card } of out) row[card] *= size[at] ? left[at + 1] / size[at] : 0; });
+    whole();
   }
   return rows;
 }
