@@ -271,7 +271,7 @@ unsafe fn count_out<More: Send>(
     };
     late.fill(0);
     std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..4).map(|_| scope.spawn(&work)).collect();
+        let threads: Vec<_> = (0..4).map(|_| scope.spawn(work)).collect();
         for (at, card, order, more) in threads.into_iter().flat_map(|thread| thread.join().expect("a thread that counts does not fail")) {
             (actions[at], late[at]) = (card, 1);
             write(at, &order, more);
