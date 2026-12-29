@@ -1,9 +1,10 @@
 /** The session with everything that can happen to it in any order: time passes, you act, tap, open sheets, leave the page and come back to it, load it
  * again or open it twice; the players answer at once, late, in the wrong order or not at all. So do the networks, the small one that plays for the others and
- * the large one that does too, or gives you tips: they come and go, tips are switched on and off, and you ask for one at any time. Once a deal is over you look back
- * at it and at those before, and the large network and the reckoner answer that in the same way. After each step the rules hold that must never break, and in the end
- * the game still goes on. An evening's number is all its chance, so one that fails can be played again. */
+ * the large one that does too, or gives you tips, and whoever counts its cards out: they come and go, tips are switched on and off, and you ask for one at any time. Once a
+ * deal is over you look back at it and at those before, and the large network and the reckoner answer that in the same way. After each step the rules hold that must never
+ * break, and in the end the game still goes on. An evening's number is all its chance, so one that fails can be played again. */
 import assert from 'node:assert/strict';
+import { adviceFrom } from '../../src/lib/advise.js';
 import { areAlike } from '../../src/lib/alike.js';
 import { Deals } from '../../src/lib/deals.js';
 import { helped, strong } from '../../src/lib/players.js';
@@ -12,6 +13,7 @@ import { RULES } from '../../src/lib/settings.js';
 import { settled } from './clock.js';
 import { assertSaved, chance, HELD, record, sitDown } from './evening.js';
 import { MadeUpNetwork } from './made-up-network.js';
+import { MadeUpReckoner } from './made-up-reckoner.js';
 import { reviewOf } from './made-up-review.js';
 import { browser } from './storage.js';
 
@@ -79,15 +81,15 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   });
   const mixed = (deal, signal) => (random() < 0.5 ? quick(deal) : slow(deal, signal));
   /** The networks of the page play, the large or the small one, unless the simple opponents are chosen. */
-  const network = ({ settings, network, small }) => (deal, signal) => ({ gross: strong(network), klein: helped(small), einfach: quick })[settings.opponent](deal, signal);
+  const network = ({ settings, network, small, reckoner }) => (deal, signal) => ({ gross: strong(adviceFrom({ network, reckoner })), klein: helped(small), einfach: quick })[settings.opponent](deal, signal);
   const players = [1, 2, 3].map(() => pick([quick, quick, mixed, slow, network, network]));
 
   /** Opens a window. Its first picture has nothing before it. */
   async function open(saved = null) {
     const [large, small] = [1, 2].map(() => new MadeUpNetwork(pick(['ready', 'ready', 'ready', 'ready', 'loading', 'failed']), { isDeaf: evening % 4 === 0 }));
-    const mine = { settings: { opponent: 'klein' }, network: large, small };
+    const mine = { settings: { opponent: 'klein' }, network: large, small, reckoner: new MadeUpReckoner() };
     let page = null;
-    page = await sitDown(clock, { site, saved, players: [null, ...players.map(player => (player === network ? (deal, signal) => network(mine)(deal, signal) : player))], network: large, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal, Review,
+    page = await sitDown(clock, { site, saved, players: [null, ...players.map(player => (player === network ? (deal, signal) => network(mine)(deal, signal) : player))], network: large, reckoner: mine.reckoner, random, pace, tips: pick(['aus', 'wunsch', 'wunsch', 'immer', 'immer', 'immer']), Deal, Review,
       onChange: held(state => { if (page) watch(page, state); }), onTip: held(onTip), onReview: held(onReview) });
     Object.assign(page, { small, held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(), open: { at: page.state.at, moves: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false });
     mine.settings = page.settings;
@@ -172,7 +174,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   // ---- The tips.
 
   /** The questions for a tip that this page waits for. */
-  const asked = page => page.network.left.filter(({ rank, signal }) => rank === 1 && !signal.aborted);
+  const asked = page => [...page.network.left, ...page.reckoner.left].filter(({ rank, signal }) => rank === 1 && !signal.aborted);
 
   /** What is told of a tip is for the position on the screen. One that is there says what can be done, and is kept with the deal. */
   function onTip(tip, page) {
@@ -192,7 +194,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       assert.deepEqual([shares.some(share => share.move === move), shares[0].move], [true, alone]);
       assert.ok(Math.abs(shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
       assert.equal(by === 'ki', move === alone);
-      if (by !== 'ki') assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 3, 'nothing but counting puts another card in place of the network\'s');
+      if (by !== 'ki') { count('counted out'); assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 1, 'nothing but counting puts another card in place of the network\'s'); }
     }
     assert.ok(tip.second === null || tip.second === advice.shares[1].move && advice.by === 'ki');
     assert.deepEqual(advice.shares.map(({ move }) => move).toSorted(byNumber), open.toSorted(byNumber));
@@ -223,7 +225,9 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   // ---- The deals that are over.
 
   /** The questions of this page about a deal that it looks back at. */
-  const askedBack = page => page.network.left.filter(({ rank, signal }) => rank === 2 && !signal.aborted);
+  const askedBack = page => [...page.network.left, ...page.reckoner.left.filter(({ order }) => order)].filter(({ rank, signal }) => rank === 2 && !signal.aborted);
+  /** And those about what its cards come to. */
+  const countedBack = ({ reckoner }) => reckoner.left.filter(({ kept }) => kept);
 
   /** What is told of such a deal: it is one that was played, and what is said of each step fits together. */
   function onReview(review, page) {
@@ -257,7 +261,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
 
   /** What holds of a review after every step, and of the deals that are kept. */
   function assertReview(page) {
-    const { review, asks, reckoner, network: { status } } = page, counts = reckoner.left.length, out = askedBack(page).length;
+    const { review, asks, network: { status } } = page, counts = countedBack(page).length, out = askedBack(page).length;
     for (const { whom, review: { kept, steps, on }, cards, at, step } of asks.splice(0)) {
       const isKi = whom === 'ki', nth = isKi ? steps.findIndex(one => one.at === at) : step, waits = one => (isKi ? one.asking : one.counting);
       assert.ok(isSame(kept, { cards }) && waits(steps[nth]), 'nothing is asked that is known');
@@ -266,7 +270,9 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     if (!review) assert.deepEqual([out, counts], [0, 0], 'once it is closed there are no more questions');
     else {
       assert.ok(page.held.has('sheet'), 'the table stands still under it');
-      assert.deepEqual([out, counts], [Number(status.state === 'ready' && review.steps.some(({ asking }) => asking)), Number(review.steps.some(({ counting }) => counting))], 'one after the other, as long as there are any');
+      // What the network has said already may still be counted out after it has failed.
+      const isReady = status.state === 'ready', isLeft = !isReady && out === 1 && askedBack(page)[0].order;
+      assert.deepEqual([out, counts], [Number(isLeft ? 1 : isReady && review.steps.some(({ asking }) => asking)), Number(review.steps.some(({ counting }) => counting))], 'one after the other, as long as there are any');
       // Nobody waits for a KI that is not ready, and for what the cards come to only after a deal that was lost.
       if (review.on === null) assert.ok(clock.now - page.began.at < 1000 && (status.state === 'ready' && review.steps.some(({ asking }) => asking) || review.bill?.paid[0] < 0 && review.steps.some(({ counting }) => counting)), 'after a second it is known where to begin');
       else if (clock.now - page.began.at >= 1000 && review.steps.some(({ asking }) => asking)) count('slow KI');
@@ -287,8 +293,10 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   }
 
   const alive = () => pages.filter(page => page.isOpen && !page.told.includes('conflict'));
-  /** The questions that wait for an answer of either network. */
-  const waiting = ({ network, small }) => [...network.left, ...small.left];
+  /** The questions that wait for an answer of either network, or of whoever counts. */
+  const waiting = ({ network, small, reckoner }) => [...network.left, ...small.left, ...reckoner.left.filter(({ order }) => order)];
+  /** Counting leaves the network's first card, or it plays any other. */
+  const counted = ({ order: [first, second = null, ...others] }) => (random() < 0.5 ? { card: first, second: pick([second, null]) } : { card: pick([second ?? first, ...others]), second: null });
   /** Nobody is waited for, neither you nor one of the others. */
   const isIdle = page => !page.state.choices.length && !page.held.size && page.state.stage !== 'bill'
     && ![...thinking, ...waiting(page).filter(({ rank }) => rank === 0)].some(({ signal }) => !signal.aborted);
@@ -354,6 +362,10 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       if (signal.aborted) count('late answer');
       else if (alive().some(page => page.held.size)) count('held answer');
       if (hasFailed) count('failed answer');
+      if (one.order) {
+        if (hasFailed) one.fail(pick(['late', 'failed'])); else one.say(counted(one));
+        return;
+      }
       if (one.say) {
         const favourite = any(one.open);
         if (hasFailed) one.fail(pick(['late', new Error('lost')])); else one.say({ [favourite]: .7, [pick(one.open)]: .1 + .2 * random() });
@@ -398,7 +410,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     },
     /** One of the reckoners has counted. */
     reckon() {
-      const all = pages.flatMap(page => page.reckoner.left.map(question => ({ page, question })));
+      const all = pages.flatMap(page => countedBack(page).map(question => ({ page, question })));
       if (!all.length) return;
       const { page: { review }, question } = pick(all), how = random();
       if (how < .1) { count('not counted'); question.fail('lost'); }
@@ -519,7 +531,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   for (let step = 0; page.state.deal < deal + 2; step += 1) {
     assert.ok(step < 2000, `it goes on from ${page.state.stage}, ${page.state.view.phase}`);
     for (const { resolve, move: answer } of thinking.splice(0)) resolve(answer);
-    for (const question of waiting(page)) question.say({ [any(question.open)]: 1 });
+    for (const question of waiting(page)) question.say(question.order ? counted(question) : { [any(question.open)]: 1 });
     await settled();
     await acts.time(page, 3200);
     if (page.state.choices.length) acts.choose(page);

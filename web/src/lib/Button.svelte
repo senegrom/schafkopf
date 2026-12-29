@@ -14,9 +14,9 @@
 
 <button class="button" class:main class:costs class:faint aria-disabled={faint || undefined} aria-pressed={pressed} aria-haspopup={opens ? 'dialog' : undefined} onclick={way ? onpress : onePress(onpress)}>
   <span class:visually-hidden={way || sign}><Words {words} /></span>
-  {#if sign}<span aria-hidden="true">{sign}</span>{/if}
-  {#if way}<svg class="way" viewBox="0 0 12 12" aria-hidden="true"><path d={way === 'back' ? 'M8 1.5L3.5 6L8 10.5' : 'M4 1.5L8.5 6L4 10.5'} /></svg>{/if}
-  {#if small}<small><Words words={small} /></small>{/if}
+  {#if sign}<span aria-hidden="true">{sign}</span>
+  {:else if way}<svg class="way" viewBox="0 0 12 12" aria-hidden="true"><path d={way === 'back' ? 'M8 1.5L3.5 6L8 10.5' : 'M4 1.5L8.5 6L4 10.5'} /></svg>
+  {:else if small}<small><Words words={small} /></small>{/if}
   {#if arrow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 1.5L8.5 6L4 10.5" /></svg>{/if}
   {#if flag}<Flag {flag} place="button" />{/if}
 </button>

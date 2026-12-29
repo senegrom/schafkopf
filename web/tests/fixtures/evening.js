@@ -1,6 +1,6 @@
 /** An evening for the tests of the session: a clock in the test's hands, a browser's storage, and the made-up deal unless another is given. */
 import assert from 'node:assert/strict';
-import { advise } from '../../src/lib/advise.js';
+import { adviceFrom } from '../../src/lib/advise.js';
 import { Adviser } from '../../src/lib/adviser.js';
 import { Deals } from '../../src/lib/deals.js';
 import { Reviewer } from '../../src/lib/review.js';
@@ -11,7 +11,7 @@ import { SAVE_KEY, Store } from '../../src/lib/store.js';
 import { settled } from './clock.js';
 import { MadeUpDeal } from './made-up-deal.js';
 import { MadeUpNetwork } from './made-up-network.js';
-import { MadeUpReckoner } from './made-up-reckoner.js';
+import { leaves, MadeUpReckoner } from './made-up-reckoner.js';
 import { reviewOf } from './made-up-review.js';
 import { browser } from './storage.js';
 
@@ -31,16 +31,16 @@ export function chance(seed) {
 }
 
 /** Opens the page in one window, which may be hidden behind others. `shown` holds every picture and when it came, and `records` what was saved then,
- * which has to be that picture. Session, adviser, reviewer and network are put together as the page does it: `network` is the one that gives the tips and says of a
- * deal that is over what it would have done, and `tips` holds every tip and when it was told. `review` is what the page was told last of the deal that it looks back
- * at, and `asks` are the questions about it: to `whom`, about which deal, and before which of its moves, or about which step, each with what the page had been told by
- * then. */
-export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', network = new MadeUpNetwork(), random = chance(7), onChange = () => {}, onTip = () => {}, onReview = () => {}, rules = RULES, Deal = MadeUpDeal, Review = reviewOf(Deal), isHidden = false } = {}) {
+ * which has to be that picture. Session, adviser, reviewer, network and reckoner are put together as the page does it: `network` is the one that gives the tips and says
+ * of a deal that is over what it would have done, `reckoner` counts out its cards and such a deal, and `tips` holds every tip and when it was told. `review` is what the
+ * page was told last of the deal that it looks back at, and `asks` are the questions about it: to `whom`, about which deal, and before which of its moves, or about which
+ * step, each with what the page had been told by then. */
+export async function sitDown(clock, { site = browser(), saved = null, players = [null, plain, plain, plain], pace = 'normal', tips: when = 'aus', network = new MadeUpNetwork(), reckoner = new MadeUpReckoner(leaves), random = chance(7), onChange = () => {}, onTip = () => {}, onReview = () => {}, rules = RULES, Deal = MadeUpDeal, Review = reviewOf(Deal), isHidden = false } = {}) {
   const storage = site.window(), shown = [], records = [], told = [], tips = [];
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
-    site, shown, records, told, tips, tip: null, settings: { pace, twice: true, tips: when, rules }, session: null, adviser: null, network, Deal,
-    deals: new Deals(storage), reviewer: null, reckoner: new MadeUpReckoner(), review: null, asks: [],
+    site, shown, records, told, tips, tip: null, settings: { pace, twice: true, tips: when, rules }, session: null, adviser: null, network, reckoner, Deal,
+    deals: new Deals(storage), reviewer: null, review: null, asks: [],
     /** The record as this window read it or wrote it last, and so whether the game is still its own. */
     knows: null,
     get isOwner() { return page.knows === (site.records.get(SAVE_KEY) ?? null); },
@@ -63,7 +63,8 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     /** Nobody plays here any more. */
     close() { page.session?.dispose(); page.adviser.drop(); page.reviewer.close(); },
   };
-  page.adviser = new Adviser({ advise: (seen, how) => advise(asked => network.answer(asked, how), seen), status: () => network.status, when: () => page.settings.tips, onChange(tip) {
+  const advise = adviceFrom({ network, reckoner });
+  page.adviser = new Adviser({ advise, status: () => network.status, when: () => page.settings.tips, onChange(tip) {
     page.tip = tip;
     tips.push({ at: clock.now, tip });
     onTip(tip, page);
@@ -76,7 +77,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
       if (!firsts.has(how.signal)) firsts.set(how.signal, page.review);
       // Asked for the game that it would be, or for what it would have said before the lead, the KI is not given the deal itself. And the second question comes to nothing once another deal is open.
       if (seen.record && !how.signal.aborted) ask('ki', { review: firsts.get(how.signal), cards: seen.record().cards, at: seen.record().moves.length });
-      return advise(asked => network.answer(asked, how), seen);
+      return advise(seen, how);
     },
     reckoner: { reached(kept, step, signal) { ask('reckoner', { cards: kept.cards, step }); return page.reckoner.reached(kept, step, signal); } },
     status: () => network.status, net: 'large', needs() {}, deals: page.deals,

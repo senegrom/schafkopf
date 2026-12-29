@@ -186,7 +186,7 @@ export class Reviewer {
     const isKnown = open.net === this.#parts.net, nth = nextOf(open.on, [...open.decisions.keys()], ({ said, isMissed }) => !isMissed && !(isKnown && said), open.decisions);
     if (nth === undefined) return;
     const { step } = open.decisions[nth], deal = open.review.at(nth), question = open.question = new AbortController();
-    const answer = chosen(deal, this.#parts, { rank: 2, signal: question.signal }).then(its => saidOf(step, its, deal));
+    const answer = chosen(deal, this.#parts, { rank: 2, signal: question.signal, own: step.move }).then(its => saidOf(step, its));
     answer.catch(error => (error?.missing === 'passed' ? PASSED : null)).then(said => {
       deal.free();
       if (open !== this.#open) return;
@@ -277,7 +277,7 @@ function startIn(steps, from, { isLate, isReady, isLost }) {
   /** In this order the first that is one, null while one before it may still become one, and undefined if there is none.
    * @param {number[]} order @param {(step: Judged) => boolean} is @param {(step: Judged) => boolean} mayBe */
   const firstOf = (order, is, mayBe) => { const nth = order.find(nth => is(steps[nth]) || mayBe(steps[nth])); return nth === undefined ? undefined : is(steps[nth]) ? nth : null; };
-  const all = [...steps.keys()], lost = isLost ? firstOf(all.toReversed(), hasLostIt, ({ counting }) => counting && !isLate) : undefined;
+  const all = [...steps.keys()], lost = isLost ? firstOf([...all].reverse(), hasLostIt, ({ counting }) => counting && !isLate) : undefined;
   const begins = lost === undefined ? firstOf(all, ({ like }) => like === 'far', isAsked) : lost;
   if (begins !== undefined) return begins;
   const isTold = steps.every(({ like }) => like), card = steps.findIndex(({ kind }) => kind === 'card'), first = steps.findIndex(({ counts }) => counts);
@@ -321,11 +321,11 @@ const partOf = (shares, move) => shares.find(share => share.move === move)?.part
 
 /** Your move beside what the KI would have done. Where a card was counted out, yours is far off if counting would put another one in its place too. And as the KI hardly ever
  * names a game as a Tout it has not learned what that is worth, and is no measure for a Tout of yours.
- * @param {Decision['step']} step @param {Awaited<ReturnType<typeof chosen>>} its @param {import('./types.ts').Deal} deal as it stood then @returns {Said} */
-function saidOf(step, { advice, game, hands }, deal) {
+ * @param {Decision['step']} step @param {Awaited<ReturnType<typeof chosen>>} its @returns {Said} */
+function saidOf(step, { advice, game, isWorse }) {
   const { move, kind } = step, { move: its, shares, by } = advice, part = partOf(shares, move);
-  const isFar = () => (by === 'counted' ? deal.counted([move, ...step.open.filter(other => other !== move)], hands) !== move : part < FAR && partOf(shares, its) >= CLEAR);
-  const like = move === its || kind === 'card' && areAlike(step, move, its) ? 'same' : kind === 'name' && move >= TOUT && part < HARDLY ? 'tout' : isFar() ? 'far' : 'other';
+  const isFar = by === 'counted' ? isWorse : part < FAR && partOf(shares, its) >= CLEAR;
+  const like = move === its || kind === 'card' && areAlike(step, move, its) ? 'same' : kind === 'name' && move >= TOUT && part < HARDLY ? 'tout' : isFar ? 'far' : 'other';
   return { like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
 

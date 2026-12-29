@@ -1,8 +1,9 @@
 /** The networks of the built game, in Chrome. The one of the table comes once, is checked and kept, and makes every move of the other three, with the engine at
  * its side; it is there without a connection; where it does not come, or not whole, the engine's own player moves and the settings say so; and the choice of the
  * opponents lets it go and brings it back, or brings the large one, of which nothing is asked for before, and which a phone that has closed the page over it
- * does not load again by itself. With tips the large one is there beside it. The moves are held against the same network in Node.
- * How long an answer of either takes, how long the engine counts in the last tricks, and how long it takes over a deal with open cards, is measured too, also
+ * does not load again by itself. With tips the large one is there beside it. The moves are held against the same network in Node. The cards of the large one the
+ * engine counts out from the third trick on, in a worker of its own, or where that one does not come the last tricks on the page.
+ * How long an answer of either takes, how long the engine counts for a card of each trick, and how long it takes over a deal with open cards, is measured too, also
  * with the processor slowed down four and six times, as on a phone; the times are written to test-results/network-times.json. */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -11,11 +12,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as reviews from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
+import { adviceFrom } from '../src/lib/advise.js';
 import { helped, strong } from '../src/lib/players.js';
 import { RULES } from '../src/lib/settings.js';
 import { KI, OPPONENTS, SETTINGS, STRONG } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
+import { reckonerInNode } from '../tests/fixtures/reckoner-in-node.js';
 import { atRest, browserChecks, launchChrome, ownPress } from './browser-harness.mjs';
 import { cardButton, dealOf, gameButton, isCard, KONTRA, LEFT, middle, NAME, NO, record, RIGHT, waitsFor, YES } from './game-page.mjs';
 import { serveSite } from './static-fixture-server.mjs';
@@ -23,17 +26,17 @@ import { serveSite } from './static-fixture-server.mjs';
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 const { check: run, report } = browserChecks(), wait = ms => new Promise(done => setTimeout(done, ms));
 await mkdir(results, { recursive: true });
-const network = await networkInNode(), small = helped(network), NETWORKS = [FILES.network.url, FILES.large.url];
+const network = await networkInNode(), ki = await networkInNode('large'), small = helped(network), large = strong(adviceFrom({ network: ki, reckoner: reckonerInNode })), NETWORKS = [FILES.network.url, FILES.large.url];
 /** What the settings say while the opponents that are chosen play, unless they are the strong ones. */
 const COSTS = STRONG.costs(FILES.large.bytes);
 
 /** What the server is asked for, and what it does with the files of the network: refuse them, hold them until `goOn`, send others, or break the connection
- * once after so many bytes. */
+ * once after so many bytes. `without` is the beginning of a name that it does not have. */
 const count = new Map(), refused = [], replaced = new Map(), parts = [];
-let away = false, lost = false, held = null, cut = null;
+let away = false, lost = false, held = null, cut = null, without = null;
 const site = await serveSite({ headers: { 'Cache-Control': 'no-store' }, async intercept(name, { headers }) {
   count.set(name, (count.get(name) ?? 0) + 1);
-  if (away || lost && name.startsWith('network/')) { refused.push(name); return { status: 503 }; }
+  if (away || lost && name.startsWith('network/') || without && name.startsWith(without)) { refused.push(name); return { status: 503 }; }
   if (NETWORKS.includes(name)) {
     parts.push(headers.range ?? 'all');
     if (!held?.file || held.file.url === name) await held?.promise;
@@ -50,7 +53,7 @@ async function launch(options) {
   return browser;
 }
 const check = (name, body) => run(name, async () => {
-  [away, lost, held, cut] = [false, false, null, null];
+  [away, lost, held, cut, without] = [false, false, null, null, null];
   count.clear(); replaced.clear(); refused.length = parts.length = 0;
   try { await body(); } finally { held?.goOn(); for (const browser of browsers) await browser.close(); browsers.clear(); }
 });
@@ -64,8 +67,9 @@ const DEALS = {
 };
 const eveningOf = ({ seat, hands, moves = [] }) => ({ format: 1, rules: RULES, deal: 1, seat, totals: [0, 0, 0, 0], cards: cards(hands.join(' ')), moves });
 
-/** Runs in the page ahead of the game: the evening and the settings where the game looks for them, once; how long each answer of the network takes; a page
- * that nobody sees, until comeBack() says that somebody does, or from goAway() on; and with `isStuck` a network of which it never hears that it is ready. */
+/** Runs in the page ahead of the game: the evening and the settings where the game looks for them, once; how long each answer of the network takes, and each card
+ * that is counted out; a page that nobody sees, until comeBack() says that somebody does, or from goAway() on; and with `isStuck` a network of which it never
+ * hears that it is ready. */
 function prepare({ evening, settings, isAway, isStuck }) {
   if (!sessionStorage.getItem('begun')) {
     sessionStorage.setItem('begun', 'yes');
@@ -76,9 +80,12 @@ function prepare({ evening, settings, isAway, isStuck }) {
   const { postMessage } = Worker.prototype;
   Worker.prototype.postMessage = function post(data, ...rest) {
     if (data.id !== undefined) {
-      if (!this.isHeard) this.addEventListener('message', ({ data: { id, move } }) => { const answer = window.answers.find(one => one.id === id); if (answer) Object.assign(answer, { move, ms: performance.now() - answer.at }); });
-      this.isHeard = true;
-      window.answers.push({ id: data.id, at: performance.now() });
+      // Each worker numbers its own.
+      if (!this.mine) this.addEventListener('message', ({ data: { id } }) => { const answer = this.mine.get(id); if (answer) answer.ms = performance.now() - answer.at; });
+      this.mine ??= new Map();
+      const answer = { what: data.what ?? 'network', at: performance.now() };
+      this.mine.set(data.id, answer);
+      window.answers.push(answer);
     }
     return postMessage.call(this, data, ...rest);
   };
@@ -175,6 +182,13 @@ const isWhole = (page, file) => page.waitForFunction(async (name, key, bytes) =>
 /** Until these networks are noted, by their names in network/files.js, as those that a new version brings. */
 const isNoted = (page, name) => page.waitForFunction(async (cache, name) => await (await (await caches.open(`schafkopf-network-v1:${cache}`)).match(new URL('__network__/played', location.href)))?.text() === name,
   { timeout: 10000, polling: 100 }, cacheOf, name);
+/** Opens the settings, chooses these opponents and closes them again. */
+async function pickIn(page, opponent) {
+  await tap(page, 'dialog[open] .buttons button:last-child').catch(() => {});
+  await settings(page);
+  await pick(page, opponent);
+  await tap(page, 'dialog[open] .buttons button:last-child');
+}
 /** Until the page has so many workers: what a network that was let go has held is free again. */
 async function areWorkers(page, number) {
   for (let turn = 0; page.workers().length !== number && turn < 100; turn++) await wait(50);
@@ -190,9 +204,32 @@ const isStored = page => page.waitForFunction(async () => {
   return answer;
 }, { timeout: 60000, polling: 200 });
 
-const times = {};
-/** How long the answers took on this page, in milliseconds. */
-const took = page => page.evaluate(() => window.answers.filter(({ ms }) => ms !== undefined).map(({ ms }) => ms));
+/** Cards of the strong opponents to be counted out, with the trick in which they are played: every one of a few deals, by what their network says of the other hands;
+ * and those that took longest of thousands, which stand in tests/fixtures/long-cards.json, most with every deal as likely, and some by what the network said there. */
+async function cardsToCount() {
+  const TRICKS = ['third trick', 'fourth trick', 'fifth trick', 'sixth trick', 'seventh trick'], asks = [], how = { rank: 0, signal: new AbortController().signal };
+  const trickOf = deal => TRICKS[deal.view().won.reduce((sum, won) => sum + won, 0) - 2];
+  for (const deal of Object.values(DEALS)) {
+    const game = dealOf(eveningOf(deal));
+    while (game.turn() >= 0) {
+      const { move } = await adviceFrom({ network: ki, reckoner: { wake() {}, async best(position, order, hands) { asks.push({ trick: trickOf(game), position, order, hands: hands && [...hands] }); return reckonerInNode.best(position, order, hands); } } })(game, how);
+      game.play(move);
+    }
+    game.free();
+  }
+  for (const { cards, moves, order, hands = null } of JSON.parse(await readFile(new URL('../tests/fixtures/long-cards.json', import.meta.url)))) {
+    const game = dealOf({ rules: RULES, seat: 0, cards, moves }), { mask } = game.question();
+    asks.push({ trick: `${trickOf(game)}, the longest`, position: game.position(), order: order ?? [...mask.keys()].filter(move => mask[move]), hands });
+    game.free();
+  }
+  return asks;
+}
+
+const times = {}, longest = new Map();
+/** How long the answers of its network took on this page, in milliseconds, or the cards that were counted out. */
+const took = (page, wanted = 'network') => page.evaluate(wanted => window.answers.filter(({ what, ms }) => what === wanted && ms !== undefined).map(({ ms }) => ms), wanted);
+/** The workers of this page that count. */
+const counters = page => page.workers().filter(worker => worker.url().includes('/reckoner.worker-'));
 function summary(ms) {
   const sorted = ms.toSorted((a, b) => a - b), at = part => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))]);
   return { answers: sorted.length, median: at(.5), ninetieth: at(.9), slowest: at(1) };
@@ -220,7 +257,44 @@ try {
     assert.deepEqual([asked(FILES.network), asked(FILES.runtime)], [1, 1], 'the second page finds it kept');
   });
 
-  await check('an answer comes long before the careful player would move in its place, also with the processor slowed down', async () => {
+  await check('a card of the strong opponents is counted out within two and a half seconds, also with the processor slowed down six times, and each device finds the same', async () => {
+    const assets = await readdir(new URL('../dist/assets/', import.meta.url)), [counter, engine] = ['reckoner.worker-', 'schafkopf_bg-'].map(name => assets.find(file => file.startsWith(name))), worker = `${site.url}assets/${counter}`;
+    // As below, the script runs in a page of its own. It looks for the engine beside its own address, which is that page's here.
+    replaced.set(engine, await readFile(new URL(`../dist/assets/${engine}`, import.meta.url)));
+    const asks = await cardsToCount(), wanted = [];
+    for (const { position, order, hands } of asks) wanted.push(await reckonerInNode.best(position, order, hands && Float32Array.from(hands)));
+    for (const slowed of [1, 4, 6]) {
+      const browser = await launch(), page = await browser.newPage();
+      await page.goto(`${site.url}LICENSE.txt`);
+      if (slowed > 1) await page.emulateCPUThrottling(slowed);
+      // The first card has the engine compiled.
+      const { start, found } = await page.evaluate(async (worker, asks) => {
+        let heard = () => {};
+        window.postMessage = data => heard(data);
+        const begun = performance.now();
+        await import(worker);
+        const ask = message => new Promise((done, fail) => {
+          const begun = performance.now();
+          heard = data => (data.error ? fail(new Error(data.error)) : done({ answer: data.answer, ms: performance.now() - begun }));
+          window.onmessage({ data: message });
+        });
+        const found = [], one = ({ position, order, hands }, id) => ask({ id, what: 'best', ...position, order, hands: hands && Float32Array.from(hands) });
+        await one(asks[0], 0);
+        const start = performance.now() - begun;
+        for (const [at, asked] of asks.entries()) found.push(await one(asked, at + 1));
+        return { start, found };
+      }, worker, asks);
+      const byTrick = {};
+      for (const [at, { ms }] of found.entries()) (byTrick[asks[at].trick] ??= []).push(ms);
+      times[`a card counted out, ${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { start: Math.round(start), ...Object.fromEntries(Object.entries(byTrick).map(([trick, ms]) => [trick, summary(ms)])) };
+      assert.deepEqual(found.map(({ answer }) => answer), wanted, 'the same cards as in Node');
+      longest.set(slowed, Math.max(...found.map(({ ms }) => ms)));
+      assert.ok(longest.get(slowed) < 2500, `${slowed}: ${JSON.stringify(times)}`);
+      await browser.close();
+    }
+  });
+
+  await check('an answer comes long before the careful player would move in its place, also with the processor slowed down, and a card of the strong opponents with all that is counted for it within two and a half seconds', async () => {
     const assets = await readdir(new URL('../dist/assets/', import.meta.url)), [worker, loader] = ['network.worker-', 'ort-wasm-'].map(name => `${site.url}assets/${assets.find(file => file.startsWith(name))}`);
     const questions = [], late = [];
     for (const deal of Object.values(DEALS)) {
@@ -229,7 +303,7 @@ try {
         const { planes, mask } = game.question(), move = await network.ask(game);
         questions.push([[...planes], [...mask]]);
         const open = [...mask.keys()].filter(one => mask[one]);
-        // The most is counted in the fourth trick, where three cards are left to play after this one.
+        // The most is counted in the fourth trick, where four cards are left to play after this one.
         if (game.view().won.reduce((sum, won) => sum + won, 0) > 2 && open.length > 1) late.push({ ...game.record(), order: [move, ...open.filter(one => one !== move)] });
         game.play(move);
       }
@@ -258,7 +332,7 @@ try {
         for (const [id, [planes, mask]] of questions.entries()) answers.push(await ask({ id, planes: Uint8Array.from(planes), mask: Uint8Array.from(mask) }));
         return { ready, answers };
       }, worker, loader, FILES, name, asks);
-      // The engine counts on the page's own thread, where nothing moves meanwhile.
+      // What the engine counts on the page's own thread, where nothing moves meanwhile: for the small network, and where the worker does not come.
       const counts = await page.evaluate(async (engine, late, rules) => {
         const { default: init, Deal } = await import(engine);
         await init();
@@ -269,7 +343,9 @@ try {
         });
       }, `${site.url}engine/schafkopf.js`, late, RULES);
       times[`${name === 'large' ? 'the large one, ' : ''}${slowed > 1 ? `slowed down ${slowed} times` : 'at its own speed'}`] = { ...summary(answers), start: Math.round(ready), counting: summary(counts) };
-      assert.ok(Math.max(...answers) < 2500, `${name} ${slowed}: ${JSON.stringify(summary(answers))}`);
+      const { median, slowest } = summary(answers), most = median + (name === 'large' ? longest.get(slowed) : 0);
+      // Now and then a machine stops for a second in one of the answers, which says nothing of the longest counting. So that is added to an answer as they mostly are.
+      assert.ok(slowest < 2500 && most < 2500, `${name} ${slowed}: ${Math.round(most)}, ${JSON.stringify(summary(answers))}`);
       assert.ok(counts.length > 10 && Math.max(...counts) < 400, `${slowed}: ${JSON.stringify(summary(counts))}`);
       await browser.close();
     }
@@ -389,8 +465,7 @@ try {
     assert.deepEqual([asked(FILES.network), asked(FILES.runtime)], [1, 1]);
   });
 
-  await check('the large network comes only as it is chosen, plays as in Node, and there is one worker at a time', async () => {
-    const large = strong(await networkInNode('large'));
+  await check('the large network comes only as it is chosen, there is one at a time, and with the engine in a worker beside it it plays as in Node', async () => {
     hold(FILES.large);
     const page = await open(await launch(), { deal: DEALS.re, isAway: true });
     await stands(page, 'ready');
@@ -417,8 +492,23 @@ try {
     await comeBack(page);
     const evening = await play(page, isBill);
     assert.deepEqual((await theirMoves(evening, large)).filter(([made, wanted]) => made !== wanted), []);
-    times['the large one, at the table'] = summary(await took(page));
-    assert.deepEqual(page.wrong, []);
+    const counted = await took(page, 'best');
+    assert.ok(counted.length > 8 && page.workers().length === 2 && counters(page).length === 1, `${counted.length} cards counted out, ${page.workers().length} workers`);
+    times['the large one, at the table'] = { ...summary(await took(page)), counting: summary(counted) };
+    // For the others nobody counts, and what the worker holds is free again.
+    await pickIn(page, 'klein');
+    await areWorkers(page, 1);
+    assert.deepEqual([counters(page), page.wrong], [[], []]);
+  });
+
+  await check('where the worker does not come that counts, the engine on the page counts the last tricks, and the game goes on', async () => {
+    without = 'assets/reckoner.worker-';
+    const page = await open(await launch(), { deal: DEALS.re, opponent: 'gross', isAway: true });
+    await stands(page, 'ready');
+    await comeBack(page);
+    const evening = await play(page, isBill), nobody = { wake() {}, async best() { throw Object.assign(new Error('nobody counts'), { missing: 'failed' }); } };
+    assert.deepEqual((await theirMoves(evening, strong(adviceFrom({ network: ki, reckoner: nobody })))).filter(([made, wanted]) => made !== wanted), []);
+    assert.deepEqual([await took(page, 'best'), page.wrong, refused.some(name => name.startsWith(without))], [[], [], true]);
   });
 
   await check('with tips the large network is there beside the one of the table, for whom nothing changes, and a new version brings both; it is one and the same for the strong opponents', async () => {

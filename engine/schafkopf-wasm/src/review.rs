@@ -114,17 +114,16 @@ fn decided(deal: &Deal) -> Option<(&'static str, Option<usize>)> {
 mod tests {
     use super::*;
     use crate::deal::tests::{everything, names, next, set, table};
-    use crate::deal::{Facts, Question, Strength, View};
+    use crate::deal::{Facts, Position, Question, Strength, View};
 
     /// All that a deal tells the person while it goes on.
-    type Told = (View, Vec<usize>, [Option<Question>; 4], Vec<Option<Facts>>, Vec<Strength>, Vec<Result<usize, String>>);
+    type Told = (View, Vec<usize>, Question, [Option<Question>; 3], Vec<Option<Facts>>, Vec<Strength>, Vec<usize>, Option<Position>);
     fn told(deal: &Deal) -> Told {
         let facts = (0..32).map(|card| deal.facts(card)).collect();
         let strength = (0..NAMES).map(|name| deal.strength(name).unwrap()).collect();
-        // Whatever a network likes best of what is open.
-        let choices = deal.choices();
-        let counted = (0..choices.len()).map(|at| deal.counted(&choices[at..], None)).collect();
-        (deal.view(), choices, [deal.question().ok(), deal.if_yes(), deal.before_yes(), deal.before_lead()], facts, strength, counted)
+        let corrected = (0..ACTIONS).map(|action| deal.corrected(action)).collect();
+        let questions = [deal.if_yes(), deal.before_yes(), deal.before_lead()];
+        (deal.view(), deal.choices(), deal.question().unwrap(), questions, facts, strength, corrected, deal.position())
     }
 
     fn refused(rules: Rules, seat: usize, cards: &[usize], moves: &[usize]) -> Option<String> {

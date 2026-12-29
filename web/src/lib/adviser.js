@@ -3,7 +3,6 @@
  * your own time for Kontra. The strong opponents ask the same network: their questions go first, and wait only for an answer that it has begun. */
 
 import { reasonFor } from './reasons.js';
-import { isNear } from './shares.js';
 
 /** @typedef {import('./types.ts').Tip} Tip
  * @typedef {import('./types.ts').State} State
@@ -160,22 +159,21 @@ function needless({ choices, view: { phase } }) {
  * @param {any} error @returns {Tip['missing']} */
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
-/** What the KI would do in your place, and with "Ich spiele" also which game that would be: for your tip, and for whoever looks back at a deal (review.js). `hands` is what
- * it says of the other hands.
+/** What the KI would do in your place, and with "Ich spiele" also which game that would be: for your tip, and for whoever looks back at a deal (review.js). `second` and
+ * `isWorse` are what `Advise` gives beside its advice (types.ts).
  * @param {import('./types.ts').Seen} seen @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how */
 export async function chosen(seen, { advise }, how) {
-  const { hands, ...advice } = await advise(seen, how), after = advice.move === PLAY ? seen.ifYes() : null;
-  return { advice, game: after && await advise({ question: () => after, beforeYes: () => null, beforeLead: () => null, counted: ([first]) => first }, how), hands };
+  const { second, isWorse, ...advice } = await advise(seen, how), after = advice.move === PLAY ? seen.ifYes() : null;
+  const game = after && await advise({ question: () => after, beforeYes: () => null, beforeLead: () => null, position: () => null, counted: ([first]) => first }, how);
+  return { advice, game, second, isWorse };
 }
 
-/** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. Its second choice comes
- * along if it is nearly as much for that, unless counting would play another card in its place as well: that takes a while, and of any other nothing is said. And
- * once the tip stands it is looked up whether a rule of thumb explains it.
+/** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. And once the tip stands it is
+ * looked up whether a rule of thumb explains it.
  * @param {import('./types.ts').Seen} seen @param {State} state @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how
  * @returns {Promise<Partial<Tip>>} */
 async function found(seen, { view }, parts, how) {
-  const { advice, game, hands } = await chosen(seen, parts, how), { move, by, shares } = advice, [first, other, ...others] = shares.map(({ move }) => move);
-  const second = by === 'ki' && isNear(shares) && seen.counted([other, first, ...others], hands) === other ? other : null, reason = reasonFor(view, seen.question(), { advice, game });
+  const { advice, game, second } = await chosen(seen, parts, how), { move } = advice, reason = reasonFor(view, seen.question(), { advice, game });
   if (move < NO) return { advice, facts: seen.facts(move), second, reason };
   // With a "Weiter" no game is meant, and your hand is told as it lies there: as in a Rufspiel.
   const named = view.game ? numberOf(view.game) : move === NO ? RUFSPIEL : (game ?? advice).move - NAME;

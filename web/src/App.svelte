@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import init, { Deal, price } from './wasm/schafkopf.js';
+  import init, { Deal, price, Real } from './wasm/schafkopf.js';
   import { FILES } from '../network/files.js';
   import { setOf } from './cards/sets.js';
-  import { advise, kiName } from './lib/advise.js';
+  import { adviceFrom, kiName } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
@@ -13,16 +13,20 @@
   import { helped, opponents, strong } from './lib/players.js';
   import { heldPress, stillLifted } from './lib/press.js';
   import { RealEvening } from './lib/real.js';
+  import { RealTable } from './lib/real-table.js';
+  import { RealTips } from './lib/real-tips.js';
   import { Reckoner } from './lib/reckoner.js';
   import { Reviewer } from './lib/review.js';
+  import { ScreenOn } from './lib/screen-on.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { WayBack } from './lib/way-back.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Advise, Held, Open, Reviewed, Settings, State, Tip, Why } from './lib/types';
+  import type { Aside, Held, Ledger, Open, Place, RealHeld, RealState, Reviewed, Settings, State, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
+  import RealScreen from './lib/RealScreen.svelte';
   import Screen from './lib/Screen.svelte';
 
   // Behind the screen: the start of the engine, the evening and where it is kept, the settings, and what only the screen knows (`held`). Every
@@ -39,23 +43,26 @@
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 
-  // The network of the chosen opponents plays for the three once it is there, and until then and wherever it fails the engine's own player does.
-  const networks = new Networks({ storage, base: document.baseURI, settings: () => settings, isHidden: () => document.hidden, onChange: () => { stands = allStand(); look(); } });
+  /** What is seen of the real table, as long as somebody is there. The game at this one waits meanwhile. */
+  let real = $state.raw<RealState | null>(null);
+
+  // The network of the chosen opponents plays for the three once it is there, and until then and wherever it fails the engine's own player does. At the real table there are
+  // tips or none by a choice of its own.
+  const networks = new Networks({ storage, base: document.baseURI, settings: () => (real ? { ...settings, tips: settings.realTips ? 'immer' : 'aus' } : settings), isHidden: () => document.hidden, onChange: () => { stands = allStand(); look(); } });
   /** How it stands with the network of the opponents, with the one for your tips, and with that same one for a deal that you look back at; and what that one costs. */
   const allStand = () => ({ table: networks.table, tips: networks.tips, review: networks.review, costs: networks.costs });
   let stands = $state.raw(allStand());
-  const opponent = opponents(() => settings.opponent, { gross: strong(networks.large), klein: helped(networks.small) });
-
-  // Your tips are what the strong opponents would do in your place, whoever yours are. The adviser is shown every picture, and all else that they hang on, and
-  // tells of each change.
-  const ki: Advise = (seen, how) => advise(asked => networks.large.answer(asked, how), seen);
-  const adviser = new Adviser({ advise: ki, status: () => networks.tips, when: () => settings.tips, onChange: tell });
-  const look = () => { if (now && session) adviser.look(now, session); reviewer.look(); };
+  // What the KI would do: the large network, with the engine that counts its cards out in a worker of its own. The strong opponents do just that, and your tips say
+  // it, whoever your opponents are. The adviser is shown every picture, and all else that they hang on, and tells of each change.
+  const reckoner = new Reckoner(), advise = adviceFrom({ network: networks.large, reckoner });
+  const opponent = opponents(() => settings.opponent, { gross: strong(advise), klein: helped(networks.small) });
+  const adviser = new Adviser({ advise, status: () => networks.tips, when: () => settings.tips, onChange: tell });
+  const look = () => { if (real && table) tips.look(table); else if (now && session) adviser.look(now, session); reviewer.look(); };
 
   // A deal that is over is kept, and can be looked back at from its bill or from the table on which it was thrown in, where that ends again. The KI is asked as for a
-  // tip, by what you knew then, and what the cards come to with open hands is counted out beside the page.
-  const deals = new Deals(storage), reckoner = new Reckoner();
-  const reviewer = new Reviewer({ advise: ki, status: () => networks.review, net: kiName(FILES.large), needs: () => networks.lookBack(true), reckoner, deals, onChange: lookedBack });
+  // tip, by what you knew then, and what the cards come to with open hands is counted out by the same worker.
+  const deals = new Deals(storage);
+  const reviewer = new Reviewer({ advise, status: () => networks.review, net: kiName(FILES.large), needs: () => networks.lookBack(true), reckoner, deals, onChange: lookedBack });
   const under = (): Open => (now?.bill ? 'bill' : null), wayBack = new WayBack();
   /** Another step, or more that is known of it. The card that you ask about goes with its step. */
   function lookedBack(review: Reviewed | null) {
@@ -121,18 +128,14 @@
     const isLeft = held.sheet === 'review' && sheet !== 'review', kept = sheet === 'review' ? session?.kept() : null;
     if (sheet === 'review' && !kept) return;
     note = '';
-    if (sheet === 'price') {
-      on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real, waits: held.waits || real.newer }) });
-      // Whoever comes back to it is not asked again what he left without an answer.
-      on.real.ask(false);
-    }
-    // At another table one is as far away as in another app, and forgets a question for Kontra.
-    if (sheet === 'price' || held.sheet === 'price') session?.hold('away', sheet === 'price');
+    // Whoever comes back to it is not asked again what he left without an answer.
+    if (sheet === 'price') evening().ask(false);
     change({ sheet, explains: false });
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
+    seeWhoIsThere();
     // The phone's own way back closes the review and not the game. What that has needed is let go with it.
     if (kept) { wayBack.open(() => openSheet(under())); reviewer.open(kept); }
-    if (isLeft) { wayBack.close(true); reviewer.close(); reckoner.stop(); networks.lookBack(false); }
+    if (isLeft) { wayBack.close(true); reviewer.close(); networks.lookBack(false); letCountingGo(); }
     // Both say what the large network costs, unless it is on the device already.
     if (sheet === 'help' || sheet === 'settings') networks.weigh();
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
@@ -144,6 +147,62 @@
     if (explains) wayBack.open(() => change({ explains: false }));
     else wayBack.close();
   }
+
+  /** The evening with real cards, with what everybody has by now. */
+  const evening = () => on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real, waits: held.waits || real.newer }) });
+  /** At another table one is as far away as in another app, and forgets a question for Kontra. */
+  const seeWhoIsThere = () => session?.hold('away', document.hidden || real !== null || held.sheet === 'price');
+
+  // ---- The real table, at which somebody tells what is played with real cards. It has its own address, so that a page that is loaded again comes back to it, and the phone's own way back
+  // leads from there to this one.
+  const THERE = '#tisch', screenOn = new ScreenOn();
+  let table: RealTable | null = null;
+  let there = $state.raw<Omit<RealHeld, 'ki'>>({ lifted: null, aside: null, sheet: null, more: 0, tips: [] });
+  const holdThere = (part: Partial<typeof there>) => { there = { ...there, ...part }; };
+  const tips = new RealTips({ advise, status: () => networks.tips, isOn: () => real !== null && settings.realTips === true, onChange: tips => holdThere({ tips }) });
+  const realTable = () => table ??= new RealTable({ Real, rules: settings.rules, storage, evening: evening(), now: () => Date.now(), onChange: next => {
+    if (!real) return;
+    // What only the screen knew of the last question is over with it.
+    if (next.at !== real.at) holdThere({ lifted: null, aside: null });
+    real = next;
+    if (next.newer) change({ waits: true });
+    screenOn.touch();
+    look();
+  } });
+
+  /** To the real table, or back from it. */
+  function goThere(isThere: boolean) {
+    if (isThere === (real !== null)) return;
+    const table = realTable();
+    real = isThere ? table.state : null;
+    // The deal here stands still before its sheet is closed, or a card would still be played.
+    if (isThere) seeWhoIsThere();
+    openSheet(null);
+    holdThere({ lifted: null, aside: null, sheet: null });
+    // Everybody's total stands under the bill there.
+    evening().ask(false);
+    table.open(isThere);
+    if (isThere) screenOn.touch(); else { tips.look(table); screenOn.stop(); }
+    // The other window has this table, and there is nobody here any more to load a network for.
+    if (session) serve(); else if (!isThere) letGo();
+    look();
+    if (isThere && location.hash !== THERE) history.pushState({ isThere }, '', THERE);
+    else if (!isThere && location.hash === THERE) { if (history.state?.isThere) history.back(); else history.replaceState(null, '', location.pathname + location.search); }
+  }
+
+  const onThere = {
+    update: () => on.update(), get real() { return evening(); },
+    tap: (card: number) => table?.tap(card), tell: (entry: Parameters<RealTable['tell']>[0]) => table?.tell(entry), nobody: () => table?.nobody(), back: () => table?.back(), deals: (place: Place) => table?.deals(place),
+    change: (at: number | null, card?: number) => { holdThere({ sheet: null, aside: null }); table?.change(at, card); },
+    own: (card: number) => { holdThere({ sheet: null, aside: null }); table?.changeOwn(card); },
+    next: (writes: boolean) => { holdThere({ sheet: null }); table?.next(writes); },
+    lift: (lifted: number | null) => holdThere({ lifted }),
+    aside: (aside: Aside | null) => holdThere({ aside }),
+    sheet: (sheet: RealHeld['sheet'], more = 0) => { note = ''; if (sheet === 'price') evening().ask(false); if (sheet === 'menu') networks.weigh(); holdThere({ sheet, more }); },
+    want: (index: number) => tips.want(index),
+    tips: (realTips: boolean) => { set({ realTips }); serve(realTips); look(); },
+    leave: () => goThere(false),
+  };
 
   let standing: ReturnType<typeof setTimeout>;
   /** The line says something for a moment. */
@@ -173,9 +232,11 @@
     pace: (pace: Settings['pace']) => set({ pace }),
     twice: (twice: boolean) => set({ twice }),
     cards: (cards: string) => { set({ cards }); loadCards(); },
-    opponent: (opponent: Settings['opponent']) => { set({ opponent }); networks.serve(opponent === 'gross'); },
-    tips: (tips: Settings['tips']) => { set({ tips }); networks.serve(tips !== 'aus'); },
+    opponent: (opponent: Settings['opponent']) => { set({ opponent }); serve(opponent === 'gross'); },
+    tips: (tips: Settings['tips']) => { set({ tips }); serve(tips !== 'aus'); },
     shares: (shares: boolean) => set({ shares }),
+    /** To the real table. Whoever comes there for the first time has been told what its tips load, and gets them. */
+    there: () => { const isNew = settings.realTips === null; if (isNew) set({ realTips: true }); goThere(true); if (isNew) serve(true); },
     restart: () => { showLast(false); session?.restart(); openSheet(null); },
     update: async () => { note = await takeUpdate(() => location.reload()) ? '' : PAGE.otherWindows; },
     next: () => session?.next(),
@@ -190,6 +251,15 @@
     real: null as RealEvening | null,
   };
 
+  /** The networks that these settings need. */
+  function serve(isChosen = false) {
+    networks.serve(isChosen);
+    letCountingGo();
+  }
+  /** Without the large network nobody has a card counted out but whoever looks back at a deal. */
+  const letCountingGo = () => { if (networks.large.status.state === 'off' && held.sheet !== 'review') reckoner.stop(); };
+  const letGo = () => { networks.stop(); reckoner.stop(); };
+
   /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */
   const again = async () => {
     store?.take();
@@ -199,9 +269,9 @@
   function stopHere() {
     session?.dispose();
     adviser.drop();
-    networks.stop();
-    // Whatever is set in the other window, nothing is loaded here any more.
+    // Whatever is set in the other window, nothing is loaded here any more, unless somebody is at the real table in this one.
     session = null;
+    if (!real) letGo();
     // The bill for a game with real cards needs none at this table: what is being told there stays, and the notice waits until its sheet is closed.
     if (held.sheet !== 'price') openSheet(null);
     trouble = { words: OTHER_WINDOW, button: PLAY_HERE };
@@ -214,8 +284,12 @@
     update(session.state);
     // A record that a newer version has written is left alone until this page is one too.
     if (store.newer) change({ waits: true });
-    session.hold('away', document.hidden);
-    networks.serve();
+    seeWhoIsThere();
+    serve();
+    // Whoever was at the real table as the page was closed is there again. Somebody who has only been given its address is told first what it loads.
+    if (location.hash !== THERE && !realTable().wasOpen) return;
+    if (settings.realTips === null) openSheet('help');
+    else goThere(true);
   }
 
   /** The pictures of the chosen cards, for the table now and for later without a connection. No other set is loaded. */
@@ -243,15 +317,18 @@
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
-    const away = () => { session?.hold('away', document.hidden); networks.seen(); if (!document.hidden) askAgain(); };
+    const away = () => { seeWhoIsThere(); networks.seen(); if (!document.hidden) askAgain(); if (real && !document.hidden) screenOn.touch(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser.drop(); reviewer.close(); reckoner.stop(); store?.close(); networks.stop(); on.real?.dispose(); };
+    const leave = () => { left = true; session?.dispose(); adviser.drop(); tips.drop(); reviewer.close(); store?.close(); letGo(); on.real?.dispose(); table?.dispose(); screenOn.stop(); };
+    // The phone's own way back, and forth.
+    const moved = () => { if (session || real) goThere(location.hash === THERE); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
     const changed = (event: StorageEvent) => {
       store?.changed(event);
       on.real?.changed(event);
-      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session) networks.serve(); }
-      else if (session) networks.changed();
+      table?.changed(event);
+      if (event.key === SETTINGS_KEY) { settings = readSettings(storage); loadCards(); if (session || real) serve(); }
+      else if (session || real) networks.changed();
     };
     // Whatever did not come is asked for again as soon as there is a connection, and when the player comes back.
     const askAgain = () => { loadCards(); networks.retry(); };
@@ -260,6 +337,7 @@
     window.addEventListener('pageshow', back);
     window.addEventListener('storage', changed);
     window.addEventListener('online', askAgain);
+    window.addEventListener('popstate', moved);
     return () => {
       leave();
       clearInterval(late);
@@ -271,6 +349,7 @@
       window.removeEventListener('pageshow', back);
       window.removeEventListener('storage', changed);
       window.removeEventListener('online', askAgain);
+      window.removeEventListener('popstate', moved);
     };
   });
 
@@ -280,6 +359,7 @@
   const LETTERS: Record<string, string> = { t: 'tip', g: 'more' };
   function key(event: KeyboardEvent) {
     if (heldPress(event)) event.preventDefault();
+    if (real) return;
     const meant = event.ctrlKey || event.altKey || event.metaKey || event.repeat || held.sheet ? undefined : LETTERS[event.key.toLowerCase()];
     if (meant && picture?.ask?.id === meant) { event.preventDefault(); return press(meant); }
     if (event.key !== ' ' || event.target instanceof Element && event.target.closest('button, a, input, dialog')) return;
@@ -290,4 +370,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {saved} {note} {on} />{/if}{#if trouble && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if real}<RealScreen state={real} held={{ ...there, ki: stands.tips }} {settings} ledger={held.real as Ledger} isPaid={settings.opponent === 'gross' || settings.tips !== 'aus' || !stands.costs} waits={held.waits} {note} on={onThere} />{:else if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {saved} {note} {on} />{/if}{#if trouble && !real && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

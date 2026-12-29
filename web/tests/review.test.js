@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { AGREED, EARLIER, LED, LONG, LOST, NEITHER, RECKONED, SAVED, THROWN, TOUT, TWELVE } from '../gallery/reviews.js';
-import { advise } from '../src/lib/advise.js';
+import * as reviews from '../gallery/reviews.js';
+import { adviceFrom } from '../src/lib/advise.js';
 import { areAlike } from '../src/lib/alike.js';
 import { Deals } from '../src/lib/deals.js';
 import { NetworkClient } from '../src/lib/network-client.js';
@@ -17,15 +17,19 @@ import { reviewOf } from './fixtures/made-up-review.js';
 import { MadeUpWorker } from './fixtures/made-up-worker.js';
 import { browser } from './fixtures/storage.js';
 
+const { AGREED, EARLIER, LED, LONG, LOST, NEITHER, RECKONED, SAVED, THROWN, TOUT, TWELVE } = reviews;
 const [WEITER, SPIELE, KONTRA] = [32, 33, 57], RUF_GRAS = 35, WENZ = 37, HERZ_SOLO = 45;
 // The deals of the gallery. In the twelfth your decisions are "Weiter", which goes without saying, Kontra, and a card in each of the first seven tricks.
 const REACHED = TWELVE.steps.map(({ reached }) => reached), CARDS_OF_TWELVE = [2, 3, 4, 5, 6, 7, 8];
 /** The KI, and the one that a later version of the game may have: another network, or another way to count. */
 const LARGE = '904600c3960f 1', NEXT = '0123456789ab 1', COUNTS_ANEW = '904600c3960f 2';
 
-/** A page that looks back at deals that are over. `now` is what it was told last, `asked` are the steps that the KI was asked about, and `counted` those that the
- * reckoner was given. */
-function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), net = LARGE, Engine = Review, onChange = () => {} } = {}) {
+/** What counting makes of the card that the KI likes best at such a step of the gallery: there it says which one is played in its place, and whether also in place of yours. */
+const asCounted = ({ advice, like, move } = {}, first) => (advice?.by !== 'counted' || first === move && like !== 'far' ? first : advice.move);
+
+/** A page that looks back at deals that are over. `now` is what it was told last, `asked` are the steps that the KI was asked about, and `counted` those of which the
+ * reckoner was asked what their cards come to. A card of the KI's it `counts` out at once. */
+function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), net = LARGE, Engine = Review, counts = asCounted, onChange = () => {} } = {}) {
   const clock = clockFor(t), ats = [], page = {
     clock, deals, network, needs: 0, reckoner: new MadeUpReckoner(), told: [], reviewer: null,
     /** The steps of which the KI has been asked what it would have said before the lead. */
@@ -39,13 +43,15 @@ function lookBack(t, { deals = new Deals(browser().window()), network = new Made
     get questions() { return [network.asked.length, page.reckoner.asked.length]; },
     stand(...how) { network.stand(...how); },
   };
+  const cards = new MadeUpReckoner(({ order: [first] }) => ({ card: counts(Object.values(reviews).find(({ kept }) => kept.cards.join() === page.now.kept.cards.join())?.steps[page.next], first), second: null }));
+  const advise = adviceFrom({ network, reckoner: cards });
   page.reviewer = new Reviewer({
     // Asked for the game that it would be, or for what it would have said before the lead, the KI is not given the deal itself.
     advise(seen, how) {
       const { on, steps } = page.now;
       if (how.signal !== page.signal) Object.assign(page, { signal: how.signal, next: [on, ...steps.keys()].find(nth => nth !== null && steps[nth].asking && !steps[nth].like) });
       if (seen.record) ats.push(seen.record().moves.length);
-      return advise(asked => network.answer(asked, how), seen);
+      return advise(seen, how);
     },
     status: () => network.status, net, needs() { page.needs += 1; }, reckoner: page.reckoner, deals, onChange(reviewed) { page.told.push(reviewed); onChange(reviewed, page); },
   }, Engine);
@@ -571,25 +577,21 @@ test('another move is far off if the KI gave it less than 5 in 100 and its own a
     assert.deepEqual([page.asked.at(-1), page.now.steps[3].like], [1, wanted], `${parts}`);
     page.reviewer.close();
   }
-  // In the sixth trick the engine counts: the Eichel-Unter takes the place of the Herz-König, and you have played the Gras-Zehn. As it would take the place of that one as
+  // In the sixth trick a card is counted out: the Eichel-Unter takes the place of the Herz-König, and you have played the Gras-Zehn. As it would take the place of that one as
   // well yours is far off, however much the KI alone was for it, and where it would not yours is only another card.
-  const says = { 6: { [card('HK')]: .6, [card('G10')]: .3, [card('EU')]: .1 } }, asked = [];
-  /** The engine, but as if nothing were surely better than the Gras-Zehn. */
-  const Even = { of(...deal) {
-    const review = Review.of(...deal), even = new Proxy(review, { get(_, what) {
-      if (what !== 'at') return typeof review[what] === 'function' ? review[what].bind(review) : review[what];
-      return nth => { const at = review.at(nth), counted = at.counted.bind(at); at.counted = (order, hands) => { if (nth === 6) asked.push([order[0], hands]); return order[0] === card('G10') ? order[0] : counted(order, hands); }; return at; };
+  const says = { 6: { [card('HK')]: .6, [card('G10')]: .3, [card('EU')]: .1 } };
+  for (const [leaves, wanted] of [[card('EU'), 'far'], [card('G10'), 'other']]) {
+    const asked = [], page = openAt(t, RECKONED, { counts({ at }, first) {
+      if (at !== RECKONED.steps[6].at) return first;
+      asked.push(first);
+      return first === card('G10') ? leaves : card('EU');
     } });
-    return even;
-  } };
-  for (const [Engine, wanted] of [[Review, 'far'], [Even, 'other']]) {
-    const page = openAt(t, RECKONED, { Engine });
     await agree(page, says);
     const { like, advice } = page.now.steps[6];
     assert.deepEqual([like, advice.move, advice.by, advice.alone], [wanted, card('EU'), 'counted', card('HK')]);
+    assert.deepEqual(asked, [card('HK'), card('G10')], 'the KI\'s first choice, and then yours');
     page.reviewer.close();
   }
-  assert.deepEqual(asked.map(([first]) => first), [card('HK'), card('G10')], 'the KI\'s first choice, and then yours');
 });
 
 test('a card that makes no difference beside the KI\'s is the same, however little it was for that one, and is no reason to begin there', async t => {

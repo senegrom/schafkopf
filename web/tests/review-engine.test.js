@@ -34,7 +34,7 @@ const once = (deal, ask) => { try { return ask(deal); } finally { deal.free(); }
 const told = deal => ({ view: deal.view(), choices: deal.choices(), question: deal.question(), yes: deal.ifYes(), before: deal.beforeYes(), lead: deal.beforeLead(), turn: deal.turn(),
   facts: Array.from({ length: 32 }, (_, card) => deal.facts(card)), strength: Array.from({ length: 23 }, (_, game) => deal.strength(game)),
   // Whatever a network likes best of what is open.
-  counted: deal.choices().map((_, at, all) => deal.counted([...all.slice(at), ...all.slice(0, at)])) });
+  counted: deal.choices().map((_, at, all) => deal.counted([...all.slice(at), ...all.slice(0, at)])), position: deal.position() });
 
 test('there is a review of a deal that is over, and none of any beginning of it', () => {
   let beginnings = 0;

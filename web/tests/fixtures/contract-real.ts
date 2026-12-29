@@ -1,6 +1,6 @@
 /** How the page puts the evening with real cards together, by its types. It is only checked, never run (types.test.js). */
 import { REAL_KEY, RealEvening as Evening, UNTOLD } from '../../src/lib/real.js';
-import type { Held, Priced, price as Price, Real, RealEvening, Rules, Told } from '../../src/lib/types.ts';
+import type { Held, Ledger, Priced, price as Price, RealEvening, Rules, Told } from '../../src/lib/types.ts';
 import { realLine } from '../../src/lib/words.de.js';
 import { price as built } from '../../src/wasm/schafkopf.js';
 
@@ -10,7 +10,7 @@ declare let held: Held;
 const price: typeof Price = built, answer: Priced = price(rules, UNTOLD);
 const Built: typeof RealEvening = Evening;
 const evening: RealEvening = new Built({ price: told => price(rules, told), storage, onChange: real => { held = { ...held, real }; } });
-const now: Real = evening.state, told: Told = now.told, line: string = realLine(now), key: string = REAL_KEY;
+const now: Ledger = evening.state, told: Told = now.told, line: string = realLine(now), key: string = REAL_KEY;
 evening.tell('declarer', 2);
 evening.tell('points', null);
 evening.step('runs', true);

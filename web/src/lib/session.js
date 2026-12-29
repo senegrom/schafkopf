@@ -429,7 +429,7 @@ export class TableSession {
 
 /** The bill as it is read: whoever is Schwarz is Schneider too, and a Re answers a Kontra, so each two are one line under the name of the second.
  * @param {Bill | null} bill @returns {Bill | null} */
-function inLines(bill) {
+export function inLines(bill) {
   /** @type {Bill['parts']} */
   const lines = [];
   for (const part of bill?.parts ?? []) {

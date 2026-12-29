@@ -251,7 +251,7 @@ jobs:
       - name: Check the game
         if: ${{ !cancelled() && steps.site.outcome == 'success' && matrix.phone == 'iPhone' && matrix.window == '320x568' }}
         working-directory: web
-        run: npm run test:browser -- play-check.mjs offline-check.mjs review-check.mjs price-check.mjs
+        run: npm run test:browser -- play-check.mjs offline-check.mjs review-check.mjs price-check.mjs real-table-check.mjs
       # On the common phone the page is also loaded again at every state.
       - name: Play whole deals
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}

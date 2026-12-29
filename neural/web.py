@@ -12,8 +12,9 @@ place and length in the whole file, all as 32-bit numbers; then follows the whol
 from its contents, and the page checks what it loads against the SHA-256 in web/network/files.js.
 
 The sample is played by the training's own engine and by the processor's own runtime: every network's decision of a few deals, as the SHA-256 of
-the planes it saw and the move it made, and with every tenth what it says of each open move, which the page's tips are held to. An engine may make
-more planes than a network learned from, always at the end: it sees the first ones."""
+the planes it saw and the move it made, and with every tenth what it says of each open move, which the page's tips are held to. Of the large
+network's cards, which the page counts out, it also has what counting makes of them. An engine may make more planes than a network learned from,
+always at the end: it sees the first ones."""
 from __future__ import annotations
 
 import argparse
@@ -24,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from .arena import ACTIONS, CARDS, NETWORK, Arena
+from .counted import DEALS, START, odds
 
 #: Smaller tensors stay floats: a scale or a norm's epsilon keeps every bit.
 LEAST = 1024
@@ -90,9 +92,10 @@ def learned_from(whole: bytes) -> int:
     return onnx.load_from_string(whole).graph.input[0].type.tensor_type.shape.dim[1].dim_value
 
 
-def sample(network: bytes, known: int, deals: int) -> list[dict]:
+def sample(network: bytes, known: int, deals: int, is_counted: bool) -> list[dict]:
     """The decisions of each deal with the network at all four seats: what it saw, by its SHA-256, what it did, and in every tenth what it says of
-    the open moves, one after another. Moves with nothing to choose are the engine's, and are not in here."""
+    the open moves, one after another; and if its cards are counted out, what counting makes of each that is. The deal goes on with what the network
+    did. Moves with nothing to choose are the engine's, and are not in here."""
     import onnxruntime
 
     options = onnxruntime.SessionOptions()
@@ -103,11 +106,17 @@ def sample(network: bytes, known: int, deals: int) -> list[dict]:
     while len(tables := arena.pending()[0]):
         planes, _, legal = arena.observe(tables)
         planes = np.ascontiguousarray(planes[:, :known])
-        ratings = session.run(None, {"planes": planes, "legal": legal})[0]
+        ratings, *hands = session.run(None, {"planes": planes, "legal": legal})
         moves = ratings.argmax(1)
-        for table, seen, move, said, is_open in zip(tables, planes, moves, ratings, legal):
-            told = [] if len(played[table]) % TOLD else [[round(float(number), 4) for number in said[is_open != 0]]]
-            played[table].append([hashlib.sha256(seen.tobytes()).hexdigest(), int(move), *told])
+        best, late = moves, np.zeros(len(tables), bool)
+        if is_counted:
+            best, late = arena.count(tables, moves, ratings[:, :CARDS], START, DEALS, odds(hands[0]) if hands else None, sure=True)
+        for table, seen, move, said, is_open, card, is_late in zip(tables, planes, moves, ratings, legal, best, late):
+            told = None if len(played[table]) % TOLD else [round(float(number), 4) for number in said[is_open != 0]]
+            decision = [hashlib.sha256(seen.tobytes()).hexdigest(), int(move), told, int(card) if is_late else None]
+            while decision[-1] is None:
+                decision.pop()
+            played[table].append(decision)
         arena.step(tables, moves)
     return [{"seed": SEED + table, "decisions": decisions} for table, decisions in enumerate(played)]
 
@@ -137,7 +146,8 @@ def main() -> None:
     files[args.name] |= {"whole": len(whole), "planes": known, "moves": ACTIONS}
     listed.write_text(HEAD + "export const FILES = " + json.dumps(files, indent=2) + ";\n", encoding="utf-8", newline="\n")
     fixture = args.web / "tests" / "fixtures" / f"{args.name}-deals.json"
-    fixture.write_text(json.dumps(sample(unpacked(network), known, args.deals)) + "\n", encoding="utf-8", newline="\n")
+    decisions = sample(unpacked(network), known, args.deals, args.name == "large")
+    fixture.write_text(json.dumps(decisions) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(files))
 
 

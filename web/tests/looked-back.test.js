@@ -29,10 +29,10 @@ async function saysOf(deal, { move, kind, view, hands: lying }, asked) {
   const before = kind === 'name' ? await saysTo(deal.beforeYes()) : null, lead = view.repeats ? await saysTo(asked.question()) : null, hasSaid = lead?.order[0] === KONTRA;
   if (before && before.partOf(YES) < .01) return ['passed', null];
   // Whoever plays by it has said no before the lead wherever it is asked once more, so a Kontra or a Re there is its word for this as well.
-  const { order, hands, partOf } = hasSaid ? lead : await saysTo(deal.question()), its = deal.counted(order, hands), others = [...lying.slice(1).flat(), ...view.trick?.cards ?? []].filter(card => card !== null).map(nameOf);
+  const { order, hands, partOf } = hasSaid ? lead : await saysTo(deal.question()), counts = view.won.reduce((sum, won) => sum + won, 0) > 1 && kind === 'card', bestOf = all => (counts ? deal.best(all, hands).card : all[0]), its = bestOf(order), others = [...lying.slice(1).flat(), ...view.trick?.cards ?? []].filter(card => card !== null).map(nameOf);
   if (move === its || kind === 'card' && isSame(view.game, others, nameOf(move), nameOf(its))) return ['same', its];
   if (kind === 'name' && gameOf(move - NAME).tout && partOf(move) < .01) return ['tout', its];
-  const isFar = its === order[0] ? partOf(move) < .05 && partOf(its) >= .6 : deal.counted([move, ...order.filter(one => one !== move)], hands) !== move;
+  const isFar = its === order[0] ? partOf(move) < .05 && partOf(its) >= .6 : bestOf([move, ...order.filter(one => one !== move)]) !== move;
   return [isFar ? 'far' : 'other', its];
 }
 

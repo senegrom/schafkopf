@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import type { Bill, Game, Place } from './types';
   import Button from './Button.svelte';
   import Sheet from './Sheet.svelte';
@@ -11,9 +11,9 @@
   // What the deal has brought: both sides over a bar, yours in gold, with a mark where the game is won; what the price is made of; and what
   // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
   // A line of the price says what it stands for once it is pressed, one at a time (`open`), and the Laufenden show their cards, the first of the `trumps`. Where you had
-  // something to decide (`decided`) one can look back at the deal from here.
-  let { bill, game, trumps, totals, open = null, decided = false, onopen, ontricks, onreview, onnext }:
-    { bill: Bill; game: Game; trumps: number[]; totals: number[]; open?: number | null; decided?: boolean; onopen: (line: number | null) => void; ontricks: () => void; onreview: () => void; onnext: () => void } = $props();
+  // something to decide (`decided`) one can look back at the deal from here. At the real table the four have other names, and other buttons lead on from there.
+  let { bill, game, trumps, totals, four = NAMES, open = null, decided = false, onopen, ontricks = () => {}, onreview = () => {}, onnext = () => {}, others }:
+    { bill: Bill; game: Game; trumps: number[]; totals: number[]; four?: string[]; open?: number | null; decided?: boolean; onopen: (line: number | null) => void; ontricks?: () => void; onreview?: () => void; onnext?: () => void; others?: Snippet } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3];
   let mine = $derived(bill.side.includes(0) ? 0 : 1);
@@ -30,7 +30,7 @@
 <Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
   <h2><span>{bill.paid[0] > 0 ? WON : LOST}</span> <span class:plus={bill.paid[0] > 0}>{signed(bill.paid[0])}</span></h2>
   {#if game.kind !== 'sie'}
-    <p class="sides"><span>{names(sides[0])} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1])}</span></p>
+    <p class="sides"><span>{names(sides[0], four)} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1], four)}</span></p>
     <div class="scale" class:tout={game.tout} aria-hidden="true"><i style:width="{100 * counts[mine] / whole}%"></i></div>
   {/if}
   <div class="sums">
@@ -53,13 +53,16 @@
     </div>
     <ul>
       <li class="heading" aria-hidden="true"><span>{STANDING}</span></li>
-      {#each NAMES as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
+      {#each four as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
     </ul>
   </div>
   {#snippet buttons()}
-    {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
-    {#if decided}<Button words={REVIEW} opens onpress={onreview} />{/if}
-    <Button words={NEXT_DEAL} main onpress={onnext} />
+    {#if others}{@render others()}
+    {:else}
+      {#if bill.all.length}<Button words={ALL_TRICKS} onpress={ontricks} />{/if}
+      {#if decided}<Button words={REVIEW} opens onpress={onreview} />{/if}
+      <Button words={NEXT_DEAL} main onpress={onnext} />
+    {/if}
   {/snippet}
 </Sheet>
 
@@ -101,7 +104,7 @@
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }
     .scale { margin: 6px 0 8px; }
     .price { line-height: 1.4; }
-    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: 1em; }
+    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: min(1em, 4.6cqw); }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
     li > span:first-child { text-align: left; }
     .heading > span:first-child { grid-column: 3; text-align: right; }

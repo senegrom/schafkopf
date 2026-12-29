@@ -158,6 +158,6 @@ function likedBy({ move, advice, game }) {
 function opened({ reached, open, move }, card, other, isTout) {
   const all = reached ?? [], of = (/** @type {number | null} */ wanted) => all.find(one => one.card === wanted) ?? null;
   // Of several that are the best the first in your hand.
-  const inHand = all.toSorted((one, other) => open.indexOf(one.card) - open.indexOf(other.card)), best = inHand.reduce((best, one) => (one.paid > best.paid || one.paid === best.paid && one.points > best.points ? one : best));
+  const inHand = [...all].sort((one, other) => open.indexOf(one.card) - open.indexOf(other.card)), best = inHand.reduce((best, one) => (one.paid > best.paid || one.paid === best.paid && one.points > best.points ? one : best));
   return openCards(of(card) ?? best, of(other), best, { isTout, isPlayed: card === move });
 }
