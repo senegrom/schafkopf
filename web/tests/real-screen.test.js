@@ -8,6 +8,7 @@ import { heardThere } from '../src/lib/heard.js';
 import { rowsOf, showReal, sortedHand } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { cardName, LEAVE, MORE, NAMES_THERE } from '../src/lib/words.de.js';
+import { Reviewer } from '../src/lib/review.js';
 import { price, Real } from '../src/wasm/schafkopf.js';
 import { card, cards } from './fixtures/cards.js';
 import { Deal } from './fixtures/engine.js';
@@ -18,11 +19,11 @@ import { browser } from './fixtures/storage.js';
 const face = await svelteModule('<script>let { card = null, suit = null, trump = false } = $props();</script><u data-card={card} data-suit={suit} data-trump={trump}></u>');
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
 const RealScreen = await load('RealScreen.svelte'), on = new Proxy({}, { get: () => () => {} });
-const shown = name => laid(name, { Real, price }), pictureOf = name => { const { state, held } = shown(name); return showReal(state, held); };
+const shown = name => laid(name, { Real, price, Reviewer }), pictureOf = name => { const { state, held } = shown(name); return showReal(state, held); };
 const drawn = name => { const { settings, ...rest } = shown(name); return render(RealScreen, { props: { ...rest, settings: { ...settings, cards: SETS[0].id }, on } }).body; };
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found), plain = html => html.split(/<[^>]*>/).join('');
 const main = html => html.slice(html.indexOf('<main'), html.indexOf('</main>')), sheet = html => html.slice(html.indexOf('<dialog'));
-const HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: { state: 'off', part: 0 }, tally: null, guess: null };
+const HELD = { lifted: null, aside: null, sheet: null, more: 0, tips: [], ki: { state: 'off', part: 0 }, tally: null, guess: null, canLook: false, back: null };
 
 /** What stands on a button, and on its flag. */
 const button = one => one && `${one.words}${one.flag ? ` (${one.flag.words})` : ''}${one.faint ? ' -' : ''}`;
@@ -159,8 +160,37 @@ test('everything that was told and can have been wrong is on one sheet, the last
 
 test('at the end there is the bill with the names of this table, one press writes it down and goes on, and one goes on without', () => {
   const buttons = name => each(sheet(drawn(name)), /<button class="button[^"]*"[^>]*>(.*?)<\/button>/gs).map(html => plain(html).trim().replace(/\s+/g, ' ')), html = plain(sheet(drawn('there-bill')));
-  assert.deepEqual(buttons('there-bill'), ['Zurück', 'Karte ändern', 'Nächstes Spiel ohne Aufschreiben', 'Aufschreiben und nächstes Spiel']);
+  assert.deepEqual(buttons('there-bill'), ['Zurück', 'Karte ändern', 'Rückblick', 'Nächstes Spiel ohne Aufschreiben', 'Aufschreiben und nächstes Spiel']);
   assert.ok(html.includes('Du und Rechts') && html.includes('Links und Drüben') && !/Resi|Sepp|Toni/.test(html));
+  assert.ok(!buttons('there-bill-sie').includes('Rückblick') && buttons('there-bill-sie').length === 4, 'in a Sie there was nothing to decide');
+});
+
+test('the menu leads to the last deal that is over, and says why it does not as long as there is none', () => {
+  const button = name => each(sheet(drawn(name)), /(<button class="button[^"]*"[^>]*>.*?<\/button>)/gs).find(html => plain(html).includes('Rückblick'));
+  assert.match(button('there-menu'), /aria-disabled="true"/);
+  assert.match(plain(button('there-menu')), /noch kein Spiel zu Ende/);
+  assert.ok(!/aria-disabled/.test(button('there-menu-early')) && !/noch kein/.test(plain(button('there-menu-early'))));
+});
+
+const NAMES_HERE = /Resi|Sepp|Toni/;
+test('a deal of this table is looked back at on the same sheet, with the names of this one, and says of one that ended early only what is known', () => {
+  const names = Object.keys(THERE).filter(name => shown(name).held.sheet === 'review'), text = name => plain(sheet(drawn(name))).replace(/\s+/g, ' ').replaceAll('\u00a0', ' ');
+  assert.equal(names.length, 8);
+  for (const name of names) {
+    const html = drawn(name), { review } = shown(name).held.back, backs = /(\d) Karten? verdeckt/g;
+    assert.ok(!NAMES_HERE.test(sheet(html)), name);
+    assert.deepEqual(each(html, backs).map(Number), review.steps[review.on].closed.filter(Boolean), name);
+    assert.equal(review.isOpen, ['there-review', 'there-review-kontra'].includes(name), name);
+    // What the line for that means stands among the marks.
+    if (!review.isOpen && !name.endsWith('guide')) assert.ok(!/offenen Karten/.test(text(name)), name);
+  }
+  assert.match(text('there-review'), /Mit offenen Karten wären es/);
+  assert.match(text('there-review'), /Links spielt mit der Gras-Sau ×2.*Spiel 1 · gewonnen mit 71 · \d von \d wie die KI/);
+  assert.match(text('there-review-early'), /Spiel 1 · gewonnen mit 72 · \d von \d wie die KI.*Ihr \d+, sie \d+ Augen Dein Stich: 17/);
+  assert.match(text('there-review-cut'), /Spiel 1 · gewonnen · /, 'nobody has counted, and the last trick did not come to its end');
+  assert.ok(!/Stich für|Dein Stich/.test(text('there-review-cut')));
+  assert.match(text('there-review-thrown'), /Zusammengeworfen/);
+  assert.match(text('there-review-guide'), /Kartenrücken/);
 });
 
 test('one press leads back to the other table, from every state', () => {

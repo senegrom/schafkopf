@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Deals, DEALS_KEY } from '../src/lib/deals.js';
+import { Deals, DEALS_KEY, REAL_DEALS_KEY } from '../src/lib/deals.js';
+import { REAL_KEY } from '../src/lib/real.js';
 import { RULES } from '../src/lib/settings.js';
 import { SAVE_KEY, Store } from '../src/lib/store.js';
+import { sitDownAt } from './fixtures/real-game.js';
 import { browser } from './fixtures/storage.js';
 
 const CARDS = Array.from({ length: 32 }, (_, card) => card);
@@ -176,4 +178,81 @@ test('what cannot be read as deals gives its room as well, and a window that has
   others.setItem(SAVE_KEY, JSON.stringify(evening([33])));
   store.save(evening([32]));
   assert.deepEqual([told, new Deals(others).all().length], [['conflict'], 1]);
+});
+
+// ---- Those of the real table.
+const HAND = [0, 1, 2, 3, 4, 5, 6, 7], ENTRIES = [{ place: 1, move: 33 }, { place: null, move: 32 }, { place: 1, move: 35 }], TOLD = { declarer: 1, kind: 'ruf', partner: 2, points: 48, runs: 0, tout: false, schwarz: false, all: null, kontra: true, re: false };
+const there = (n, more = {}) => ({ name: `${n}-1000`, deal: n, seat: n % 4, hand: HAND, entries: ENTRIES, told: null, paid: 10 * n, tipped: false, found: null, ...more });
+
+test('the deals of the real table have a list of their own, each of them its own place there, and one that goes on after all is taken out', () => {
+  const site = browser(), storage = site.window(), own = new Deals(storage), real = new Deals(storage, REAL_DEALS_KEY);
+  own.add(kept(1));
+  for (const n of [1, 2, 3]) real.add(there(n));
+  real.found(there(2), found('far'));
+  // The same once more changes nothing; put right it is another one in its place, in which nothing is found yet.
+  real.add(there(2));
+  assert.deepEqual(real.all(), [there(1), there(2, { found: found('far') }), there(3)]);
+  const right = there(2, { entries: ENTRIES.slice(0, 2) });
+  real.add(right);
+  assert.deepEqual(real.all(), [there(1), right, there(3)]);
+  // What was found in it as it was before comes too late.
+  real.found(there(2), found('far'));
+  assert.deepEqual(real.all()[1], right);
+  real.billed('2-1000', TOLD, 50);
+  assert.equal(real.all()[1].told, null, 'a deal that was told to its end has the bill of the engine');
+  real.add(there(3, { told: TOLD }));
+  real.billed('3-1000', { ...TOLD, points: 70 }, -20);
+  assert.deepEqual(real.all()[2], there(3, { told: { ...TOLD, points: 70 }, paid: -20 }));
+  real.drop('2-1000');
+  real.drop('9-1000');
+  assert.deepEqual([numbers(real), numbers(own)], [[1, 3], [1]]);
+  for (let n = 4; n <= 70; n += 1) real.add(there(n));
+  assert.deepEqual([numbers(real).length, numbers(real)[0], numbers(real).at(-1), numbers(own)], [60, 11, 70, [1]]);
+});
+
+test('one of them that cannot be read costs only itself', () => {
+  for (const more of [{ name: 7 }, { deal: 0 }, { seat: 4 }, { hand: HAND.slice(1) }, { hand: [0, 0, 1, 2, 3, 4, 5, 6] }, { hand: null }, { entries: null }, { entries: [{ place: 4, move: 3 }] }, { entries: [{ place: 1 }] }, { entries: [null] }, { entries: [{ place: 1, move: -1 }] },
+    { paid: null }, { told: 'x' }, { told: {} }, { told: { ...TOLD, declarer: null } }, { told: { ...TOLD, partner: 7 } }, { told: { ...TOLD, points: 121 } }]) {
+    const storage = browser().window(), real = new Deals(storage, REAL_DEALS_KEY);
+    storage.setItem(REAL_DEALS_KEY, JSON.stringify([there(1), there(2, more), there(3)]));
+    assert.deepEqual(numbers(real), [1, 3], JSON.stringify(more));
+  }
+  // Nor is a deal of the other table one of these.
+  const storage = browser().window();
+  storage.setItem(REAL_DEALS_KEY, JSON.stringify([kept(1), there(2)]));
+  storage.setItem(DEALS_KEY, JSON.stringify([kept(1), there(2)]));
+  assert.deepEqual([numbers(new Deals(storage, REAL_DEALS_KEY)), numbers(new Deals(storage))], [[2], [1]]);
+});
+
+test('where the browser keeps nothing, or has no room, the last one of the real table is there all the same as long as the page is', () => {
+  const refuse = () => { throw new Error('SecurityError'); };
+  for (const storage of [null, { getItem: refuse, setItem: refuse, removeItem: refuse }, browser({ room: 10 }).window()]) {
+    const real = new Deals(storage, REAL_DEALS_KEY);
+    real.add(there(1));
+    real.add(there(2));
+    assert.deepEqual(real.all(), [there(2)]);
+    real.drop('2-1000');
+    assert.deepEqual(real.all(), []);
+  }
+});
+
+test('the evenings come first, at either table, and both lists of deals give way to them, the oldest first', () => {
+  const site = browser({ room: 9000 }), storage = site.window(), [own, real] = [new Deals(storage), new Deals(storage, REAL_DEALS_KEY)], { store, told } = open(storage);
+  for (let n = 1; n <= 12; n += 1) { own.add(kept(n)); real.add(there(n)); }
+  assert.deepEqual([numbers(own).length, numbers(real).length], [12, 12]);
+  site.room = [...site.records].reduce((sum, [key, text]) => sum + key.length + text.length, 0) + 20;
+  store.save(evening(Array(40).fill(32)));
+  assert.deepEqual([JSON.parse(site.records.get(SAVE_KEY)).moves.length, told], [40, []]);
+  for (const deals of [own, real]) assert.ok(numbers(deals).length > 3 && numbers(deals).length < 12 && numbers(deals).at(-1) === 12, `${numbers(deals)}`);
+  // The bills of the real table and the deal that is told there do the same.
+  const page = sitDownAt(storage);
+  site.room = [...site.records].reduce((sum, [key, text]) => sum + key.length + text.length, 0);
+  page.table.deals(2);
+  page.evening.tell('declarer', 1);
+  for (const [part, value] of Object.entries(TOLD)) if (value !== null) page.evening.tell(part, value);
+  assert.ok(page.evening.write());
+  assert.deepEqual([page.kept.dealt.dealer, JSON.parse(site.records.get(REAL_KEY)).bills.length, page.state.isKept, page.evening.state.saved], [2, 1, true, true]);
+  for (const deals of [own, real]) assert.equal(numbers(deals).at(-1), 12);
+  page.table.dispose();
+  page.evening.dispose();
 });

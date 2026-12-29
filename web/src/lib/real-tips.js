@@ -26,8 +26,8 @@ export class RealTips {
         this.tips = this.tips.map((other, at) => (at === index ? tip : other));
         onChange(this.tips);
       } });
-      // Nobody waits here, so there is no time for Kontra that a tip could stop, and no record that says there was one.
-      const session = { peek: (/** @type {(seen: any) => any} */ read) => asked.table?.peek(asked.at, read) ?? null, hold() {}, tipped() {} };
+      // Nobody waits here, so there is no time for Kontra that a tip could stop.
+      const session = { peek: (/** @type {(seen: any) => any} */ read) => asked.table?.peek(asked.at, read) ?? null, hold() {}, tipped() { asked.table?.tipped(); } };
       return { adviser, look(/** @type {State} */ state, /** @type {import('./types.ts').RealTable} */ table) {
         [asked.at, asked.table] = [state.at, table];
         adviser.look(state, session);
