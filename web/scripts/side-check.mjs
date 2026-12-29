@@ -220,9 +220,11 @@ try {
       assert.ok(moves++ < 60);
       const card = await page.evaluate(() => (document.querySelector('.hand button .flag:not(.share)') ?? document.querySelector('.hand button[data-lifted]'))?.closest('button').getAttribute('aria-label').split(',')[0] ?? null);
       if (moves === 1 || card && flagged === 0) await photograph(page, card ? 'watch-card' : 'watch-word');
-      if (card && await page.$('.hand button .flag:not(.share)')) flagged += 1;
+      // One that is the only one has no tip, and nothing stands behind it.
+      const isTip = card !== null && await page.$('.hand button .flag:not(.share)').then(Boolean);
+      if (isTip) flagged += 1;
       const at = await page.evaluate(() => document.querySelector('main').innerText);
-      if (card && flagged === 2) {
+      if (isTip && flagged === 2) {
         await press(page, MORE);
         await page.waitForSelector('dialog[open] h2', { timeout: 5000 });
         await photograph(page, 'watch-more');
