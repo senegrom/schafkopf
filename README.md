@@ -131,7 +131,8 @@ What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): w
 is. Beside that stands how much the network is for each move, and where a card was counted out.
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
-network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Nobody has taught it such rules: it has learned
+network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Whoever looks back at another card than that of the KI
+reads none that his own keeps as well, as that would not tell the two apart. Nobody has taught it such rules: it has learned
 from playing against itself alone, and has found most of them by itself, so that its own first choice keeps to them about so often, as counted in 544 deals of the network after 5.5 million:
 
 - in words: it passes after somebody who plays, unless its hand is one for a Wenz or a Solo, 100 %, says no Kontra without a sure trick in trumps 100 %, plays with

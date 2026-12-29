@@ -1,6 +1,7 @@
 /** Why the KI does what it does: a rule of thumb that everybody knows who plays, and only where the network itself keeps to it in this very position. Nobody has
  * taught it any: it has learned from its own games alone, and found most of them by itself. None has a part in the tip, and of one that the tip breaks nothing is
- * said. All of it goes by what the player can know, by the shares and by the move, so whoever looks back at a deal finds the same reason in the same three. */
+ * said. All of it goes by what the player can know, by the shares and by the move, so whoever looks back at a deal finds the same reason in the same three,
+ * but for one that his own move keeps as well where the KI wanted another. */
 import { gameOf } from './screen.js';
 
 /** @typedef {import('./types.ts').View} View
@@ -35,8 +36,9 @@ const plainOf = (hand, suit) => hand.filter(card => suitOf(card) === suit && ran
 
 /** The reason for a tip, or null where no rule gives one. Where counting has decided, that is the reason.
  * @param {View} view @param {import('./types.ts').Question} asked the question that it answers @param {Pick<import('./types.ts').Tip, 'advice' | 'game'>} tip
+ * @param {number | null} [instead] for whoever looks back, the move that he made: a rule that this one keeps as well tells him nothing of the difference
  * @returns {Reason | null} */
-export function reasonFor(view, asked, { advice, game }) {
+export function reasonFor(view, asked, { advice, game }, instead = null) {
   if (advice?.by !== 'ki') return null;
   const { move, shares } = advice, open = [...asked.mask.keys()].filter(one => asked.mask[one]);
   /** How much the network is for these moves, in whole thousandths, as a deal that is kept has its shares: there a move with less than one has none.
@@ -44,6 +46,7 @@ export function reasonFor(view, asked, { advice, game }) {
   const sum = moves => shares.reduce((sum, share) => sum + (moves.includes(share.move) ? Math.floor(share.part * 1000 + 1e-9) : 0), 0);
   const own = Object.entries(rulesFor(view, move, open, asked.planes, game)).flatMap(([rule, says]) => {
     if (!says || !says.right.includes(move) || says.among.every(other => says.right.includes(other))) return [];
+    if (instead !== null && instead !== move && says.right.includes(instead)) return [];
     const { right, among, ...more } = says, [kept, all] = [right, among].map(sum);
     // It is the network's own if nine tenths of what it gives to the moves that the rule is about are for those that keep it. How clear it is for that counts as the
     // page writes it, or the wider of two rules would always seem the clearer one.

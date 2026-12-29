@@ -661,7 +661,7 @@ test('why the KI would have done so is said as behind a tip, it is there again w
     page.reviewer.close();
     t.mock.restoreAll();
   }
-  assert.ok(some > 8, `${some} reasons`);
+  assert.ok(some > 6, `${some} reasons`);
 });
 
 test('for a game that you name as a Tout, as it hardly ever does, the KI is no measure, but what it would have named is told; and where it thinks of a Tout it is one', async t => {
