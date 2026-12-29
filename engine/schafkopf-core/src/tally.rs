@@ -256,7 +256,7 @@ mod tests {
         let (game, moves) = after(hands, &words, "E9 EA E10 SA S10 SU SK H10 S7");
         let Tally { out, sorts, may, left, free, taken, sides, sau } = Known::of(&game, 2, &moves).unwrap().tally();
         let (trumps, plain) = (set("EO HO SO EU GU HA HK H7"), set("E8 EK GA G10 GK G7 S8 S9"));
-        assert_eq!((out, left), (trumps | plain, [5, 5, 4, 6]));
+        assert_eq!((out, left), (trumps | plain, [5, 5, 6, 6]));
         assert_eq!(may, [trumps | set("E8 EK G10 GK G7"), plain, set("GO HU H9 H8 G9 G8"), trumps | plain & !set("GA")]);
         // Five plain cards are with seat 1, and one Gras is with seat 0, who has called there: so both of the others have trumps for certain.
         let expected = [
@@ -442,7 +442,7 @@ mod tests {
             *positions > 5_000 && *sharper > 1_000 && *has > 5_000 && *free > 5_000 && *cards > 3_000 && *sure > 1_000 && *open > 200,
             "{seen:?}"
         );
-        assert!(partners[1..].iter().all(|times| *times > 100), "{seen:?}");
+        assert!(partners[1] > 200 && partners[2] > 30 && partners[3] > 10, "{seen:?}");
     }
 
     /// Before that there are too many, but by the sorts of the cards mostly some thousands.
@@ -463,7 +463,7 @@ mod tests {
             });
         }
         assert!(
-            tricks.iter().all(|count| *count > 20) && seen.cards > 500 && seen.sure > 100 && seen.open > 50 && seen.sharper > 100,
+            tricks.iter().all(|count| *count > 20) && seen.cards > 500 && seen.sure > 100 && seen.open > 50 && seen.sharper > 20,
             "{tricks:?} by trick, {seen:?}"
         );
     }

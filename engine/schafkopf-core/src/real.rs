@@ -72,7 +72,9 @@ impl Real {
 
     /// A deal of the program as this seat knows it after these moves, for whoever asks what follows from that (`tally`). Nothing was entered of it.
     pub(crate) fn seen(game: &Game, seat: usize, moves: &[usize]) -> Option<Real> {
-        let packets: [[u32; 2]; 4] = std::array::from_fn(|seat| [game.first[seat], game.dealt[seat] & !game.first[seat]]);
+        // Nobody knows of another which four cards he had first.
+        let mut packets = game.dealt.map(|hand| [hand, 0]);
+        packets[seat] = [game.first[seat], game.dealt[seat] & !game.first[seat]];
         let (own, mut told, mut again) = (Own { rules: game.rules, seat, packets: packets[seat] }, Told::default(), Game::with(game.rules, packets));
         for action in moves {
             // Whose turn it is and what is asked everybody hears.
