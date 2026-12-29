@@ -32,7 +32,7 @@
   .help { place-content: center; }
   .help svg { height: 18px; }
   .help span { color: var(--gold-words); font-size: min(.75rem, .86 * var(--size-bar), 40cqi); font-weight: 700; line-height: 1.15; }
-  .help .word { font-size: min(.75rem, .86 * var(--size-bar), 32cqi); }
+  .help .word { font-size: min(.75rem, .86 * var(--size-bar), 28cqi); }
   /* On a small phone the longest sentence needs a little of the room around the menu. */
   .opens { flex: none; width: 10px; height: 10px; margin-right: -4px; stroke-linejoin: round; }
   i { position: absolute; top: 9px; right: 6px; width: 11px; height: 11px; border: 2px solid var(--felt-deep); border-radius: 50%; background: var(--gold-words); }
