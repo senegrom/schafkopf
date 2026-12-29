@@ -43,6 +43,9 @@ GAVE_WAY = 3
 #: Stands where else the logarithm of a move's chance is, which is never above nought: the engine has counted this card out, and `worth` says what
 #: each one brings.
 TOLD = 1.0
+#: Below this logarithm of its chance a move is hardly ever drawn. A Kontra that was forced stands there, and as soon as it becomes a little likelier it would
+#: weigh more in the mean that ends the epochs than all other moves together.
+HARDLY = -7.0
 #: The games with a called Sau are the first of `NAMES`.
 RUFE = 3
 
@@ -319,7 +322,7 @@ def lesson(net: Combined, args: argparse.Namespace):
         loss = -surrogate - by_chance + args.value_weight * ((judged + public) * own).mean() + args.belief_weight * guessed
         (loss * share).backward()
         clipped = ((ratio - 1).abs() > args.clip).float()
-        figures = of_own(entropy), (entropy * said).sum() / said.sum().clamp(min=1), of_own(judged), of_own(public), guessed, of_own(clipped), of_own(ratio - 1 - moved), missed.mean(), 1 - own.mean()
+        figures = of_own(entropy), (entropy * said).sum() / said.sum().clamp(min=1), of_own(judged), of_own(public), guessed, of_own(clipped), of_own((ratio - 1 - moved) * (logp > HARDLY)), missed.mean(), 1 - own.mean()
         return torch.stack(figures).detach() * share
 
     return run
