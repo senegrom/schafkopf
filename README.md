@@ -195,8 +195,9 @@ ever names. Where it is not on the device all the rest stands there without it, 
 What a card comes to if from there on all four see everything and play their best the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its
 own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which happens with one first card in some 250 and with none of the later tricks.
 
-All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and in the page only `web/src/lib/review.js` and that worker
-may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
+All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and of one with real cards it tells no card that nobody has seen.
+In the page only `web/src/lib/review.js` and that worker may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal
+opened again is there at once.
 
 ## An evening with real cards
 
@@ -223,6 +224,22 @@ What can have been is the engine's to say (`engine/schafkopf-core/src/real.rs`),
 recorded deals to it, from each of the four seats: every question has an answer, the bill is the one that the engine paid, and at 1,300 decisions, some of them with the
 network itself and the rest with one that answers by chance, the tip is what the strong opponent does who sits there. In the built page whole evenings are told by finger
 (`web/scripts/real-table-check.mjs`).
+
+### Looking back at real cards
+
+A deal that was told there is looked back at as one against the computer is: from its bill, or later, at home, from the menu of that table, where one pages through the
+last sixty of them. It is the same sheet, with the same network asked in the same way, but the others are called "Links", "Drüben" and "Rechts". Every deal that has
+ended is kept, also one that was thrown in, or whose bill nobody has written down; one that is put right later takes its own place. They lie apart from the deals
+against the computer, in the browser as well.
+
+Often not all cards are known in the end, as people lay them down before the last trick. What the network would have done is there all the same, for it hangs on nothing
+but what the player knew. Of the other hands one sees the cards that were played, and the backs of the rest, and nothing is said of open cards: who would have won with
+them, nobody can know. How such a deal ended is what was told for its bill, and the Augen stand there only if somebody has counted them. Where all cards can be
+concluded all of it is there.
+
+The tests enter the same deals by hand that were played at the page's own table, of every kind and from every seat, and the look back has to be the same, step for step,
+share for share and word for word but for the names. Of deals that are cut off at any place everything that is told has to hold for the cards as they really lay
+(`web/tests/real-look-back.test.js`, and `review.rs` in the engine).
 
 ## Licence
 

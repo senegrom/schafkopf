@@ -178,11 +178,13 @@ test('a deal of this table is looked back at on the same sheet, with the names o
   assert.equal(names.length, 8);
   for (const name of names) {
     const html = drawn(name), { review } = shown(name).held.back, backs = /(\d) Karten? verdeckt/g;
-    assert.ok(!NAMES_HERE.test(html), name);
+    assert.ok(!NAMES_HERE.test(sheet(html)), name);
     assert.deepEqual(each(html, backs).map(Number), review.steps[review.on].closed.filter(Boolean), name);
     assert.equal(review.isOpen, ['there-review', 'there-review-kontra'].includes(name), name);
-    assert.equal(/Mit offenen Karten/.test(text(name)), name === 'there-review', name);
+    // What the line for that means stands among the marks.
+    if (!review.isOpen && !name.endsWith('guide')) assert.ok(!/offenen Karten/.test(text(name)), name);
   }
+  assert.match(text('there-review'), /Mit offenen Karten wären es/);
   assert.match(text('there-review'), /Links spielt mit der Gras-Sau ×2.*Spiel 1 · gewonnen mit 71 · \d von \d wie die KI/);
   assert.match(text('there-review-early'), /Spiel 1 · gewonnen mit 72 · \d von \d wie die KI.*Ihr \d+, sie \d+ Augen Dein Stich: 9/);
   assert.match(text('there-review-cut'), /Spiel 1 · gewonnen · /, 'nobody has counted, and the last trick did not come to its end');
