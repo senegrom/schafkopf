@@ -11,9 +11,10 @@ import { FORMAT } from './store.js';
  * @typedef {typeof import('./types.ts').Deal} DealClass
  * The evening without the cards on the table.
  * @typedef {Pick<import('./types.ts').Saved, 'rules' | 'deal' | 'seat' | 'totals' | 'tipped'>} Evening
- * `players` by place, null for you; `random` gives numbers from 0 to 1, as Math.random does.
- * @typedef {{ players: (Player | null)[], store: import('./store.js').Store, settings: () => import('./types.ts').Settings,
- *   onChange: (state: State) => void, random: () => number }} Parts */
+ * `players` by place, null for you; `random` gives numbers from 0 to 1, as Math.random does. The side table (aside.js) has two ways of its own: it `isOnce`, and no deal
+ * comes after one that was thrown in; or it `isPatient`, and your Kontra has all the time.
+ * @typedef {{ players: (Player | null)[], store: Pick<import('./store.js').Store, 'read' | 'save'>, settings: () => import('./types.ts').Settings,
+ *   onChange: (state: State) => void, random: () => number, isOnce?: boolean, isPatient?: boolean }} Parts */
 
 // The engine's moves: 0 to 31 a card, and then these. "Weiter" and every "Nein" are the same number.
 const NO = 32, NAME = 34, KONTRA = 57;
@@ -202,6 +203,7 @@ export class TableSession {
     }
     if (this.#left > 0) return false;
     if (this.#stage === 'thrown') {
+      if (this.#parts.isOnce) return false;
       this.#beginNext();
       return true;
     }
@@ -256,7 +258,7 @@ export class TableSession {
     if (this.#isQuestion) {
       if (!choices.includes(KONTRA)) return NO;
       // Whoever plays the next card may take his time.
-      if (choices.some(isCard)) return null;
+      if (choices.some(isCard) || this.#parts.isPatient) return null;
       if (!this.#isWindow) this.#openWindow();
       return this.#left === 0 ? NO : null;
     }

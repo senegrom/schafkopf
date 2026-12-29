@@ -10,14 +10,15 @@
   import { Sign } from './faces.js';
   import { heardBack } from './heard.js';
   import { cameTooSoon, onePress } from './press.js';
-  import { ASK, BACK, cardName, GUIDE, LAY, STEPS, YOUR_CARDS } from './words.de.js';
+  import { ASK, BACK, cardName, FROM_HERE, GUIDE, LAY, STEPS, YOUR_CARDS } from './words.de.js';
 
   // A deal that is over, once more, with all hands open: what was played, and how often you did what the KI would have done; the strip of your decisions; and
   // of the one on show the other three, your cards as they lay then, and what there is to be said of it. Every row has its place at every step. A card of yours
   // that might have gone can be asked about in place of the one you played, which stays lifted, as does your own lead at a word that came after it. Among the sentences
-  // stands the button that brings the KI, and at the foot the one for what the marks mean, which then lie over all this (`covered`).
-  let { past, covered = false, onlook, ongo, onask, onbring, onstop, onexplain, onclose }:
-    { past: Past; covered?: boolean; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onbring: () => void; onstop: () => void; onexplain: () => void; onclose: () => void } = $props();
+  // stands the button that brings the KI, and at the foot the one for what the marks mean, which then lie over all this (`covered`); and, where there is an `onagain`, the one
+  // to play on from this step.
+  let { past, covered = false, onlook, ongo, onask, onbring, onstop, onexplain, onagain, onclose }:
+    { past: Past; covered?: boolean; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onbring: () => void; onstop: () => void; onexplain: () => void; onagain?: () => void; onclose: () => void } = $props();
 
   const spoken = ({ card, played, lies, flag }: Own) => [cardName(card, past.trumps.includes(card)), lies ? LAY.led : played ? LAY.yours : '', flag?.spoken].filter(Boolean).join(', ');
   /** Another press on the same card asks about the one that was played again, but not the second half of a double tap. */
@@ -91,6 +92,7 @@
   {/snippet}
   {#snippet buttons()}
     <div class="back"><Button words={BACK} onpress={onclose} /></div>
+    {#if onagain}{@const again = onagain}<div class="again"><Button words={FROM_HERE} faint={past.at < 0} onpress={rested(() => { if (past.at >= 0) again(); })} /></div>{/if}
     <div class="marks"><Button words={GUIDE} sign={ASK} opens onpress={rested(onexplain)} /></div>
     <div class="step first"><Button words={STEPS.back} way="back" faint={!past.earlier} onpress={go(-1, past.earlier)} /></div>
     <div class="step"><Button words={STEPS.on} way="on" faint={!past.later} onpress={go(1, past.later)} /></div>
@@ -141,11 +143,22 @@
   div.marks { flex: 0 0 44px; }
   div.step { flex: 0 1 52px; min-width: 44px; }
   div.first { margin-left: auto; }
+  div.again { flex: 1 1 76px; }
   @media (min-width: 360px) {
     div.back { flex-basis: 96px; }
     div.marks { flex-basis: 52px; }
     div.step { flex-basis: 64px; }
   }
+  /* Five buttons in one row: the words have what the three signs leave. */
+  :is(div.back, div.again, div.marks, div.step):is(:has(~ .again), .again, .again ~ *) { --button-inner: 1px; --size-button: min(.9375rem, 4.5vw, 17px); }
+  div.back:has(~ .again) { flex-basis: 64px; }
+  .again ~ div.marks { flex-basis: 44px; }
+  .again ~ div.step { flex-basis: 44px; }
+  @media (min-width: 360px) {
+    div.back:has(~ .again) { flex-basis: 76px; }
+    .again ~ div.step { flex-basis: 52px; }
+  }
+  @media (max-width: 359.98px) { :global(.whole .buttons):has(.again) { gap: 5px; } }
   @media (min-width: 360px) { .past { --size-flag: min(.75rem, .36 * var(--mine)); } }
   @media (min-width: 360px) and (min-height: 600px) {
     .past { --size-names: min(1.0625rem, 4.9vw); --row: clamp(50px, (var(--high) - 480px) / 3, 66px); }
@@ -179,6 +192,11 @@
     .says { font-size: 1em; }
     div.back { flex: 1 1 auto; }
     div.marks, div.step { flex: 0 1 60px; min-width: 44px; }
+    /* There two rows of them have room, the words above the signs. */
+    :global(.whole .buttons):has(.again) { flex-wrap: wrap; gap: 6px 8px; }
+    div.back:has(~ .again) { flex: 1 1 60px; }
+    div.again { flex: 1 1 calc(100% - 100px); }
+    .again ~ :is(div.marks, div.step) { flex: 1 1 44px; margin-left: 0; }
   }
   @media (max-height: 300px) and (orientation: landscape) {
     .past { --lift: 6px; --size-head: var(--size-bar); --size-strip: min(.875rem, 2.4vw); --fits: min((var(--high) - 99px) / 7.2, (var(--inner) - var(--names) - 24px) / 8); }

@@ -393,6 +393,8 @@ export declare class Reviewer {
   go(by: -1 | 1): void;
   /** To be called when it stands otherwise with the network. */
   look(): void;
+  /** Somebody plays on from here at the side table: the deal stays open at its step, but nothing is asked, counted or kept until he is back. */
+  rest(isResting: boolean): void;
   /** Nothing more is asked or counted, and what was found is kept. */
   close(): void;
 }
@@ -617,3 +619,39 @@ export interface RealPicture {
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }
+
+/** The side table (aside.js), a second evening beside your own. `now`, `held` and `hand` are those of a table; `round` is another number each time the deal is begun again. `then`: this is a deal
+ * once more, and that is what it paid you, or that it was thrown in; or null where you `watch`, and the KI plays for you: by itself, as soon as the KI is there, with which it stands like that. */
+export interface SideState {
+  now: State; held: Held; hand: { hand: number[]; gap: number; trumps: number[] }; round: number;
+  then: { paid: number; isThrown: boolean } | null; watch: { isAuto: boolean; isReady: boolean; ki: NetworkStatus } | null;
+}
+export declare class SideTable {
+  /** `opponent` plays for the other three, as at your own table; `status` is that of the large network; `bring` is told to load it once more, and `onDone` that you have seen enough. `from` is the
+   * deal, and before which of its moves it is played on, by you; without one you watch. */
+  constructor(parts: { Deal: typeof Deal; opponent: Player; advise: Advise; status: () => NetworkStatus; settings: () => Settings; random: () => number; bring(): void; onDone(): void; onChange(state: SideState): void },
+    from: { kept: Pick<Kept, 'deal' | 'seat' | 'cards' | 'moves' | 'paid'>; at: number; isThrown: boolean } | null);
+  readonly state: SideState;
+  press(id: string): void;
+  sheet(wanted: Open): void;
+  lift(card: number | null): void;
+  play(card: number): void;
+  closed(move: number | null): void;
+  pick(game: number): void;
+  tout(isTout: boolean): void;
+  part(line: number | null): void;
+  hurry(): void;
+  /** Watching: from the bill to the next deal; the move that waits; and whether they are made by themselves. */
+  nextDeal(): void;
+  nextMove(): void;
+  auto(isAuto: boolean): void;
+  /** The KI is asked once more, or loaded once more. */
+  retry(): void;
+  /** It stands otherwise with the KI, or with what is set. */
+  look(): void;
+  /** Whether anybody sees the page. */
+  seen(isSeen: boolean): void;
+  dispose(): void;
+}
+/** What stands under the foot while the KI plays for you. */
+export interface Controls { isAuto: boolean; isReady: boolean; hasMore: boolean; isLost: boolean }

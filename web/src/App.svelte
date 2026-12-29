@@ -5,6 +5,7 @@
   import { setOf } from './cards/sets.js';
   import { adviceFrom, kiName } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
+  import { SideTable } from './lib/aside.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
   import { Deals } from './lib/deals.js';
@@ -19,15 +20,17 @@
   import { Reviewer } from './lib/review.js';
   import { ScreenOn } from './lib/screen-on.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
+  import { askedBy } from './lib/side-screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
   import { WayBack } from './lib/way-back.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Aside, Held, Ledger, Open, Place, RealHeld, RealState, Reviewed, Settings, State, Tip, Why } from './lib/types';
+  import type { Aside, Held, Ledger, Open, Place, RealHeld, RealState, Reviewed, Settings, SideState, State, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import RealScreen from './lib/RealScreen.svelte';
   import Screen from './lib/Screen.svelte';
+  import SideScreen from './lib/SideScreen.svelte';
 
   // Behind the screen: the start of the engine, the evening and where it is kept, the settings, and what only the screen knows (`held`). Every
   // change of these is a new picture, and every press on the picture leads back here.
@@ -45,10 +48,12 @@
 
   /** What is seen of the real table, as long as somebody is there. The game at this one waits meanwhile. */
   let real = $state.raw<RealState | null>(null);
+  /** What is seen of the side table, as long as there is one: a deal once more, or the KI that plays for you. The game at this one waits meanwhile, and nothing of that one is kept. */
+  let side = $state.raw<SideState | null>(null), sideTable = $state.raw<SideTable | null>(null), isWatching = false;
 
   // The network of the chosen opponents plays for the three once it is there, and until then and wherever it fails the engine's own player does. At the real table there are
-  // tips or none by a choice of its own.
-  const networks = new Networks({ storage, base: document.baseURI, settings: () => (real ? { ...settings, tips: settings.realTips ? 'immer' : 'aus' } : settings), isHidden: () => document.hidden, onChange: () => { stands = allStand(); look(); } });
+  // tips or none by a choice of its own, and whoever watches the KI needs what gives them.
+  const networks = new Networks({ storage, base: document.baseURI, settings: () => (real ? { ...settings, tips: settings.realTips ? 'immer' : 'aus' } : isWatching ? { ...settings, tips: 'immer' } : settings), isHidden: () => document.hidden, onChange: () => { stands = allStand(); look(); } });
   /** How it stands with the network of the opponents, with the one for your tips, and with that same one for a deal that you look back at; and what that one costs. */
   const allStand = () => ({ table: networks.table, tips: networks.tips, review: networks.review, costs: networks.costs });
   let stands = $state.raw(allStand());
@@ -57,7 +62,7 @@
   const reckoner = new Reckoner(), advise = adviceFrom({ network: networks.large, reckoner });
   const opponent = opponents(() => settings.opponent, { gross: strong(advise), klein: helped(networks.small) });
   const adviser = new Adviser({ advise, status: () => networks.tips, when: () => settings.tips, onChange: tell });
-  const look = () => { if (real && table) tips.look(table); else if (now && session) adviser.look(now, session); reviewer.look(); };
+  const look = () => { if (real && table) tips.look(table); else if (sideTable) sideTable.look(); else if (now && session) adviser.look(now, session); reviewer.look(); };
 
   // A deal that is over is kept, and can be looked back at from its bill or from the table on which it was thrown in, where that ends again. The KI is asked as for a
   // tip, by what you knew then, and what the cards come to with open hands is counted out by the same worker.
@@ -152,7 +157,35 @@
   /** The evening with real cards, with what everybody has by now. */
   const evening = () => on.real ??= new RealEvening({ price: told => price(settings.rules, told), storage, onChange: real => change({ real, waits: held.waits || real.newer }) });
   /** At another table one is as far away as in another app, and forgets a question for Kontra. */
-  const seeWhoIsThere = () => session?.hold('away', document.hidden || real !== null || held.sheet === 'price');
+  const seeWhoIsThere = () => { session?.hold('away', document.hidden || real !== null || sideTable !== null || held.sheet === 'price'); sideTable?.seen(!document.hidden); };
+
+  // ---- The side table. The phone's own way back leads from there to where one came from, as the cross does.
+
+  /** Lays it beside this one, whose deal stands still from then on: `from` a decision that you look back at, which is on show again after that, or for the KI to play. */
+  function goAside(from: ConstructorParameters<typeof SideTable>[1]) {
+    if (sideTable || !session) return;
+    isWatching = !from;
+    session.hold('away', true);
+    if (from) reviewer.rest(true); else openSheet(null);
+    if (isWatching) serve(true);
+    // It tells of its first picture before it is there.
+    sideTable = new SideTable({ Deal, opponent, advise, status: () => networks.tips, settings: () => settings, random: Math.random, bring: () => serve(true), onDone: () => leaveAside(), onChange: next => { side = next; } }, from);
+    wayBack.open(() => leaveAside(true));
+    seeWhoIsThere();
+    look();
+  }
+  /** `isBack`: its entry in the history is gone, or goes with that of what lies under it. */
+  function leaveAside(isBack = false) {
+    if (!sideTable) return;
+    sideTable.dispose();
+    [sideTable, side] = [null, null];
+    if (!isBack) wayBack.close();
+    if (isWatching) { isWatching = false; if (session) serve(); }
+    reviewer.rest(false);
+    seeWhoIsThere();
+    look();
+  }
+  const playFromHere = () => { const { review } = held, step = review?.steps[review.on ?? -1]; if (review && step) goAside({ kept: review.kept, at: step.at, isThrown: !review.bill }); };
 
   // ---- The real table, at which somebody tells what is played with real cards. It has its own address, so that a page that is loaded again comes back to it, and the phone's own way back
   // leads from there to this one.
@@ -174,6 +207,7 @@
   /** To the real table, or back from it. */
   function goThere(isThere: boolean) {
     if (isThere === (real !== null)) return;
+    leaveAside(held.sheet === 'review');
     const table = realTable();
     real = isThere ? table.state : null;
     // The deal here stands still before its sheet is closed, or a card would still be played.
@@ -251,7 +285,7 @@
     ask: (asked: number | null) => change({ asked }),
     bring: () => networks.bring(),
     leave: () => networks.leave(),
-    explain,
+    explain, again: playFromHere, watch: () => goAside(null),
     /** The evening with real cards, which has nothing to do with the one at this table and is only there once somebody has opened its sheet. */
     real: null as RealEvening | null,
   };
@@ -273,6 +307,7 @@
 
   function stopHere() {
     session?.dispose();
+    leaveAside(held.sheet === 'review');
     adviser.drop();
     // Whatever is set in the other window, nothing is loaded here any more, unless somebody is at the real table in this one.
     session = null;
@@ -326,7 +361,7 @@
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
     const away = () => { seeWhoIsThere(); networks.seen(); if (!document.hidden) askAgain(); if (real && !document.hidden) screenOn.touch(); };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; session?.dispose(); adviser.drop(); tips.drop(); reviewer.close(); store?.close(); letGo(); on.real?.dispose(); table?.dispose(); screenOn.stop(); };
+    const leave = () => { left = true; sideTable?.dispose(); session?.dispose(); adviser.drop(); tips.drop(); reviewer.close(); store?.close(); letGo(); on.real?.dispose(); table?.dispose(); screenOn.stop(); };
     // The phone's own way back, and forth.
     const moved = () => { if (session || real) goThere(location.hash === THERE); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
@@ -363,18 +398,20 @@
   // Below, no blank stands between the game and the notice: until one of them is there, the page is empty, and index.html says that it loads.
 
   // Enter held down presses a button once, and the space bar does what a tap on the table does. T asks for a tip, and G opens what stands behind it.
+  // At the side table all of them do the same there.
   const LETTERS: Record<string, string> = { t: 'tip', g: 'more' };
   function key(event: KeyboardEvent) {
     if (heldPress(event)) event.preventDefault();
     if (real) return;
-    const meant = event.ctrlKey || event.altKey || event.metaKey || event.repeat || held.sheet ? undefined : LETTERS[event.key.toLowerCase()];
-    if (meant && picture?.ask?.id === meant) { event.preventDefault(); return press(meant); }
+    const { sheet } = side?.held ?? held, asks = side ? askedBy(side, settings) : picture?.ask?.id;
+    const meant = event.ctrlKey || event.altKey || event.metaKey || event.repeat || sheet ? undefined : LETTERS[event.key.toLowerCase()];
+    if (meant && asks === meant) { event.preventDefault(); return sideTable ? sideTable.press(meant) : press(meant); }
     if (event.key !== ' ' || event.target instanceof Element && event.target.closest('button, a, input, dialog')) return;
     event.preventDefault();
-    if (!event.repeat) session?.hurry();
+    if (!event.repeat) (sideTable ?? session)?.hurry();
   }
 </script>
 
 <svelte:window onkeydown={key} />
 
-{#if real}<RealScreen state={real} held={{ ...there, ki: stands.tips }} {settings} ledger={held.real as Ledger} isPaid={settings.opponent === 'gross' || settings.tips !== 'aus' || !stands.costs} waits={held.waits} {note} on={onThere} />{:else if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {saved} {note} {on} />{/if}{#if trouble && !real && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if real}<RealScreen state={real} held={{ ...there, ki: stands.tips }} {settings} ledger={held.real as Ledger} isPaid={settings.opponent === 'gross' || settings.tips !== 'aus' || !stands.costs} waits={held.waits} {note} on={onThere} />{:else if side && sideTable}<SideScreen {side} {settings} network={stands.table} ki={stands.tips} on={sideTable} ondone={() => leaveAside()} />{:else if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {saved} {note} {on} />{/if}{#if trouble && !real && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}

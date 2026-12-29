@@ -50,7 +50,7 @@
       {#if you.tag || you.won}<p class="more">{#if you.tag}<b>{you.tag}</b>{/if}<Tricks won={you.won} /></p>{/if}
     </section>
   {/if}
-  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} opens={!wide} onpress={chosen(right)} /></div>{/if}
+  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} opens={right.id === 'review'} onpress={chosen(right)} /></div>{/if}
   {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{/if}
 </footer>
 

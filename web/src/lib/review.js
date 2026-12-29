@@ -49,6 +49,7 @@ export class Reviewer {
   #parts; #Review;
   /** @type {Open | null} */
   #open = null;
+  #isResting = false;
 
   /** @param {Parts} parts @param {Engine} Review */
   constructor(parts, Review = Built) {
@@ -110,6 +111,18 @@ export class Reviewer {
     this.#goOn(open);
   }
 
+  /** Somebody plays on from here at the side table. The deal stays open at its step, but nothing is asked, counted or kept meanwhile, so that the table has the KI and its counting
+   * for itself; and then all that goes on.
+   * @param {boolean} isResting */
+  rest(isResting) {
+    this.#isResting = isResting;
+    const open = this.#open;
+    if (!open) return;
+    if (!isResting) return this.#goOn(open);
+    open.question?.abort();
+    open.count?.abort.abort();
+  }
+
   /** Nothing more is asked or counted, and what was found is kept. */
   close() {
     if (!this.#open) return;
@@ -160,6 +173,7 @@ export class Reviewer {
    * to another step or deal at once.
    * @param {Open} open */
   #goOn(open) {
+    if (this.#isResting) return;
     this.#begin(open);
     open.stands = this.#parts.status().state;
     const { kept, over, bill, on } = open, steps = this.#steps(open), counts = (/** @type {(nth: number) => boolean} */ isThere) => steps.some((step, nth) => step.counts && isThere(nth));
@@ -192,7 +206,8 @@ export class Reviewer {
       deal.free();
       if (open !== this.#open) return;
       open.question = null;
-      this.#hear(open, nth, said);
+      // One that was called off says nothing of the KI, and is asked again.
+      if (!question.signal.aborted) this.#hear(open, nth, said);
       this.#goOn(open);
     });
   }
@@ -212,6 +227,7 @@ export class Reviewer {
   /** Has the cards counted out, of the step on show and then of the others from the last to the first: the first trick takes by far the longest.
    * @param {Open} open */
   #count(open) {
+    if (this.#isResting) return;
     const { decisions, on } = open, isDue = (/** @type {Decision} */ { count }) => count === 'due';
     if (open.count) {
       // So whoever looks at another step does not wait for it. It is begun again later.
