@@ -68,7 +68,7 @@
   h2 { margin-bottom: 8px; font-size: 1.25em; font-weight: 700; }
   .rows { display: grid; gap: 5px; margin-bottom: 7px; font-size: min(1em, 5vw); }
   li { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: start; }
-  strong { font-weight: 700; line-height: 25px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  strong { font-size: .94em; font-weight: 700; line-height: 25px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .cards { display: flex; flex-wrap: wrap; gap: 4px; min-height: 25px; }
   .cards > span { display: grid; justify-items: center; align-content: start; gap: 2px; }
   .cards i { container-type: size; width: 38px; height: 25px; }
