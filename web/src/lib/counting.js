@@ -44,7 +44,7 @@ export function outOf(tally, { game }, four = NAMES) {
   const withOne = card => { const can = OTHERS.filter(place => may[place].includes(card)); return can.length === 1 ? four[can[0]] : ''; };
   return {
     rows: sorts.map(({ suit, out }) => ({ suit, words: `${sortName(suit)} ${out.length}`, spoken: outSpoken(suit, out), cards: out.map(card => ({ card, with: withOne(card) })) })),
-    augen: tally.sides ? `${augen(tally, four).join('; ')}.` : augen(tally, four).join(', '), sau: sau && game && game.suit !== null ? `${sauOf(game.suit)} ${sauWith(sau, four)}` : '',
+    augen: augen(tally, four), sau: sau && game && game.suit !== null ? `${sauOf(game.suit)} ${sauWith(sau, four)}` : '',
     names: OTHERS.map(place => four[place]), who: sorts.filter(({ out }) => out.length).map(({ suit, has }) => ({ suit, words: sortName(suit), has: OTHERS.map(place => has[place]) })),
   };
 }

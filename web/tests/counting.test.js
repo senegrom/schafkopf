@@ -70,7 +70,7 @@ function assertTrue({ tally, view, taken }, hands, how) {
   assert.equal(whose !== null, holder > 0, how);
   if (whose) assert.ok(whose === 'noch offen' || whose.replace('hat ', '').split(' oder ').includes(NAMES[holder]), `${whose}, ${how}`);
   if (whose) assert.equal(out.sau, `${fields.sau[0]} ${whose}`);
-  if (game.tout) return assert.deepEqual([fields.augen, fields.brief, out.augen], [[], '', ''], how);
+  if (game.tout) return assert.deepEqual([fields.augen, fields.brief, out.augen], [[], '', []], how);
   const plays = sau === null ? [declarer] : [declarer, holder >= 0 ? holder : view.partner], ours = [0, 1, 2, 3].filter(place => plays.includes(place) === plays.includes(0));
   if (!tally.sides) return assert.deepEqual(fields.augen, [`Du ${taken[0]}, Resi ${taken[1]}`, `Sepp ${taken[2]}, Toni ${taken[3]}`], how);
   const both = [ours, [0, 1, 2, 3].filter(place => !ours.includes(place))], had = both.map(places => sum(places.map(place => taken[place]))), goal = both.map(places => (places.includes(declarer) ? 61 : 60)), won = had.map((points, at) => points >= goal[at]);
@@ -78,7 +78,7 @@ function assertTrue({ tally, view, taken }, hands, how) {
     const lacks = goal[at] - (won[1 - at] ? 30 : 0) - had[at], name = places.length === 1 ? NAMES[places[0]] : at ? 'sie' : 'Ihr';
     return `${name} ${had[at]}${won[at] ? ' ✓' : lacks > 0 ? `, fehlen ${lacks}` : ''}`;
   }), how);
-  assert.equal(out.augen, `${fields.augen.join('; ')}.`);
+  assert.deepEqual(out.augen, fields.augen);
 }
 
 test('every word of it is so by the hands as they lie, and by others that would fit as well', () => {
@@ -222,7 +222,7 @@ test('the fields say of each kind of game what one counts there, and of the call
   // A Tout is about tricks alone.
   const tout = Deal.restore(RULES, 0, [...cards('EO GO HO SO EU GU HU HA'), ...cards('SU H10 HK H9 E7 E8 E9 G7'), ...cards('H8 H7 EK E10 EA G8 G9 GK'), ...cards('G10 GA S7 S8 S9 SK S10 SA')], [33, NO, NO, NO, 55, NO, NO, NO, NO, ...cards('EO'), NO, NO, NO, NO, ...cards('SU H8 G10 GO')]);
   const { augen, brief, trumps } = fieldsOf(tout.tally(), tout.view());
-  assert.deepEqual([augen, brief, trumps, outOf(tout.tally(), tout.view()).augen], [[], '', 'Trumpf 4', '']);
+  assert.deepEqual([augen, brief, trumps, outOf(tout.tally(), tout.view()).augen], [[], '', 'Trumpf 4', []]);
 });
 
 test('the fields are there from the first card on whenever nothing is asked, and not a trace of them while you do not count', () => {

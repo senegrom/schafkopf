@@ -377,7 +377,7 @@ export const newsOut = (news, four = NAMES) => {
   return `${none.charAt(0).toUpperCase()}${none.slice(1)} mehr draußen`;
 };
 /** Under who can have what. */
-export const SURELY = 'Das ist sicher, nach allem, was du wissen kannst.';
+export const SURELY = 'Sicher, nach allem, was du weißt.';
 /** Whether somebody has any of them. */
 export const HAS = { free: 'frei', has: 'hat', may: 'vielleicht' };
 /** What a lifted card does, in the line and after its name, and nothing where there is nothing to be said: "Herz-Ober: Stich sicher". All of it is so by what you can know.

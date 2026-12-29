@@ -228,16 +228,15 @@ test('the sheet has every card that is out, by name for whoever does not see it,
     const shown = counts(name, { Deal }), html = sheet(drawn(shown)), text = plain(html), { held: { tally, guess }, state: { view } } = shown, out = outOf(tally, view);
     assert.match(html, new RegExp(`aria-label="${OUT}"`));
     for (const { words, spoken, cards } of out.rows) for (const said of [words, spoken, ...cards.map(({ with: name }) => name)]) assert.ok(text.includes(said), `${name}: ${said}`);
-    for (const said of [out.augen, out.sau, ...out.names]) assert.ok(text.includes(said), `${name}: ${said}`);
+    for (const said of [...out.augen, out.sau, ...(!guess || guess.parts && guessesOf(guess.parts, tally, view).length ? out.names : [])]) assert.ok(text.includes(said), `${name}: ${said}`);
     const cells = each(html, /<td class="[^"]*">([^<]*)<\/td>/g).filter(cell => Object.values(HAS).includes(cell));
-    assert.deepEqual(cells, out.who.flatMap(({ has }) => has.map(one => HAS[one])), name);
+    // What the KI guesses takes the place of what is certain.
+    assert.deepEqual(cells, guess ? [] : out.who.flatMap(({ has }) => has.map(one => HAS[one])), name);
     assert.equal(text.includes(GUESS), Boolean(shown.canGuess), name);
     const likely = guess?.parts ? guessesOf(guess.parts, tally, view) : [];
     if (guess?.missing) assert.ok(text.includes(noGuess({ missing: guess.missing, part: shown.part })), name);
     else if (guess?.parts && !likely.length) assert.ok(text.includes(GUESS_NOTHING), name);
     for (const { card, parts } of likely.slice(0, Math.max(3, out.who.length))) assert.ok(text.includes(`${cardName(card)}`) && parts.every(part => text.includes(guessed(part))), `${name}: ${cardName(card)}`);
-    // What is certain stays below a guess for the room it takes, and is not there for a screen reader meanwhile.
-    assert.equal(/<div inert(="")? class="[^"]*\bgone\b/.test(html), Boolean(guess), name);
   }
 });
 

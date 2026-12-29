@@ -599,9 +599,9 @@ export interface Fields {
 }
 export interface Slot { card: number; isOut: boolean }
 /** The sheet with all that is out. Each row has its name and number, and of each card who surely has it, or nothing; `who` says for all that is still out whether each of the three has any. The Augen
- * and the called Sau are sentences, and empty where there is nothing to be said. */
+ * are two lines as in the field, none in a Tout, and the called Sau is a sentence, empty where there is nothing to be said. */
 export interface Out {
-  rows: { suit: number | null; words: string; spoken: string; cards: { card: number; with: string }[] }[]; augen: string; sau: string; names: string[]; who: { suit: number | null; words: string; has: Has[] }[];
+  rows: { suit: number | null; words: string; spoken: string; cards: { card: number; with: string }[] }[]; augen: string[]; sau: string; names: string[]; who: { suit: number | null; words: string; has: Has[] }[];
 }
 /** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes. */
 export interface Picture {

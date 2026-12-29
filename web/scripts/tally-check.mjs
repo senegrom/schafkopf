@@ -229,7 +229,7 @@ try {
       await atRest(page);
       await page.screenshot({ path: `${pictures}out-${device.width}.png` });
       const words = await page.$eval(`${OPEN} .content`, sheet => sheet.textContent.replace(/\s+/g, ' '));
-      for (const wanted of [...rows.flatMap(({ words, spoken }) => [words, spoken]), augen, ...names]) assert.ok(words.includes(wanted.replace(/\s+/g, ' ')), `${wanted} in ${words}`);
+      for (const wanted of [...rows.flatMap(({ words, spoken }) => [words, spoken]), ...augen, ...names]) assert.ok(words.includes(wanted.replace(/\s+/g, ' ')), `${wanted} in ${words}`);
       await wait(2500);
       assert.deepEqual((await record(page)).moves, moves, 'the game stands');
       await press(page, DONE);
@@ -350,7 +350,7 @@ try {
       await press(page, BUTTON);
       await isOut(page);
       const words = await page.$eval(`${OPEN} .content`, sheet => sheet.textContent.replace(/\s+/g, ' '));
-      for (const wanted of [out.augen, ...out.names]) assert.ok(words.includes(wanted), `${wanted} in ${words}`);
+      for (const wanted of [...out.augen, ...out.names]) assert.ok(words.includes(wanted), `${wanted} in ${words}`);
       await atRest(page);
       await page.screenshot({ path: `${pictures}there-out-${device.width}.png` });
       await press(page, DONE);
