@@ -13,7 +13,7 @@
 {#snippet rank(number: number)}<svg class="rank" viewBox="0 0 {RANKS[number].wide} 66"><use href="#rank-{number}" width={RANKS[number].wide} height="66" /></svg>{/snippet}
 {#snippet slots(all: Slot[], by: 'suit' | 'rank')}{#each all as { card, isOut } (card)}<i>{#if !isOut}<u></u>{:else if by === 'suit'}<span class="sign"><Sign suit={card >> 3} /></span>{:else}{@render rank(card & 7)}{/if}</i>{/each}{/snippet}
 {#snippet suits()}{#each fields.suits as { suit, out, slots: all } (suit)}<span class="row plain"><span class="sign"><Sign {suit} /></span><b>{out}</b>{@render slots(all, 'rank')}</span>{/each}{/snippet}
-{#snippet lines(all: string[], narrow = 1)}{#each all as words, index (index)}<span class="words" style:--letters={Math.max(...all.map(({ length }) => length)) * narrow}>{words}</span>{/each}{/snippet}
+{#snippet lines(all: string[])}{#each all as words, index (index)}<span class="words" style:--letters={Math.max(...all.map(({ length }) => length))}>{words}</span>{/each}{/snippet}
 
 {#if small}
   <button class="tally small" aria-haspopup="dialog" aria-label={fields.spoken.join(' ')} onclick={onopen}><span aria-hidden="true"><b>{fields.trumps}</b>{#if fields.brief}{@render lines([fields.brief])}{/if}</span></button>
@@ -31,9 +31,9 @@
     <span class="whole" aria-hidden="true">
       <b>{SUITS_OUT}</b>
       {@render suits()}
-      {#if fields.sau}{@render lines(fields.sau, 1.05)}{/if}
+      {#if fields.sau}{@render lines(fields.sau)}{/if}
     </span>
-    <span class="short" aria-hidden="true">{@render suits()}</span>
+    <span class="short" class:four={fields.suits.length > 3} aria-hidden="true">{@render suits()}</span>
     <span class="least numbers" aria-hidden="true">{#each fields.suits as { suit, out } (suit)}<span><span class="sign"><Sign {suit} /></span><b>{out}</b></span>{/each}</span>
   </button>
 {/if}
@@ -48,14 +48,15 @@
   .whole, .short, .least { --row: calc((100cqh - 6px) / var(--rows)); --inside: calc(100cqw - 12px); display: none; flex-direction: column; justify-content: center; position: absolute; inset: 0; padding: 0 6px; font-size: min(var(--row) * .76, 1.0625rem, var(--inside) / 5.6); white-space: nowrap; }
   .whole { --rows: 6; justify-content: start; padding-top: 2px; }
   .short { --rows: 3; }
+  .four { --rows: 4; }
   .least { --rows: 2; }
   @container field (min-height: 102px) { .whole { display: flex; } }
   @container field (min-height: 60px) and (max-height: 101.98px) { .short { display: flex; } }
   @container field (max-height: 59.98px) { .least { display: flex; } }
   :is(.whole, .short, .least) > * { display: block; flex: none; height: var(--row); line-height: var(--row); }
   b { font-weight: 700; font-variant-numeric: tabular-nums; }
-  /* The longest sentence is written a little smaller, so that it stands there in one row, in the wider fonts of some phones too; names are wider than numbers. */
-  .words { font-size: min(1em, var(--inside) / max(1, var(--letters)) * 2.1); font-variant-numeric: tabular-nums; }
+  /* The longest sentence is written a little smaller, so that it stands there in one row, in the wider fonts of some phones too. */
+  .words { font-size: min(1em, var(--inside) / max(1, var(--letters)) * 2); font-variant-numeric: tabular-nums; }
   :is(.whole, .short) > .row { display: grid; grid-template-columns: 1.35em repeat(6, minmax(0, 1fr)); align-items: center; }
   .whole > .few { grid-template-columns: 1.35em repeat(4, minmax(0, 1fr)); }
   :is(.whole, .short) > .plain { grid-template-columns: 1.35em 1fr repeat(3, minmax(0, 1fr)); }
