@@ -70,7 +70,7 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
 const areSame = ({ view, hands }, one, other) => isSame(view.game, [...hands.slice(1).flat(), ...view.trick?.cards ?? []].filter(card => card !== null).map(nameOf), nameOf(one), nameOf(other));
 
 test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`, async t => {
-  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0, why: 0 };
+  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0, why: 0, all: 0, dear: 0 };
   // One that likes any move, now and then is quite sure of it, and thinks anything of the other hands.
   const answer = async ({ mask }) => { const sharp = random() < .5 ? 9 : 2; return { ratings: Float32Array.from(mask, can => (can ? random() * sharp : -Infinity)), hands: Float32Array.from({ length: 96 }, () => 6 * random()) }; };
   for (let number = 0; number < DEALS; number += 1) {
@@ -134,6 +134,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         // And what the cards would come to: this one, beside the KI's, or beside the best of all where that is the same.
         if (!reached) continue;
         const own = comesTo(asked), best = reached.toSorted((a, b) => b.paid - a.paid || b.points - a.points)[0], beside = isIts ? best : comesTo(advice.move), isWon = own.paid > 0, turns = isWon !== beside.paid > 0, isBoth = !isIts && !isWon && !turns && best.paid > 0;
+        const { tout } = over.game, isAll = new Set(reached.map(({ points, paid }) => `${tout ? '' : points} ${paid}`)).size === 1, isDear = !turns && !isBoth && own.paid !== beside.paid;
         const numbers = [...opened.matchAll(/\d+/g)].map(([n]) => Number(n)), pair = own.points === beside.points ? [own.points] : [own.points, beside.points];
         assert.match(opened, /^Mit offenen Karten (wären?|hätte|brächte) /, where);
         assert.deepEqual(numbers, over.game.tout ? [] : isBoth ? [...pair, best.points] : isIts ? pair.toReversed() : pair, `${where}: ${opened}`);
@@ -142,9 +143,20 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         assert.equal(/verloren/.test(opened), !turns && !isWon, `${where}: ${opened}`);
         // One that is better than yours, and than the KI's if that is another, has its name there, and it is the best of all.
         const named = [...opened.matchAll(new RegExp(CARD, 'g'))].map(([name]) => comesTo(byName(name)));
-        assert.equal(named.length, Number(isBoth || isIts && (turns || !over.game.tout && own.points !== best.points)), `${where}: ${opened}`);
+        assert.equal(named.length, Number(isBoth || isIts && (turns || isDear || !tout && own.points !== best.points)), `${where}: ${opened}`);
         for (const one of named) assert.deepEqual([one.paid, one.points], [best.paid, best.points], `${where}: ${opened}`);
-        if (/das Meiste/.test(opened)) assert.ok(reached.every(({ points }) => points <= own.points), `${where}: ${opened}`);
+        // Where nothing hangs on the card none is praised, and only then is it said of all.
+        assert.equal(/wären alle gleich/.test(opened), isAll, `${where}: ${opened}`);
+        assert.equal(/das Meiste/.test(opened), !isAll && !tout && isIts && own.points === best.points && own.paid === best.paid, `${where}: ${opened}`);
+        // And what makes another price is said by the Augen and tricks of the side that has lost: out of Schneider is whoever plays with 31, and the others with 30.
+        const isLow = ({ points }) => { const lost = isWon ? 120 - points : points; return bill.side.includes(0) !== isWon ? lost < 31 : lost < 30; }, isNone = ({ all, none }) => (isWon ? all : none);
+        const [subject, than] = isIts ? [beside, own] : [own, beside], level = one => Number(isLow(one)) + Number(isNone(one)), more = level(subject) - level(than);
+        assert.equal(isDear, !tout && !turns && !isBoth && more !== 0, where);
+        const [, price = ''] = /: (?:gewonnen|verloren)(.*)\.$/.exec(opened) ?? [];
+        const wanted = more > 0 ? (isNone(subject) ? ', und Schwarz' : ', und mit Schneider') : isNone(than) ? ', aber nicht Schwarz' : ', aber ohne Schneider';
+        assert.equal(price, isDear ? wanted : /statt/.test(opened) && !turns ? ' so oder so' : '', `${where}: ${opened}`);
+        sums.all += Number(isAll);
+        sums.dear += Number(isDear);
         if (/deine Karte/.test(opened)) assert.equal(asked, move, where);
         if (/diese Karte/.test(opened)) assert.notEqual(asked, move, where);
         sums.open += 1;
@@ -153,5 +165,5 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     }
   }
   t.diagnostic(`${JSON.stringify(sums)}, ${seen.size} kinds of pieces`);
-  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 30 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
+  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 30 && sums.all > 300 && sums.dear > 100 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
 });
