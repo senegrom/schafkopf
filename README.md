@@ -163,6 +163,20 @@ own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which h
 All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and in the page only `web/src/lib/review.js` and that worker
 may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
 
+## The side table
+
+A second table beside one's own, which stands still behind it. From any step of the look back "Ab hier nochmal" deals the same cards again, with all that was said and
+played before that step, and one plays on oneself, against the opponents that are set. The bill says that it was an exercise, and what the deal came to when it counted.
+From there it goes once more from the same step, or back to it.
+
+"Zuschauen", under "Hilfe", gives one's own seat to the KI. It stops before each move there and shows it with its shares, as a tip does, or goes on by itself. The move is that
+of a tip, by the same function that moves the strong opponents, so it is what one of those would do in that seat, and with it the large network has to be there.
+Where that has no answer the table waits, and nobody else's move passes for one of its own.
+
+Nothing of it is kept, counted into the evening or put among the deals that can be looked back at: the session of the side table (`web/src/lib/aside.js`) is given a store that
+only has the deal to begin with. The tests hold whole deals of every kind to the strong opponent, move for move; play deals on from each of their steps with the moves of then,
+which have to end as they did; and in the built page (`web/scripts/side-check.mjs`) compare all that the browser keeps before and after.
+
 ## An evening with real cards
 
 Under "Hilfe" the page also has the bill for a game that was played at another table, with real cards: "Abrechnung". One taps in who played, what and with
