@@ -243,7 +243,10 @@
     .who { --under-flag: calc(var(--flags) + 2px); --size-button: min(1rem, 2.4vw); --button-inner: 3px; flex-wrap: nowrap; }
     .who > div { flex: 1 1 0; min-width: 44px; }
     footer { --one: 64px; grid-area: 2 / 3 / 4 / 4; --under-flag: calc(var(--flags) + 2px); --size-button: min(.9375rem, 2.4vw); grid-template: repeat(4, minmax(0, var(--one))) / minmax(0, 1fr); align-content: end; gap: 2px; width: calc(var(--buttons) + 16px); min-height: 0; padding: 2px 8px calc(4px + env(safe-area-inset-bottom, 0px)); background: none; }
-    .after { grid-template-columns: 1fr; }
+    /* All five below each other, each as high as a finger needs it, fill the lowest window. */
+    .after { --button-high: 44px; grid-template-columns: 1fr; gap: 6px; }
+    .again { display: contents; }
+    .again > :global(.button) { width: 100%; }
   }
   /* On whole points, or the words on a flag are blurred. */
   @supports (width: round(down, 1px, 2px)) {

@@ -4,8 +4,8 @@
   import { cardName, cardsOf, closedCards, LAY } from './words.de.js';
 
   // The other three with all hands open, a row each: who it is and what he was in the deal, his card in the trick, and then what he still had. The marks of that
-  // card are those of the table: "1." if it led, white if it has taken the trick, and dark, here, if it came only after yours. At the real table they have other names (`four`), and what nobody has seen of a hand lies there
-  // face down behind the rest.
+  // card are those of the table: "1." if it led, white if it has taken the trick, and dark, here, if it came only after yours. At the
+  // real table they have other names (`four`), and what nobody has seen of a hand lies there face down behind the rest.
   let { others, trumps, four }: { others: Other[]; trumps: number[]; four?: string[] } = $props();
   const spoken = (card: number, { lies, led, later }: Other) => [cardName(card, trumps.includes(card)), card === lies && led ? LAY.led : '', card === lies && later ? LAY.later : ''].filter(Boolean).join(', ');
 </script>
