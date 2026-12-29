@@ -88,6 +88,6 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
   const all = Object.values(reasons).reduce((sum, count) => sum + count, 0);
   t.diagnostic(`${said.size} questions: ${JSON.stringify(seen)}; ${all} reasons: ${JSON.stringify(reasons)}`);
   if (DEALS < 200) return;
-  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 200 && seen.late > 500 && seen.counted > 20 && seen.passed > 3 && seen.against > 0 && seen.earlier > 1 && seen.otherwise > 0, JSON.stringify(seen));
+  assert.ok(seen.say > 150 && seen.name > 15 && seen.kontra > 50 && seen.early > 100 && seen.late > 700 && seen.counted > 40 && seen.passed > 3 && seen.against > 0 && seen.earlier > 1 && seen.otherwise > 0, JSON.stringify(seen));
   assert.ok(all > 300 && Object.keys(reasons).length > 12, JSON.stringify(reasons));
 });

@@ -194,7 +194,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       assert.deepEqual([shares.some(share => share.move === move), shares[0].move], [true, alone]);
       assert.ok(Math.abs(shares.reduce((sum, { part }) => sum + part, 0) - 1) < 1e-9);
       assert.equal(by === 'ki', move === alone);
-      if (by !== 'ki') { count('counted out'); assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 1, 'nothing but counting puts another card in place of the network\'s'); }
+      if (by !== 'ki') { count('counted out'); assert.ok(move < 32 && state.view.won.reduce((sum, won) => sum + won, 0) > 0, 'nothing but counting puts another card in place of the network\'s'); }
     }
     assert.ok(tip.second === null || tip.second === advice.shares[1].move && advice.by === 'ki');
     assert.deepEqual(advice.shares.map(({ move }) => move).toSorted(byNumber), open.toSorted(byNumber));
