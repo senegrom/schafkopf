@@ -103,7 +103,7 @@ export class RealEvening {
       return false;
     }
     this.#add({ told, paid: price.paid, deal });
-    if (deal) this.#parts.onBill?.(deal, told, price.paid);
+    if (deal) this.#parts.onBill(deal, told, price.paid);
     if (early) this.#lookAgain();
     else this.#lay(NO_GAME, { news: { what: 'written' }, ...this.#look() });
     return true;

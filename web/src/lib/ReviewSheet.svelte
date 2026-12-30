@@ -73,6 +73,7 @@
     </div>
   </div>
   {#snippet aside()}
+    <p class="ended" class:there={four !== NAMES}>{past.ended}</p>
     {#if past.answers.length}
       <ul>
         {#each past.answers as { move, words, short, suit, said, flag } (move)}
@@ -111,6 +112,7 @@
   h2 strong { color: var(--gold-words); }
   /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 10 von 14 wie die KI", is some 25 times as wide as its letters are high. */
   .count { font-size: min(var(--size-count, var(--size-small)), var(--inner) / 25); line-height: 1.3; white-space: nowrap; }
+  .ended { display: none; }
   .steps { min-height: 44px; }
   .had { display: flex; justify-content: space-between; gap: 8px; min-height: 1.4em; font-size: var(--size-had, min(.9375em, 4.3vw)); line-height: 1.4; white-space: nowrap; }
   .others { display: grid; grid-template-columns: minmax(var(--names), max-content) minmax(0, 1fr); min-height: calc(3 * var(--line)); font-size: var(--size-names); }
@@ -205,6 +207,8 @@
     h2 { padding-top: 2px; }
     .steps { min-height: 40px; }
     .count, .had { display: none; }
+    /* There is no room for that line, but whoever pages through an evening with real cards still sees which deal it is and how it ended, over the sentences. */
+    .ended.there { display: block; padding-bottom: 3px; color: var(--faint); font-size: min(var(--size-small), 1em); line-height: 1.3; }
     /* Eight cards have room for a finger each only over the whole width. */
     .yours { padding-left: 0; }
     :global(dialog):has(.past) :global(.buttons) { gap: 4px; }

@@ -264,8 +264,9 @@ against the computer, in the browser as well.
 
 Often not all cards are known in the end, as people lay them down before the last trick. What the network would have done is there all the same, for it hangs on nothing
 but what the player knew. Of the other hands one sees the cards that were played, and the backs of the rest, and nothing is said of open cards: who would have won with
-them, nobody can know. How such a deal ended is what was told for its bill, and the Augen stand there only if somebody has counted them. Where all cards can be
-concluded all of it is there.
+them, nobody can know. How such a deal ended is what was told for its bill, and the Augen stand there only if somebody has counted them. If the bill has a Kontra, Re or
+Tout that was not entered at the table, nobody knows who said it and when, and so nothing is said of what the player answered there. Where all cards can be concluded
+all of it is there.
 
 The tests enter the same deals by hand that were played at the page's own table, of every kind and from every seat, and the look back has to be the same, step for step,
 share for share and word for word but for the names. Of deals that are cut off at any place everything that is told has to hold for the cards as they really lay

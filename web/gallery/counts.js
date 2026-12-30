@@ -2,7 +2,8 @@
  * the page would not say. Only what the KI guesses is made up. `place` 1 is on your left; the seats are the engine's, from the one who leads first. */
 import { newsOf } from '../src/lib/counting.js';
 import { RULES } from '../src/lib/settings.js';
-import { c, cards, made } from './pictures.js';
+import { liftedDoes, plays } from '../src/lib/words.de.js';
+import { c, cards, facts, made } from './pictures.js';
 
 const NO = 32, YES = 33, NAME = 34, KONTRA = 57, NOS = [NO, NO, NO, NO];
 /** The deal of the other pictures: Resi plays with the Gras-Sau, which Sepp has, and you say Kontra as the first card lies. */
@@ -69,6 +70,8 @@ export const COUNTED = {
   'out-guess-loading': sheet(TWELVE, 10, { ...KI, part: .41, held: { sheet: 'out', guess: none('loading') } }),
   'out-guess-failed': sheet(TWELVE, 10, { ...KI, held: { sheet: 'out', guess: none('failed') } }),
   'longest-tally': counted(YOURS, 12, { seats: true }),
+  // The longest that can be said of a card, beside the longest game.
+  'longest-lifted': counted(COMES, 21, { held: { lifted: c('S7') }, words: { bar: plays(1, { kind: 'ruf', suit: 3, tout: false }), stake: '×4', line: liftedDoes(c('S7'), facts('ruffed', 0, { who: [1, 3] })) } }),
 };
 
 /** What the page would show there: `Deal` is that of the built engine. `news` is which of all that has become certain with the last card stands in the line. */

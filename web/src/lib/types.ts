@@ -360,7 +360,7 @@ export interface Kept { deal: number; seat: number; cards: number[]; moves: numb
  * where it has ended early, else null; `paid` is what you got by that, or by the engine's own. */
 export interface RealKept { name: string; deal: number; seat: number; hand: number[]; entries: Entry[]; told: Told | null; paid: number; tipped: boolean; found: Found | null }
 /** What a review has found, so that it is there at once when the deal is opened again. `net` is the KI that was asked, by its network and by what is made of that
- * (advise.js): what another one says is asked anew, while what was counted with open cards stands. Of each step, in their order: the mark; what the KI would have done and by what,
+ * (advise.js): what another one says is asked anew, while what was counted with open cards stands. Of each step that the engine has, in their order, also of those that are left out (`Reviewed`): the mark; what the KI would have done and by what,
  * and which game it would have been, with its shares in thousandths by move; and what each open card comes to, `tricks` being 8 for all of them, 0 for none and
  * else 4. `reached` is null as long as it was not counted, and empty where that takes too long. Only review.js reads it. */
 export interface Found {
@@ -409,7 +409,7 @@ export interface Judged extends Step {
  * where nobody has said that they were counted; of `paid` your own is told alone. */
 export interface Ended { side: Place[] | null; points: number[] | null; paid: number[] }
 /** What the review shows (review.js): a deal that is over, how it stood in the end, with its bill or null if it was thrown in, and all your decisions in the
- * order of play. `isOpen`: all four hands are known; otherwise nothing is told of what it would have come to with open cards. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the last card with which you have lost the deal, else at
+ * order of play, but for a Kontra, Re or Tout where the bill of a deal that ended early says otherwise than was told at the table. `isOpen`: all four hands are known; otherwise nothing is told of what it would have come to with open cards. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the last card with which you have lost the deal, else at
  * the first that is 'far', else at the first that counts, or that is a card as long as the KI has not said something of each. `earlier` and `later`: there is a step to go
  * to, in this deal or in one that was kept before or after it. */
 export interface Reviewed { kept: Kept | RealKept; isOpen: boolean; over: View; bill: Ended | null; steps: Judged[]; on: number | null; earlier: boolean; later: boolean }
@@ -484,7 +484,7 @@ export interface Ledger {
 }
 export declare class RealEvening {
   /** `price` asks the engine by the rules of the page; `onBill` is told of each bill for a deal of the real table that was told by hand, and what it paid each place. */
-  constructor(parts: { price: (told: Told) => Priced; storage: Storage | null; onChange(real: Ledger): void; onBill?(deal: string, told: Told, paid: number[]): void });
+  constructor(parts: { price: (told: Told) => Priced; storage: Storage | null; onChange(real: Ledger): void; onBill(deal: string, told: Told, paid: number[]): void });
   readonly state: Ledger;
   /** Tells one part of the game. What does not go with it any more is asked anew, unless it is this that cannot be: then nothing changes, and `news` says why.
    * A Schwarz brings its Augen along, and takes them with it, unless somebody has counted them. */
@@ -654,11 +654,11 @@ export interface Own { card: number; open: boolean; closed: boolean; played: boo
 /** An answer that there was to a question, in full and as short as beside the sign of its `suit`. */
 export interface Reply { move: number; words: string; short: string; suit: number | null; said: boolean; flag: Flag | null }
 /** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and in the line `count` how it ended and how often you did
- * what the KI would have done; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. `had`
+ * what the KI would have done, with `ended` the first half of that by itself; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. `had`
  * is what both sides had before a card, or the question to which a word was the answer. Of what is said a card's name or the like comes first (`about`), what is not `known`
  * stands in place of something that is still to come, and `press` is on the button that `does` bring the KI, or stop it. */
 export interface Past {
-  title: string; played: string; stake: string; count: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
+  title: string; played: string; stake: string; count: string; ended: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
   trumps: number[]; had: string; took: string; others: Other[]; hand: Own[]; gap: number; answers: Reply[];
   says: { about: string; words: string; known: boolean; press: { does: 'bring' | 'stop'; words: string } | null }[];
 }

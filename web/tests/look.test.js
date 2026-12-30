@@ -236,15 +236,17 @@ test('the two fields are buttons that say in full what they show, and at a name 
     const shown = counts(name, { Deal }), html = drawn(shown), main = html.slice(0, html.indexOf('</main>')), { fields, seats } = shown.picture;
     const labels = [...main.matchAll(/<button class="tally[^"]*"[^>]*aria-haspopup="dialog" aria-label="([^"]*)"/g)].map(([, label]) => label);
     assert.deepEqual(labels, [...fields.spoken, fields.spoken.join(' ')], `${name}: one in each corner, and one in their place on a phone on its side`);
-    const text = plain(main);
+    const text = plain(main), { line } = shown.picture;
+    assert.equal(/<p class="line[^"]* long"/.test(main), line.length > 30, `${name}: ${line}`);
     for (const words of [fields.trumps, ...fields.augen, ...fields.sau ?? []]) assert.ok(text.includes(words), `${name}: ${words}`);
     assert.deepEqual(each(main, /class="free[^"]*" role="img" aria-label="([^"]*)"/g), [1, 2, 3].flatMap(place => (seats[place].free ? [seats[place].free.spoken] : [])), name);
     for (const { free, total } of seats.slice(1)) assert.ok(free || text.includes(total), name);
   }
   // Whoever does not count has none of it in the page, seen or unseen.
   const { state, held, picture, ...more } = counts('tally', { Deal }), { fields: _, seats, ...bare } = picture;
-  const without = drawn({ ...more, state, held: { ...held, tally: null }, picture: { ...bare, fields: null, seats: seats.map(({ free: _, ...seat }) => seat) } });
+  const drawnWith = line => drawn({ ...more, state, held: { ...held, tally: null }, picture: { ...bare, line, fields: null, seats: seats.map(({ free: _, ...seat }) => seat) } }), without = drawnWith(picture.line);
   assert.doesNotMatch(without, /class="(tally|free|counts)/);
+  assert.doesNotMatch(drawnWith('a'.repeat(40)), /class="line[^"]* long/);
 });
 
 test('the sheet has every card that is out, by name for whoever does not see it, who can have what, and the button for a guess only where there is a KI', () => {

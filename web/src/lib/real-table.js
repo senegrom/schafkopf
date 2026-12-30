@@ -341,7 +341,8 @@ export class RealTable {
   #endedAs(way, early = null) {
     const { deal, dealer, hand, answers, name = '', tipped = false } = this.#dealt;
     if (!way || !early && !isOver(way) || way.view.game?.kind === 'sie') return null;
-    // Nobody has said a word that is only taken to have been a no, unless the bill has it otherwise.
+    // What came by itself after the last tap is kept too, but for a word that is only taken to have been a no where the bill has it otherwise. With one that a later tap has told as well
+    // it is the look back that leaves out what you are taken to have answered (review.js).
     const known = early && way.real.soFar()?.told, isAll = !early || known && [known.kontra, known.re, known.tout].join() === [early.told.kontra, early.told.re, early.told.tout].join();
     return { name, deal, seat: 3 - Number(dealer), hand, entries: isAll ? way.entries : answers.flat(), told: early?.told ?? null, paid: early?.paid ?? way.real.bill()?.paid[0] ?? 0, tipped, found: null };
   }

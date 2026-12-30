@@ -203,7 +203,10 @@ test('a deal of this table is looked back at on the same sheet, with the names o
   assert.match(text('there-review-cut'), /Spiel 1 · gewonnen · /, 'nobody has counted, and the last trick did not come to its end');
   assert.ok(!/Stich für|Dein Stich/.test(text('there-review-cut')));
   assert.match(text('there-review-thrown'), /Zusammengeworfen/);
-  assert.match(text('there-review-guide'), /Kartenrücken/);
+  assert.match(text('there-review-guide'), /Kartenrücken Diese Karte wurde nicht mehr gespielt\./);
+  // On the lowest phone the line under the head has no room, and then the deal and its end stand over the sentences.
+  const ended = name => /<p class="ended (?=[^"]*there)[^>]*>([^<]*)</.exec(drawn(name))?.[1];
+  assert.deepEqual(['there-review-early', 'there-review-cut', 'there-review-thrown'].map(ended), ['Spiel 1 · gewonnen mit 72', 'Spiel 1 · gewonnen', 'Spiel 1']);
 });
 
 test('one press leads back to the other table, from every state', () => {
