@@ -11,10 +11,11 @@ use schafkopf_core::tally::{self, Known};
 use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
-/// What the strong opponents and the tips have counted out in the engine's worker: their cards from the third trick on, each over 64 deals, or over fewer
-/// where these take more than so many positions, as with one in a hundred cards of the third trick. All of these are numbers and no time, so that the
-/// same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow as on a desk.
-const EFFORT: Effort = Effort { from: 2, deals: 64, positions: 2_500_000, sure: true };
+/// What the strong opponents and the tips have counted out in the engine's worker: their cards from the second trick on, each over 64 deals, or over fewer
+/// where these take more than so many positions, as with three in ten cards of the second trick and one in a hundred of the third. All of these are numbers
+/// and no time, so that the same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow
+/// as on a desk.
+const EFFORT: Effort = Effort { from: 1, deals: 64, positions: 2_500_000, sure: true };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -619,7 +620,7 @@ impl Deal {
     }
 
     /// The deal for the engine in the worker, where a card of it is to be counted out, as whoever has the turn knows it: the cards that he has not seen lie
-    /// in it as they may, and not as they do. None before the third trick, and where a single card may go.
+    /// in it as they may, and not as they do. None in the first trick, and where a single card may go.
     pub fn position(&self) -> Option<Position> {
         let game = count::as_known(&self.game, EFFORT)?;
         let known = Deal { game, seat: self.seat, moves: self.moves.clone(), said: vec![], takers: vec![] };
@@ -846,7 +847,7 @@ pub(super) mod tests {
             let deal = &deals[0];
             let open: Vec<usize> = (0..PASS).filter(|card| deal.game.phase == Phase::Play && deal.game.legal() >> card & 1 == 1).collect();
             let position = deal.position();
-            assert_eq!(position.is_some(), open.len() > 1 && deal.game.trick >= 2, "after {:?}", deal.moves);
+            assert_eq!(position.is_some(), open.len() > 1 && deal.game.trick >= 1, "after {:?}", deal.moves);
             let Some(Position { rules, cards, moves }) = position else { return };
             let known = Deal::restore(rules.into(), 0, &cards, &moves).unwrap();
             assert_eq!((known.question(), known.game.rules), (deal.question(), deal.game.rules));

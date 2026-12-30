@@ -103,7 +103,7 @@ export class MadeUpDeal {
   /** What it is given to count out elsewhere says nothing of the other hands. */
   position() {
     this.#use();
-    return this.#phase === 'play' && this.#tricks.length > 1 && this.#legal().length > 1 ? { rules: this.rules, cards: [], moves: [...this.#moves] } : null;
+    return this.#phase === 'play' && this.#tricks.length > 0 && this.#legal().length > 1 ? { rules: this.rules, cards: [], moves: [...this.#moves] } : null;
   }
   /** Every game is open after a yes. */
   ifYes() {

@@ -52,11 +52,12 @@ in the page:
 
 Neither of them counts, so in the page the engine does: it draws deals that fit what the player knows, plays each to its end with all hands open, and takes
 another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
-(`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the third trick,
+(`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the second trick,
 and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance:
-one and a half times its own error over these deals. Held against 1,200 deals each, 2 of 248 cards that so took the place of the network's own were worse than
-it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing else ever takes the place of what the large one rates highest
-(`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
+one and a half times its own error over these deals. Of the cards from the third trick on that so took the place of the network's own, 2 of 248 were worse than
+it, held against 1,200 other deals each, where it was 11 of 293 without that, and what they win is 3 % less. In the second trick it is oftener wrong: 149 of
+1,819 were worse, over 1,024 other deals each, but what these lose is less than 3 % of what the rest win. Nothing else ever takes the place of what the large
+one rates highest (`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
 
 | | against | | give or take |
 |---|---|---|---|
@@ -65,17 +66,21 @@ it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing 
 | from the fourth trick on, over 64 deals | over 16 | 0.37 | 0.05 |
 | from the third trick on, over 64 deals | from the fourth over 64 | 0.43 | 0.05 |
 | both of these together | from the fourth over 16 | 0.76 | 0.06 |
+| from the second trick on, over 64 deals | from the third over 64 | 0.14 | 0.02 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
 | the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
-next to nothing.
+next to nothing. The sixth is from 36,327 deals of the same kind, with that rule on both sides.
 
-Most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone, but there one in some thousands takes more than a
-second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents think within the pause that they make
-anyway. The effort is a number of deals, and of positions for the one card in a hundred of the third trick that would take too long, but never a time: the
-same position has the same answer on every device. Where the worker does not come, the engine on the page counts from the fourth trick on, over 16 deals, and
-over 64 where another card leads in these.
+From the third trick on most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone. One of the second takes three
+times as long, a few hundredths of a second and a quarter of one, and on such a phone the slowest of either trick take more than a second. So the engine that
+counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents mostly think within the pause that they make anyway. The effort is a
+number of deals, and of positions for whatever would take too long, but never a time: the same position has the same answer on every device. One card in a
+hundred of the third trick comes to that end and is counted over fewer deals, and three in ten of the second. It is the same end for both, so nobody waits
+longer for a card of the second trick than for the slowest of the third. By what the cards are worth over a thousand other deals each, four fifths of what
+counting the second trick would bring without any end are left with it. Where the worker does not come, the engine on the page counts from the fourth trick on,
+over 16 deals, and over 64 where another card leads in these.
 
 The small one has rules of thumb beside it as well (`web/src/lib/players.js`), for what it does and nobody at a table would. Where the last to play would
 give the other side a Sau or a Zehn for nothing, or keep one from his own, he does not; of two trumps that are worth as much the higher one is not thrown
@@ -115,7 +120,7 @@ app. Without `--held` and `--thin` neither of these two is done.
 The page can say what the strong opponents would do in your place, from the first word to the last card: when you ask for it or at every question and, if
 you like, with how much the network is for each move. All of that is off until you choose it under "Hilfe".
 
-A tip is the move that the large network rates highest, whoever your opponents are, and from the third trick on what counting makes of it. The strong ones move
+A tip is the move that the large network rates highest, whoever your opponents are, and from the second trick on what counting makes of it. The strong ones move
 by the same function (`web/src/lib/advise.js`), so they would do in your place just what the tip says. No rule of thumb changes a tip or holds it back. It is made of
 what you know yourself and never of the other hands, and it plays nothing. One question may have none: whoever has said that he plays, with a hand on which the
 network does so less than once in a hundred times, has to name a game, and that it has not learned with such a hand. And whoever is asked for a Kontra or a Re once
@@ -200,7 +205,7 @@ and by which rule of thumb, if there is one; and with how many Augen the deal wo
 who might have gone over it, that he was still to come.
 
 What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents
-were it asks the large network. So it is the move that this one rates highest, and from the third trick on what counting makes of it. No rule of thumb has a part in
+were it asks the large network. So it is the move that this one rates highest, and from the second trick on what counting makes of it. No rule of thumb has a part in
 that here either: one stands there only as behind a tip, for what the network itself has done by it, and never about what the player did. A mark for something quite
 else is no reproach: that the network was sure does not say that it was right. A card that is worth the same as its own, with nobody else's between them, counts as
 that one. Of a game that somebody names with a hand on which it would have passed it says nothing, as there is no tip, and it is no measure for a Tout, which it hardly
