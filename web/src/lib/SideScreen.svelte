@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { NetworkStatus, Settings, SideState, SideTable } from './types';
+  import type { Guess, NetworkStatus, Settings, SideState, SideTable } from './types';
   import BillSheet from './BillSheet.svelte';
   import Button from './Button.svelte';
   import Screen from './Screen.svelte';
@@ -9,9 +9,9 @@
   import { ALL_TRICKS, backThen, DONE, END, EXERCISE, NEXT_DEAL, ONCE_MORE, WATCH } from './words.de.js';
 
   // The side table looks like any other. A cross in place of the menu ends it, and its bills lead on in their own way: from a deal once more to the same decision again or back, and from one in which
-  // the KI has played for you to the next. `on` is the table itself (aside.js), and `ondone` whatever ends it.
-  let { side, settings, network, ki, on, ondone }:
-    { side: SideState; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; ondone: () => void;
+  // the KI has played for you to the next. `on` is the table itself (aside.js), and `ondone` whatever ends it. Who the KI thinks has which card is asked and told as at one's own table (`guess`).
+  let { side, settings, network, ki, guess = null, canGuess = false, part = 0, on, onguess = () => {}, ondone }:
+    { side: SideState; settings: Omit<Settings, 'rules'>; network?: NetworkStatus; ki?: NetworkStatus; guess?: Guess | null; canGuess?: boolean; part?: number; onguess?: (on: boolean) => void; ondone: () => void;
       on: Pick<SideTable, 'press' | 'sheet' | 'lift' | 'play' | 'closed' | 'pick' | 'tout' | 'part' | 'hurry' | 'nextDeal' | 'nextMove' | 'auto' | 'retry'> } = $props();
 
   const nothing = () => {};
@@ -19,7 +19,7 @@
   const table = {
     press: (id: string) => on.press(id), sheet: (open: SideState['held']['sheet']) => on.sheet(open), lift: (card: number | null) => on.lift(card), play: (card: number) => on.play(card), closed: (move: number | null) => on.closed(move),
     pick: (game: number) => on.pick(game), tout: (isTout: boolean) => on.tout(isTout), part: (line: number | null) => on.part(line), hurry: () => on.hurry(), next: () => on.nextDeal(),
-    pace: nothing, twice: nothing, cards: nothing, opponent: nothing, tips: nothing, shares: nothing, tally: nothing, guess: nothing, there: nothing, restart: nothing, update: nothing, look: nothing, go: nothing, ask: nothing, bring: nothing, leave: nothing, explain: nothing, real: null,
+    pace: nothing, twice: nothing, cards: nothing, opponent: nothing, tips: nothing, shares: nothing, tally: nothing, guess: (isOn: boolean) => onguess(isOn), there: nothing, restart: nothing, update: nothing, look: nothing, go: nothing, ask: nothing, bring: nothing, leave: nothing, explain: nothing, real: null,
   };
 
   let { now, held, then } = $derived(side), picture = $derived(pictureOf(side, settings)), controls = $derived(controlsOf(side));
@@ -45,4 +45,4 @@
 {/snippet}
 {#snippet watch()}{#if controls}<Watch {controls} shown={`${now.at} ${held.tip?.state}`} onauto={isAuto => on.auto(isAuto)} onmore={() => on.press('more')} onnext={() => on.nextMove()} onretry={() => on.retry()} />{/if}{/snippet}
 
-{#key side.round}<Screen state={now} {held} {picture} hand={side.hand} {settings} {network} {ki} side={name} {bills} controls={controls ? watch : undefined} on={table} />{/key}
+{#key side.round}<Screen state={now} held={{ ...held, guess }} {picture} hand={side.hand} {settings} {network} {ki} {canGuess} {part} side={name} {bills} controls={controls ? watch : undefined} on={table} />{/key}

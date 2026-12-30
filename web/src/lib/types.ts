@@ -718,6 +718,10 @@ export declare class SideTable {
   retry(): void;
   /** It stands otherwise with the KI, or with what is set. */
   look(): void;
+  /** Counting was switched on or off in another window. */
+  recount(): void;
+  /** Reads what may be known of the position on the screen, as at your own table. */
+  peek<T>(read: (seen: Seen) => T): T | null;
   /** Whether anybody sees the page. */
   seen(isSeen: boolean): void;
   dispose(): void;

@@ -139,6 +139,22 @@ export class SideTable {
     this.#parts.onChange(this.state);
   }
 
+  /** Counting was switched on or off in another window: all of it comes or goes at once, and the sheet with all that is out goes too, or it would hold the game. */
+  recount() {
+    if (this.#isClosed) return;
+    const tally = this.#parts.settings().tally ? this.#session.tally() : null;
+    this.#change({ tally, does: this.#doesNow(this.#held.lifted) });
+    if (tally) return;
+    this.#teller.drop();
+    if (this.#held.sheet === 'out') this.sheet(null);
+  }
+
+  /** What the KI may be asked of the position on the screen, as at your own table; null where nothing is asked of you.
+   * @template T @param {(seen: import('./types.ts').Seen) => T} read @returns {T | null} */
+  peek(read) {
+    return this.#isClosed ? null : this.#session.peek(read);
+  }
+
   /** @param {Partial<Held>} part */
   #change(part) {
     this.#held = { ...this.#held, ...part };

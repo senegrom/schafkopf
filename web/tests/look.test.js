@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { COUNTED, counts } from '../gallery/counts.js';
 import { pictures } from '../gallery/pictures.js';
-import { SIDE } from '../gallery/side.js';
+import { SIDE, sideOf } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { guessesOf, outOf } from '../src/lib/counting.js';
@@ -44,6 +44,19 @@ test('at the side table a cross stands in place of the menu, a deal once more is
   const [exercise, ways] = billOf('again-bill'), [watched, on_] = billOf('watch-bill');
   assert.match(exercise, /^\s*Übung: gewonnen\s*\+40\s*Damals −40 mit 52 Augen/);
   assert.deepEqual([ways, exercise.includes('Stand'), watched.includes('Stand'), on_], [['Alle Stiche', 'Nochmal', 'Fertig'], false, true, ['Alle Stiche', 'Fertig', 'Nächstes Spiel']]);
+});
+
+test('whoever counts at the side table sees there what he would see at his own: the fields, all that is out, and the KI that guesses where it is here', () => {
+  const at = (name, more = {}) => render(SideScreen, { props: { ...sideOf(name, { Deal }), ...more, on, ondone() {} } }).body, own = name => drawn(counts(name, { Deal }));
+  const fields = html => each(html, /aria-label="([^"]*)"[^>]*class="tally|class="tally[^>]*aria-label="([^"]*)"/g).length, sheet = html => plain(html.slice(html.indexOf('<dialog')));
+  for (const [there, here] of [['again-tally', 'tally'], ['watch-tally', 'tally-tips'], ['watch-tally-full', 'tally-full']]) {
+    assert.ok(fields(own(here)) > 0, here);
+    assert.equal(fields(at(there)), fields(own(here)), there);
+  }
+  assert.equal(sheet(at('watch-out')), sheet(own('out')));
+  assert.ok(sheet(at('watch-out')).includes(GUESS));
+  assert.ok(!sheet(at('watch-out', { canGuess: false })).includes(GUESS));
+  assert.equal(sheet(at('watch-out', { guess: counts('out-guess', { Deal }).held.guess })), sheet(own('out-guess')));
 });
 
 test('the bill of an exercise has the Augen of then as the review has them that leads there', () => {

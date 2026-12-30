@@ -225,6 +225,9 @@ of a tip, by the same function that moves the strong opponents, so it is what on
 Where that has no answer the table waits, and nobody else's move passes for one of its own. As long as one has lifted another card, or picked another game, the next move is
 one's own.
 
+Whoever keeps count of the cards does so there too: the same fields, the same words in the line, "Noch draußen", and "Die KI schätzt", which is asked by the deal on that table. "Ab hier nochmal" is
+offered for one's own deals; one with real cards is looked back at without it.
+
 Nothing of it is kept, counted into the evening or put among the deals that can be looked back at: the session of the side table (`web/src/lib/aside.js`) is given a store that
 only has the deal to begin with. The tests hold whole deals of every kind to the strong opponent, move for move; play deals on from each of their steps with the moves of then,
 which have to end as they did; and in the built page (`web/scripts/side-check.mjs`) compare all that the browser keeps before and after.

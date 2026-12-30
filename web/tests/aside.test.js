@@ -413,6 +413,31 @@ test('whoever keeps count of the cards does so there too: from the first card on
   assert.ok(news > 5 && does > 5 && fields > 100, `${news} ${does} ${fields}`);
 });
 
+test('counting that is switched on or off in another window comes and goes there at once, with the sheet behind it, and the KI is asked by the position of that table', async t => {
+  const clock = clockFor(t), page = atSide({ seed: 2, settings: { tally: true } }), isTurn = state => waits(state) && state.now.view.phase === 'play' && state.now.choices.length > 1 && state.now.view.won.some(tricks => tricks > 0);
+  await until(clock, page, state => { if (waits(state) && !isTurn(state)) page.side.nextMove(); if (isBill(state)) page.side.nextDeal(); return isTurn(state); });
+  const { tally } = page.state.held, own = Deal.restore(RULES, (5 - page.deals.length % 4) % 4, page.record.cards, page.record.moves);
+  assert.ok(tally);
+  assert.deepEqual(page.side.peek(seen => seen.question()), own.question());
+  assert.deepEqual(tally, own.tally());
+  own.free();
+  page.side.sheet('out');
+  page.settings.tally = false;
+  page.side.recount();
+  assert.deepEqual([page.state.held.tally, page.state.held.news, page.state.held.sheet, pictureOf(page.state, page.settings).fields], [null, null, null, null]);
+  const { moves } = page.record;
+  page.side.nextMove();
+  assert.equal(page.record.moves.length > moves.length, true, 'and nothing holds the game');
+  await until(clock, page, isTurn);
+  page.settings.tally = true;
+  const [card] = page.state.now.choices;
+  page.side.lift(card);
+  page.side.recount();
+  assert.ok(page.state.held.tally && page.state.held.does && pictureOf(page.state, page.settings).fields);
+  page.side.dispose();
+  assert.deepEqual([page.side.peek(() => 1), clock.timers], [null, 0]);
+});
+
 test('nothing stays behind of a table that is left, or whose deal is begun again: no engine, no timer, no question, no word', async t => {
   const [{ kept }, step] = deals(40, 6).flatMap(one => stepsOf(one.kept).filter(({ kind }) => kind === 'card').map(step => [one, step]))[0], from = { kept, at: step.at, isThrown: false, points: 71 };
   const clock = clockFor(t);

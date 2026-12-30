@@ -1,6 +1,6 @@
 /** The side table in the built game, in Chrome or, with ENGINE=webkit, in Safari's engine: a deal once more from a step of the review, by finger and to its end, begun again there,
  * and left for that same step; the KI that plays for you, move by move and by itself, for which it is loaded only then, refused and tried again; both left in the middle by the cross
- * and by the phone's own way back, and loaded again in the middle. After all of it what the browser keeps is byte for byte what it was, and the deal that has waited goes on where it
+ * and by the phone's own way back, and loaded again in the middle; and whoever counts the cards counts there too, and may ask the KI what it guesses. After all of it what the browser keeps is byte for byte what it was, and the deal that has waited goes on where it
  * stood, with all the time for Kontra. The pictures are written to test-results/side. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { TWELVE } from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { RULES } from '../src/lib/settings.js';
-import { ALL_TRICKS, BACK, backThen, BY_ITSELF, DONE, END, exercised, FROM_HERE, HALT, HELP, HELP_IS, LINE, LOADS_ONCE, MORE, NEXT_DEAL, NEXT_MOVE, noMove, ONCE_MORE, REVIEW, TRY_AGAIN, WATCH, WATCHING } from '../src/lib/words.de.js';
+import { fieldsOf } from '../src/lib/counting.js';
+import { ALL_TRICKS, BACK, backThen, BY_ITSELF, DONE, END, exercised, FROM_HERE, GUESS, GUESS_NOTHING, HALT, HELP, HELP_IS, LINE, LOADS_ONCE, MORE, NEXT_DEAL, NEXT_MOVE, noMove, ONCE_MORE, OUT, REVIEW, TRY_AGAIN, WATCH, WATCHING } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
-import { NAME, NO, YES } from './game-page.mjs';
+import { dealOf, isCard, NAME, NO, YES } from './game-page.mjs';
 import { look } from './look.mjs';
 import { serveSite } from './static-fixture-server.mjs';
 
@@ -88,12 +89,12 @@ async function photograph(page, name, isLookedAt = true) {
   await page.screenshot({ path: `${pictures}${name}.png` });
 }
 
-/** From the bill into the review, and to the column with this number, once nothing more is to come that would be kept. */
-async function lookBack(page, column) {
+/** From the bill into the review, and to the column with this number, once nothing more is to come that would be kept; with the KI (`isAsked`) that is what it says of each step too. */
+async function lookBack(page, column, isAsked = false) {
   await page.waitForSelector(BILL, { timeout: 20000 });
   await press(page, REVIEW);
   await page.waitForSelector(REVIEWED, { timeout: 10000 });
-  await until(page, () => JSON.parse(localStorage.getItem('schafkopf.deals.v1'))[0].found?.steps.every(({ reached }, nth) => reached || nth < 2), null, 120000);
+  await until(page, isAsked => JSON.parse(localStorage.getItem('schafkopf.deals.v1'))[0].found?.steps.every(({ reached, like }, nth) => (reached || nth < 2) && (like || !isAsked)), isAsked, 120000);
   await ownPress();
   const [x, y] = await page.$eval(`.column:nth-child(${column})`, one => { const box = one.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
   await page.touchscreen.tap(x, y);
@@ -261,6 +262,38 @@ try {
     await isHistory(page);
     for (let turn = 0; page.workers().length && turn < 100; turn++) await wait(50);
     assert.deepEqual([page.workers().length, page.wrong], [0, []], 'nobody needs the KI any more');
+  });
+
+  await check('whoever counts the cards counts at the side table too: the fields say what the engine knows of the deal there, the KI is asked by that deal, and the review after it still has its KI', async () => {
+    const page = await open(OVER, { settings: { tally: true, opponent: 'gross' } }), FIELD = '.tally', isOut = `dialog[open][aria-label="${OUT}"]`;
+    await lookBack(page, 4, true);
+    const before = [await keeps(page), await shown(page)];
+    await press(page, FROM_HERE, true);
+    await page.waitForSelector(SIDE, { timeout: 5000 });
+    await until(page, () => document.querySelector('.spot.outline'), null, 10000);
+    const left = await page.$$eval('.hand button', all => all.length), { moves } = OVER;
+    // The position is the one before a card of yours with which so many were left.
+    const wanted = moves.flatMap((_, at) => {
+      const deal = dealOf({ ...OVER, moves: moves.slice(0, at) }), view = deal.view(), isIt = deal.turn() === 0 && isCard(moves[at]) && view.hand.length === left, { spoken } = isIt ? fieldsOf(deal.tally(), view) : {};
+      deal.free();
+      return isIt ? [spoken] : [];
+    });
+    assert.equal(wanted.length, 1);
+    assert.deepEqual(await page.$$eval(FIELD, all => all.filter(one => one.checkVisibility()).map(one => one.getAttribute('aria-label'))), wanted[0]);
+    await photograph(page, 'exercise-counted');
+    await ownPress();
+    await tapOn(page, FIELD);
+    await page.waitForSelector(isOut, { timeout: 5000 });
+    await photograph(page, 'exercise-out');
+    await press(page, GUESS);
+    await until(page, nothing => document.querySelector('dialog[open] .guess tbody') || document.querySelector('dialog[open] .guess .says')?.textContent === nothing, GUESS_NOTHING, 60000);
+    await photograph(page, 'exercise-guess');
+    await press(page, DONE);
+    await until(page, () => !document.querySelector('dialog[open]'), null, 5000);
+    await press(page, END.exercise);
+    await page.waitForSelector(REVIEWED, { timeout: 5000 });
+    assert.deepEqual([await keeps(page), await shown(page), page.workers().length > 0, page.wrong], [...before, true, []]);
+    await page.close();
   });
 
   await check('the deal of his own stands still from the press on, though an opponent whose network takes its time has his answer ready by then', async () => {

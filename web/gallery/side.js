@@ -7,8 +7,8 @@ const READY = { state: 'ready', part: 1 }, FAR = [-1340, -1340, 2020, 660];
 
 /** One of the other pictures at the side table. */
 function side(name, { then = null, watch = null, held = {}, now = {} }, shown = pictures[name]) {
-  const { state, held: before, hand, settings, network } = shown;
-  return { side: { now: { ...state, ...now }, held: { ...before, decided: false, waits: false, ...held }, hand, round: 1, then, watch }, settings, network, ki: watch?.ki ?? READY };
+  const { state, held: before, hand, settings, network, canGuess, part } = shown;
+  return { guess: before.guess, canGuess, part, side: { now: { ...state, ...now }, held: { ...before, decided: false, waits: false, ...held }, hand, round: 1, then, watch }, settings, network, ki: watch?.ki ?? READY };
 }
 /** A deal once more that was `paid` so much then, with so many Augen. */
 const again = (name, { paid = -40, points = 52, isThrown = false, ...more } = {}) => side(name, { ...more, then: { paid, isThrown, points } });
@@ -65,7 +65,7 @@ export const SIDE = {
 
 /** What one can keep count of there comes from the built engine, as for one's own table (counts.js): each with that picture, and the way it is at the side table. */
 const COUNTS = {
-  'again-tally': ['tally', { then: { paid: -40, isThrown: false } }],
+  'again-tally': ['tally', { then: { paid: -40, isThrown: false, points: 52 } }],
   'watch-tally': ['tally-tips', { watch: { isAuto: false, isReady: true, ki: READY }, held: { tip: pictures['tip-shares'].held.tip } }],
   'watch-tally-full': ['tally-full', { watch: { isAuto: true, isReady: true, ki: READY }, held: { tip: noTip('turn') } }],
   'watch-out': ['out', { watch: { isAuto: false, isReady: true, ki: READY }, held: { tip: pictures['tip-shares'].held.tip } }],

@@ -89,19 +89,20 @@
   /** What a lifted card does, by all that you can conclude. */
   const doesNow = (card: number | null): Facts | null => (settings.tally && card !== null ? session?.peek(seen => seen.facts(card, true)) ?? null : null);
 
-  // Who the KI thinks has which card. The network is asked only once somebody wants to know that, and where it is on the device and nobody else needs it, it is loaded only then.
+  // Who the KI thinks has which card, at whichever table one sits. The network is asked only once somebody wants to know that, and where it is on the device and nobody else needs it, it is loaded only then.
   const guesser = new Guesser({ network: networks.large, status: () => networks.review, onChange: guess => { change({ guess }); holdThere({ guess }); } });
   let isGuessing = false;
   function guess(on: boolean) {
     if (!on && !isGuessing) return;
     isGuessing = on;
     guesser.drop();
-    if (!on) return void networks.lookBack(false);
-    const mine = real?.mine.find(({ about }) => about === 'card')?.state.at ?? -1, ask = (seen: Seen) => seen.question(), tally = real ? there.tally : held.tally;
-    const asked = (real ? table?.peek(mine, ask) : session?.peek(ask)) ?? null;
+    // A review may be open under the side table, which needs it still.
+    if (!on) { if (held.sheet !== 'review') networks.lookBack(false); return; }
+    const mine = real?.mine.find(({ about }) => about === 'card')?.state.at ?? -1, ask = (seen: Seen) => seen.question(), tally = real ? there.tally : (side?.held ?? held).tally;
+    const asked = (real ? table?.peek(mine, ask) : (sideTable ?? session)?.peek(ask)) ?? null;
     if (asked) networks.lookBack(true);
     // Nobody has measured how well it knows people.
-    if (tally) guesser.want({ at: real ? mine : now?.at ?? -1, asked, tally, players: real ? 'einfach' : settings.opponent });
+    if (tally) guesser.want({ at: real ? mine : (side?.now ?? now)?.at ?? -1, asked, tally, players: real ? 'einfach' : settings.opponent });
   }
 
   /** The KI is here if it is on the device, or if anything else needs it already. */
@@ -203,16 +204,24 @@
     isWatching = !from;
     if (from) reviewer.rest(true); else serve(true);
     // It tells of its first picture before it is there.
-    sideTable = new SideTable({ Deal, opponent, advise, status: () => networks.tips, settings: () => settings, random: Math.random, bring: () => serve(true), onDone: () => leaveAside(), onChange: next => { side = next; } }, from);
+    sideTable = new SideTable({ Deal, opponent, advise, status: () => networks.tips, settings: () => settings, random: Math.random, bring: () => serve(true), onDone: () => leaveAside(), onChange: seeAside }, from);
     wayBack.open(() => leaveAside(true));
     // The deal here stands still before its sheet is closed, or an answer that has come under it would still be played.
     seeWhoIsThere();
     if (isWatching) openSheet(null);
     look();
   }
+  /** The next picture of it. What its sheet with all that is out may need comes and goes with that. */
+  function seeAside(next: SideState) {
+    const sheet = side?.held.sheet, isOther = next.held.sheet !== sheet;
+    side = next;
+    if (isOther && sheet === 'out') guess(false);
+    if (isOther && next.held.sheet === 'out') networks.weigh();
+  }
   /** `isBack`: its entry in the history is gone, or goes with that of what lies under it. */
   function leaveAside(isBack = false) {
     if (!sideTable) return;
+    guess(false);
     sideTable.dispose();
     [sideTable, side] = [null, null];
     if (!isBack) wayBack.close();
@@ -337,6 +346,7 @@
     change({ tally: count(), does: doesNow(held.lifted) });
     if (!held.tally) teller.drop();
     if (held.sheet === 'out' && !held.tally) openSheet(null);
+    sideTable?.recount();
     recountThere();
   }
   function recountThere() {
@@ -502,4 +512,4 @@
 
 <svelte:window onkeydown={key} />
 
-{#if real}<RealScreen state={real} held={{ ...there, ki: stands.tips, back: there.back && { ...there.back, ki: stands.review } }} {settings} ledger={held.real as Ledger} isPaid={settings.opponent === 'gross' || settings.tips !== 'aus' || !stands.costs} {canGuess} part={stands.review.part} waits={held.waits} {note} on={onThere} />{:else if side && sideTable}<SideScreen {side} {settings} network={stands.table} ki={stands.tips} on={sideTable} ondone={() => leaveAside()} />{:else if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {canGuess} part={stands.review.part} {saved} {note} {on} />{/if}{#if trouble && !real && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
+{#if real}<RealScreen state={real} held={{ ...there, ki: stands.tips, back: there.back && { ...there.back, ki: stands.review } }} {settings} ledger={held.real as Ledger} isPaid={settings.opponent === 'gross' || settings.tips !== 'aus' || !stands.costs} {canGuess} part={stands.review.part} waits={held.waits} {note} on={onThere} />{:else if side && sideTable}<SideScreen {side} {settings} network={stands.table} ki={stands.tips} guess={held.guess} {canGuess} part={stands.review.part} on={sideTable} onguess={guess} ondone={() => leaveAside()} />{:else if now && picture && hand}<Screen state={now} {held} {picture} {hand} {settings} network={stands.table} ki={held.sheet === 'review' ? stands.review : stands.tips} costs={stands.costs} {canGuess} part={stands.review.part} {saved} {note} {on} />{/if}{#if trouble && !real && held.sheet !== 'price'}<Notice words={trouble.words} button={trouble.button} onpress={again} />{/if}
