@@ -40,7 +40,7 @@ layers and one of its own, and a few layers that weigh what both say of every mo
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
 is surely with whom. The large network sees all of them, the small one the first 205. Both learned from nothing, by playing at all four seats, the small one
-820,000 deals and the large one 7.0 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
+820,000 deals and the large one 16.4 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
 theirs wins a deal, of the large one as it was after 5.5 million, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have
 in the page:
 
@@ -69,6 +69,7 @@ one rates highest (`web/src/lib/advise.js`). This is what each step has brought 
 | from the second trick on, over 64 deals | from the third over 64 | 0.14 | 0.02 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
 | the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
+| the network after 16.4 million deals | after 7.0 million, both counted out from the third trick on over 16 | 0.26 | 0.08 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
 next to nothing. The sixth is from 36,327 deals of the same kind, with that rule on both sides.

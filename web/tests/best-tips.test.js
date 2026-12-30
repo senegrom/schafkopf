@@ -42,7 +42,7 @@ test(`in ${DEALS} deals a tip is the open move that the large network rates high
   }
   const seen = { say: 0, name: 0, kontra: 0, early: 0, late: 0, counted: 0, passed: 0, against: 0, earlier: 0, otherwise: 0 }, reasons = {};
   for (let number = 0; number < DEALS; number += 1) {
-    const deal = Deal.fresh(RULES, number % 4, number, 78), isBold = number % 10 === 0;
+    const deal = Deal.fresh(RULES, number % 4, number, 83), isBold = number % 10 === 0;
     for (let turn = deal.turn(); turn >= 0; turn = deal.turn()) {
       const { phase, won } = deal.view(), asked = deal.question(), open = openIn(asked.mask);
       if (turn > 0 || open.length < 2) { deal.play(turn > 0 ? deal.plain(random()) : open[0]); continue; }

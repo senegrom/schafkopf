@@ -14,9 +14,9 @@ export const FILES = {
     "sha256": "5856623d5392186b423b0b119fe3359e3ffa6d4597b1fdc98b62e0bc55b63dac"
   },
   "large": {
-    "url": "network/large-d199102b48df.bin",
+    "url": "network/large-02b50ec74a88.bin",
     "bytes": 55157472,
-    "sha256": "d199102b48dfcbbba15072c1fc4ee2f47ae77daa8b56747aa3e57f7bca3998c9",
+    "sha256": "02b50ec74a88c9c083896edb4a7d3ba6a3c56d72f914638d1a767f400ec9a438",
     "whole": 109383816,
     "planes": 238,
     "moves": 59
