@@ -171,7 +171,11 @@
   /* Where the page is enlarged as well, all games have room only in place of the hand, and the last words of the others in place of yours. */
   @media (max-height: 500.98px) and (orientation: portrait) {
     .watched:has(:global(.naming)) > :global(.hand), .watched :global([data-place='0'] .bubble) { display: none; }
-    /* The table is too low there for two fields that a finger finds. The one for a phone on its side stands in the foot, where at your own table the button for a tip is. */
+  }
+  /* On a low phone the seats beside you stand a little higher, so that there is room for the two fields under their cards. */
+  @media (max-height: 600.98px) and (max-width: 760.98px) and (orientation: portrait) { .watched > :global(.table) { --drop: 28px; } }
+  /* A lower table has no room for two that a finger finds. The one for a phone on its side stands in the foot then, where at your own table the button for a tip is. */
+  @media (max-height: 540.98px) and (orientation: portrait) {
     .watched :global(.table .tally) { display: none; }
     .watched > :global(footer:not(.wide) .counts) { display: block; grid-area: 1 / 3; }
     .watched > :global(footer:not(.wide) .small) { display: grid; }

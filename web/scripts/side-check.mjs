@@ -280,14 +280,15 @@ try {
     });
     assert.equal(wanted.length, 1);
     assert.deepEqual(await page.$$eval(FIELD, all => all.filter(one => one.checkVisibility()).map(one => one.getAttribute('aria-label'))), wanted[0]);
-    await photograph(page, 'exercise-counted');
+    // Chrome has this machine's own font here, in which "spielt mit" is wider than beside the tricks there is room for; with Android's it is looked at in the gallery (again-tally).
+    await photograph(page, 'exercise-counted', WEBKIT);
     await ownPress();
     await tapOn(page, FIELD);
     await page.waitForSelector(isOut, { timeout: 5000 });
-    await photograph(page, 'exercise-out');
+    await photograph(page, 'exercise-out', WEBKIT);
     await press(page, GUESS);
     await until(page, nothing => document.querySelector('dialog[open] .guess tbody') || document.querySelector('dialog[open] .guess .says')?.textContent === nothing, GUESS_NOTHING, 60000);
-    await photograph(page, 'exercise-guess');
+    await photograph(page, 'exercise-guess', WEBKIT);
     await press(page, DONE);
     await until(page, () => !document.querySelector('dialog[open]'), null, 5000);
     await press(page, END.exercise);
