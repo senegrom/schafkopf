@@ -3,6 +3,7 @@
  * waits here, so that a question which nobody needs any more never reaches it. One that it has begun ends with the worker as soon as nobody needs it, or the table
  * or a tip comes before it: the longest keep a phone busy for seconds, and another worker is there in a moment. */
 import { deadline } from './awake.js';
+import { isReal } from './deals.js';
 import { RULES } from './settings.js';
 
 /** @typedef {import('./types.ts').Counted} Counted
@@ -64,9 +65,10 @@ export class Reckoner {
   }
 
   /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Without an answer it is an Error with `missing`.
-   * @param {{ seat: number, cards: number[], moves: number[] }} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
-  reached({ seat, cards, moves }, step, signal) {
-    return this.#ask({ what: 'reached', rules: RULES, seat, cards, moves, step }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });
+   * @param {import('./types.ts').Kept | import('./types.ts').RealKept} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
+  reached(kept, step, signal) {
+    const dealt = isReal(kept) ? { hand: kept.hand, entries: kept.entries } : { cards: kept.cards, moves: kept.moves };
+    return this.#ask({ what: 'reached', rules: RULES, seat: kept.seat, ...dealt, step }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });
   }
 
   /** Lets the worker go, and with it whatever waits. The next question brings another. */

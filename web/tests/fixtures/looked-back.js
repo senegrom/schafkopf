@@ -2,7 +2,7 @@
  * its worker. */
 import { FILES } from '../../network/files.js';
 import { adviceFrom, kiName } from '../../src/lib/advise.js';
-import { Deals } from '../../src/lib/deals.js';
+import { Deals, isReal } from '../../src/lib/deals.js';
 import { Reviewer } from '../../src/lib/review.js';
 import { RULES } from '../../src/lib/settings.js';
 import { Review } from './engine.js';
@@ -12,17 +12,17 @@ const READY = { state: 'ready', part: 1 };
 /** What the reckoner's worker does. */
 const reckoner = {
   ...reckonerInNode,
-  async reached({ seat, cards, moves }, step) {
-    const review = Review.of(RULES, seat, cards, moves);
+  async reached(kept, step) {
+    const review = isReal(kept) ? Review.real(RULES, kept.seat, kept.hand, kept.entries) : Review.of(RULES, kept.seat, kept.cards, kept.moves);
     try { return review.reached(step, 20_000_000); } finally { review.free(); }
   },
 };
 
-/** What the page is told in the end. */
-export async function lookedBack(kept, answer) {
+/** What the page is told in the end. `counter` counts the cards out, for the KI and for whoever looks back, and `deals` are where what is found is kept. */
+export async function lookedBack(kept, answer, counter = reckoner, { deals = new Deals(null), status = READY } = {}) {
   let now = null, hasAll = () => {};
   const all = new Promise(done => { hasAll = done; }), reviewer = new Reviewer({
-    advise: adviceFrom({ network: { answer, status: READY }, reckoner }), status: () => READY, net: kiName(FILES.large), needs() {}, reckoner, deals: new Deals(null),
+    advise: adviceFrom({ network: { answer, status: READY }, reckoner: counter }), status: () => status, net: kiName(FILES.large), needs() {}, reckoner: counter, deals,
     onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, counting }) => !asking && !counting)) hasAll(); },
   }, Review);
   reviewer.open(kept);

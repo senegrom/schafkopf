@@ -10,6 +10,7 @@ import { showReal } from '../src/lib/real-screen.js';
 import { TABLE_KEY } from '../src/lib/real-table.js';
 import { RULES } from '../src/lib/settings.js';
 import { AND_ON, BACK, CANCEL, CLEAR, CLOSE, EARLY, NOT_PLAYED_OUT, RESTART, WRITE } from '../src/lib/words.de.js';
+import { Reviewer } from '../src/lib/review.js';
 import { price, Real } from '../src/wasm/schafkopf.js';
 import { clockFor } from './fixtures/clock.js';
 import { Deal } from './fixtures/engine.js';
@@ -245,7 +246,7 @@ test('where the browser keeps nothing it goes on all the same', async t => {
 const face = await svelteModule('<script>let { card = null } = $props();</script><u data-card={card}></u>');
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
 const RealScreen = await load('RealScreen.svelte'), on = new Proxy({}, { get: () => () => {} });
-const sheet = name => { const { settings, ...rest } = laid(name, { Real, price }), html = render(RealScreen, { props: { ...rest, settings: { ...settings, cards: SETS[0].id }, on } }).body; return html.slice(html.indexOf('<dialog')); };
+const sheet = name => { const { settings, ...rest } = laid(name, { Real, price, Reviewer }), html = render(RealScreen, { props: { ...rest, settings: { ...settings, cards: SETS[0].id }, on } }).body; return html.slice(html.indexOf('<dialog')); };
 const words = html => html.split(/<[^>]*>/).join(' ').replace(/\s+/g, ' ').trim(), buttons = html => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(([, tag, inside]) => /aria-label="([^"]*)"/.exec(tag)?.[1] ?? words(inside));
 
 test('the sheet says how many Augen have fallen so far, and of the Laufende how many there are at least', () => {
@@ -266,5 +267,5 @@ test('its buttons lead back to the deal, clear what was told, and write it down 
   }
   assert.ok(words(sheet('there-early-twice')).includes('Steht schon da. Nochmal?'));
   assert.deepEqual([buttons(sheet('there-menu-early')).includes(`${EARLY} ${NOT_PLAYED_OUT}`), words(sheet('there-menu')).includes(EARLY)], [true, false]);
-  assert.equal(Object.keys(THERE).filter(name => laid(name, { Real, price }).state.isEarly).length, 6);
+  assert.equal(Object.keys(THERE).filter(name => laid(name, { Real, price, Reviewer }).state.isEarly).length, 6);
 });
