@@ -617,6 +617,9 @@ test('two cards are alike if they are of one kind and worth the same, and nobody
   const alike = (one, other, theirs = '', { trumps } = RUF, trick = null) => areAlike({ view: { trumps, trick: trick && { cards: [null, ...cards(trick)] } }, hands: [cards(`${one} ${other}`), theirs ? cards(theirs) : [], [], []] }, card(one), card(other));
   assert.deepEqual([alike('EO', 'SO'), alike('SO', 'EO'), alike('EO', 'SO', 'HO'), alike('EO', 'SO', 'EU SU HA'), alike('EO', 'SO', '', RUF, 'HO EU E7')], [true, true, false, true, false], 'trumps');
   assert.deepEqual([alike('E7', 'E9'), alike('E7', 'E9', 'E8'), alike('E7', 'E9', 'E10 EA H8'), alike('E7', 'E9', '', RUF, 'E10 E8 EA'), alike('E7', 'E9', '', RUF, 'E10 EK EA')], [true, false, true, false, true], 'plain cards');
+  // One that nobody has seen to the end was with somebody, whoever it was.
+  const unseen = theirs => areAlike({ view: { trumps: RUF.trumps, trick: null }, hands: [cards('E7 E9'), [], [], []], unseen: cards(theirs) }, card('E7'), card('E9'));
+  assert.deepEqual([unseen('E8'), unseen('EK H8')], [false, true]);
   // Worth something else, of another suit, and one of them trump.
   assert.deepEqual([alike('EA', 'E10'), alike('SO', 'EU'), alike('E8', 'G8'), alike('H8', 'E8'), alike('E8', 'E8')], [false, false, false, false, true]);
   // Which of them are trumps says the game: in a Wenz the Ober stands between König and Neun, and no Herz is one.
@@ -700,7 +703,7 @@ test('where nothing but such words was to be decided they all stand there', asyn
   /** A deal as if there had been but these two of its decisions, the "Nein" to a Tout and to a Re. */
   const Words = { of(...deal) {
     const review = Review.of(...deal), ask = what => step => review[what](step + 3);
-    return { steps: () => review.steps().slice(3, 5), at: ask('at'), hands: ask('hands'), points: ask('points'), after: ask('after'), free: () => review.free() };
+    return { steps: () => review.steps().slice(3, 5), at: ask('at'), hands: ask('hands'), points: ask('points'), after: ask('after'), closed: ask('closed'), isOpen: () => review.isOpen(), view: () => review.view(), bill: () => review.bill(), free: () => review.free() };
   } };
   const page = openAt(t, LONG, { Engine: Words });
   await agree(page);

@@ -79,7 +79,7 @@ function through({ seat, dealt, moves }, decides) {
     if (open.length > 1) {
       const names = open.map(nameOf), state = { game, declarer, kontra: told('kontra'), re: told('re'), hand: left[0].map(nameOf), open: names, tricks: [...all, table ?? { cards: [null, null, null, null], led: 0 }].map(trick => ({ led: trick.led, cards: trick.cards.map(card => (card === null ? null : nameOf(card))) })) };
       decides({ at, kind: phase === 'play' ? 'card' : phase, trick: phase === 'play' ? all.length : null, move, view: view(), open, facts: phase === 'play' ? Object.fromEntries(open.map(card => [card, read(state, nameOf(card))])) : {},
-        hands: left.map(hand => sorted(hand, order())), points: [...points], lies: phase === 'play' ? null : table?.cards[0] ?? null });
+        hands: left.map(hand => sorted(hand, order())), closed: [0, 0, 0, 0], unseen: [], points: [...points], lies: phase === 'play' ? null : table?.cards[0] ?? null });
     }
     if (phase === 'say') {
       if (move === YES) { say('spiele', 1); holder = placeOf(nth); } else say('weiter');
@@ -159,7 +159,7 @@ function reviewed({ deal, seat, hands, record, found }) {
   const isLost = ({ move, reached }) => bill?.paid[0] < 0 && reached?.some(({ paid }) => paid > 0) && reached.some(({ card, paid }) => card === move && paid < 0);
   const [first] = [steps.findLastIndex(isLost), steps.findIndex(({ like }) => like === 'far'), steps.findIndex(({ counts }) => counts)].filter(at => at >= 0);
   const kept = { deal, seat, cards: PLACES.flatMap(nth => dealt[(nth - seat + 4) % 4]), moves, paid: bill?.paid[0] ?? 0, tipped: false, found: null };
-  return { kept, over, bill, steps, on: first ?? null, earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (first ?? 0)) };
+  return { kept, isOpen: true, over, bill, steps, on: first ?? null, earlier: true, later: steps.some(({ counts }, nth) => counts && nth > (first ?? 0)) };
 }
 
 /** Resi plays with the Gras-Sau, which Sepp has; you say Kontra and win with Toni. */

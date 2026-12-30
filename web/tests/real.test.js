@@ -14,7 +14,7 @@ import { browser } from './fixtures/storage.js';
 const price = told => engine(RULES, told);
 /** The evening in one window, which hears of what the others write. `tap` makes several taps, each as the method and what goes with it. */
 function open(storage) {
-  const shown = [], real = new RealEvening({ price, storage, onChange: state => shown.push(state) });
+  const shown = [], real = new RealEvening({ price, storage, onChange: state => shown.push(state), onBill: () => {} });
   storage?.listeners?.push(event => real.changed(event));
   return { real, shown, get state() { return real.state; }, get line() { return realLine(real.state); }, tap(...taps) { for (const [what, ...given] of taps) real[what](...given); return this; } };
 }

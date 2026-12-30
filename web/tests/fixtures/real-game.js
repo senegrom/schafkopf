@@ -1,6 +1,7 @@
 /** Deals with real cards for the tests: played by chance and by the careful player, heard from one of the four seats, and told to the real table tap by tap, as somebody does who
  * holds the phone there. */
 import assert from 'node:assert/strict';
+import { Deals, REAL_DEALS_KEY } from '../../src/lib/deals.js';
 import { RealTable, TABLE_KEY } from '../../src/lib/real-table.js';
 import { RealEvening } from '../../src/lib/real.js';
 import { RULES } from '../../src/lib/settings.js';
@@ -49,10 +50,10 @@ export const movesOf = (seat, entries) => entries.flatMap(({ place, move }) => {
 
 /** The real table in one window, beside its evening. `isWritten` says whether the evening is one that counts. */
 export function sitDownAt(storage = null, { time = { now: 0 }, onChange = () => {} } = {}) {
-  const shown = [], evening = new RealEvening({ price: told => price(RULES, told), storage, onChange: () => {} });
-  const table = new RealTable({ Real, rules: RULES, storage, evening, now: () => time.now, onChange: state => { assert.equal(state, table.state); shown.push(state); onChange(state); } });
+  const shown = [], deals = new Deals(storage, REAL_DEALS_KEY), evening = new RealEvening({ price: told => price(RULES, told), storage, onChange: () => {}, onBill: (deal, told, paid) => deals.billed(deal, told, paid[0]) });
+  const table = new RealTable({ Real, rules: RULES, storage, evening, deals, now: () => time.now, onChange: state => { assert.equal(state, table.state); shown.push(state); onChange(state); } });
   const page = {
-    table, evening, shown, storage,
+    table, evening, deals, shown, storage,
     get state() { return table.state; },
     /** What the browser has kept of the deal. */
     get kept() { return JSON.parse(storage.getItem(TABLE_KEY)); },

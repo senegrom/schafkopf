@@ -10,14 +10,15 @@
   import { Sign } from './faces.js';
   import { heardBack } from './heard.js';
   import { cameTooSoon, onePress } from './press.js';
-  import { ASK, BACK, cardName, GUIDE, LAY, STEPS, YOUR_CARDS } from './words.de.js';
+  import { ASK, BACK, cardName, GUIDE, LAY, NAMES, STEPS, YOUR_CARDS } from './words.de.js';
 
   // A deal that is over, once more, with all hands open: what was played, and how often you did what the KI would have done; the strip of your decisions; and
   // of the one on show the other three, your cards as they lay then, and what there is to be said of it. Every row has its place at every step. A card of yours
   // that might have gone can be asked about in place of the one you played, which stays lifted, as does your own lead at a word that came after it. Among the sentences
   // stands the button that brings the KI, and at the foot the one for what the marks mean, which then lie over all this (`covered`).
-  let { past, covered = false, onlook, ongo, onask, onbring, onstop, onexplain, onclose }:
-    { past: Past; covered?: boolean; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onbring: () => void; onstop: () => void; onexplain: () => void; onclose: () => void } = $props();
+  // At the real table the four have other names (`four`).
+  let { past, covered = false, four = NAMES, onlook, ongo, onask, onbring, onstop, onexplain, onclose }:
+    { past: Past; covered?: boolean; four?: string[]; onlook: (step: number) => void; ongo: (by: -1 | 1) => void; onask: (card: number | null) => void; onbring: () => void; onstop: () => void; onexplain: () => void; onclose: () => void } = $props();
 
   const spoken = ({ card, played, lies, flag }: Own) => [cardName(card, past.trumps.includes(card)), lies ? LAY.led : played ? LAY.yours : '', flag?.spoken].filter(Boolean).join(', ');
   /** Another press on the same card asks about the one that was played again, but not the second half of a double tap. */
@@ -55,13 +56,13 @@
 <svelte:window onkeydown={key} />
 
 <Sheet title={past.title} whole {onclose}>
-  <div class="past">
+  <div class="past" class:there={four !== NAMES}>
     <p class="visually-hidden" role="status">{told}</p>
     <h2>{past.played}{#if past.stake}{' '}<strong>{past.stake}</strong>{/if}</h2>
     <p class="count">{past.count}</p>
     <div class="steps">{#if past.columns.length}<Strip columns={past.columns} at={past.at} spoken={past.spoken} {onlook} />{/if}</div>
     <p class="had"><span>{past.had}</span> <span>{past.took}</span></p>
-    <div class="others"><Others others={past.others} trumps={past.trumps} /></div>
+    <div class="others"><Others others={past.others} trumps={past.trumps} {four} /></div>
     <div class="yours" role="group" aria-label={YOUR_CARDS}>
       {#each past.hand as own, nth (own.card)}
         {@const { card, open, closed, played, lies, asked, flag } = own}
@@ -72,6 +73,7 @@
     </div>
   </div>
   {#snippet aside()}
+    <p class="ended" class:there={four !== NAMES}>{past.ended}</p>
     {#if past.answers.length}
       <ul>
         {#each past.answers as { move, words, short, suit, said, flag } (move)}
@@ -100,13 +102,16 @@
 <style>
   /* The cards of the others are as large as the height lets them be with all that can be said still under them (`--row`), and no wider than eight of them have
      room beside a name. Where the browser can round, everything down to them has whole points: on a broken one a veil lies beside its card, not over it. */
-  .past { --inner: calc(min(100vw, var(--across)) - 16px); --size-names: min(1rem, 5.2vw); --names: calc(4.1 * var(--size-names)); --row: clamp(50px, (var(--high) - 415px) / 3, 66px);
+  .past { --inner: calc(min(100vw, var(--across)) - 16px); --size-names: min(1rem, 5.2vw); --longest: 4.1; --names: calc(var(--longest) * var(--size-names)); --row: clamp(50px, (var(--high) - 415px) / 3, 66px);
     --fits: min((var(--row) - 4px) / 1.8, (var(--inner) - var(--names) - 24px) / 8); --small: var(--fits); --line: calc(var(--small) * 1.8 + 4px); --mine: min(var(--card), (var(--inner) - 7 * var(--gap) - var(--group)) / 8);
     --size-flag: min(.6875rem, .36 * var(--mine)); --lift: 10px; }
+  /* "Drüben" with the mark of the first card beside it is longer than any name at the page's own table. */
+  .there { --longest: 5.2; }
   h2 { padding-top: 3px; overflow: hidden; font-size: var(--size-head, var(--size-bar)); font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   h2 strong { color: var(--gold-words); }
   /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 10 von 14 wie die KI", is some 25 times as wide as its letters are high. */
   .count { font-size: min(var(--size-count, var(--size-small)), var(--inner) / 25); line-height: 1.3; white-space: nowrap; }
+  .ended { display: none; }
   .steps { min-height: 44px; }
   .had { display: flex; justify-content: space-between; gap: 8px; min-height: 1.4em; font-size: var(--size-had, min(.9375em, 4.3vw)); line-height: 1.4; white-space: nowrap; }
   .others { display: grid; grid-template-columns: minmax(var(--names), max-content) minmax(0, 1fr); min-height: calc(3 * var(--line)); font-size: var(--size-names); }
@@ -185,13 +190,15 @@
     h2 { padding-top: 2px; }
     .steps { min-height: 40px; }
     .count, .had { display: none; }
+    /* There is no room for that line, but whoever pages through an evening with real cards still sees which deal it is and how it ended, over the sentences. */
+    .ended.there { display: block; padding-bottom: 3px; color: var(--faint); font-size: min(var(--size-small), 1em); line-height: 1.3; }
     /* Eight cards have room for a finger each only over the whole width. */
     .yours { padding-left: 0; }
     :global(dialog):has(.past) :global(.buttons) { gap: 4px; }
     div.back { --button-inner: 2px; }
   }
   @supports (width: round(1px, 1px)) {
-    .past { --small: round(down, var(--fits), 1px); --names: round(up, 4.1 * var(--size-names), 1px); --line: round(up, var(--small) * 1.8 + 4px, 1px); }
+    .past { --small: round(down, var(--fits), 1px); --names: round(up, var(--longest) * var(--size-names), 1px); --line: round(up, var(--small) * 1.8 + 4px, 1px); }
     h2 { line-height: round(1.35em, 1px); }
     .count { line-height: round(1.3em, 1px); }
     .had { min-height: round(1.4em, 1px); line-height: round(1.4em, 1px); }

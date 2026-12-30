@@ -12,9 +12,10 @@ const COUNTS = {
     const deal = Deal.restore(rules, 0, cards, moves);
     try { return deal.best(order, hands); } finally { deal.free(); }
   },
-  /** @param {{ rules: import('./types.ts').Rules, seat: number, cards: number[], moves: number[], step: number }} asked */
-  reached({ rules, seat, cards, moves, step }) {
-    const review = Review.of(rules, seat, cards, moves);
+  /** Of a deal of the real table it gets what was told there.
+   * @param {{ rules: import('./types.ts').Rules, seat: number, cards: number[], moves: number[], hand?: number[], entries?: import('./types.ts').Entry[], step: number }} asked */
+  reached({ rules, seat, cards, moves, hand, entries, step }) {
+    const review = entries ? Review.real(rules, seat, hand, entries) : Review.of(rules, seat, cards, moves);
     try { return review.reached(step, MOST); } finally { review.free(); }
   },
 };
