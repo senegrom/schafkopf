@@ -171,6 +171,10 @@
   /* Where the page is enlarged as well, all games have room only in place of the hand, and the last words of the others in place of yours. */
   @media (max-height: 500.98px) and (orientation: portrait) {
     .watched:has(:global(.naming)) > :global(.hand), .watched :global([data-place='0'] .bubble) { display: none; }
+    /* The table is too low there for two fields that a finger finds. The one for a phone on its side stands in the foot, where at your own table the button for a tip is. */
+    .watched :global(.table .tally) { display: none; }
+    .watched > :global(footer:not(.wide) .counts) { display: block; grid-area: 1 / 3; }
+    .watched > :global(footer:not(.wide) .small) { display: grid; }
   }
 
   /* On its side: the bar has the line, and the buttons stand in a column beside the table and the hand. */
