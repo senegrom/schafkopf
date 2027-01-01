@@ -40,7 +40,8 @@ const STILL = [
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
   ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
   { names: SIDES.filter(name => /^(longest-)?watch/.test(name)), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button', onItsSide: 'main > header, .controls, .controls button' },
-  ...[['tip-turn', 'tip-thrown', 'warn-thrown'], ['again-warn', 'again-thrown-warn'], ['warn-kontra', 'warn-kontra-card']].map(names => ({ names, parts: 'main > :is(header, .line, .table, .hand, footer), .large > *, footer.wide > div' })),
+  ...[['tip-turn', 'tip-thrown', 'warn-thrown'], ['again-warn', 'again-thrown-warn']].map(names => ({ names, parts: 'main > :is(header, .line, .table, .hand, footer)' })),
+  { names: ['warn-kontra', 'warn-kontra-card'], parts: 'main > :is(header, .line, .table, .hand, footer), .hand .slot, .large > *, footer > div' },
   ...[['warn', 'warn-costs', 'warn-again', 'warn-tip'], ['tally-quiet', 'tally-warn']].map(names => ({ names, parts: 'main > :is(header, .line, .table, .hand, footer), .hand .slot, footer :is(.left, .you, .counts), .table .tally' })),
 ], places = new Map();
 async function moved(page, name, where) {
