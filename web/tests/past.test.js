@@ -192,6 +192,17 @@ test('nothing of it is said of a word, of the first trick, and where it was not 
   assert.equal(line(look(LED, inTrick(1))), 'Die KI war klar für Herz-König.');
 });
 
+test('as long as it is being counted the sentence about the KI has begun, with the room that the rest may need, and is not known yet; and where there is nothing to be counted for it, it is there', () => {
+  const weighing = { like: 'other', costs: null, weighing: true }, reason = { rule: 'little' }, told = known => { const { words, known: isKnown, room } = look(TWELVE, inTrick(4), { known }).says.at(-2); return [words, isKnown, room]; };
+  assert.deepEqual(told(weighing), ['Die KI hätte Herz-Acht gespielt. Im Schnitt …', false, 'kaum ein Unterschied.']);
+  assert.deepEqual(told({ ...weighing, reason }), ['Die KI hätte Herz-Acht gespielt. Im Schnitt …', false, 'kaum ein Unterschied. Warum: Der Stich ist den Gegnern sicher, also keine Augen dazu.']);
+  assert.deepEqual(told({}), ['Die KI hätte Herz-Acht gespielt. Im Schnitt 6\u00a0Punkte mehr.', true, undefined]);
+  const same = { costs: null, weighing: true };
+  assert.deepEqual([null, card('H10')].map(asked => look(TWELVE, inTrick(5), { asked, known: same }).says.at(-2).known), [true, false], 'of the card that you played as the KI would have all is known');
+  assert.deepEqual(look(TWELVE, inTrick(4), { known: weighing }).columns.map(({ mark }) => mark).slice(3, 6), ['other', 'asked', 'same']);
+  assert.equal(look(TWELVE, inTrick(4), { known: weighing }).spoken, '4. Stich, Schellen-Neun, zu gewinnen vorher und nachher, 5 von 8');
+});
+
 test('the sum comes at once, when every card from the second trick on is judged; where it cannot be known the line says how often you did as the KI', () => {
   const sum = (deal, known = () => ({})) => sumOf(pastOf({ ...deal, steps: deal.steps.map((step, nth) => ({ ...step, ...known(step, nth) })) }, null, READY));
   assert.deepEqual([TWELVE, LOST, TOUT, NEITHER, SAVED].map(deal => sum(deal)), ['6 Punkte verschenkt', '113 Punkte verschenkt', '295 Punkte verschenkt', '5 Punkte verschenkt', 'nichts verschenkt']);

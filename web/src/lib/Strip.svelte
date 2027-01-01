@@ -40,7 +40,7 @@
   .column { display: grid; grid-template-rows: 2.4em 1fr; }
   .what { display: grid; grid-template-rows: 1.25em 1.15em; place-items: center; margin-inline: 1px; border-radius: .35em; }
   b { font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .less { font-size: .86em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .less { font-size: .95em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .long { font-size: .72em; }
   /* What is not as the KI would have it is seen first, but only as it is lighter: that is no reproach. */
   .quiet { color: var(--faint); }

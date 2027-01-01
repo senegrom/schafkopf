@@ -667,11 +667,11 @@ export interface Reply { move: number; words: string; short: string; suit: numbe
 /** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and in the line `count` how it ended and what your cards have cost
  * in all, or where that cannot be known how often you did what the KI would have done, with `ended` the first half of that by itself; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. `had`
  * is what both sides had before a card, or the question to which a word was the answer. Of what is said a card's name or the like comes first (`about`), what is not `known`
- * stands in place of something that is still to come, and `press` is on the button that `does` bring the KI, or stop it. */
+ * stands in place of something that is still to come, which may need `room` for that much more, and `press` is on the button that `does` bring the KI, or stop it. */
 export interface Past {
   title: string; played: string; stake: string; count: string; ended: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
   trumps: number[]; had: string; took: string; others: Other[]; hand: Own[]; gap: number; answers: Reply[];
-  says: { about: string; words: string; known: boolean; press: { does: 'bring' | 'stop'; words: string } | null }[];
+  says: { about: string; words: string; known: boolean; room?: string; press: { does: 'bring' | 'stop'; words: string } | null }[];
 }
 
 /** What only the screen of the real table knows: the card that is lifted; the word of which it is asked who has said it; which sheet is open, and behind which of the tips `more` is; the

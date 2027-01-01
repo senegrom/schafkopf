@@ -516,8 +516,10 @@ export const kiSays = (like, by, move, isCard = true, isAlike = false) => {
   }
   return by === 'counted' ? `Die KI hat durchgerechnet: ${what}.` : `Die KI hätte ${what} ${isCard ? 'gespielt' : 'gesagt'}.`;
 };
+/** The longest that can stand behind "Im Schnitt", but for numbers that there hardly are: so much room is kept as long as it is being counted. */
+export const AVERAGE_ROOM = 'kaum ein Unterschied.';
 /** Behind that, what the KI's card brings beside the one that is spoken of, over all the deals that were possible for you; 0 where it makes hardly any difference. @param {number} points */
-export const onAverage = points => (points ? `Im Schnitt ${ofTheBill(points)} mehr.` : 'Im Schnitt kaum ein Unterschied.');
+export const onAverage = points => (points ? `Im Schnitt ${ofTheBill(points)} mehr.` : `Im Schnitt ${AVERAGE_ROOM}`);
 /** What a card would have come to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all, which has its name
  * there. That one is named too where both of them would have lost, and it would not. The deal may have ended otherwise, as nobody saw all of that: so it says what would have
  * been, and where two cards end on the same side of the game but at another price, what makes that. `isPlayed`: it is the card that you played, and not another that you ask

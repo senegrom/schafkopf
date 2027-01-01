@@ -6,7 +6,7 @@ import { isReal } from './deals.js';
 import { places } from './hand.js';
 import { gameOf, questionOf, tagOf, wordsOf } from './screen.js';
 import {
-  asTheKi, AVERAGE, because, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, gaveAway, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, NAMES_THERE, onAverage, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
+  asTheKi, AVERAGE, AVERAGE_ROOM, because, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, gaveAway, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, NAMES_THERE, onAverage, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
   stepSpoken, THROWN, times, tookIt, TRY_AGAIN, WITHOUT_KI, yourHand,
 } from './words.de.js';
 
@@ -155,9 +155,10 @@ function kiOf(step, card, { state, part, size, isAsked }, isAlike, four) {
   if (like) {
     const its = wordsOf(advice?.move ?? move, step), isAnother = isAlike && card !== advice?.move, of = card === move ? like : isAnother ? 'same' : 'other';
     // How sure it was of a card is of no interest where it is known, or could be, what the other one costs.
-    const says = kiSays(of === 'far' && isWeighed(trick) ? 'other' : of, advice?.by ?? 'ki', its, isCard, isAnother), isToCome = weighing && !isAlike, average = isToCome ? AVERAGE : costs && !isAlike ? onAverage(costs[card]) : '';
-    // As long as that is to come all of it stands in place of the whole, which is heard once.
-    return (isToCome ? waits : known)([says, average, likedBy(step), reason ? because(reason, four) : ''].filter(Boolean).join(' '));
+    const says = kiSays(of === 'far' && isWeighed(trick) ? 'other' : of, advice?.by ?? 'ki', its, isCard, isAnother), average = costs && !isAlike ? onAverage(costs[card]) : '', why = reason ? because(reason, four) : '';
+    // As long as that is to come its beginning stands there, with the room for the rest, or the sentence below would go down a line as it comes; and all of it is heard once.
+    if (weighing && !isAlike) return { ...waits(`${says} ${AVERAGE}`), room: [AVERAGE_ROOM, why].filter(Boolean).join(' ') };
+    return known([says, average, likedBy(step), why].filter(Boolean).join(' '));
   }
   if (state === 'loading') return waits(part < 1 ? kiLoads(part) : KI_ASKED, isAsked ? { does: 'stop', words: CANCEL } : null);
   if (asking) return waits(KI_ASKED);
