@@ -51,8 +51,8 @@
   p { margin-bottom: 8px; line-height: 1.35; }
   ul { display: grid; gap: 3px; margin-block: 12px; }
   li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) 2.8em; gap: 8px; align-items: center; min-height: 1.5em; }
-  /* Here each is a card, which needs less room than a word. */
-  .weighed li { grid-template-columns: 2.8em minmax(0, 1fr) 2.5em 2.4em; }
+  /* Here each is a card, which needs less room than a word; and at the right there is room for "−528" in the iPhone's font. */
+  .weighed li { grid-template-columns: 2.8em minmax(0, 1fr) 2.6em 2.6em; }
   .what { display: flex; font-weight: 700; }
   .bar { height: 12px; border-radius: 6px; background: var(--felt-deep); }
   .bar i { display: block; min-width: 4px; height: 100%; border-radius: inherit; background: var(--edge); }
