@@ -64,11 +64,12 @@ function moveFor({ at, choices }, tip) {
 /** The KI would have passed before, and so has no game to name: only you can go on. @param {State} state @param {Tip | null} tip */
 export const hasPassed = ({ at, choices }, tip) => choices.length > 0 && tip?.at === at && tip.missing === 'passed';
 
-/** Whether you are about to make another move than the KI: with a card that you have lifted, or a game that you have picked. Then the next move is not its own.
+/** Whether you are about to make another move than the KI: with a card that you have lifted, or a game that you have picked. Then the next move is not its own. The only card that
+ * may go is lifted by the game itself, also where Kontra is asked for beside it.
  * @param {State} state @param {Held} held */
 export function isYours(state, held) {
   // A card can also be lifted while something is to be said, where it is no answer.
-  const { choices } = state, own = choices.find(move => move === held.lifted) ?? moveOf('name', state, held);
+  const { choices } = state, isLifted = choices.some(move => move === held.lifted) && choices.filter(move => move < NO).length > 1, own = isLifted ? held.lifted : moveOf('name', state, held);
   return own !== null && own !== moveFor(state, held.tip);
 }
 

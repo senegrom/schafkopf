@@ -6,6 +6,7 @@ import { stillLifted } from './press.js';
 import { Teller } from './news.js';
 import { moveOf, pick } from './screen.js';
 import { TableSession } from './session.js';
+import { controlsOf } from './side-screen.js';
 import { FORMAT } from './store.js';
 import { hasPassed, isYours, Watcher } from './watcher.js';
 
@@ -21,8 +22,6 @@ const WHY_STANDS = 2000;
 const isCard = (/** @type {number} */ move) => move < 32;
 /** @type {Held} */
 const NOTHING_HELD = { lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, tally: null, news: null, does: null, guess: null };
-/** Nothing is lifted or picked. */
-const DOWN = { lifted: null, picked: null, tout: false, does: null };
 /** Why there is no tip where nobody is told, or it is seen. */
 const UNTOLD = [null, 'single', 'turn', 'dropped'];
 
@@ -230,9 +229,9 @@ export class SideTable {
     this.#session.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
   }
 
-  /** Whoever lifts a card may be about to play it, so nothing goes on by itself any more. @param {number | null} lifted */
+  /** Whoever lifts a card may be about to play it, now or when his turn comes, so nothing goes on by itself any more. @param {number | null} lifted */
   lift(lifted) {
-    if (lifted !== null && this.#now.choices.length) this.#halt();
+    if (lifted !== null) this.#halt();
     this.#change({ lifted, does: this.#doesNow(lifted), why: null });
     this.#teller.drop();
   }
@@ -266,8 +265,14 @@ export class SideTable {
   /** Whoever watches puts his card or his game down again with a tap on the table, and the next move is that of the KI. */
   hurry() {
     const { lifted, picked } = this.#held;
-    if (!this.#from && this.#now.choices.length > 1 && (lifted !== null || picked !== null)) this.#change(DOWN);
+    if (!this.#from && this.#now.choices.length > 1 && (lifted !== null || picked !== null)) this.#putDown();
     this.#session.hurry();
+  }
+
+  /** Nothing of yours is lifted or picked any more. The only card that may go, which the game itself lifts, stays. */
+  #putDown() {
+    const { view, choices } = this.#now, lifted = stillLifted(null, { cards: view.hand, open: choices.filter(isCard) });
+    this.#change({ lifted, picked: null, tout: false, does: this.#doesNow(lifted) });
   }
 
   /** Watching: from the bill to the next deal. */
@@ -285,12 +290,13 @@ export class SideTable {
     this.#session.hurry();
   }
 
-  /** It goes on by itself, or stops. @param {boolean} isAuto */
+  /** It goes on by itself, or stops. Where the last answer did not come it is asked for once more, or there would be nothing to go on with. @param {boolean} isAuto */
   auto(isAuto) {
     if (this.#from || isAuto && (this.#held.last || hasPassed(this.#now, this.#held.tip))) return;
     this.#watcher.isAuto = isAuto;
-    // The one that is lifted by the game itself stays.
-    this.#change(isAuto && this.#now.choices.length > 1 ? DOWN : {});
+    if (!isAuto) return this.#change({});
+    this.#putDown();
+    if (this.#isReady && controlsOf(this.state)?.isLost) this.#adviser.want();
   }
 
   #halt() {

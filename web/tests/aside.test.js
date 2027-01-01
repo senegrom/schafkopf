@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { upTo } from '../src/lib/aside.js';
 import { strong } from '../src/lib/players.js';
-import { askedBy, controlsOf, pictureOf } from '../src/lib/side-screen.js';
+import { askedBy, controlsOf, goesOn, pictureOf } from '../src/lib/side-screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { clockFor, settled } from './fixtures/clock.js';
 import { Deal, Review } from './fixtures/engine.js';
@@ -88,7 +88,9 @@ test('by itself it goes on by the pace that is set, waits under a sheet, stops a
     page.side.auto(true);
     clock.pass(ms - 1);
     assert.equal(count(), 0, pace);
+    assert.equal(goesOn(page.state), true);
     page.side.sheet('more');
+    assert.equal(goesOn(page.state), false, 'here the phone may go dark');
     clock.pass(20_000);
     assert.equal(count(), 0, 'whoever reads on has his time');
     page.side.sheet(null);
@@ -97,13 +99,14 @@ test('by itself it goes on by the pace that is set, waits under a sheet, stops a
     clock.pass(1);
     assert.ok(count() > 0, pace);
     page.side.auto(false);
+    assert.equal(goesOn(page.state), false);
     await until(clock, page, state => waits(state) || isBill(state));
     const before = page.record.moves;
     clock.pass(20_000);
     await settled();
     assert.deepEqual(page.record.moves, before);
     page.side.auto(true);
-    await until(clock, page, isBill);
+    await until(clock, page, state => { assert.equal(goesOn(state), !isBill(state), 'without a break until the bill'); return isBill(state); });
     const { deal } = page.state.now;
     for (let second = 0; second < 30; second++) { clock.pass(1000); await settled(); }
     assert.deepEqual([page.state.now.deal, isBill(page.state), page.state.watch.isAuto], [deal, true, true]);
@@ -128,6 +131,72 @@ test('another card can be played instead, and whoever lifts one stops what goes 
   page.side.play(other);
   assert.equal(page.record.moves[moves.length], other);
   await until(clock, page, state => waits(state) || isBill(state));
+  page.side.dispose();
+});
+
+test('a card that is lifted while the others play stops what goes by itself too, and one that was lifted before goes down as it begins', async t => {
+  const clock = clockFor(t), page = atSide({ seed: 3 }), isCard = move => move < NO;
+  const isTheirs = ({ now }) => !now.choices.length && now.stage === 'play' && now.view.phase === 'play' && now.view.turn > 0 && now.view.hand.length > 3;
+  const isMine = state => waits(state) && state.now.view.phase === 'play' && state.now.choices.length > 1;
+  let stood = 0;
+  for (let turn = 0; turn < 200 && stood < 5; turn++) {
+    page.side.auto(true);
+    await until(clock, page, state => isTheirs(state) || isBill(state));
+    if (isBill(page.state)) { page.side.nextDeal(); continue; }
+    const [card] = page.state.now.view.hand.filter(isCard);
+    page.side.lift(card);
+    assert.deepEqual([page.state.watch.isAuto, page.state.held.lifted], [false, card]);
+    // Begun again with that card still up, it is the KI's move that is seen, and not your card.
+    if (turn % 2) { page.side.auto(true); assert.equal(page.state.held.lifted, null); }
+    await until(clock, page, state => isMine(state) || state.now.choices.length === 1 || isBill(state));
+    if (!isMine(page.state) || turn % 2 || page.state.held.lifted !== card || page.state.held.tip.advice?.move === card) continue;
+    const { moves } = page.record;
+    clock.pass(10_000);
+    assert.deepEqual([page.record.moves, page.state.held.lifted, controlsOf(page.state).canStep], [moves, card, false], 'yours is still to be played');
+    stood++;
+  }
+  assert.ok(stood > 1, `${stood}`);
+  page.side.dispose();
+});
+
+test('at a second question for Kontra the only card that may go is lifted by the game, and the next move is that of the KI all the same', async t => {
+  let met = 0;
+  for (const seed of [5, 10, 15]) {
+    const clock = clockFor(t), page = atSide({ seed, settings: { pace: 'flott' }, network: byChance(move => ({ [YES]: 2, [KONTRA]: -2 })[move] ?? (move >= 37 ? -9 : 0)) });
+    // You lead in the first deal, and so have nothing to follow before the fourth.
+    while (page.deals.length < 5) {
+      await until(clock, page, state => waits(state) || isBill(state));
+      if (isBill(page.state)) { page.side.nextDeal(); continue; }
+      const { now, held } = page.state, { moves } = page.record, open = now.choices.filter(move => move < NO);
+      if (now.choices.includes(KONTRA) && open.length === 1) {
+        met++;
+        assert.deepEqual([held.lifted, controlsOf(page.state).canStep], [open[0], true]);
+        // It is no card of yours, so neither a tap on the table nor going on by itself puts it down.
+        for (const go of [() => page.side.hurry(), () => page.side.auto(true), () => page.side.auto(false)]) { go(); assert.deepEqual([page.state.held.lifted, page.record.moves], [open[0], moves]); }
+      }
+      page.side.nextMove();
+      if (held.tip.advice) assert.equal(page.record.moves[moves.length], held.tip.advice.move);
+    }
+    page.side.dispose();
+    t.mock.restoreAll();
+  }
+  assert.ok(met > 1, `${met}`);
+});
+
+test('where the last answer came too late, going on by itself asks for it once more', async t => {
+  const clock = clockFor(t), network = byChance(), page = atSide({ network, seed: 4 });
+  network.fails = 'late';
+  await until(clock, page, ({ held }) => held.tip?.missing === 'late');
+  const { moves } = page.record;
+  assert.deepEqual([controlsOf(page.state).isLost, controlsOf(page.state).canRun], [true, true]);
+  page.side.auto(true);
+  await until(clock, page, ({ held }) => held.tip?.missing === 'late');
+  assert.equal(goesOn(page.state), false);
+  page.side.auto(false);
+  network.fails = null;
+  page.side.auto(true);
+  await until(clock, page, () => page.record.moves.length > moves.length, 10_000);
+  assert.deepEqual([page.state.watch.isAuto, goesOn(page.state)], [true, true]);
   page.side.dispose();
 });
 

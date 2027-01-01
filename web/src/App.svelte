@@ -24,7 +24,7 @@
   import { canCount } from './lib/real-screen.js';
   import { ScreenOn } from './lib/screen-on.js';
   import { moveOf, OFFERS, pick, show } from './lib/screen.js';
-  import { askedBy, pictureOf, pointsOf } from './lib/side-screen.js';
+  import { askedBy, goesOn, pictureOf, pointsOf } from './lib/side-screen.js';
   import { TableSession } from './lib/session.js';
   import { readSettings, SETTINGS_KEY, writeSettings } from './lib/settings.js';
   import { Store } from './lib/store.js';
@@ -215,6 +215,7 @@
   function seeAside(next: SideState) {
     const sheet = side?.held.sheet, isOther = next.held.sheet !== sheet;
     side = next;
+    keepOn();
     if (isOther && sheet === 'out') guess(false);
     if (isOther && next.held.sheet === 'out') networks.weigh();
   }
@@ -224,6 +225,7 @@
     guess(false);
     sideTable.dispose();
     [sideTable, side] = [null, null];
+    keepOn();
     if (!isBack) wayBack.close();
     if (isWatching) { isWatching = false; if (session) serve(); }
     reviewer.rest(false);
@@ -235,6 +237,8 @@
   // ---- The real table, at which somebody tells what is played with real cards. It has its own address, so that a page that is loaded again comes back to it, and the phone's own way back
   // leads from there to this one.
   const THERE = '#tisch', screenOn = new ScreenOn();
+  /** The phone does not go dark while somebody tells a game there, nor while the KI plays on by itself at the side table. */
+  const keepOn = () => { if (real || side && goesOn(side)) screenOn.touch(); else screenOn.stop(); };
   let table: RealTable | null = null;
   let there = $state.raw<Omit<RealHeld, 'ki' | 'back'> & { back: Omit<NonNullable<RealHeld['back']>, 'ki'> | null }>({ lifted: null, aside: null, sheet: null, more: 0, tips: [], tally: null, guess: null, canLook: false, back: null });
   const holdThere = (part: Partial<typeof there>) => { there = { ...there, ...part }; };
@@ -291,7 +295,8 @@
     // Everybody's total stands under the bill there.
     evening().ask(false);
     table.open(isThere);
-    if (isThere) screenOn.touch(); else { tips.look(table); screenOn.stop(); }
+    keepOn();
+    if (!isThere) tips.look(table);
     // The other window has this table, and there is nobody here any more to load a network for.
     if (session) serve(); else if (!isThere) letGo();
     look();
@@ -437,7 +442,8 @@
 
   onMount(() => {
     let left = false;
-    const failed = () => { if (!left) trouble = { words: globalThis.WebAssembly ? PAGE.failed : PAGE.unable, button: PAGE.reload }; };
+    // Nobody is told why but the checks.
+    const failed = (error?: unknown) => { if (error) console.error(error); if (!left) trouble = { words: globalThis.WebAssembly ? PAGE.failed : PAGE.unable, button: PAGE.reload }; };
     let late = deadline(PATIENCE, () => { failed(); startOffline(); });
     // The cards that are chosen come beside the engine. The table waits a moment for them, or it would lie there with the drawn ones first: longer where
     // they are on the device and only have to be decoded, less on a first visit over a slow line. The game is stored for later once they are there, and
@@ -453,7 +459,7 @@
 
     // Pictures that did not come are asked for again when they are on the device, and when the player or the connection comes back.
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
-    const away = () => { seeWhoIsThere(); networks.seen(); if (!document.hidden) askAgain(); if (real && !document.hidden) screenOn.touch(); };
+    const away = () => { seeWhoIsThere(); networks.seen(); if (!document.hidden) { askAgain(); keepOn(); } };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
     const leave = () => { left = true; sideTable?.dispose(); session?.dispose(); adviser.drop(); tips.drop(); reviewer.close(); reviewerThere.close(); store?.close(); letGo(); on.real?.dispose(); table?.dispose(); screenOn.stop(); };
     // The phone's own way back, and forth.
