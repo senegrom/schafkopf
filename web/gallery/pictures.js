@@ -286,7 +286,7 @@ export const HELPED = {
     'warn-again': tipped(third, quiet(UNTER, WARNED), { settings: TO_WARN }),
     'warn-tip': tipped(third, { ...UNTER, ...WARNED }, { settings: TO_WARN, held: { lifted: c('H10') } }),
     'warn-first': tipped(toni, quiet(BARE, { ...WARNED, against: cards('EO G9 E8 E7 SA S9 S8') }), { settings: TO_WARN, held: { lifted: c('EO') } }),
-    'longest-warn': tipped(LED_ON, quiet(DRAWN_ON, WARNED), { settings: TO_WARN, held: { lifted: c('E10'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }) },
+    'longest-warn': tipped(LED_ON, quiet(DRAWN_ON, { ...WARNED, costs: { ...DRAWN_ON.costs, [c('HO')]: 528 } }), { settings: TO_WARN, held: { lifted: c('HO'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }) },
       seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
     'longest-tip-named': tipped({ stage: 'named', view: { ...called, ...FOR_SOLO, dealer: 1, turn: 2, holder: 3, declarer: 3, game: { ...SCHELLEN_SOLO, tout: true }, said: said([2, 'weiter'], [3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [3, 'game', 9, { ...SCHELLEN_SOLO, tout: true }]) }, choices: [NO, KONTRA], window: 6000 }, noTip()),
     'longest-tip': tipped(lead, ALL_EIGHT, { settings: WITH_SHARES, held: { lifted: c('SU'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4' },
