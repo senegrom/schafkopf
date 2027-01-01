@@ -474,7 +474,12 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     async heed(page) {
       for (const question of weighs(page)) question.say(weighed(question));
       await settled();
-      for (const card of page.state.choices.filter(isCard)) { page.lift(card); assertHelp(page); }
+      for (const card of page.state.choices.filter(isCard)) {
+        page.lift(card);
+        // That there was a warning is written down, unless another window has the game.
+        if (page.told.length) return;
+        assertHelp(page);
+      }
     },
     /** You look behind a tip that is there. */
     weigh(page) {
@@ -522,7 +527,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   /** What may happen while a tip is on its way, which it is seldom, and most seldom while the time for Kontra runs. */
   const MEANWHILE = ['time', 'time', 'time', 'choose', 'answer', 'answer', 'answer', 'lift', 'hold', 'hold', 'hold', 'restart', 'reload', 'window', 'window', 'tips', 'opponents', 'network'];
   /** What may happen while the KI has something to warn of, which is as seldom. */
-  const QUIET = ['lift', 'heed', 'heed', 'answer', 'want', 'hold', 'tips'];
+  const QUIET = [...Array(7).fill('heed'), 'lift', 'answer', 'want', 'hold', 'tips'];
   const RUNNING = [...MEANWHILE, ...Array(12).fill('time')];
   /** What may happen while a deal is looked back at. No button lets another one begin under it, but nothing may come of that either. */
   const BACK = [...Array(6).fill('look'), ...Array(8).fill('answer'), ...Array(6).fill('reckon'), 'time', 'time', 'back', 'hold', 'hold', 'network', 'network', 'opponents', 'tips', 'restart', 'reload', 'window', 'news', 'next'];
@@ -534,7 +539,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     for (const kept of played) deals.add(kept);
     const last = finished(number, seat, random() < .3);
     await open(record({ deal: number, seat, cards: last.cards, moves: last.moves, totals: [0, 0, 0, 0] }));
-  } else if (evening % 3 === 2) await open(midway(below(4)), pick(['warnen', 'immer', 'immer']));
+  } else if (evening % 3 === 2) await open(midway(below(4)), pick(['warnen', 'warnen', 'immer', 'immer', 'immer']));
   else await open();
   for (let step = 0; step < STEPS; step += 1) {
     let page = pick(alive());
