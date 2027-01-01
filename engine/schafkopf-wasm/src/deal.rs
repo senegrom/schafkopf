@@ -12,12 +12,13 @@ use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
 /// What the strong opponents and the tips have counted out in the engine's worker: their cards from the second trick on, each over 64 deals, or over fewer
-/// where these take more than so many positions, as with three in ten cards of the second trick and one in a hundred of the third. All of these are numbers
-/// and no time, so that the same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow
-/// as on a desk.
+/// where these take more than so many positions, as with three in ten cards of the second trick. All of these are numbers and no time, so that the same
+/// position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow as on a desk.
 const EFFORT: Effort = Effort { from: 1, deals: 64, positions: 2_500_000, sure: true };
-/// The same for what each open card would have brought on average, for whoever looks back: over more deals and with more time, as nobody waits for that at
-/// the table, and as every card is counted to its end.
+/// From the third trick on a deal is counted out so much faster that there is time for three times as many, with the same end.
+const LATER: Effort = Effort { deals: 192, ..EFFORT };
+/// The same for what each open card would have brought on average, for whoever looks back: with more time, as nobody waits for that at the table and as
+/// every card is counted to its end, and over as many deals in every trick.
 const TO_LOOK_BACK: Effort = Effort { deals: 128, positions: 8_000_000, ..EFFORT };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
@@ -643,7 +644,8 @@ impl Deal {
     /// the other hands: a number for each of the three and each card, the larger, the likelier. Without them all deals that fit are as likely.
     pub fn best(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Best, String> {
         let (order, odds) = self.to_count(order, hands)?;
-        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
+        let effort = if self.game.trick > EFFORT.from { LATER } else { EFFORT };
+        let (card, second) = count::best_and_second(&self.game, &order, effort, odds.as_deref());
         Ok(Best { card, second })
     }
 

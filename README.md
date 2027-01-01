@@ -53,9 +53,10 @@ in the page:
 Neither of them counts, so in the page the engine does: it draws deals that fit what the player knows, plays each to its end with all hands open, and takes
 another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the second trick,
-and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance:
-one and a half times its own error over these deals. Of the cards from the third trick on that so took the place of the network's own, 2 of 248 were worse than
-it, held against 1,200 other deals each, where it was 11 of 293 without that, and what they win is 3 % less. In the second trick it is oftener wrong: 149 of
+and draws 64 deals by how likely the network finds them, and 192 from the third on, where each is counted out much faster
+(`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance: one and a half times its own error over these deals. Of
+the cards from the third trick on that so took the place of the network's own over 64 deals, 2 of 248 were worse than it, held against 1,200 other deals each,
+where it was 11 of 293 without that, and what they win is 3 % less. In the second trick it is oftener wrong: 149 of
 1,819 were worse, over 1,024 other deals each, but what these lose is less than 3 % of what the rest win. Nothing else ever takes the place of what the large
 one rates highest (`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
 
@@ -67,20 +68,20 @@ one rates highest (`web/src/lib/advise.js`). This is what each step has brought 
 | from the third trick on, over 64 deals | from the fourth over 64 | 0.43 | 0.05 |
 | both of these together | from the fourth over 16 | 0.76 | 0.06 |
 | from the second trick on, over 64 deals | from the third over 64 | 0.14 | 0.02 |
+| the same, but over 192 deals from the third trick on | over 64 in all of them | 0.17 | 0.04 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
 | the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
 | the network after 16.4 million deals | after 7.0 million, both counted out from the second trick on over 64 | 0.26 | 0.08 |
 | the network after 28.7 million deals | after 16.4 million, counted out in the same way | 0.18 | 0.05 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
-next to nothing. The sixth is from 36,327 deals of the same kind, with that rule on both sides.
+next to nothing. The sixth and the seventh are from 36,327 and 13,311 deals of the same kind, with that rule on both sides.
 
-From the third trick on most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone. One of the second takes three
-times as long, a few hundredths of a second and a quarter of one, and on such a phone the slowest of either trick take more than a second. So the engine that
-counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents mostly think within the pause that they make anyway. The effort is a
-number of deals, and of positions for whatever would take too long, but never a time: the same position has the same answer on every device. One card in a
-hundred of the third trick comes to that end and is counted over fewer deals, and three in ten of the second. It is the same end for both, so nobody waits
-longer for a card of the second trick than for the slowest of the third. By what the cards are worth over a thousand other deals each, four fifths of what
+Most cards are counted out in a few hundredths of a second at a desk and in a quarter of one on a slow phone, and the later ones sooner; but on such a phone the
+slowest of the second and the third trick take more than a second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the
+strong opponents mostly think within the pause that they make anyway. The effort is a number of deals, and of positions for whatever would take too long, but
+never a time: the same position has the same answer on every device. Three cards in ten of the second trick come to that end and are counted over fewer deals,
+and two in ten of the third. It is the same end for all, so nobody waits longer for a card of a later trick than for the slowest of the second. By what the cards are worth over a thousand other deals each, four fifths of what
 counting the second trick would bring without any end are left with it. Where the worker does not come, the engine on the page counts from the fourth trick on,
 over 16 deals, and over 64 where another card leads in these.
 

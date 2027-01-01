@@ -169,7 +169,7 @@ export declare class Deal {
   counted(order: number[], hands?: Float32Array | null): number;
   /** What that worker needs to count a card out, from the second trick on; null before that, and where a single card may go. */
   position(): Position | null;
-  /** The same as `counted` in the worker, in such a position: over 64 deals, which may take a second or two. */
+  /** The same as `counted` in the worker, in such a position: over 64 deals in the second trick and 192 from the third on, which may take a second or two. */
   best(order: number[], hands: Float32Array | null): Counted;
   /** How much less each of the others would bring than the first of `order` in such a position, for whoever looks back at a deal: over 128 deals, others than those of `best`. null where
    * that takes too many positions. */
