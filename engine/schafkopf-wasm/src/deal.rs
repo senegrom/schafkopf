@@ -12,10 +12,11 @@ use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
 /// What the strong opponents and the tips have counted out in the engine's worker: their cards from the second trick on, each over 64 deals, or over fewer
-/// where these take more than so many positions, as with three in ten cards of the second trick and one in a hundred of the third. All of these are numbers
-/// and no time, so that the same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow
-/// as on a desk.
+/// where these take more than so many positions, as with three in ten cards of the second trick. All of these are numbers and no time, so that the same
+/// position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow as on a desk.
 const EFFORT: Effort = Effort { from: 1, deals: 64, positions: 2_500_000, sure: true };
+/// From the third trick on a deal is counted out so much faster that there is time for three times as many, with the same end.
+const LATER: Effort = Effort { deals: 192, ..EFFORT };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -637,7 +638,8 @@ impl Deal {
         }
         let odds = hands.map(|hands| count::odds(hands).ok_or(NO_HANDS)).transpose()?;
         let order: Vec<Card> = order.iter().map(|card| *card as Card).collect();
-        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
+        let effort = if self.game.trick > EFFORT.from { LATER } else { EFFORT };
+        let (card, second) = count::best_and_second(&self.game, &order, effort, odds.as_deref());
         Ok(Best { card, second })
     }
 
