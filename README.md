@@ -139,8 +139,10 @@ There are tips on request, with every question, or only as a warning ("nur warne
 play, and nothing is seen of it until you lift one that costs something: the line over the hand says how much, and a second tap plays it all the same. Which
 card the network would play it does not say; "Tipp" stands there from then on and does. In the first trick, where nobody knows what a card costs, it only says
 that the KI advises against it, where that gives it less than 5 in 100 and its own 60 or more. You are warned of just those cards of which the look back would tell
-you later that they have cost something, and by the same number. At a word you are not warned, and no time of yours waits for it. Since the warning comes
-between two taps, a card takes two of them as long as you have chosen that, with a mouse too. A deal counts as one with tips once you have been warned in it.
+you later that they have cost something, and by the same number. At a word you are not warned, and no time of yours waits for it. Only where you are asked for
+Kontra or Re and could play a card instead, which says no, you are warned of that card as well: the network is asked what it would play if you said no and nobody
+else doubled either, and "Tipp" there is about the word. Since the warning comes between two taps, a card takes two of them as long as you have chosen that, with a
+mouse too. A deal counts as one with tips once you have been warned in it.
 
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
 is. Beside that stands how much the network is for each move, and where a card was counted out. From the second trick on there is a row for every card that may

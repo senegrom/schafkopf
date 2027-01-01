@@ -111,10 +111,10 @@
 <Shapes />
 <main class="screen" class:help={picture.flagged} class:watched={controls} data-side={side ? '' : undefined} data-cards={!cards.pictures || $ready.includes(cards.pictures) ? cards.id : null} data-network={network.state} data-ki={ki.state} data-news={held.news ? '' : undefined} bind:this={screen}>
   <Bar text={picture.bar} stake={picture.stake} line={picture.line} {long} dot={picture.dot} help={picture.help} opens={view.said.length > 0} onsaid={() => { if (view.said.length) on.sheet('said'); }} onmenu={side ? undefined : () => on.sheet('settings')} leave={side?.end} word={side?.word} onleave={side?.onend} />
-  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null} fields={picture.fields} onhurry={hurry} onout={openOut} />
+  <Table seats={picture.seats} trumps={view.trumps} outline={picture.outline} large={picture.large} largeCard={picture.largeCard} largeSign={picture.largeSign} sie={now.stage === 'sie' ? view.sie : null} {still} panel={games ? naming : undefined} asks={corner !== null || picture.room === 'corner'} fields={picture.fields} onhurry={hurry} onout={openOut} />
   <p class="line" class:long>{picture.line}</p>
   <Hand cards={hand.hand} gap={hand.gap} trumps={hand.trumps} open={mine} lifted={held.lifted} {played} flags={picture.flags} twice={settings.twice} warns={settings.tips === 'warnen'} {turn} deal={now.deal} dealt={now.stage === 'dealt'} asleep={held.sheet !== null} onlift={on.lift} onplay={on.play} onclosed={on.closed} />
-  <Foot left={picture.left} right={picture.right} ask={corner ? null : picture.ask} hasRoom={picture.flagged && !picture.ask} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
+  <Foot left={picture.left} right={picture.right} ask={corner ? null : picture.ask} hasRoom={picture.room === 'right'} flags={[flagOn(picture.left), flagOn(picture.right)]} wide={picture.wide} window={now.window} paused={now.stands} {question} deal={now.deal}
     fields={picture.fields} you={picture.seats[0]} onpress={on.press} onout={openOut} />
   {@render controls?.()}
   {#if corner}<div class="ask" class:above={picture.seats[0].words !== ''}><Button words={corner.words} faint={corner.faint} opens={corner.id !== 'tip'} onpress={ask} /></div>{/if}

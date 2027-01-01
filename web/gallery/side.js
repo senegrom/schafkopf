@@ -32,6 +32,7 @@ export const SIDE = {
   'again-kontra': again('named', ALL_THE_TIME),
   'again-last': again('last'),
   'again-thrown': again('thrown', { paid: -60 }),
+  'again-thrown-warn': again('warn-thrown', { paid: -60 }),
   'again-bill': again('bill'),
   'again-bill-lost': again('bill-lost', { paid: 20, points: 72 }),
   'again-bill-thrown': again('bill-lost', { paid: 0, points: null, isThrown: true }),

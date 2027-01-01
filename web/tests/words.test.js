@@ -236,7 +236,7 @@ test('the hand, the game and the three words that double are told in the words o
   assert.match(words.yourHand(strength({ trumps: 6, ober: 2, unter: 2, saus: 1 }), gras), /^\D*6\u00a0Trümpfe, davon 2\u00a0Ober und 2\u00a0Unter, dazu 1\u00a0Sau\.$/, 'a number stays with its word');
   assert.deepEqual([words.doubles('kontra'), words.doubles('kontra', { tout: true })], ['Verdoppelt alles. Euch reichen weiter 60\u00a0Augen.', 'Verdoppelt alles. Euch reicht weiter ein Stich.']);
   assert.deepEqual([words.doubles('re'), words.doubles('re', { suit: 1 })], ['Verdoppelt noch einmal.', 'Verdoppelt noch einmal. Damit wissen alle, dass du die Gras-Sau hast.']);
-  assert.deepEqual([words.nearly('Herz-Zehn'), words.countedOut('Eichel-Zehn', 'Eichel-Sieben')], ['Fast genauso gern: Herz-Zehn.', 'Die KI allein hätte Eichel-Sieben gespielt. Durchgerechnet bringt Eichel-Zehn mehr.']);
+  assert.deepEqual([words.nearly('Herz-Zehn'), words.countedOut('Eichel-Zehn', 'Eichel-Sieben')], ['Fast genauso gern: Herz-Zehn.', 'Die KI allein hätte Eichel-Sieben gespielt. Durchgerechnet liegt Eichel-Zehn vorn.']);
   assert.deepEqual([4, 5, 8, 9].map(words.onlyHigher), ['Möglich wäre nur ein Wenz oder ein Solo.', 'Möglich wäre nur ein Solo.', 'Möglich wäre nur ein Tout.', 'Möglich wäre nur ein Tout.']);
 });
 

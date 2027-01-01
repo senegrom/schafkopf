@@ -305,7 +305,7 @@ export const cardDoes = (facts, card, holder, four = NAMES) => {
 /** The second choice of the KI, if it is nearly as much for it. @param {string} move */
 export const nearly = move => `Fast genauso gern: ${move}.`;
 /** Another card than the KI's own first choice: that is what counting has found. @param {string} card @param {string} own */
-export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet bringt ${card} mehr.`;
+export const countedOut = (card, own) => `Die KI allein hätte ${own} gespielt. Durchgerechnet liegt ${card} vorn.`;
 /** What a reason is for, where it is one for any trump or any plain card, and not for this very one. @type {Partial<Record<import('./types.ts').Rule, string>>} */
 const FOR = { draws: ' Trumpf', helps: ' Trumpf', plain: ' Farbe' };
 /** Why the KI does so, by a rule of thumb that it keeps to here (reasons.js). What such a sentence says of the deal is so, by all that you can know.

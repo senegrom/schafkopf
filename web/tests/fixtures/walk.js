@@ -11,6 +11,7 @@ import { Deals } from '../../src/lib/deals.js';
 import { helped, strong } from '../../src/lib/players.js';
 import { moveOf, show } from '../../src/lib/screen.js';
 import { RULES } from '../../src/lib/settings.js';
+import { canPick } from '../../src/lib/warn.js';
 import { settled } from './clock.js';
 import { assertSaved, chance, HELD, record, sitDown } from './evening.js';
 import { MadeUpNetwork } from './made-up-network.js';
@@ -76,10 +77,10 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     deal.free();
     return kept;
   }
-  /** One that goes on, before a card of yours from the second trick on; or null if it never comes there. */
-  function midway(seat) {
+  /** One that goes on, before a card of yours from the second trick on, or while you are asked for Kontra and could play one already; or null if it never comes there. */
+  function midway(seat, isEarly) {
     const word = () => Math.floor(random() * 2 ** 32), deal = Deal.fresh(RULES, seat, word(), word());
-    while (deal.turn() > 0 || deal.turn() === 0 && !(deal.view().won.some(Boolean) && deal.choices().length > 1)) deal.play(deal.view().phase === 'say' && deal.view().holder === null && random() < .6 ? 33 : move(deal));
+    while (deal.turn() > 0 || deal.turn() === 0 && !(isEarly ? canPick({ choices: deal.choices() }) : deal.view().won.some(Boolean) && deal.choices().length > 1)) deal.play(deal.view().phase === 'say' && deal.view().holder === null && random() < .6 ? 33 : move(deal));
     const isThere = deal.turn() === 0, { cards, moves } = deal.record();
     deal.free();
     return isThere ? record({ deal: 1, seat, cards, moves, totals: [0, 0, 0, 0] }) : null;
@@ -100,7 +101,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     let page = null;
     page = await sitDown(clock, { site, saved, players: [null, ...players.map(player => (player === network ? (deal, signal) => network(mine)(deal, signal) : player))], network: large, reckoner: mine.reckoner, random, pace, tips, Deal, Review,
       onChange: held(state => { if (page) watch(page, state); }), onTip: held(onTip), onReview: held(onReview) });
-    Object.assign(page, { small, held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(['warnen', 'immer'].includes(page.settings.tips) ? [page.state.at] : []), saw: new Set(), open: { at: page.state.at, moves: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false });
+    Object.assign(page, { small, held: new Set(), running: 0, last: { state: page.state, at: 0, isCut: false, idle: 0 }, chosen: null, isRestarted: false, isOpen: true, wanted: null, may: new Set(['warnen', 'immer'].includes(page.settings.tips) ? [page.state.at] : []), saw: new Set(), open: { at: page.state.at, moves: answers(page.state) }, waited: { at: 0, ms: 0 }, isUnwritten: false, picked: new Set(page.settings.tips === 'warnen' && canPick(page.state) ? [page.state.at] : []) });
     mine.settings = page.settings;
     page.settings.opponent = 'klein';
     pages.push(page);
@@ -182,8 +183,10 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
 
   // ---- The tips.
 
+  /** Which card you should play after a "Nein" is asked while the question is another one, for whoever is to be warned. */
+  const isPick = (page, { open }) => isQuestion(page.state) && Boolean(open?.every(isCard)), picks = page => page.network.left.filter(question => question.rank === 1 && !question.signal.aborted && isPick(page, question));
   /** The questions for a tip that this page waits for. */
-  const asked = page => [...page.network.left, ...page.reckoner.left].filter(({ rank, signal, isApart }) => rank === 1 && !signal.aborted && !isApart);
+  const asked = page => [...page.network.left, ...page.reckoner.left].filter(question => question.rank === 1 && !question.signal.aborted && !question.isApart && !isPick(page, question));
   /** And those about what the other cards cost beside it. */
   const weighs = page => page.reckoner.left.filter(({ rank, signal, isApart }) => rank === 1 && !signal.aborted && isApart);
 
@@ -195,17 +198,17 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     assert.ok(page.isOpen !== false && !page.told.length, 'nobody is told who does not play here any more');
     assert.equal(tip.at, state.at, 'for this position');
     if (tip.missing === 'passed') assert.equal(state.view.phase, 'name');
-    if (tip.state !== 'there' && tip.state !== 'quiet') { count(`tip ${tip.missing ?? tip.state}`); return; }
     const { costs, against, weighing, isWarned } = tip, isShown = tip.state === 'there';
-    count(`tip ${tip.state}`);
-    if (weighing) count('tip being weighed');
-    if (isWarned) { count('warned'); assert.ok(against.length || Object.values(costs ?? {}).some(Boolean), 'only of a card that costs something'); }
-    // What the others cost is known of each of them or of none, and only from the second trick on.
-    assert.ok(!(weighing && costs) && (!(weighing || costs) || advice.move < 32 && state.view.won.some(Boolean)));
-    if (costs) assert.deepEqual(Object.keys(costs).map(Number).toSorted(byNumber), open.filter(card => card !== advice.move).toSorted(byNumber));
+    if (isWarned) { count(isQuestion(state) ? 'warned before the word' : 'warned'); assert.ok(against.length || Object.values(costs ?? {}).some(Boolean), 'only of a card that costs something'); }
     if ((isShown || isWarned) && page.isOwner) tipped.add(page.saved.cards.join());
     // What nobody has seen is written down with the next move, and what comes before that as well.
     page.isUnwritten ||= (isShown || isWarned) && Boolean(page.held?.has('away'));
+    if (!isShown && tip.state !== 'quiet') { count(`tip ${tip.missing ?? tip.state}`); return; }
+    count(`tip ${tip.state}`);
+    if (weighing) count('tip being weighed');
+    // What the others cost is known of each of them or of none, and only from the second trick on.
+    assert.ok(!(weighing && costs) && (!(weighing || costs) || advice.move < 32 && state.view.won.some(Boolean)));
+    if (costs) assert.deepEqual(Object.keys(costs).map(Number).toSorted(byNumber), open.filter(card => card !== advice.move).toSorted(byNumber));
     assert.deepEqual([Boolean(game), Boolean(facts), Boolean(hand)], [advice.move === 33, advice.move < 32, advice.move >= 32]);
     for (const { move, shares, by, alone } of game ? [advice, game] : [advice]) {
       assert.deepEqual([shares.some(share => share.move === move), shares[0].move], [true, alone]);
@@ -226,14 +229,16 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     const { state, tip, settings: { tips }, held, network: { status } } = page, out = asked(page), open = answers(state), isWanted = page.wanted === state.at;
     if (tips === 'aus') return assert.deepEqual([tip, out.length, state.stands && !held.size], [null, 0, false]);
     assert.equal(tip.at, state.at, 'a tip is for what is on the screen');
-    const isHere = tip.state === 'there' || tip.state === 'quiet', isForCard = state.view.phase === 'play', left = weighs(page);
+    const isHere = tip.state === 'there' || tip.state === 'quiet', isForCard = state.view.phase === 'play', left = weighs(page), early = picks(page);
     assert.ok(out.length <= 1 && (!out.length || !isHere), 'one question at a time, and none for a tip that is there');
     assert.deepEqual([left.length, tip.weighing], [Number(tip.weighing), left.length > 0], 'what the others cost is asked for once, and as long as that is told');
     if (tips === 'immer' || tips === 'warnen' && isForCard) page.may.add(state.at);
     if (tips === 'immer' && isHere) assert.equal(tip.state, 'there');
+    if (tips === 'warnen' && canPick(state) && status.state === 'ready') { assert.ok(early.length || page.picked.has(state.at), 'whoever could play a card already is to be warned too'); page.picked.add(state.at); }
+    assert.ok(early.length <= 1 && (!early.length || page.picked.has(state.at)), 'and nobody else asks for him');
     // Whoever is to be warned hears of the card that he holds just what there is to be said against it.
     const costs = tip.costs?.[page.lifted] || tip.against.includes(page.lifted);
-    if (tips === 'warnen' && isHere) { if (costs) assert.ok(tip.isWarned); if (tip.state === 'there') assert.ok(page.saw.has(state.at), 'what was quiet is shown to nobody who has not asked'); }
+    if (tips === 'warnen') { if (costs) assert.ok(tip.isWarned); if (tip.state === 'there') assert.ok(page.saw.has(state.at), 'what was quiet is shown to nobody who has not asked'); }
     if (tip.state === 'there') page.saw.add(state.at);
     if (out.length) assert.ok(isWanted || page.may.has(state.at), 'nothing is asked before you ask');
     if (open.length < 2 && !held.has('last')) assert.deepEqual([tip.state, tip.missing, out.length], ['none', open.length ? 'single' : 'turn', 0]);
@@ -473,6 +478,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     /** You go through your cards, one after another, once it is known what they cost. */
     async heed(page) {
       for (const question of weighs(page)) question.say(weighed(question));
+      for (const question of picks(page)) question.say({ [any(question.open)]: 1 });
       await settled();
       for (const card of page.state.choices.filter(isCard)) {
         page.lift(card);
@@ -539,19 +545,19 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     for (const kept of played) deals.add(kept);
     const last = finished(number, seat, random() < .3);
     await open(record({ deal: number, seat, cards: last.cards, moves: last.moves, totals: [0, 0, 0, 0] }));
-  } else if (evening % 3 === 2) await open(midway(below(4)), pick(['warnen', 'warnen', 'immer', 'immer', 'immer']));
+  } else if (evening % 3 === 2) await open(midway(below(4), evening % 12 === 2), evening % 12 === 2 ? 'warnen' : pick(['warnen', 'warnen', 'immer', 'immer', 'immer']));
   else await open();
   for (let step = 0; step < STEPS; step += 1) {
     let page = pick(alive());
     // "Hier weiterspielen", where the last window was stopped by one that is closed by now.
     page ??= await open();
-    const isOut = asked(page).length > 0 && random() < 0.7, isLooking = page.review !== null, isEnd = isOver(page.state) && random() < .5, isQuiet = page.tip?.state === 'quiet' && random() < .8;
+    const isOut = asked(page).length > 0 && random() < 0.7, isLooking = page.review !== null, isEnd = isOver(page.state) && random() < .5, isQuiet = (page.tip?.state === 'quiet' || picks(page).length > 0) && random() < .8;
     const act = pick(isLooking ? BACK : isEnd ? ['review'] : isQuiet ? QUIET : !isOut ? OFTEN : page.state.window === null ? MEANWHILE : RUNNING);
-    const before = alive().map(other => ({ other, state: other.state, isHeld: other.held.size > 0, question: asked(other)[0], weighed: weighs(other)[0], review: other.review, back: askedBack(other)[0] }));
+    const before = alive().map(other => ({ other, state: other.state, isHeld: other.held.size > 0, question: asked(other)[0], weighed: weighs(other)[0], early: picks(other)[0], review: other.review, back: askedBack(other)[0] }));
     await acts[act](page);
     await settled();
     if (wrong.length) throw wrong[0];
-    for (const { other, state, isHeld, question, weighed, review, back } of before) {
+    for (const { other, state, isHeld, question, weighed, early, review, back } of before) {
       if (back && !back.isAnswered && (!other.review || !isSame(other.review.kept, review.kept))) {
         count(`review taken back: ${other.told.length ? 'conflict' : act}`);
         assert.equal(back.signal.aborted, true, 'nobody waits for what is not looked at');
@@ -563,6 +569,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
         assert.equal(question.signal.aborted, true, 'nobody waits for what is over');
       }
       if (weighed && !weighed.isAnswered && (!other.isOpen || other.told.length || other.state.at !== state.at || other.settings.tips === 'aus')) assert.equal(weighed.signal.aborted, true, 'nor for what the others would have cost');
+      if (early && !early.isAnswered && (!other.isOpen || other.told.length || other.state.at !== state.at || other.settings.tips === 'aus')) assert.equal(early.signal.aborted, true, 'nor for the card after a word that was said');
       if (!other.isOpen || other.told.length) assert.equal(other.tip, null);
     }
     for (const other of alive()) {

@@ -581,6 +581,11 @@ impl Deal {
         facts::if_yes(&self.game).as_ref().map(asked)
     }
 
+    /// What the person would be asked next if he said no to Kontra or Re and nobody else doubles either: which card. None where he cannot pick one yet.
+    pub fn if_no(&self) -> Option<Question> {
+        self.after_no().as_ref().map(asked)
+    }
+
     /// Whether nobody at a table would say that he plays with the hand of whoever is asked: it is too thin for a Ruf, and nobody has the game yet.
     pub fn is_thin(&self) -> bool {
         self.game.phase == Phase::Say && self.game.auction.holder.is_none() && bot::is_too_thin(self.game.hands[self.game.turn])
@@ -847,7 +852,7 @@ pub(super) mod tests {
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
                     assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
-                    assert_eq!(world.before_lead(), deal.before_lead());
+                    assert_eq!((world.before_lead(), world.if_no()), (deal.before_lead(), deal.if_no()));
                     assert_eq!((world.is_thin(), world.position()), (deal.is_thin(), deal.position()));
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
@@ -1313,6 +1318,7 @@ pub(super) mod tests {
     /// for Re, + is yes.
     #[test]
     fn kontra_and_re_are_asked_and_heard_from_every_seat_as_in_the_example() {
+        let mut picked = 0;
         let dealt = table(["GA G10 G8 EU HA S7 S8 S9", "", "GO HO SO GU HU H10 HK G9", ""]);
         for (lead, second, stake) in [
             ("K1- K2- K3- K4-", "K1- K2+ R1- R2- R3- R4-", 2),
@@ -1327,6 +1333,7 @@ pub(super) mod tests {
                 let mut before = HashMap::new();
                 assert_eq!(heard.len(), 5, "four words and the game");
                 for (leads, questions) in [(0, lead), (1, second)] {
+                    let mut if_no = None;
                     for question in questions.split_whitespace() {
                         let (asked, is_kontra) = (question[1..2].parse::<usize>().unwrap() - 1, question.starts_with('K'));
                         let may = if is_kontra { [1, 3] } else { [0, 2] }.contains(&asked);
@@ -1350,7 +1357,9 @@ pub(super) mod tests {
                         };
                         assert_eq!(answers, expected, "{question} from seat {}", seat + 1);
                         assert_eq!(choices.len() > answers.len(), asked == seat && leads == seat, "whoever plays the next card may pick it");
+                        assert_eq!(deal.if_no().is_some(), asked == seat && leads == seat, "and the network can be asked for it then");
                         let yes = question.ends_with('+');
+                        if_no = deal.if_no().or(if_no).filter(|_| !yes);
                         deal.play(if yes { KONTRA } else { PASS }).unwrap();
                         if yes {
                             let word = if is_kontra { Word::Kontra } else { Word::Re };
@@ -1359,6 +1368,10 @@ pub(super) mod tests {
                     }
                     let view = deal.view();
                     assert_eq!((view.phase.as_str(), view.turn, view.repeats), ("play", Some(place(leads)), false), "nothing more is asked");
+                    if let Some(if_no) = if_no {
+                        assert_eq!(if_no, deal.question().unwrap(), "where nobody has doubled since, it is that very question: {lead} | {second}");
+                        picked += 1;
+                    }
                     // Seat 1 holds the called Sau, and by its Re everybody sees it (R40).
                     let shown = seat == 0 || view.said.contains(&Said { place: place(0), word: Word::Re, class: 0, game: None });
                     assert_eq!((view.declarer, view.partner), (Some(place(2)), shown.then_some(place(0))));
@@ -1369,6 +1382,7 @@ pub(super) mod tests {
                 assert_eq!(deal.view().stake, stake, "{lead} | {second}");
             }
         }
+        assert_eq!(picked, 5);
     }
 
     /// R23.

@@ -373,7 +373,7 @@ test('a game and its Tout have one button together, and the Tout a flag of its o
 test('where a card was counted out there are no shares at all, or the tip would have less than the card that it brings more than, and the sheet says so', () => {
   const [GU, SU, H10] = cards('GU SU H10'), tip = tipOf({ ...says([GU, .99], [H10, .006], [SU, .004]), move: SU, by: 'counted' }, { facts: factsOf('misses') }), { flags, tip: heard } = helped(ASKED.play, tip, { shares: true });
   assert.deepEqual([flags, heard, moreOf(ASKED.play, tip).rows.every(({ part }) => part === null)], [{ [SU]: { kind: 'tip', words: 'Tipp', spoken: 'Tipp' } }, 'Tipp: Schellen-Unter.', true]);
-  assert.deepEqual(behind(ASKED.play, tip), ['Sticht nicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Schellen-Unter mehr.']);
+  assert.deepEqual(behind(ASKED.play, tip), ['Sticht nicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet liegt Schellen-Unter vorn.']);
 });
 
 test('from the second trick on there is a row behind the tip for every open card, with what it brings less, and none of them moves as that comes', () => {
@@ -416,6 +416,20 @@ test('whoever only wants to be warned sees and hears nothing of help until he li
   // In the first trick it is not known what a card costs, but that the KI is clearly against it.
   const against = { ...warned, costs: null, against: [HO] };
   assert.deepEqual([at(against, { lifted: HO }).line, at(against, { lifted: HO }).warns, at(against, { lifted: H10 }).line], ['Die KI rät ab', 'Herz-Ober: Die KI rät ab.', 'Nochmal tippen: Herz-Zehn']);
+});
+
+test('whoever could play a card already as he is asked for Kontra is warned of it there, and "Tipp" comes over the question', () => {
+  const [EO, HO] = cards('EO HO'), WARNS = { tips: 'warnen' }, at = (tip, held) => { const { line, ask, room, flags } = helped(ASKED.card, tip, WARNS, held); return [line, ask && [ask.id, ask.faint, ask.place], room, flags]; };
+  assert.deepEqual(at(tipOf(null), { lifted: HO }), ['Nochmal tippen: Herz-Ober', null, 'corner', {}]);
+  const warned = tipOf(null, { isWarned: true, against: [HO] });
+  assert.deepEqual([at(warned, { lifted: HO }), at(warned, { lifted: EO })], [['Die KI rät ab', ['tip', false, 'corner'], null, {}], ['Nochmal tippen: Eichel-Ober', ['tip', false, 'corner'], null, {}]]);
+});
+
+test('the place of a button for a tip is kept just where one may still come: while cards are played, and over a question in which a card can be lifted, and only for whoever is to be warned', () => {
+  const rooms = tips => [...Object.entries(ASKED), ...NOBODY_ASKS.map(state => [state.stage, state])].filter(([, state]) => helped(state, null, { tips }).room).map(([name, state]) => [name, helped(state, null, { tips }).room]);
+  assert.deepEqual(rooms('warnen'), [['card', 'corner'], ['play', 'right']]);
+  for (const tips of ['aus', 'wunsch', 'immer']) assert.deepEqual(rooms(tips), [], tips);
+  for (const state of [at7('named', named({ turn: 1 })), at7('play', named({ turn: 2 })), at7('full', named({ turn: 1, last: trick('HO H9 HK S10', 2, 0) }))]) assert.equal(helped(state, null, { tips: 'warnen' }).room, 'right', 'also while the others play');
 });
 
 test('behind a tip there is nothing until it is there', () => {

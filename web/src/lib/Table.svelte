@@ -14,7 +14,7 @@
   // The middle of the screen: the other three with the cards they play under them, your card in the middle below, and over them the words that
   // are for all. On a phone on its side the four lie in one row, and then your name stands here too. `still` is for cards that change without
   // being played, as when the last trick is looked at again. `panel` is what lies over the table while you choose a game, and `asks` says that the button
-  // for a tip stands in the lower right corner (Screen). `fields` are what you can keep count of, in both lower corners, and lead to more (`onout`).
+  // for a tip stands in the lower right corner, or may yet come there (Screen). `fields` are what you can keep count of, in both lower corners, and lead to more (`onout`).
   let { seats, trumps = [], outline = false, large = '', largeCard = null, largeSign = null, sie = null, still = false, panel, asks = false, fields = null, onhurry, onout }:
     { seats: SeatView[]; trumps?: number[]; outline?: boolean; large?: string; largeCard?: number | null; largeSign?: number | null; sie?: number[] | null;
       still?: boolean; panel?: Snippet; asks?: boolean; fields?: Fields | null; onhurry: () => void; onout?: (event: MouseEvent) => void } = $props();

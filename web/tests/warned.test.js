@@ -9,6 +9,7 @@ import { pastOf } from '../src/lib/past.js';
 import { strong } from '../src/lib/players.js';
 import { moreOf, show } from '../src/lib/screen.js';
 import { RULES } from '../src/lib/settings.js';
+import { canPick } from '../src/lib/warn.js';
 import { Deal } from './fixtures/engine.js';
 import { chance, HELD } from './fixtures/evening.js';
 import { lookedBack, reckoner } from './fixtures/looked-back.js';
@@ -22,23 +23,25 @@ function once(ask, nameOf) {
   return (...asked) => { const name = nameOf(...asked); if (!said.has(name)) said.set(name, ask(...asked)); return said.get(name); };
 }
 /** What help may ask of a deal (`Seen` in types.ts). */
-const SEEN = ['question', 'ifYes', 'beforeYes', 'beforeLead', 'position', 'counted', 'facts', 'strength', 'tally'];
+const SEEN = ['question', 'ifYes', 'ifNo', 'beforeYes', 'beforeLead', 'position', 'counted', 'facts', 'strength', 'tally'];
 
 test(`in ${DEALS} deals you are warned of a card just where the look back tells later what it has cost, by the same number; behind the tip stands what the engine says of that very position; and the tip and the strong opponent are what they are without`, async t => {
   const { answer: asks } = await networkInNode('large'), answer = once(asks, ({ planes, mask }) => key(planes, mask)), random = chance(5), { signal } = new AbortController();
   const counted = what => once((...asked) => reckoner[what](...asked), ({ cards, moves }, order, hands) => key(JSON.stringify([cards, moves, order]), new Uint8Array(hands.buffer, hands.byteOffset, hands.byteLength)));
   const counter = { ...reckoner, best: counted('best'), apart: counted('apart') }, network = { answer, status: READY };
-  const seen = { deals: 0, cards: 0, warned: 0, far: 0, played: 0, counted: 0, alike: 0 };
+  const seen = { deals: 0, cards: 0, warned: 0, far: 0, played: 0, counted: 0, alike: 0, early: 0, earlyFar: 0 };
   /** What the adviser tells of this position, until nothing more is to come: with `tips` as they are set. Gives back a way to lift a card, and all that was told. */
   async function helpedAt(deal, tips) {
-    const state = { stage: 'play', at: 1, deal: 1, totals: [0, 0, 0, 0], window: null, bill: null, stands: false, anew: false, choices: deal.choices(), view: deal.view() }, asked = [], told = [];
+    const state = { stage: 'play', at: 1, deal: 1, totals: [0, 0, 0, 0], window: null, bill: null, stands: false, anew: false, choices: deal.choices(), view: deal.view() }, asked = [], told = [], answers = [];
     let tipped = 0, tip = null;
-    const advise = adviceFrom({ network, reckoner: { ...counter, apart: (...given) => { const answer = counter.apart(...given); asked.push(answer); return answer; } } });
+    const says = adviceFrom({ network, reckoner: { ...counter, apart: (...given) => { const answer = counter.apart(...given); asked.push(answer); return answer; } } }), advise = (...given) => { const answer = says(...given); answers.push(answer); return answer; };
     const session = { peek: read => read(Object.fromEntries(SEEN.map(name => [name, (...given) => deal[name](...given)]))), hold(_, on) { assert.ok(!on || tips !== 'warnen', 'nothing waits for a warning'); }, tipped() { tipped += 1; } };
     await new Promise(done => {
       const adviser = new Adviser({ advise, status: () => READY, when: () => tips, onChange(now) { tip = now; told.push(now.state); if (now.advice && (!now.weighing || tips !== 'warnen')) setTimeout(done, 0); } });
       session.adviser = adviser;
       adviser.look(state, session);
+      // Where you could play a card before you have answered for Kontra there is no tip that comes by itself.
+      if (canPick(state)) Promise.all(answers).then(() => { setTimeout(done, 0); });
     });
     await Promise.all(asked);
     await new Promise(done => { setTimeout(done, 0); });
@@ -108,7 +111,27 @@ test(`in ${DEALS} deals you are warned of a card just where the look back tells 
       }
     }
   }
+  // Whoever could play a card already as he is asked for Kontra is warned of just those there of which he is warned after his "Nein", if nobody doubles.
+  for (let number = 0; number < 5 * DEALS; number += 1) {
+    const deal = Deal.fresh(RULES, number % 2, number, 31), opponent = strong(adviceFrom({ network, reckoner: counter })), warnedOf = help => help.state.choices.filter(move => move < 32 && help.lift(move).line === 'Die KI rät ab');
+    let early = null;
+    for (let turn = deal.turn(); turn >= 0 && !(turn === 0 && deal.view().phase === 'play'); turn = deal.turn()) {
+      const { phase } = deal.view(), isAsked = phase === 'kontra' || phase === 're';
+      if (turn === 0 && canPick({ choices: deal.choices() })) {
+        const help = await helpedAt(deal, 'warnen');
+        early = warnedOf(help);
+        assert.deepEqual([help.tip.advice, help.tip.state, help.tip.isWarned], [null, 'none', early.length > 0], 'nothing is said of the word');
+      }
+      deal.play(isAsked ? 32 : await opponent(deal, signal));
+    }
+    if (early && deal.choices().length > 1) {
+      assert.deepEqual(early, warnedOf(await helpedAt(deal, 'warnen')), `deal ${number}`);
+      seen.early += 1;
+      seen.earlyFar += early.length;
+    }
+    deal.free();
+  }
   t.diagnostic(JSON.stringify(seen));
   if (DEALS < 6) return;
-  assert.ok(seen.deals > 4 && seen.cards > 80 && seen.warned > 15 && seen.far > 5 && seen.played > 6 && seen.counted > 0 && seen.alike > 5, JSON.stringify(seen));
+  assert.ok(seen.deals > 4 && seen.cards > 80 && seen.warned > 15 && seen.far > 5 && seen.played > 6 && seen.counted > 0 && seen.alike > 5 && seen.early > 5 && seen.earlyFar > 5, JSON.stringify(seen));
 });

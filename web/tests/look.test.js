@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { COUNTED, counts } from '../gallery/counts.js';
 import { pictures } from '../gallery/pictures.js';
-import { SIDE, sideOf } from '../gallery/side.js';
+import { SIDE, sideOf, SIDES } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { guessesOf, outOf } from '../src/lib/counting.js';
@@ -173,6 +173,21 @@ test('the button for a tip is in the foot while cards are played and as you name
   assert.deepEqual(['tip', 'tip-name', 'tip-say', 'offer', 'turn'].map(name => asks(pictures[name])), [[['right'], false], [['left'], false], [['ask'], true], [['ask'], true], [[], false]]);
   const button = shown => /<div class="[^"]*\bask\b[^"]*">(?:(?!<button).)*<button([^>]*)>/s.exec(drawn(shown))[1];
   assert.deepEqual(['tip-ask', 'tip-turn', 'tip', 'offer'].map(name => { const own = button(pictures[name]); return [own.includes('aria-disabled="true"'), own.includes('aria-haspopup="dialog"')]; }), [[false, false], [true, false], [false, true], [false, true]]);
+});
+
+test('at the right of the foot there is never more than one thing, and the place of a button for a tip is kept only where one may still come, which is nowhere while the KI plays for you', () => {
+  const rights = html => { const foot = html.slice(html.indexOf('<footer'), html.indexOf('</footer>')); return each(foot, /<div class="(right[^"]*)"/g).map(classes => classes.split(' ').find(name => name === 'room' || name === 'ask') ?? 'right'); };
+  const own = Object.fromEntries(Object.entries(pictures).map(([name, shown]) => [name, rights(drawn(shown))]));
+  const there = Object.fromEntries(SIDES.map(name => [name, rights(render(SideScreen, { props: { ...sideOf(name, { Deal }), on, ondone() {} } }).body)]));
+  for (const [name, all] of Object.entries({ ...own, ...there })) assert.ok(all.length < 2, `${name}: ${all}`);
+  assert.deepEqual(['warn', 'warn-costs', 'tip-thrown', 'warn-thrown', 'thrown', 'warn-kontra'].map(name => own[name]), [['room'], ['ask'], ['right'], ['right'], ['right'], ['right']]);
+  assert.deepEqual([there['again-thrown-warn'], SIDES.filter(name => name.startsWith('watch') && there[name].some(one => one !== 'right'))], [['right'], []]);
+});
+
+test('with a mouse a card takes two clicks where you are to be warned between them, and while the KI plays for you nobody is', async () => {
+  const Warns = await svelteModule('<script>let { warns } = $props();</script><u data-warns={warns}></u>'), There = await componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`), 'Hand.svelte': Warns })('SideScreen.svelte');
+  const warns = (name, tips) => { const { side, settings, network, ki } = SIDE[name]; return /data-warns="(\w+)"/.exec(render(There, { props: { side, settings: { ...settings, tips }, network, ki, on, ondone() {} } }).body)[1]; };
+  assert.deepEqual(['aus', 'warnen', 'wunsch', 'immer'].map(tips => [warns('again', tips), warns('watch', tips)]), [['false', 'false'], ['true', 'false'], ['false', 'false'], ['false', 'false']]);
 });
 
 test('the menu says that help is on, and the settings lead to it', () => {

@@ -53,7 +53,7 @@
     </section>
   {/if}
   {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} opens={right.id === 'review'} onpress={chosen(right)} /></div>{/if}
-  {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{:else if hasRoom && !wide}<div class="right room"><Button words={TIP} onpress={() => {}} /></div>{/if}
+  {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{:else if hasRoom}<div class="right room"><Button words={TIP} onpress={() => {}} /></div>{/if}
   {#if fields && onout}<div class="counts"><Counts {fields} small onopen={onout} /></div>{/if}
 </footer>
 

@@ -12,6 +12,7 @@ import { FILES } from '../network/files.js';
 import { adviceFrom } from '../src/lib/advise.js';
 import { costsIn } from '../src/lib/cost.js';
 import { RULES } from '../src/lib/settings.js';
+import { alikeTo, canPick, clearlyAgainst } from '../src/lib/warn.js';
 import { again, cardName, countedOut, GUIDE, HELP, HELP_OFFER, KI, LESS, LESS_ASKED, LESS_IS_THERE, lessSpoken, LINE, MORE, noTip, TIP, tipFor, TWICE_TO_WARN, warnsOf, warnsSpoken } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
@@ -82,6 +83,25 @@ async function costlyCard() {
     } finally { deal.free(); }
   }
   throw new Error('no card ever costs anything');
+}
+/** Before your first card you are asked for Kontra, and after a "Nein" the KI would be clearly against one of those that you can lift already, `card`. */
+async function earlyCard() {
+  for (let number = 0; number < 50; number++) {
+    const deal = Deal.fresh(RULES, 0, number, 7), { cards } = deal.record();
+    try {
+      while (deal.turn() >= 0 && !deal.view().last) {
+        const evening = { ...eveningOf({ seat: deal.turn(), hands: [], moves: deal.record().moves }), cards }, own = dealOf(evening), state = { view: own.view(), choices: own.choices() };
+        try {
+          if (canPick(state)) {
+            const question = own.ifNo(), { move, ...its } = await advise({ question: () => question, beforeYes: () => null, beforeLead: () => null, position: () => null, counted: ([first]) => first }, { rank: 1, signal }), [card] = clearlyAgainst(state, { move, ...its }, alikeTo(own, state, move));
+            if (card !== undefined) return { evening, card, its: move };
+          }
+        } finally { own.free(); }
+        deal.play(deal.plain(.5));
+      }
+    } finally { deal.free(); }
+  }
+  throw new Error('the KI is never against a card there');
 }
 /** You play with the Gras-Sau, and the small network says Kontra. */
 const GRAS = { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'] };
@@ -408,6 +428,28 @@ try {
     await press(cardButton(card));
     await until(page, played => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > played, moves.length, 5000);
     assert.deepEqual([(await record(page)).moves[moves.length], page.wrong], [card, []], 'nothing is held back');
+  });
+
+  for (const size of SIZES) await check(`whoever could play a card already while he is asked for Kontra is warned of it there too, at ${size.join(' x ')}`, async () => {
+    const { evening, card, its } = await earlyCard(), page = await open(evening, { tips: 'warnen' }, { size }), { length } = evening.moves;
+    await page.waitForSelector('footer.wide button');
+    await ownPress();
+    assert.deepEqual([await count(page, ASK), await count(page, '.flag')], [0, 0]);
+    await tap(page, cardButton(card));
+    await until(page, words => document.querySelector('main > .line').textContent === words, warnsOf('far'), 20000);
+    assert.deepEqual([await words(page, ASK), await count(page, '.flag'), (await record(page)).moves.length, (await record(page)).tipped], [TIP, 0, length, true]);
+    await atRest(page);
+    await page.screenshot({ path: `${pictures}warned-early-${size.join('x')}.png` });
+    await ownPress();
+    await tap(page, cardButton(its));
+    await ownPress();
+    assert.equal(await line(page), again(its), 'there is nothing against its own');
+    await tap(page, cardButton(card));
+    await ownPress();
+    await tap(page, cardButton(card));
+    await until(page, played => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > played, length, 5000);
+    assert.deepEqual([(await record(page)).moves[length], page.wrong], [NO, []], 'the second tap plays it as ever, which says no first');
+    await page.close();
   });
 
   await check('to be warned is the second of four choices, which needs two taps for a card, and asks nothing at a word', async () => {

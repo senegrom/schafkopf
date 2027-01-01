@@ -6,13 +6,15 @@ import { isFarOff } from './shares.js';
 /** @typedef {import('./types.ts').State} State
  * @typedef {Pick<import('./types.ts').Tip, 'costs' | 'against'>} Known */
 
-const NO = 32;
+const NO = 32, KONTRA = 57;
 const isCard = (/** @type {number} */ move) => move < NO;
 /** Which trick this is, counted from 0. @param {import('./types.ts').View} view */
 export const trickOf = ({ won }) => won.reduce((sum, tricks) => sum + tricks, 0);
 
 /** Whether you have a card to choose: words are not lifted before they are said, also where a card could be picked already. @param {Pick<State, 'view' | 'choices'>} state */
 export const isForCard = ({ view: { phase }, choices }) => phase === 'play' && choices.some(isCard);
+/** Whether you could lift one of several cards while you are still asked for Kontra or Re: to play it says "Nein". @param {Pick<State, 'choices'>} state */
+export const canPick = ({ choices }) => choices.includes(KONTRA) && choices.filter(isCard).length > 1;
 /** And whether it can be known what each of them costs. @param {Pick<State, 'view' | 'choices'>} state */
 export const canWeigh = state => isForCard(state) && isWeighed(trickOf(state.view));
 
@@ -26,7 +28,7 @@ export function alikeTo(seen, { view, choices }, card) {
 
 /** The cards of the first trick that the KI is clearly against. Later it is counted what they cost, and its shares say nothing of that.
  * @param {Pick<State, 'view' | 'choices'>} state @param {import('./types.ts').Advice} advice @param {number[]} alike */
-export const clearlyAgainst = (state, { move, shares }, alike) => (!isForCard(state) || canWeigh(state) ? [] : state.choices.filter(card => isCard(card) && !alike.includes(card) && isFarOff(shares, card, move)));
+export const clearlyAgainst = (state, { move, shares }, alike) => (canWeigh(state) ? [] : state.choices.filter(card => isCard(card) && !alike.includes(card) && isFarOff(shares, card, move)));
 
 /** What there is to be said against this card: so many points it costs on average, or that the KI is `far` from it; and null where there is nothing, or nothing known yet.
  * @param {Known | null} tip @param {number | null} card @returns {number | 'far' | null} */

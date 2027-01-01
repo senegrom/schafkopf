@@ -52,6 +52,8 @@ const playing = { ...called, phase: 'play', partner: 2, stake: 2, said: said(RES
 /** The third trick: Sepp has led and Toni has thrown a card away, and it is your turn. */
 const third = { stage: 'play', view: { ...playing, turn: 0, hand: cards('HO GU SU H10 H8 S9'), gap: 5, won: [1, 0, 1, 0], last: TRICKS[1], trick: trick('- - HK S10', 2, 2) }, choices: cards('HO GU SU H10 H8') };
 const over = { stage: 'bill', view: { ...playing, phase: 'over', turn: null, hand: [], gap: 0, won: [4, 3, 1, 0], last: TRICKS[7] }, held: { sheet: 'bill', decided: true } };
+/** All four have passed. */
+const THROWN_IN = { stage: 'thrown', deal: 13, totals: [-40, 80, -260, 220], view: { dealer: 1, phase: 'over', said: said([2, 'weiter'], [3, 'weiter'], [0, 'weiter'], [1, 'weiter']) }, held: { decided: true } };
 const part = (what, value, times = 1, count = 1) => ({ what, count, value, times });
 const BILL = { side: [1, 2], won: false, points: [49, 71], tricks: [4, 4], parts: [part('game', 20), part('kontra', 0, 2)], value: 40, paid: [40, -40, -40, 40], all: TRICKS };
 /** A bill of another game: who played it, and how it went. */
@@ -87,7 +89,7 @@ const PLAIN = {
   'bill-sie': billed({ declarer: 1, won: [0, 0, 0, 0], last: null, game: A_SIE },
     { side: [1], won: true, points: [120, 0], tricks: [8, 0], parts: [part('game', 50), part('laufende', 80, 1, 8), part('sie', 0, 4)], value: 520, paid: [-520, 1560, -520, -520], all: [] }, { held: { sheet: 'bill' } }),
   tricks: made({ ...over, bill: BILL, held: { ...over.held, sheet: 'tricks' } }),
-  thrown: made({ stage: 'thrown', deal: 13, totals: [-40, 80, -260, 220], view: { dealer: 1, phase: 'over', said: said([2, 'weiter'], [3, 'weiter'], [0, 'weiter'], [1, 'weiter']) }, held: { decided: true } }),
+  thrown: made(THROWN_IN),
   sie: made({ stage: 'sie', view: { dealer: 3, phase: 'over', declarer: 1, game: A_SIE, hand: cards('HA H10 EA E9 GK G7 SA S8'), gap: 2, sie: RUF.slice(0, 8) } }),
   said: made({ ...third, held: { sheet: 'said' } }),
   'said-early': made({ view: { turn: 0, holder: 1, promised: 1, said: said(RESI, ...PASSED.slice(0, 2)), yes: { word: 'auch', class: 4, least: 4 } }, choices: [NO, YES], held: { sheet: 'said' } }),
@@ -184,6 +186,8 @@ const GRAS_SOLO = { kind: 'solo', suit: 1, tout: false }, GRAS_TRUMPS = cards('E
 const against = (place, game, view) => ({ stage: 'play', view: { ...called, phase: 'play', turn: 0, declarer: place, holder: place, game, trumps: game.kind === 'wenz' ? WENZ : GRAS_TRUMPS, said: said([place, 'spiele', 1], ...[1, 2, 3].map(step => [(place + step) % 4, 'weiter']), [place, 'game', game.kind === 'wenz' ? 4 : 5, game]), ...view } });
 const toni = { ...against(3, GRAS_SOLO, { dealer: 3, hand: cards('EO G9 E8 E7 H10 SA S9 S8'), gap: 2 }), choices: cards('EO G9 E8 E7 H10 SA S9 S8') };
 const BARE = tip(ki([c('H10'), 99.2], [c('EO'), .5], [c('SA'), .3], ...cards('G9 E8 E7 S9 S8').map(card => [card, 0])), { facts: facts('under', 10, { over: c('HA'), does: [does('frees', 0, 2), does('fresh', 0, 2)] }), reason: { rule: 'plain' } });
+/** There you are asked for Kontra before you lead, and can lift a card already. */
+const toniAsks = { ...toni, stage: 'named', view: { ...toni.view, phase: 'kontra' }, choices: [NO, KONTRA, ...toni.choices] };
 /** Hardly anything for a trump there, but something for each of the eight. */
 const ALL_BUT_TRUMPS = tip(ki([c('SA'), 26], [c('S9'), 22], [c('E8'), 17], [c('H10'), 11], [c('S8'), 9], [c('E7'), 7], [c('EO'), 5], [c('G9'), 3]), { facts: facts('top', 11, { does: [does('fresh', 0, 3)] }), reason: { rule: 'plain' } });
 const sepp = { ...against(2, GRAS_SOLO, { dealer: 1, hand: cards('SO GA EA E9 HK H8 S10 S7'), gap: 2, trick: trick('- - GO G9', 2, 2) }), choices: cards('SO GA') };
@@ -286,6 +290,10 @@ export const HELPED = {
     'warn-again': tipped(third, quiet(UNTER, WARNED), { settings: TO_WARN }),
     'warn-tip': tipped(third, { ...UNTER, ...WARNED }, { settings: TO_WARN, held: { lifted: c('H10') } }),
     'warn-first': tipped(toni, quiet(BARE, { ...WARNED, against: cards('EO G9 E8 E7 SA S9 S8') }), { settings: TO_WARN, held: { lifted: c('EO') } }),
+    'warn-kontra': tipped(toniAsks, noTip(), { settings: TO_WARN, held: { lifted: c('EO') } }),
+    'warn-kontra-card': tipped(toniAsks, { ...noTip(), ...WARNED, against: cards('EO G9 E8 E7 SA S9 S8') }, { settings: TO_WARN, held: { lifted: c('EO') } }),
+    'tip-thrown': tipped(THROWN_IN, noTip('turn')),
+    'warn-thrown': tipped(THROWN_IN, noTip('turn'), { settings: TO_WARN }),
     'longest-warn': tipped(LED_ON, quiet(DRAWN_ON, { ...WARNED, costs: { ...DRAWN_ON.costs, [c('HO')]: 528 } }), { settings: TO_WARN, held: { lifted: c('HO'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }) },
       seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
     'longest-tip-named': tipped({ stage: 'named', view: { ...called, ...FOR_SOLO, dealer: 1, turn: 2, holder: 3, declarer: 3, game: { ...SCHELLEN_SOLO, tout: true }, said: said([2, 'weiter'], [3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [3, 'game', 9, { ...SCHELLEN_SOLO, tout: true }]) }, choices: [NO, KONTRA], window: 6000 }, noTip()),
