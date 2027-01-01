@@ -8,7 +8,7 @@ const READY = { state: 'ready', part: 1 }, FAR = [-1340, -1340, 2020, 660];
 /** One of the other pictures at the side table. */
 function side(name, { then = null, watch = null, held = {}, now = {} }, shown = pictures[name]) {
   const { state, held: before, hand, settings, network, canGuess, part } = shown;
-  return { guess: before.guess, canGuess, part, side: { now: { ...state, ...now }, held: { ...before, decided: false, waits: false, ...held }, hand, round: 1, then, watch }, settings, network, ki: watch?.ki ?? READY };
+  return { guess: before.guess, canGuess, part, side: { now: { ...state, ...now }, held: { ...before, decided: false, waits: false, ...held }, hand: now.view ?? hand, round: 1, then, watch }, settings, network, ki: watch?.ki ?? READY };
 }
 /** A deal once more that was `paid` so much then, with so many Augen. */
 const again = (name, { paid = -40, points = 52, isThrown = false, ...more } = {}) => side(name, { ...more, then: { paid, isThrown, points } });
@@ -20,7 +20,7 @@ const without = ki => watch('dealt', { isReady: false, ki, held: { tip: noTip('t
 const ALL_THE_TIME = { now: { window: null, stands: false } };
 /** A card that may go, and is not that of the KI. */
 const { state: third, held: { tip: its } } = pictures['tip-lifted'], OTHER = third.choices.find(card => card !== its.advice.move);
-/** Here the Schellen-Sau was led, and you have a single card of that suit, which the game itself lifts. */
+/** Here the Schellen-Sau was led, and you have a single card beside seven trumps, which the game itself lifts. */
 const { state: { view: asked } } = pictures['tip-kontra-card'];
 
 export const SIDE = {
@@ -55,7 +55,7 @@ export const SIDE = {
   'watch-name-tout': watch('tip-name-tout'),
   'watch-kontra': watch('tip-kontra', ALL_THE_TIME),
   'watch-kontra-card': watch('tip-kontra-card'),
-  'watch-kontra-single': watch('tip-kontra-card', { now: { view: { ...asked, trick: { ...asked.trick, cards: [null, null, null, 31] } }, choices: [32, 57, 26] }, held: { lifted: 26 } }),
+  'watch-kontra-single': watch('tip-kontra-card', { now: { view: { ...asked, hand: [...asked.hand.slice(0, 6), 16, 26], gap: 7, trick: { ...asked.trick, cards: [null, null, null, 31] } }, choices: [32, 57, 26] }, held: { lifted: 26 } }),
   'watch-passed': watch('tip-passed', { held: { why: null } }),
   'watch-late': watch('tip-late', { held: { why: null } }),
   'watch-loading': without(LOADING),
