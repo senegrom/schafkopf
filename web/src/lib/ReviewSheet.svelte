@@ -177,7 +177,7 @@
     div.press { --button-high: 44px; }
   }
   @media (min-width: 761px) and (min-height: 501px) {
-    .past { --size-strip: 1rem; --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 530px) / 3, 100px); --size-flag: min(.875rem, max(13px, 2vh), .36 * var(--mine)); --lift: 12px; }
+    .past { --size-strip: min(1rem, var(--inner) / 21); --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 530px) / 3, 100px); --size-flag: min(.875rem, max(13px, 2vh), .36 * var(--mine)); --lift: 12px; }
     button { flex-basis: calc(var(--mine) + var(--gap)); }
     .says { font-size: 1em; }
   }
