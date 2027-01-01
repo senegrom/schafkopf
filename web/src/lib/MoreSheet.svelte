@@ -51,16 +51,20 @@
   p { margin-bottom: 8px; line-height: 1.35; }
   ul { display: grid; gap: 3px; margin-block: 12px; }
   li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) 2.8em; gap: 8px; align-items: center; min-height: 1.5em; }
-  /* Here each is a card, which needs less room than a word; and at the right there is room for "−528" in the iPhone's font. */
-  .weighed li { grid-template-columns: 2.8em minmax(0, 1fr) 2.6em 2.6em; }
+  /* Here each is a card, which needs less room than a word; and at the right there is room for "−528", also in a wider font than those of the phones unless the words are large. */
+  .weighed li { grid-template-columns: 2.8em minmax(0, 1fr) 2.75em minmax(2.6em, 3em); }
+  .weighed { container: rows / inline-size; }
   .what { display: flex; font-weight: 700; }
   .bar { height: 12px; border-radius: 6px; background: var(--felt-deep); }
   .bar i { display: block; min-width: 4px; height: 100%; border-radius: inherit; background: var(--edge); }
   .tip i { background: var(--words); }
   .part, .less { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .part { grid-column: 3; }
   .less { grid-column: 4; font-weight: 700; }
   .tip .part { font-weight: 700; }
   .tip .less { font-weight: 400; }
+  /* In large words on a small phone so little would be left for the bars that they would say nothing. */
+  @container rows (max-width: 10em) { .bar { display: none; } }
   /* In a low window eight cards and all that is said of the first have room only so close together. */
   @media (max-height: 600px) { h2, p { margin-bottom: 6px; } ul { gap: 1px; margin-block: 8px; } li { min-height: 1.4em; } .weighed + .notes { font-size: .875em; } .weighed + .notes p { display: inline; } }
 </style>
