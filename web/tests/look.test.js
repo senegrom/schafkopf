@@ -7,6 +7,7 @@ import { SIDE, sideOf } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { guessesOf, outOf } from '../src/lib/counting.js';
+import { earlierOf } from '../src/lib/earlier.js';
 import { pastOf } from '../src/lib/past.js';
 import { pointsOf } from '../src/lib/side-screen.js';
 import { moreOf } from '../src/lib/screen.js';
@@ -390,4 +391,33 @@ test('the button that brings the KI stands among the sentences, where its own wo
     const [before] = aside.split('<button'), last = says.at(-1).words;
     assert.ok(plain(before).trim().endsWith(after || 'mit.') && plain(aside).indexOf(wanted) < plain(aside).indexOf(last), `${name}: after what the card does, and before the open cards`);
   }
+});
+
+test('the sheet for help leads to the KI that one watches and to the earlier deals side by side', () => {
+  const ways = drawn(pictures.help).split('<div class="pair').slice(1).map(row => each(row.split('</div>')[0], /<button[^>]*>(.*?)<\/button>/gs).map(button => plain(button).trim().replaceAll('\u00a0', ' ').replace(/\s+/g, ' ')));
+  assert.deepEqual(ways, [['Zuschauen lädt einmal 55 MB', 'Frühere Spiele'], ['Ganzes Spiel lädt einmal 55 MB', 'Abrechnung']]);
+});
+
+test('the list of earlier deals has a row for each, which is heard in full, and only what can be opened is a button; for the Tab key all of them are one stop', () => {
+  for (const name of ['earlier', 'earlier-given', 'earlier-counting', 'longest-earlier']) {
+    const { held, costs } = pictures[name], { rows, line, yours, press } = earlierOf(held.earlier, costs), html = drawn(pictures[name]), sheet = html.slice(html.indexOf('<dialog')), items = each(sheet, /<li[^>]*>(.*?)<\/li>/gs), text = plain(sheet);
+    assert.equal(items.length, rows.length, name);
+    for (const [nth, { opens, spoken, number, played, says, paid, cost, tipped }] of rows.entries()) {
+      const [item, seen] = [items[nth], plain(items[nth].split('aria-hidden="true"')[1] ?? '')];
+      assert.deepEqual([/<button/.test(item), plain(item.split('aria-hidden="true"')[0]).includes(spoken)], [opens, true], `${name}: ${spoken}`);
+      for (const words of [number, played, says, paid, cost, tipped ? TIP : '']) assert.ok(seen.replaceAll('\u2060', '').includes(words) || plain(item).includes(words), `${name}: ${words}`);
+    }
+    assert.equal(each(items.join(''), /<button[^>]*(tabindex="0")/g).length, 1, name);
+    for (const words of [line, yours, press.words, 'gebracht', 'verschenkt']) assert.ok(text.includes(words), `${name}: ${words}`);
+  }
+  const none = drawn(pictures['earlier-none']), foot = html => buttonsOf(html.slice(html.lastIndexOf('class="buttons')));
+  assert.ok(plain(none).includes('Noch kein Spiel zu Ende.') && !/<li/.test(none.slice(none.indexOf('<dialog'))) && !plain(none.slice(none.indexOf('<dialog'))).includes('gebracht'));
+  assert.deepEqual(['earlier-none', 'earlier-given', 'earlier', 'earlier-counting'].map(name => { const [one, done] = foot(drawn(pictures[name])); return [plain(one).trim(), /aria-disabled/.test(one), plain(done).trim()]; }),
+    [['Alle nachrechnen', true, 'Fertig'], ['Alle nachrechnen', true, 'Fertig'], ['Alle nachrechnen', false, 'Fertig'], ['Halt', false, 'Fertig']]);
+  assert.match(plain(foot(drawn(pictures['earlier-first']))[0]), /lädt einmal 55 MB/);
+});
+
+test('a deal that was opened from the list lies over it, and the list stays', () => {
+  const { held, ...picture } = pictures.review, html = drawn({ ...picture, held: { ...held, earlier: pictures.earlier.held.earlier } }), dialogs = each(html, /<dialog[^>]*aria-label="([^"]*)"/g);
+  assert.deepEqual(dialogs, ['Frühere Spiele', 'Rückblick, Spiel 12']);
 });

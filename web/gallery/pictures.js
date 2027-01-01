@@ -3,6 +3,7 @@ import { SETS } from '../src/cards/sets.js';
 import { show } from '../src/lib/screen.js';
 import { isNear } from '../src/lib/shares.js';
 import { only, OTHER_WINDOW, PAGE, PLAY_HERE, plays } from '../src/lib/words.de.js';
+import { LISTS } from './earlier.js';
 import { AGREED, EARLIER, LED, LONG, LOST, NEITHER, RECKONED, SAVED, THROWN, TOUT, TWELVE } from './reviews.js';
 
 /** How wide the game draws its cards, in the hand, in a trick, in all tricks, in the review and on either side of what a small card is (lib/print.js). */
@@ -351,6 +352,9 @@ function longest() {
   return lookBack({ ...LONG, kept: { ...LONG.kept, deal: 1128 }, over: { ...LONG.over, declarer: 3, stake: 4 }, steps }, () => steps.indexOf(step));
 }
 
+/** A list of earlier deals over the bill. */
+const list = (earlier, more = {}) => made({ ...over, bill: BILL, held: { ...over.held, sheet: 'earlier', earlier }, costs: 0, ...more });
+
 /** What the review brings, by the component that draws it: these pictures come into the gallery with it, once it stands in THERE. */
 export const LOOKED_BACK = {
   BillSheet: {
@@ -398,7 +402,19 @@ export const LOOKED_BACK = {
     'review-guide': lookBack(TWELVE, inTrick(2), { explains: true }),
     'longest-review': longest(),
   },
+  EarlierSheet: {
+    earlier: list(LISTS.some),
+    'earlier-first': list(LISTS.first, { costs: FILES.large.bytes }),
+    'earlier-none': list(LISTS.none, { costs: FILES.large.bytes }),
+    'earlier-given': list(LISTS.given),
+    'earlier-given-none': list(LISTS['given-none']),
+    'earlier-counting': list(LISTS.counting, { costs: FILES.large.bytes }),
+    'earlier-loading': list(LISTS.loading, { costs: FILES.large.bytes }),
+    'earlier-failed': list(LISTS.failed, { costs: FILES.large.bytes }),
+    'earlier-tips': list(LISTS.tips, { settings: ON }),
+    'longest-earlier': list(LISTS.longest),
+  },
 };
-const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet', 'BillSheet', 'ReviewSheet'];
+const THERE = ['HelpSheet', 'Flag', 'MoreSheet', 'GuideSheet', 'BillSheet', 'ReviewSheet', 'EarlierSheet'];
 
 export const pictures = { ...PLAIN, ...Object.assign({}, ...THERE.map(component => HELPED[component] ?? LOOKED_BACK[component])), ...REAL };

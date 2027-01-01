@@ -18,6 +18,7 @@
   const nothing = () => {};
   const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'tally', 'guess', 'there', 'restart', 'update', 'next', 'bring', 'leave', 'again', 'watch'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
+  on.earlier = Object.fromEntries(['look', 'only', 'recount', 'scrolled'].map(what => [what, nothing]));
   // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, a review whose steps are all known, and the way to another sheet.
   let held = $state.raw(shown?.held);
   const change = part => { held = { ...held, ...part }; }, look = on => change({ asked: null, review: { ...held.review, on, ...endsAt(held.review.steps, on) } });
@@ -35,6 +36,7 @@
   const there = Object.fromEntries(['tap', 'tell', 'nobody', 'back', 'deals', 'change', 'own', 'next', 'early', 'finish', 'lift', 'aside', 'sheet', 'want', 'tips', 'tally', 'guess', 'update', 'leave'].map(what => [what, nothing]));
   const aside = Object.fromEntries(['press', 'sheet', 'lift', 'play', 'closed', 'pick', 'tout', 'part', 'hurry', 'nextDeal', 'nextMove', 'auto', 'retry'].map(what => [what, nothing]));
   there.past = Object.fromEntries(['look', 'go', 'ask', 'bring', 'leave', 'explain'].map(what => [what, nothing]));
+  there.earlier = on.earlier;
   on.real = there.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
 

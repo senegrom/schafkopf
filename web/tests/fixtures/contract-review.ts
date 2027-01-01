@@ -22,7 +22,7 @@ reviewer.close();
 /** What the sheet draws, and the way back that closes it. */
 const drawn: Past | null = held.review && pastOf(held.review, held.asked, status), wayBack = new WayBack();
 wayBack.open(() => reviewer.close());
-wayBack.close(true);
+wayBack.close(0);
 
 /** What the engine's review knows of a step is what the page is given of it. */
 const review = Engine.of(rules, kept.seat, kept.cards, kept.moves), [step] = review.steps();

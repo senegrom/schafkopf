@@ -61,11 +61,11 @@ test('what is opened over something else is closed first, by the way back or by 
 test('all of it is closed at once, and nothing is closed twice', () => {
   const { view, backs, way, open } = opened(['elsewhere', null]);
   way.close();
-  way.close(true);
+  way.close(0);
   open();
   open('marks');
-  way.close(true);
-  way.close(true);
+  way.close(0);
+  way.close(0);
   way.close();
   view.settle();
   assert.deepEqual([view.where[0], backs], [1, []]);

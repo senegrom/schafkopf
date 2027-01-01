@@ -18,7 +18,7 @@ export const isReal = kept => 'entries' in kept;
 export const isSame = (one, other) => (isReal(one) ? isReal(other) && one.name === other.name : !isReal(other) && one.cards.join() === other.cards.join());
 
 /** All of a deal but what was found in it. @param {Kept | RealKept} kept */
-const textOf = kept => JSON.stringify({ ...kept, found: null });
+export const textOf = kept => JSON.stringify({ ...kept, found: null });
 
 /** Those of one kind. @template {Kept | RealKept} [Of=Kept] */
 export class Deals {
@@ -66,7 +66,9 @@ export class Deals {
    * @param {Of} kept @param {import('./types.ts').Found} found */
   found(kept, found) {
     const all = this.all(), one = all.find(other => isSame(other, kept)), isIt = !one || !isReal(one) || !isReal(kept) || JSON.stringify([one.hand, one.entries]) === JSON.stringify([kept.hand, kept.entries]);
-    if (one && isIt) this.#write(all.map(other => (other === one ? { ...one, found } : other)));
+    if (!one || !isIt) return;
+    const isWritten = this.#write(all.map(other => (other === one ? { ...one, found } : other)));
+    if (!isWritten && one === this.#left) this.#left = { ...one, found };
   }
 
   /** @param {(Kept | RealKept)[]} deals */

@@ -445,9 +445,9 @@ export const cardNames = cards => all(cards.map(card => cardName(card)));
 export const REVIEW = 'Rückblick';
 /** Its title, which is only heard. @param {number} deal */
 export const reviewOf = deal => `${REVIEW}, Spiel ${number(deal)}`;
-/** Under what was played: "Spiel 12 · gewonnen mit 71 · 5 von 8 wie die KI", without an end if the deal was thrown in, and without the KI while there is nothing to count.
- * @param {number} deal @param {string} ended @param {number} same @param {number} counted */
-export const asTheKi = (deal, ended = '', same = 0, counted = 0) => [`Spiel ${number(deal)}`, ended, counted ? `${same} von ${counted} wie die KI` : ''].filter(Boolean).join(' · ');
+/** Under what was played: "Spiel 12 · gewonnen mit 71 · 5 von 8 wie die KI", without an end if the deal was thrown in, and without the KI while there is nothing to count. In a list its number stands elsewhere.
+ * @param {number | null} deal @param {string} ended @param {number} same @param {number} counted */
+export const asTheKi = (deal, ended = '', same = 0, counted = 0) => [deal === null ? '' : `Spiel ${number(deal)}`, ended, counted ? `${same} von ${counted} wie die KI` : ''].filter(Boolean).join(' · ');
 /** The same with what your cards have cost in all: "Spiel 12 · gewonnen mit 71 · 12 Punkte verschenkt". @param {number} deal @param {string} ended @param {number} points */
 export const gaveAway = (deal, ended, points) => `${asTheKi(deal, ended)} · ${points ? ofTheBill(points) : 'nichts'} verschenkt`;
 /** How the deal ended for your side: "verloren mit 57". In a Tout no Augen are counted. @param {boolean} isWon @param {number | null} points */
@@ -579,6 +579,42 @@ export const loadKi = bytes => `KI laden, ${megabytes(bytes)}`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
 
+// The list of the deals that are over, and who has the KI go through them.
+export const EARLIER = 'Frühere Spiele';
+export const NO_DEAL = 'Noch kein Spiel zu Ende.';
+/** Over its two columns of numbers: what a deal has brought you, and what you have given away in it. */
+export const BROUGHT = 'gebracht', GIVEN = 'verschenkt';
+/** Which of them it shows. */
+export const ALL_DEALS = 'alle';
+/** In the second column, where nobody has looked yet, and where the KI is just looking. */
+export const UNCOUNTED = '–', DEAL_ASKED = '…';
+/** In place of such deals, if there are none. */
+export const NOTHING_GIVEN = 'Bisher nichts verschenkt.';
+/** Under who has played, where you had no choice at all; and in its place, where an older version has kept what cannot be read any more. */
+export const NOTHING_ASKED = 'nichts zu entscheiden', NOT_READ = 'nicht mehr lesbar';
+/** "Resi, Gras-Sau" @param {number} place @param {Game} game */
+export const playedBy = (place, game, four = NAMES) => `${four[place]}, ${game.kind === 'ruf' ? sau(game.suit) : gameName(game)}`;
+/** An average in whole points, and where it is less than half of one that it is so little. @param {number} points */
+const inWhole = points => (points && points < .5 ? 'weniger als 1' : points ? number(Math.round(points)) : 'nichts');
+/** "Letzte 20 Spiele: im Schnitt 6 Punkte verschenkt, davor 9." @param {number} count @param {number} points @param {number | null} before */
+export const averages = (count, points, before = null) => `Letzte ${some(count, 'Spiele')}: im Schnitt ${inWhole(points)}${points ? `\u00a0${points < 1.5 ? 'Punkt' : 'Punkte'}` : ''} verschenkt${before === null ? '' : `, davor ${inWhole(before)}`}.`;
+/** In its place, as long as there are too few. @param {number} least @param {boolean} hasTips */
+export const whenAverage = (least, hasTips = false) => `Deinen Schnitt gibt es ab ${least} nachgerechneten Spielen${hasTips ? ' ohne Tipps' : ''}.`;
+export const TIPS_DO_NOT_COUNT = 'Spiele mit Tipps zählen hier nicht.';
+/** How many of the deals you have played yourself: "14 von 60 selbst gespielt, 9 gewonnen." @param {number} played @param {number} all @param {number} won */
+export const yoursOf = (played, all, won) => `${played} von ${all} selbst gespielt${played ? `, ${won} gewonnen` : ''}.`;
+/** The button that has the KI look at all of them that it has not seen yet. */
+export const RECOUNT = 'Alle nachrechnen';
+/** The line as long as it does. @param {number} nth @param {number} of */
+export const goingThrough = (nth, of) => `Spiel ${nth} von ${of} …`;
+const NOT_LOADED = 'Die KI ist nicht geladen';
+/** Why it does not; and that it is done, which is only heard. */
+export const KI_GONE = `${NOT_LOADED}.`, ALL_DONE = 'Alles nachgerechnet.';
+/** A row as it is heard: "Spiel 12, Resi, Gras-Sau, plus 40, 12 Punkte verschenkt". @param {{ deal: number, played: string, tipped: boolean, paid: number, cost: number | null, says: string, isLeft: boolean }} row */
+export const earlierSpoken = ({ deal, played, tipped, paid, cost, says, isLeft }) => [
+  `Spiel ${number(deal)}`, played, tipped ? 'mit Tipp' : '', paid ? `${paid > 0 ? 'plus' : 'minus'} ${number(Math.abs(paid))}` : number(0), cost === null ? says : `${cost ? ofTheBill(cost) : 'nichts'} verschenkt`, isLeft ? 'noch nicht nachgerechnet' : '',
+].filter(Boolean).join(', ');
+
 // The side table: a deal once more from one of your decisions on, and deals in which the KI plays for you.
 export const FROM_HERE = 'Ab hier nochmal';
 /** Under the cross, and before the bill. */
@@ -597,7 +633,7 @@ export const HALT = 'Halt';
 export const NEXT_MOVE = 'Nächster Zug';
 /** Why the KI makes no move, in the line. @param {import('./types.ts').NoTip} none */
 export const noMove = ({ missing, part }) => ({
-  loading: kiLoads(part), failed: 'Die KI ist nicht geladen', off: 'Die KI ist nicht geladen', late: 'Die KI braucht zu lange', passed: 'Die KI hätte gepasst. Dein Spiel?', broken: 'Da ging etwas schief',
+  loading: kiLoads(part), failed: NOT_LOADED, off: NOT_LOADED, late: 'Die KI braucht zu lange', passed: 'Die KI hätte gepasst. Dein Spiel?', broken: 'Da ging etwas schief',
 })[missing];
 
 // The marks of the table, explained: by `mark` the page draws a sample of each, whose `name` is read out. The keys are for a screen with a mouse alone.

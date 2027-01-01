@@ -1,12 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import type { Aside, CardSet, Entry, Ledger, Place, RealButton, RealEvening, RealHeld, RealPicture, RealState, Settings } from './types';
+  import { FILES } from '../../network/files.js';
+  import type { Aside, CardSet, Entry, Ledger, OnEarlier, Place, RealButton, RealEvening, RealHeld, RealPicture, RealState, Settings } from './types';
   import Bar from './Bar.svelte';
   import BillSheet from './BillSheet.svelte';
   import Button from './Button.svelte';
   import Card from './Card.svelte';
   import ChangeSheet from './ChangeSheet.svelte';
   import Counts from './Counts.svelte';
+  import EarlierSheet from './EarlierSheet.svelte';
   import GuideSheet from './GuideSheet.svelte';
   import Hand from './Hand.svelte';
   import Keys from './Keys.svelte';
@@ -22,6 +24,7 @@
   import { setOf } from '../cards/sets.js';
   import { ready, showSet } from './card-pictures.js';
   import { guessesOf, outOf } from './counting.js';
+  import { earlierOf } from './earlier.js';
   import { Shapes } from './faces.js';
   import { heardThere } from './heard.js';
   import { pastOf } from './past.js';
@@ -38,7 +41,7 @@
     state: RealState; held: RealHeld; settings: Pick<Settings, 'cards' | 'realTips' | 'tally'>; ledger: Ledger; isPaid?: boolean; canGuess?: boolean; part?: number; waits?: boolean; note?: string;
     on: { tap(card: number): void; tell(entry: Entry): void; nobody(): void; back(): void; deals(place: Place): void; change(at: number | null, card?: number): void; own(card: number): void; next(writes: boolean): void; early(isEarly: boolean): void; finish(): void;
       lift(card: number | null): void; aside(word: Aside | null): void; sheet(open: RealHeld['sheet'], more?: number): void; want(index: number): void; tips(isOn: boolean): void; tally(on: boolean): void; guess(on: boolean): void; update(): void; leave(): void;
-      past: { look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; bring(): void; leave(): void; explain(isOn: boolean): void };
+      past: { look(step: number): void; go(by: -1 | 1): void; ask(card: number | null): void; bring(): void; leave(): void; explain(isOn: boolean): void }; earlier: OnEarlier;
       real: Pick<RealEvening, 'tell' | 'type' | 'step' | 'write' | 'back' | 'ask' | 'restart'> };
   } = $props();
 
@@ -63,6 +66,7 @@
 
   /** The deal that one looks back at. */
   let past = $derived(held.sheet === 'review' && held.back ? pastOf(held.back.review, held.back.asked, held.back.ki) : null);
+  let earlier = $derived(held.earlier ? earlierOf(held.earlier, isPaid || settings.realTips ? 0 : FILES.large.bytes) : null);
 
   // A Tout is meant for the one question that is asked.
   let tout = $state(false);
@@ -165,7 +169,7 @@
     {/snippet}
   </BillSheet>
 {/if}
-{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} tally={settings.tally} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} canLook={held.canLook} {waits} {note} onupdate={on.update} ontally={on.tally} ontips={on.tips} onprice={() => on.sheet('price')} onreview={() => on.sheet('review')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
+{#if held.sheet === 'menu'}<RealSheet {isOn} {isPaid} tally={settings.tally} ki={held.ki} isKept={now.isKept} canLeave={stage === 'asks'} canEnd={canEndEarly(now)} canLook={held.canLook} {waits} {note} onupdate={on.update} ontally={on.tally} ontips={on.tips} onprice={() => on.sheet('price')} onreview={() => on.sheet('review')} onearlier={() => on.sheet('earlier')} onearly={() => on.early(true)} onguide={() => on.sheet('guide')} onnext={() => on.next(false)} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'change'}<ChangeSheet state={now} onchange={on.change} onown={on.own} onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'said' && view}<SaidSheet said={view.said} game={view.game} trumps={view.trumps} four={NAMES_THERE} onclose={() => on.sheet(null)} />{/if}
 {#if more}<MoreSheet {more} onclose={() => on.sheet(null)} />{/if}
@@ -173,7 +177,9 @@
 {#if held.sheet === 'price'}<PriceSheet real={ledger} on={on.real} onclose={() => on.sheet(null)} />{/if}
 {#if now.isEarly && ledger.early}<PriceSheet real={ledger} on={on.real} onwrite={on.finish} onclose={() => on.early(false)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
-{#if past}<ReviewSheet {past} covered={held.back?.explains} four={NAMES_THERE} onlook={on.past.look} ongo={on.past.go} onask={on.past.ask} onbring={on.past.bring} onstop={on.past.leave} onexplain={() => on.past.explain(true)} onclose={() => on.sheet(null)} />{/if}
+<!-- It stays under a deal that was opened from it, which is why it comes first. -->
+{#if earlier}<EarlierSheet {earlier} top={held.earlier?.top} covered={past !== null} on={on.earlier} onclose={() => on.sheet(null)} />{/if}
+{#if past}<ReviewSheet {past} covered={held.back?.explains} four={NAMES_THERE} onlook={on.past.look} ongo={on.past.go} onask={on.past.ask} onbring={on.past.bring} onstop={on.past.leave} onexplain={() => on.past.explain(true)} onclose={() => on.sheet(earlier ? 'earlier' : null)} />{/if}
 {#if past && held.back?.explains}<GuideSheet marks={REVIEW_MARKS_THERE} onclose={() => on.past.explain(false)} />{/if}
 
 <style>

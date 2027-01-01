@@ -1,7 +1,7 @@
 /** What is drawn of a review: one pure function from what is known of a deal that is over (review.js) to its strip, its cards and its sentences. Nothing here
  * asks the engine or the KI. What is still to come has its place, so that nothing else moves as it comes. */
 import { areAlike } from './alike.js';
-import { isUnjudged, isWeighed } from './cost.js';
+import { costOf, isUnjudged, isWeighed, MARKS, sumOf } from './cost.js';
 import { isReal } from './deals.js';
 import { places } from './hand.js';
 import { gameOf, questionOf, tagOf, wordsOf } from './screen.js';
@@ -22,8 +22,6 @@ const PLAY = 33, NAME = 34, TOUT = 47;
 const PLACES = [0, 1, 2, 3], UNTER = 3, OBER = 4, HERZ = 2;
 /** The least share that is told, one in a hundred, and how many answers have room in one row. */
 const LEAST = .01, LISTED = 4;
-/** Where the KI is a measure for what you did. Anywhere else it has no mark. */
-const MARKS = ['same', 'other', 'far'];
 
 /** `asked` is the card that you ask about in place of the one you played.
  * @param {Reviewed} review @param {number | null} asked @param {NetworkStatus} network @returns {Past} */
@@ -49,20 +47,13 @@ export function pastOf({ kept, isOpen, over, bill, steps, on, earlier, later }, 
   };
 }
 
-/** The line under what was played. What your cards have cost in all is told at once, when every one of them is judged from the second trick on, and nothing in its place before that. Where it cannot be known,
- * without such a card, without the KI or with a card that could not be counted, it says how often you did as the KI. So it does where they have cost nothing, but a word or your first card was another than the
- * KI's: what that has cost nobody knows, and it may have been the whole deal. @param {number} deal @param {string} ended @param {Judged[]} steps */
+/** The line under what was played. What your cards have cost in all is told at once (cost.js), and nothing in its place before that. Where it cannot be told it says how often you did as the KI.
+ * @param {number} deal @param {string} ended @param {Judged[]} steps */
 function countOf(deal, ended, steps) {
-  const weighed = steps.filter(({ trick }) => isWeighed(trick)), judged = steps.filter(({ tells, like }) => tells && like !== null && MARKS.includes(like));
-  if (weighed.some(isUnjudged)) return asTheKi(deal, ended);
-  const cost = weighed.reduce((sum, step) => sum + (costOf(step) ?? 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || like && costs);
-  if (isCounted && cost) return gaveAway(deal, ended, cost);
-  if (isCounted && steps.some(isUnjudged)) return asTheKi(deal, ended);
-  if (isCounted && steps.every(({ trick, like }) => isWeighed(trick) || like === 'same')) return gaveAway(deal, ended, 0);
-  return asTheKi(deal, ended, judged.filter(({ like }) => like === 'same').length, judged.length);
+  const sum = sumOf(steps);
+  if (!sum) return asTheKi(deal, ended);
+  return sum.isTold && sum.cost !== null ? gaveAway(deal, ended, sum.cost) : asTheKi(deal, ended, sum.same, sum.judged);
 }
-/** What your card has cost at this step, null if that is nothing that would be told. @param {Judged} step */
-const costOf = ({ like, costs, move }) => (like === 'far' && costs?.[move] || null);
 
 /** How the deal ended for your side, or nothing for one that was thrown in. The Augen are told where they are known. @param {Reviewed['bill']} bill @param {boolean} isTout */
 function endOf(bill, isTout) {
