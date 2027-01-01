@@ -81,7 +81,7 @@ Most cards are counted out in a few hundredths of a second at a desk and in a qu
 slowest of the second and the third trick take more than a second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the
 strong opponents mostly think within the pause that they make anyway. The effort is a number of deals, and of positions for whatever would take too long, but
 never a time: the same position has the same answer on every device. Three cards in ten of the second trick come to that end and are counted over fewer deals,
-and about one in ten of the third. It is the same end for all, so nobody waits longer for a card of a later trick than for the slowest of the second. By what the cards are worth over a thousand other deals each, four fifths of what
+and two in ten of the third. It is the same end for all, so nobody waits longer for a card of a later trick than for the slowest of the second. By what the cards are worth over a thousand other deals each, four fifths of what
 counting the second trick would bring without any end are left with it. Where the worker does not come, the engine on the page counts from the fourth trick on,
 over 16 deals, and over 64 where another card leads in these.
 
