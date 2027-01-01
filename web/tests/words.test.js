@@ -394,7 +394,7 @@ test('the marks of the review have a list of their own, from the top of the scre
   const means = marks => Object.fromEntries(marks.map(({ mark, means }) => [mark, means])), [table, review] = [words.MARKS, words.REVIEW_MARKS].map(means);
   assert.deepEqual(Object.keys(review), ['words', 'likes', 'cost', 'halves', 'opened', 'led', 'took', 'later', 'asked', 'clear', 'share', 'ki']);
   assert.equal(review.likes, 'Wie die KI. Anders. Beim Ansagen und im ersten Stich: Die KI war klar für etwas anderes; schlechter muss deins darum nicht sein. Ohne Zeichen: Dazu sagt die KI nichts.');
-  assert.equal(review.cost, 'So viele Punkte bringt deine Karte im Schnitt weniger als die der KI, über viele mögliche Verteilungen gerechnet. Ab dem zweiten Stich, davor weiß es niemand.');
+  assert.equal(review.cost, 'So viele Punkte auf der Abrechnung, nicht Augen, bringt deine Karte im Schnitt weniger als die der KI, über viele mögliche Verteilungen gerechnet. Ab dem zweiten Stich, davor weiß es niemand.');
   assert.deepEqual([review.opened, review.halves, review.later], ['So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.', 'Mit offenen Karten von hier an gewonnen oder verloren.', 'Kam erst nach deiner. Bei dir: Durfte nicht.']);
   // At the table a press on a lifted card plays it, and one on a dark card says why it may not go. Here neither does.
   assert.deepEqual([table.lifted, table.veiled], ['Gehoben. Nochmal antippen spielt sie.', 'Darf jetzt nicht. Antippen sagt, warum.']);

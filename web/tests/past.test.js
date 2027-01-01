@@ -205,7 +205,7 @@ test('as long as it is being counted the sentence about the KI has begun, with t
 
 test('the sum comes at once, when every card from the second trick on is judged; where it cannot be known the line says how often you did as the KI', () => {
   const sum = (deal, known = () => ({})) => sumOf(pastOf({ ...deal, steps: deal.steps.map((step, nth) => ({ ...step, ...known(step, nth) })) }, null, READY));
-  assert.deepEqual([TWELVE, LOST, TOUT, NEITHER, SAVED].map(deal => sum(deal)), ['6 Punkte verschenkt', '113 Punkte verschenkt', '295 Punkte verschenkt', '5 Punkte verschenkt', 'nichts verschenkt']);
+  assert.deepEqual([TWELVE, LOST, TOUT, NEITHER].map(deal => sum(deal)), ['6 Punkte verschenkt', '113 Punkte verschenkt', '295 Punkte verschenkt', '5 Punkte verschenkt']);
   // It is that of the numbers in the strip.
   for (const deal of [TWELVE, LOST, TOUT, NEITHER]) { const { columns, count } = look(deal, inTrick(2)); assert.ok(count.includes(` ${columns.reduce((sum, { less }) => sum + (less ?? 0), 0)}\u00a0Punkte`)); }
   // As long as one of them is still to come nothing stands there, whichever it is; but it does not wait for a word, for the first trick or for what other cards would have cost where you played as the KI.
@@ -222,6 +222,23 @@ test('the sum comes at once, when every card from the second trick on is judged;
   assert.equal(sum(THROWN), '0 von 1 wie die KI');
   const short = { ...TWELVE, on: 2, steps: TWELVE.steps.filter(({ trick }) => !trick) };
   assert.equal(sum(short), '2 von 2 wie die KI');
+});
+
+test('nothing was given away only where the words and the first card were the KI\'s own too: of another one nobody knows what it has cost, and that may have been the whole deal', () => {
+  const asked = { like: null, advice: null, costs: null, asking: true }, early = TWELVE.steps.flatMap(({ trick }, nth) => (trick ? [] : [nth]));
+  /** The deal with nothing that a card has cost, and with one step that is otherwise. */
+  const sum = (known = {}, place = -1) => sumOf(pastOf({ ...TWELVE, steps: TWELVE.steps.map((step, nth) => ({ ...step, ...(step.trick && { costs: {} }), ...(step.like === 'far' && { like: 'other' }), ...(nth === place && known) })) }, null, READY));
+  const { length } = TWELVE.steps.filter(({ tells }) => tells), alike = TWELVE.steps.filter(({ tells, like }) => tells && like === 'same').length;
+  assert.equal(sum(), 'nichts verschenkt');
+  assert.equal(early.length, 3);
+  for (const nth of early) {
+    const { tells } = TWELVE.steps[nth], left = alike - (tells ? 1 : 0);
+    for (const like of ['other', 'far']) assert.equal(sum({ like, tells: true }, nth), `${left} von ${tells ? length : length + 1} wie die KI`, `step ${nth}, ${like}`);
+    for (const like of ['passed', 'tout', null]) assert.equal(sum({ like }, nth), `${left} von ${tells ? length - 1 : length} wie die KI`, `step ${nth}, ${like}`);
+    assert.equal(sum(asked, nth), '', 'and as long as that may still be so nothing stands there');
+  }
+  // So it is in the deals of the gallery in which a word or the first card was another one.
+  assert.deepEqual([SAVED, EARLIER, LED, LONG].map(deal => /^\d+ von \d+ wie die KI$/.test(sumOf(look(deal, inTrick(2))))), [true, true, true, true]);
 });
 
 test('the longest line on top and the fullest strip have their room on a small phone', () => {

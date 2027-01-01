@@ -68,8 +68,8 @@ for (const [name, { kept, over, bill, steps }] of Object.entries(reviews)) test(
     const says = pastOf({ ...now, on: nth }, null, READY).says.map(({ words }) => words).filter(words => /\bdie KI\b/i.test(words)), wanted = mark === 'passed' ? '„Weiter“' : wordsOf(its, step);
     assert.ok(says.length === 1 && (mark === 'same' && its === step.move ? says[0] === `Wie die KI.${why}` : says[0].includes(wanted) && says[0].endsWith(why) && says[0].startsWith('Wie die KI') === (mark === 'same')), `step ${nth}, ${mark}: ${says}`);
   }
-  const { count, columns } = pastOf(now, null, READY), isWeighed = now.steps.some(({ trick }) => trick > 0);
-  assert.equal(count.replaceAll('\u00a0', ' ').split(' · ').at(-1), !isWeighed ? `${now.steps.filter(({ like }) => like === 'same').length} von ${now.steps.length} wie die KI` : sum ? `${sum} Punkte verschenkt` : 'nichts verschenkt');
+  const { count, columns } = pastOf(now, null, READY), isTold = now.steps.some(({ trick }) => trick > 0) && (sum > 0 || now.steps.every(({ trick, like }) => trick > 0 || like === 'same')), judged = now.steps.filter(({ tells, like }) => tells && ['same', 'other', 'far'].includes(like));
+  assert.equal(count.replaceAll('\u00a0', ' ').split(' · ').at(-1), !isTold ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : sum ? `${sum} Punkte verschenkt` : 'nichts verschenkt');
   assert.equal(columns.reduce((sum, { less }) => sum + (less ?? 0), 0), sum, 'and that is the sum of the strip');
   // After a lost deal it begins at the last card without which it would still have been won.
   const hasLost = ({ move, reached }) => bill?.paid[0] < 0 && reached?.some(({ paid }) => paid > 0) && reached.find(({ card }) => card === move).paid < 0;

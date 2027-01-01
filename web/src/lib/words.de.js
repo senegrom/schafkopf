@@ -629,7 +629,7 @@ export const MARKS = [
 export const REVIEW_MARKS = [
   { mark: 'words', name: 'Sprechblase, ×2 und ×4', means: 'Was du gesagt hast: ×2 bei Kontra, ×4 bei Re. 1.×2: noch einmal gefragt, als die erste Karte lag.' },
   { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Beim Ansagen und im ersten Stich: Die KI war klar für etwas anderes; schlechter muss deins darum nicht sein. Ohne Zeichen: Dazu sagt die KI nichts.' },
-  { mark: 'cost', name: costMark(7), means: 'So viele Punkte bringt deine Karte im Schnitt weniger als die der KI, über viele mögliche Verteilungen gerechnet. Ab dem zweiten Stich, davor weiß es niemand.' },
+  { mark: 'cost', name: costMark(7), means: 'So viele Punkte auf der Abrechnung, nicht Augen, bringt deine Karte im Schnitt weniger als die der KI, über viele mögliche Verteilungen gerechnet. Ab dem zweiten Stich, davor weiß es niemand.' },
   { mark: 'halves', name: 'Goldene und rote Linie', means: 'Mit offenen Karten von hier an gewonnen oder verloren.' },
   { mark: 'opened', name: 'Mit offenen Karten', means: 'So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.' },
   { mark: 'led', name: '1.', means: 'Damit fing der Stich an.' },

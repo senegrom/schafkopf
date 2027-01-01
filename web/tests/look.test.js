@@ -317,7 +317,7 @@ test('from the bill one looks back at the deal, but not after a Sie, and between
 });
 
 test('the review says what was played, how it stood and what became of it, and every sentence', () => {
-  assert.equal(reviews.length, 35);
+  assert.equal(reviews.length, 36);
   for (const [name, { title, played, stake, count, had, took, says }, html] of reviews) {
     const inOneLine = words => words.replace(/\s+/g, ' ').trim(), text = inOneLine(plain(html));
     assert.equal(labelsOf(html)[0], title, name);
