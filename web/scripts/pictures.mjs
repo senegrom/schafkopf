@@ -1,7 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures, with the first set of cards, and some of them with each other set, in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read, and that a list or a sheet which goes on beyond its edge shows it; and with text twice as large that every button is still there. Nor may anything move in the settings, whoever is
- * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; nor at the real table from one answer to the next, nor what one presses while the KI plays. On a
+ * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; nor at the real table from one answer to the next, nor what one presses while the KI plays, nor anything as one is warned of a card. On a
  * phone all of that bill is in sight, in large text too, and so are all the cards that one can tap on at the real table. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
  * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
@@ -40,6 +40,7 @@ const STILL = [
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
   ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
   { names: SIDES.filter(name => /^(longest-)?watch/.test(name)), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button', onItsSide: 'main > header, .controls, .controls button' },
+  ...[['warn', 'warn-costs', 'warn-again', 'warn-tip'], ['tally-quiet', 'tally-warn']].map(names => ({ names, parts: 'main > :is(header, .line, .table, .hand, footer), .hand .slot, footer :is(.left, .you, .counts), .table .tally' })),
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;

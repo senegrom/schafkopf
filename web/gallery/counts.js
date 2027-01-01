@@ -42,6 +42,7 @@ export const COUNTED = {
   'tally-open': counted(TWELVE, 10, { held: { lifted: c('GU') } }),
   'tally-comes': counted(COMES, 21, { held: { lifted: c('S7') } }),
   'tally-tips': counted(TWELVE, 10, { settings: TIPS, ki: { state: 'ready', part: 1 } }),
+  'tally-quiet': counted(TWELVE, 10, { settings: { tally: true, tips: 'warnen' }, held: { lifted: c('GU'), tip: pictures.warn.held.tip } }),
   'tally-warn': counted(TWELVE, 10, { settings: { tally: true, tips: 'warnen' }, held: { lifted: c('H10'), tip: pictures['warn-costs'].held.tip } }),
   'tally-news': counted(TWELVE, 10, { news: 0 }),
   'tally-news-two': counted(LATE, 25, { news: 0 }),
