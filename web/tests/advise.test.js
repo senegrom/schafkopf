@@ -149,8 +149,8 @@ test('the engine on the page counts once for the table, and for a tip once more 
 test('the KI has another name with every change of how it comes to a card, or a review would go on showing what it has said before', () => {
   // How the engine counts, and how much of it, without its comments and its tests.
   const read = name => readFileSync(new URL(`../../engine/${name}`, import.meta.url), 'utf8').split('#[cfg(test)]')[0].replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
-  const [effort] = read('schafkopf-wasm/src/deal.rs').match(/const EFFORT[^;]*;/), sum = createHash('sha256').update(read('schafkopf-core/src/count.rs') + effort).digest('hex').slice(0, 12);
-  assert.deepEqual([kiName(FILES.large), sum], [`${FILES.large.sha256.slice(0, 12)} 2`, 'e6500558cffb'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
+  const efforts = read('schafkopf-wasm/src/deal.rs').match(/const (EFFORT|LATER)[^;]*;/g), sum = createHash('sha256').update([read('schafkopf-core/src/count.rs'), ...efforts].join('')).digest('hex').slice(0, 12);
+  assert.deepEqual([kiName(FILES.large), sum], [`${FILES.large.sha256.slice(0, 12)} 3`, '280224def353'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
 });
 
 test('whoever looks back at a card that counting has put another one in place of is told whether it would for his own card too, and nobody else has that counted', async () => {

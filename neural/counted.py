@@ -16,8 +16,9 @@ import numpy as np
 
 from .arena import ACTIONS, CARDS, NAME, NETWORK, ORACLE, PASS, Arena
 
-#: From which trick on, counted from 0, over how many deals, and after how many positions there is an end: `EFFORT` in engine/schafkopf-wasm/src/deal.rs.
-START, DEALS, POSITIONS = 1, 64, 2_500_000
+#: From which trick on, counted from 0, over how many deals in that one and in all later ones, and after how many positions there is an end: `EFFORT` and
+#: `LATER` in engine/schafkopf-wasm/src/deal.rs.
+START, DEALS, LATER, POSITIONS = 1, 64, 192, 2_500_000
 #: The deals of the sample begin with this one, and no training has used it.
 SEED = 5 * 10**12
 
@@ -27,6 +28,14 @@ def odds(hands: np.ndarray) -> np.ndarray:
     hands = hands.astype(np.float32)
     most = hands.max(1, keepdims=True)
     return hands - most - np.log(np.exp(hands - most).sum(1, keepdims=True))
+
+
+def as_the_page(arena: Arena, tables: np.ndarray, moves: np.ndarray, likes: np.ndarray, known: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """`Arena.count` with the effort of the page: the moves with what counting makes of the cards among them, and which those are. `known` are the `odds`."""
+    moves, late = arena.count(tables, moves, likes, START + 1, LATER, known, sure=True, positions=POSITIONS)
+    if len(early := np.flatnonzero(~late)):
+        moves[early], late[early] = arena.count(tables[early], moves[early], likes[early], START, DEALS, None if known is None else known[early], sure=True, positions=POSITIONS)
+    return moves, late
 
 
 def played(deals: int) -> list[dict]:
@@ -44,7 +53,7 @@ def played(deals: int) -> list[dict]:
         # Now and then a network is as good as sure, and now and then it knows nothing.
         sure = rng.choice([0, 1, 8, 32, 127], (len(tables), 1, 1))
         hands = np.rint(rng.uniform(-1, 1, (len(tables), ORACLE, CARDS)) * sure).astype(np.int8)
-        moves, late = arena.count(tables, likes.argmax(1), likes[:, :CARDS], START, DEALS, odds(hands / 16), sure=True, positions=POSITIONS)
+        moves, late = as_the_page(arena, tables, likes.argmax(1), likes[:, :CARDS], odds(hands / 16))
         for table, move, is_late, liked, read in zip(tables, moves, late, likes, hands):
             order = [int(card) for card in np.argsort(-liked[:CARDS], kind="stable") if liked[card] >= 0]
             counted = {"order": order, "hands": base64.b64encode(read.tobytes()).decode(), "card": int(move)}
@@ -58,7 +67,7 @@ def main() -> None:
     parser.add_argument("web", type=Path, help="the folder of the page")
     parser.add_argument("--deals", type=int, default=32)
     args = parser.parse_args()
-    sample = {"start": START, "deals": DEALS, "positions": POSITIONS, "played": played(args.deals)}
+    sample = {"start": START, "deals": DEALS, "later": LATER, "positions": POSITIONS, "played": played(args.deals)}
     (args.web / "tests" / "fixtures" / "counted.json").write_text(json.dumps(sample) + "\n", encoding="utf-8", newline="\n")
     late = [choice for deal in sample["played"] for choice in deal["choices"] if isinstance(choice, dict)]
     print(f"{len(late)} cards counted out, {sum(choice['card'] != choice['order'][0] for choice in late)} of them changed")

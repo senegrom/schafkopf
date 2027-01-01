@@ -11,7 +11,7 @@ import { isNear, shares } from './shares.js';
 const NO = 32, PLAY = 33, HARDLY = .01;
 
 /** What is made here of a network's numbers, by a number that goes up with every change of it: in this file, or in how the engine counts (count.rs, deal.rs). */
-const WAY = 2;
+const WAY = 3;
 /** The name under which the answers of the KI are kept for whoever looks back at a deal (review.js): of the network, and of what is made of its numbers. Else a review would go
  * on showing what an earlier version has said. @param {{ sha256: string }} file the network's in network/files.js */
 export const kiName = ({ sha256 }) => `${sha256.slice(0, 12)} ${WAY}`;
