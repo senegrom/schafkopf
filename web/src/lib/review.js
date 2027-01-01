@@ -4,12 +4,13 @@
 import { Review as Built } from '../wasm/schafkopf.js';
 import { chosen, numberOf } from './adviser.js';
 import { areAlike } from './alike.js';
-import { costsIn, isUnjudged, isWeighed, sumOf } from './cost.js';
+import { costsIn, isUnjudged, isWeighed } from './cost.js';
 import { isReal, isSame } from './deals.js';
 import { reasonFor } from './reasons.js';
 import { gameOf } from './screen.js';
 import { RULES } from './settings.js';
 import { isFarOff, partOf } from './shares.js';
+import { sumOf } from './sum.js';
 
 /** @typedef {import('./types.ts').Kept | import('./types.ts').RealKept} Kept
  * @typedef {import('./types.ts').Found} Found

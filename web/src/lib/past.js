@@ -1,10 +1,11 @@
 /** What is drawn of a review: one pure function from what is known of a deal that is over (review.js) to its strip, its cards and its sentences. Nothing here
  * asks the engine or the KI. What is still to come has its place, so that nothing else moves as it comes. */
 import { areAlike } from './alike.js';
-import { costOf, isUnjudged, isWeighed, MARKS, sumOf } from './cost.js';
+import { isUnjudged, isWeighed } from './cost.js';
 import { isReal } from './deals.js';
 import { places } from './hand.js';
 import { gameOf, questionOf, tagOf, wordsOf } from './screen.js';
+import { costOf, MARKS, sumOf } from './sum.js';
 import {
   asTheKi, AVERAGE, AVERAGE_ROOM, because, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, gaveAway, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, NAMES_THERE, onAverage, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
   stepSpoken, THROWN, times, tookIt, TRY_AGAIN, WITHOUT_KI, yourHand,
@@ -47,7 +48,7 @@ export function pastOf({ kept, isOpen, over, bill, steps, on, earlier, later }, 
   };
 }
 
-/** The line under what was played. What your cards have cost in all is told at once (cost.js), and nothing in its place before that. Where it cannot be told it says how often you did as the KI.
+/** The line under what was played. What your cards have cost in all is told at once (sum.js), and nothing in its place before that. Where it cannot be told it says how often you did as the KI.
  * @param {number} deal @param {string} ended @param {Judged[]} steps */
 function countOf(deal, ended, steps) {
   const sum = sumOf(steps);

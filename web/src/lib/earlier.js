@@ -1,7 +1,7 @@
 /** What is drawn of the list of earlier deals: one pure function from what is known of each (auditor.js) to its rows and the lines over them. Of a deal it says what the look back at it says. */
 import { isReal } from './deals.js';
 import {
-  ALL_DONE, asTheKi, averages, costMark, DEAL_ASKED, earlierSpoken, goingThrough, HALT, KI_ASKED, KI_GONE, kiLoads, LOADS_ONCE, NAMES, NAMES_THERE, NO_DEAL, NOT_READ, NOTHING_ASKED, NOTHING_GIVEN, number, playedBy, RECOUNT, signed, THROWN, TIPS_DO_NOT_COUNT, UNCOUNTED,
+  ALL_DONE, asTheKi, averages, costMark, DEAL_ASKED, earlierSpoken, goingThrough, HALT, KI_ASKED, KI_GONE, kiLoads, LOADS_ONCE, NAMES, NAMES_THERE, NO_DEAL, NOT_READ, NOTHING_ASKED, NOTHING_GIVEN, number, playedBy, RECOUNT, signed, THROWN, THROWN_APART, TIPS_DO_NOT_COUNT, UNCOUNTED,
   whenAverage, yoursOf,
 } from './words.de.js';
 
@@ -43,8 +43,8 @@ function yoursIn(all) {
 
 /** @param {Listed} listed @param {boolean} isNow he is at this one @returns {EarlierPicture['rows'][number]} */
 function rowOf({ key, kept, over, decided, sum }, isNow) {
-  const played = !over ? NOT_READ : over.game && over.declarer !== null ? playedBy(over.declarer, over.game, isReal(kept) ? NAMES_THERE : NAMES) : THROWN;
+  const played = !over ? NOT_READ : over.game && over.declarer !== null ? playedBy(over.declarer, over.game, isReal(kept) ? NAMES_THERE : NAMES) : THROWN_APART;
   // Where the look back names no sum the words that it has in its place stand here too, under what was played.
   const says = over && !decided ? NOTHING_ASKED : sum && !sum.isTold ? asTheKi(null, '', sum.same, sum.judged) : '', cost = !decided ? '' : isNow ? DEAL_ASKED : !sum ? UNCOUNTED : sum.isTold && sum.cost !== null ? costMark(sum.cost) : '';
-  return { key, kept, opens: decided, number: number(kept.deal), played, says, tipped: kept.tipped, paid: signed(kept.paid), cost, spoken: earlierSpoken({ deal: kept.deal, played, tipped: kept.tipped, paid: kept.paid, cost: sum?.isTold ? sum.cost : null, says, isLeft: decided && !sum }) };
+  return { key, kept, opens: decided, number: number(kept.deal), played, says, tipped: kept.tipped, paid: signed(kept.paid), cost, spoken: earlierSpoken({ deal: kept.deal, played: played === THROWN_APART ? THROWN : played, tipped: kept.tipped, paid: kept.paid, cost: sum?.isTold ? sum.cost : null, says, isLeft: decided && !sum }) };
 }

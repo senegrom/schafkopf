@@ -86,11 +86,11 @@
 
   /** The list of the deals of one table, which `held` and `hold` are to read and to write where its screen has it. The KI goes through those that it has not judged yet where somebody presses for it, and only as
    * long as the list is open: at the table, and while one of them is looked at, nobody is to wait for that. */
-  function listOf(deals: Deals<Kept> | Deals<RealKept>, held: () => Earlier | null | undefined, hold: (earlier: Earlier) => void, look: OnEarlier['look']) {
+  function listOf(deals: Deals<Kept> | Deals<RealKept>, held: () => Earlier | null | undefined, hold: (earlier: Earlier) => void, look: (kept: Kept | RealKept) => void) {
     const read = (part: Partial<Earlier> = {}) => { const earlier = held(); if (earlier) hold({ ...earlier, all: auditor.all(), ...part }); };
     const auditor = new Auditor({ advise, status: () => networks.review, net: kiName(FILES.large), deals, onChange: (round, isLost = false) => { read({ round, isLost }); keepOn(); if (!round) letKiGo(); } });
     const on: OnEarlier = {
-      look, only: only => read({ only, top: 0 }), scrolled: top => { const earlier = held(); if (earlier) earlier.top = top; },
+      look: (kept, at) => { read({ at }); look(kept); }, only: only => read({ only, top: 0 }), scrolled: top => { const earlier = held(); if (earlier) earlier.top = top; },
       // Whoever stops it wants nothing more to be loaded for it either.
       recount: isOn => { if (isOn) { networks.lookBack(true); networks.bring(); auditor.start(); } else { auditor.halt(); networks.leave(); } },
     };

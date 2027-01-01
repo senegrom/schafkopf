@@ -592,6 +592,8 @@ export const UNCOUNTED = '–', DEAL_ASKED = '…';
 export const NOTHING_GIVEN = 'Bisher nichts verschenkt.';
 /** Under who has played, where you had no choice at all; and in its place, where an older version has kept what cannot be read any more. */
 export const NOTHING_ASKED = 'nichts zu entscheiden', NOT_READ = 'nicht mehr lesbar';
+/** Nobody has played, where that may have to go on to a second line. */
+export const THROWN_APART = 'Zusammen\u00adgeworfen';
 /** "Resi, Gras-Sau" @param {number} place @param {Game} game */
 export const playedBy = (place, game, four = NAMES) => `${four[place]}, ${game.kind === 'ruf' ? sau(game.suit) : gameName(game)}`;
 /** An average in whole points, and where it is less than half of one that it is so little. @param {number} points */

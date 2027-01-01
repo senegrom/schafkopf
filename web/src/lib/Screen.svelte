@@ -138,7 +138,7 @@
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
 {#if held.sheet === 'price' && held.real && on.real}<PriceSheet real={held.real} on={on.real} onclose={() => on.sheet(null)} />{/if}
 <!-- It stays under a deal that was opened from it, which is why it comes first. -->
-{#if earlier && on.earlier}<EarlierSheet {earlier} top={held.earlier?.top} covered={past !== null} on={on.earlier} onclose={() => on.sheet(null)} />{/if}
+{#if earlier && on.earlier}<EarlierSheet {earlier} top={held.earlier?.top} at={held.earlier?.at} covered={past !== null} on={on.earlier} onclose={() => on.sheet(null)} />{/if}
 <!-- Back to where it was opened from: a deal that was thrown in has no bill. -->
 {#if past}<ReviewSheet {past} covered={held.explains} onlook={on.look} ongo={on.go} onask={on.ask} onbring={on.bring} onstop={on.leave} onexplain={() => on.explain(true)} onagain={on.again} onclose={() => on.sheet(earlier ? 'earlier' : now.bill ? 'bill' : null)} />{/if}
 {#if past && held.explains}<GuideSheet marks={REVIEW_MARKS} onclose={() => on.explain(false)} />{/if}

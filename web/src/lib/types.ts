@@ -458,7 +458,7 @@ export declare class Reviewer {
   close(): void;
 }
 
-/** What your cards have cost in a deal (cost.js), in points of the bill: null where nobody can know it; and `isTold`: that is what the look back says. Else it says how often you did `same` as the KI, of so many
+/** What your cards have cost in a deal (sum.js), in points of the bill: null where nobody can know it; and `isTold`: that is what the look back says. Else it says how often you did `same` as the KI, of so many
  * `judged` decisions. */
 export interface Sum { cost: number | null; isTold: boolean; same: number; judged: number }
 /** What a list says of a deal that is over: how it stood in the end, null where the engine cannot follow it any more; its bill, null if it was thrown in; whether you had anything to decide in it; and the sum, null as
@@ -717,8 +717,9 @@ export interface Past {
 }
 
 /** The list of earlier deals while it is open: what is known of each, and whether it shows `only` those in which you have given something away. `round` is how far somebody has come who goes through them, null while
- * nobody does, and `isLost`: he has ended as the KI had gone, or did not come. `top`: so far the list was scrolled. */
-export interface Earlier { all: Listed[]; only: boolean; round: Round | null; isLost: boolean; top: number }
+ * nobody does, and `isLost`: he has ended as the KI had gone, or did not come. `top`: so far the list was scrolled, and `at` is the
+ * deal that was opened from it last. */
+export interface Earlier { all: Listed[]; only: boolean; round: Round | null; isLost: boolean; top: number; at?: string }
 /** What is drawn of it (earlier.js): a row for each deal, or in their place why there is `none`. `says` stands under what was `played` where there is no sum, and only what `opens` can be pressed. Over them the `line`
  * says what you give away on average, or how far he has come, and has `room` for the longest of that; `yours` is how many you have played yourself; and when he has `done` all of them, that is heard. */
 export interface EarlierPicture {
@@ -726,7 +727,7 @@ export interface EarlierPicture {
   none: string; only: boolean; line: string; room: string; yours: string; isOn: boolean; isLost: boolean; press: { words: string; small: string; faint: boolean }; done: string;
 }
 /** What every press in it leads to. */
-export interface OnEarlier { look(kept: Kept | RealKept): void; only(isOnly: boolean): void; recount(isOn: boolean): void; scrolled(top: number): void }
+export interface OnEarlier { look(kept: Kept | RealKept, key: string): void; only(isOnly: boolean): void; recount(isOn: boolean): void; scrolled(top: number): void }
 
 /** What only the screen of the real table knows: the card that is lifted; the word of which it is asked who has said it; which sheet is open, and behind which of the tips `more` is; the
  * tips themselves, by your decisions; how it stands with whoever gives them; what you can keep count of, null while that is off or there is nothing yet; and the guess of the KI, once it was

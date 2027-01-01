@@ -215,7 +215,7 @@ test('every state of the list of earlier deals has a picture', () => {
     const { rows, line, none, only, isOn, press, room } = earlierOf(earlier, costs);
     assert.ok(line.length <= room.length, `${line} has the room of "${room}"`);
     return [none, only ? 'some of them' : 'all of them', isOn ? 'on' : press.faint ? 'done' : press.small ? 'to be loaded' : 'to be done', line.replaceAll('\u00a0', ' ').replace(/\d+/g, 'n'),
-      ...rows.flatMap(({ cost, says, tipped, played, opens }) => [/^−/.test(cost) ? 'cost' : cost, says.replace(/\d+/g, 'n'), tipped ? 'with a tip' : '', played.split(', ').at(-1), opens ? '' : 'not to be opened'])];
+      ...rows.flatMap(({ cost, says, tipped, played, opens }) => [/^−/.test(cost) ? 'cost' : cost, says.replace(/\d+/g, 'n'), tipped ? 'with a tip' : '', played.split(', ').at(-1).replace('\u00ad', ''), opens ? '' : 'not to be opened'])];
   });
   const wanted = ['Noch kein Spiel zu Ende.', 'Bisher nichts verschenkt.', 'some of them', 'all of them', 'on', 'done', 'to be loaded', 'to be done', 'Letzte n Spiele: im Schnitt n Punkte verschenkt, davor n.', 'Deinen Schnitt gibt es ab n nachgerechneten Spielen.', 'Spiele mit Tipps zählen hier nicht.',
     'Spiel n von n …', 'Lädt noch: n %', 'Die KI ist nicht geladen.', 'cost', '0', '–', '…', 'n von n wie die KI', 'nichts zu entscheiden', 'with a tip', 'Gras-Sau', 'Wenz', 'Sie', 'Zusammengeworfen', 'Schellen-Solo-Tout', 'not to be opened'];

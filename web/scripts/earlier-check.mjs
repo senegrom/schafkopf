@@ -109,6 +109,8 @@ const topOf = page => page.$eval('dialog[open] .list', list => Math.round(Math.m
 /** Of which deals something is kept, and of each how many steps the KI has answered. */
 const found = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).map(({ found }) => found?.steps.filter(({ like }) => like).length ?? null));
 const ROW = nth => `.list > li:nth-child(${nth}) > button`, openRow = (page, nth) => tap(page, { at: ROW(nth) }), hasRow = (page, nth) => page.$(`dialog[open] ${ROW(nth)}`).then(Boolean);
+/** Whether the focus is on this row. */
+const isAt = (page, nth) => page.evaluate(at => document.activeElement === document.querySelector(`dialog[open] ${at}`), ROW(nth));
 async function photograph(page, name) {
   await atRest(page);
   assert.deepEqual(await page.evaluate(look, false), [], name);
@@ -208,8 +210,7 @@ try {
       await isSheet(page, EARLIER);
       await isHistory(page, 1);
       assert.equal(await topOf(page), top);
-      // Safari gives no focus to a button that is tapped.
-      if (!WEBKIT) assert.ok(await page.evaluate(at => document.activeElement === document.querySelector(`dialog[open] ${at}`), ROW(nth)));
+      assert.ok(await isAt(page, nth), 'and the focus too');
     }
     await photograph(page, `sixty-there-${where}`);
     await page.goBack();
@@ -233,7 +234,7 @@ try {
     await isSheet(page, reviewOf(61 - nth));
     await press(page, BACK);
     await isSheet(page, EARLIER);
-    assert.equal(await topOf(page), top);
+    assert.deepEqual([await topOf(page), await isAt(page, nth)], [top, true]);
     await isHistory(page, 1);
     await press(page, GIVEN);
     await until(page, () => !document.querySelector('dialog[open] .list li'), null, 5000);

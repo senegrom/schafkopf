@@ -43,7 +43,7 @@ test('a row says who played what, what that brought you and what you gave away, 
   ], { rows: drawn } = draw(rows, { round: { nth: 1, of: 2, key: 'deal 7', part: null } });
   assert.deepEqual(drawn.map(({ number, played, says, tipped, paid, cost, opens }) => [number, played, says, tipped, paid, cost, opens]), [
     ['100', 'Resi, Gras-Sau', '', false, '+40', '−12', true], ['99', 'Resi, Gras-Sau', '', false, '−50', '0', true], ['98', 'Resi, Gras-Sau', '', false, '+40', '–', true], ['97', 'Resi, Gras-Sau', '5 von 8 wie die KI', true, '0', '', true],
-    ['96', 'Zusammengeworfen', '1 von 1 wie die KI', false, '0', '', true], ['95', 'Resi, Sie', 'nichts zu entscheiden', false, '−520', '', false], ['94', 'nicht mehr lesbar', '', false, '+40', '', false], ['93', 'Du, Herz-Solo-Tout', '', false, '+40', '…', true],
+    ['96', 'Zusammen\u00adgeworfen', '1 von 1 wie die KI', false, '0', '', true], ['95', 'Resi, Sie', 'nichts zu entscheiden', false, '−520', '', false], ['94', 'nicht mehr lesbar', '', false, '+40', '', false], ['93', 'Du, Herz-Solo-Tout', '', false, '+40', '…', true],
   ]);
   assert.deepEqual(drawn.map(({ spoken }) => loose(spoken)), [
     'Spiel 100, Resi, Gras-Sau, plus 40, 12 Punkte verschenkt', 'Spiel 99, Resi, Gras-Sau, minus 50, nichts verschenkt', 'Spiel 98, Resi, Gras-Sau, plus 40, noch nicht nachgerechnet', 'Spiel 97, Resi, Gras-Sau, mit Tipp, 0, 5 von 8 wie die KI',

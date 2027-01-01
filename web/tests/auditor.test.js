@@ -74,8 +74,8 @@ test('what the list says of a deal is what its look back says, whatever was play
     }
     const [past, count] = await lookOf(kept);
     assert.equal(saysOf(row), count, `deal ${kept.deal}`);
-    assert.ok(past.played === row.played || past.played.startsWith(row.played.split(',')[0]), `${past.played}: ${row.played}`);
-    seen[row.cost === '0' ? 'nothing' : row.cost ? 'cost' : row.played === 'Zusammengeworfen' ? 'thrown' : 'unknown'] = true;
+    assert.ok(past.played === row.played || past.played.startsWith(row.played.split(',')[0].replace('\u00ad', '')), `${past.played}: ${row.played}`);
+    seen[row.cost === '0' ? 'nothing' : row.cost ? 'cost' : /geworfen$/.test(row.played) ? 'thrown' : 'unknown'] = true;
   }
   assert.deepEqual(Object.keys(seen).sort(), ['cost', 'sie', 'thrown', 'unknown'].concat(seen.nothing ? ['nothing'] : []).sort(), 'some of every kind');
   assert.equal(new Set(page.asked).size, length, 'nothing is asked twice');

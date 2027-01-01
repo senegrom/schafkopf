@@ -12,7 +12,7 @@ const auditor: Auditor = new Auditing({ advise, status: () => status, net: '9046
 new Auditing({ advise, status: () => status, net: '', deals: dealsThere, onChange() {} });
 const earlier: Earlier = { all: auditor.all(), only: false, round: null, isLost: false, top: 0 }, drawn: EarlierPicture = earlierOf(earlier, 55e6);
 const on: OnEarlier = { look: kept => { if (!isReal(kept)) { auditor.rest(true); reviewer.open(kept); } }, only() {}, recount: isOn => { if (isOn) auditor.start(); else auditor.halt(); }, scrolled() {} };
-on.look(drawn.rows[0].kept);
+on.look(drawn.rows[0].kept, drawn.rows[0].key);
 auditor.look();
 auditor.rest(false);
 void auditor.isOn;

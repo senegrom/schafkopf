@@ -178,7 +178,7 @@
 {#if now.isEarly && ledger.early}<PriceSheet real={ledger} on={on.real} onwrite={on.finish} onclose={() => on.early(false)} />{/if}
 {#if held.sheet === 'guide'}<GuideSheet onclose={() => on.sheet(null)} />{/if}
 <!-- It stays under a deal that was opened from it, which is why it comes first. -->
-{#if earlier}<EarlierSheet {earlier} top={held.earlier?.top} covered={past !== null} on={on.earlier} onclose={() => on.sheet(null)} />{/if}
+{#if earlier}<EarlierSheet {earlier} top={held.earlier?.top} at={held.earlier?.at} covered={past !== null} on={on.earlier} onclose={() => on.sheet(null)} />{/if}
 {#if past}<ReviewSheet {past} covered={held.back?.explains} four={NAMES_THERE} onlook={on.past.look} ongo={on.past.go} onask={on.past.ask} onbring={on.past.bring} onstop={on.past.leave} onexplain={() => on.past.explain(true)} onclose={() => on.sheet(earlier ? 'earlier' : null)} />{/if}
 {#if past && held.back?.explains}<GuideSheet marks={REVIEW_MARKS_THERE} onclose={() => on.past.explain(false)} />{/if}
 
