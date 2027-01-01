@@ -111,6 +111,10 @@ impl Deal {
         js(&told(self.0.best(&from_value::<Vec<usize>>(order)?, hands.as_deref()))?)
     }
 
+    pub fn apart(&self, order: JsValue, hands: Option<Vec<f32>>) -> Result<JsValue, JsError> {
+        js(&told(self.0.apart(&from_value::<Vec<usize>>(order)?, hands.as_deref()))?)
+    }
+
     pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
         Ok(self.0.corrected(whole(action)?))
     }

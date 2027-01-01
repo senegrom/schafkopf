@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 /// and no time, so that the same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow
 /// as on a desk.
 const EFFORT: Effort = Effort { from: 1, deals: 64, positions: 2_500_000, sure: true };
+/// The same for what each open card would have brought on average, for whoever looks back: over more deals and with more time, as nobody waits for that at
+/// the table, and as every card is counted to its end.
+const TO_LOOK_BACK: Effort = Effort { deals: 128, positions: 8_000_000, ..EFFORT };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -211,6 +214,14 @@ pub struct Position {
 pub struct Best {
     card: Card,
     second: Option<Card>,
+}
+
+/// How much less a card brings on average than another, and the error of that.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct Less {
+    card: Card,
+    less: f32,
+    error: f32,
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
@@ -631,14 +642,27 @@ impl Deal {
     /// What counting makes of a card in such a position. `order` are the open cards in the order in which a network likes them, and `hands` what it says of
     /// the other hands: a number for each of the three and each card, the larger, the likelier. Without them all deals that fit are as likely.
     pub fn best(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Best, String> {
+        let (order, odds) = self.to_count(order, hands)?;
+        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
+        Ok(Best { card, second })
+    }
+
+    /// How much less each of the others would bring than the first of `order` in such a position, on average over other deals than those over which `best`
+    /// counts. None where that is not counted, or takes too long.
+    pub fn apart(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Option<Vec<Less>>, String> {
+        let (order, odds) = self.to_count(order, hands)?;
+        let apart = count::apart(&self.game, &order, TO_LOOK_BACK, odds.as_deref());
+        Ok(apart.map(|apart| order[1..].iter().zip(apart).map(|(card, apart)| Less { card: *card, less: apart.less, error: apart.error }).collect()))
+    }
+
+    /// The open cards in this order, and what a network says of the other hands, as the engine takes them.
+    fn to_count(&self, order: &[usize], hands: Option<&[f32]>) -> Result<(Vec<Card>, Option<Vec<f32>>), String> {
         let open: Vec<usize> = (0..PASS).filter(|card| self.game.phase == Phase::Play && self.game.legal() >> card & 1 == 1).collect();
         if order.is_empty() || order.len() != open.len() || !open.iter().all(|card| order.contains(card)) {
             return Err("these are not the open cards".into());
         }
         let odds = hands.map(|hands| count::odds(hands).ok_or(NO_HANDS)).transpose()?;
-        let order: Vec<Card> = order.iter().map(|card| *card as Card).collect();
-        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
-        Ok(Best { card, second })
+        Ok((order.iter().map(|card| *card as Card).collect(), odds))
     }
 
     /// The same for a network that needs the rules of thumb beside it: as the last to play also a card that gives the other side less or his own more,

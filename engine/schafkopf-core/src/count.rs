@@ -80,38 +80,39 @@ pub fn worths(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>)
     Some((order[best], (0..order.len()).map(|at| paid(at) as f32 / counted.deals as f32).collect()))
 }
 
-/// How much more one card is paid than another on average over so many deals, and the error of that.
+/// How much less a card is paid on average than another over so many deals, and the error of that.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Apart {
-    pub more: f32,
+    pub less: f32,
     pub error: f32,
     pub deals: i32,
 }
 
-/// How much more the first of two open cards is paid than the second, for whoever asks what a card has cost him. The deals for it are drawn anew. For the
-/// first card was often chosen as it leads over those that `best` draws, and there its lead is told as larger than it is; if it leads at all. Two cards take
-/// less time than all that are open, so more deals can be counted out. None before the time of counting, and where hardly any of the deals comes to an end.
-pub fn apart(game: &Game, pair: [Card; 2], effort: Effort, odds: Option<&[f32]>) -> Option<Apart> {
+/// How much less each of the others is paid than the first of `order`, for whoever asks what a card has cost him. The deals for it are drawn anew. For the
+/// first card was often chosen as it leads over those that `best` draws, and there its lead is told as larger than it is; if it leads at all. None before the
+/// time of counting, and where hardly any of the deals comes to an end.
+pub fn apart(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Option<Vec<Apart>> {
     if !is_late(game, effort) {
         return None;
     }
-    let (mut table, mut lead, mut deals) = (Table::new(game.contract?, ROOM, effort.positions), Lead::default(), 0);
+    let (mut table, mut leads, mut deals) = (Table::new(game.contract?, ROOM, effort.positions), vec![Lead::default(); order.len()], 0);
     let (drawn, as_many) = Drawing::anew(game).drawn(effort.deals.clamp(TOO_FEW as usize, MOST), odds);
     for (number, (deal, times)) in drawn.iter().enumerate() {
         let start = table.lay(deal, number as u8 + 1);
-        let [one, other] = pair.map(|card| {
+        let mut pays = |card: Card| {
             let mut comes = table.unknown();
             let steps = table.settle(start, card, &mut comes);
             let (points, tricks) = table.at_least(steps);
             deal.paid(game.turn, points, tricks)
-        });
+        };
+        let paid: Vec<i32> = order.iter().map(|card| pays(*card)).collect();
         if table.is_over() {
             break;
         }
-        lead.add(one - other, *times);
+        leads.iter_mut().zip(&paid).for_each(|(lead, other)| lead.add(paid[0] - other, *times));
         deals += times;
     }
-    (deals >= TOO_FEW).then(|| lead.on_average(deals, as_many))
+    (deals >= TOO_FEW).then(|| leads[1..].iter().map(|lead| lead.on_average(deals, as_many)).collect())
 }
 
 /// The deal as the seat to move knows it, if its card is one that is counted out: the cards that it has not seen lie in one of the ways that fit, always
@@ -228,7 +229,7 @@ impl Lead {
     fn on_average(&self, deals: i32, as_many: f64) -> Apart {
         let of = f64::from(deals);
         let (mean, squares) = (self.sum as f64 / of, self.squares as f64 / of);
-        Apart { more: mean as f32, error: ((squares - mean * mean).max(0.0) / (as_many.min(of) - 1.0).max(1.0)).sqrt() as f32, deals }
+        Apart { less: mean as f32, error: ((squares - mean * mean).max(0.0) / (as_many.min(of) - 1.0).max(1.0)).sqrt() as f32, deals }
     }
 }
 
@@ -445,39 +446,40 @@ mod tests {
 
     /// Over deals of its own, and as many of them as come to an end.
     #[test]
-    fn two_cards_are_as_far_apart_as_they_are_paid_over_deals_that_are_drawn_anew() {
+    fn cards_are_as_far_apart_as_they_are_paid_over_deals_that_are_drawn_anew() {
         let (mut all, mut fewer, mut none, mut other_deals, mut few) = (0, 0, 0, 0, 0);
         late(60, 2, |game, order, rng| {
             let (read, is_short) = ((rng.below(4) > 0).then(|| read(rng)), rng.below(2) == 0);
             let effort = Effort { from: 2, deals: 24, positions: if is_short { 1 + rng.below(4_000) as u32 } else { u32::MAX }, sure: true };
-            let pair = [order[0], order[1]];
             let (drawn, as_many) = Drawing::anew(game).drawn(effort.deals, read.as_deref());
             other_deals += i32::from(drawn != Drawing::new(game).deals(effort.deals, read.as_deref()));
-            let Some(told) = apart(game, pair, effort, read.as_deref()) else {
+            let Some(told) = apart(game, order, effort, read.as_deref()) else {
                 assert!(is_short || drawn.iter().map(|(_, times)| times).sum::<i32>() < TOO_FEW, "in {game:?}");
                 none += 1;
                 return;
             };
             // The first of them, in their order, up to where there was an end to it.
             let (mut count, mut laid) = (0, 0);
-            while count < told.deals {
+            while count < told[0].deals {
                 count += drawn[laid].1;
                 laid += 1;
             }
-            assert!(count == told.deals && count >= TOO_FEW && (is_short || laid == drawn.len()), "{laid} deals in {game:?}");
-            let paid = paid(&drawn[..laid], order);
-            let more: Vec<f64> = paid[0].iter().zip(&paid[1]).map(|(one, other)| f64::from(one - other)).collect();
-            let mean = more.iter().sum::<f64>() / more.len() as f64;
-            let many = more.len() as f64;
-            let error = (more.iter().map(|more| (more - mean).powi(2)).sum::<f64>() / many / (many.min(as_many) - 1.0).max(1.0)).sqrt();
-            few += i32::from(as_many < many / 2.0);
             assert!(
-                (f64::from(told.more) - mean).abs() < 1e-3 && (f64::from(told.error) - error).abs() < 1e-3,
-                "{told:?}, and it is {mean} +- {error} in {game:?}"
+                told.len() == order.len() - 1 && count == told[0].deals && count >= TOO_FEW && (is_short || laid == drawn.len()),
+                "{laid} deals in {game:?}"
             );
-            // The other way round it is the same with the other sign.
-            let whole = |pair| apart(game, pair, Effort { positions: u32::MAX, ..effort }, read.as_deref()).expect("so many deals fit");
-            assert_eq!(whole([pair[1], pair[0]]), Apart { more: 0.0 - whole(pair).more, ..whole(pair) });
+            let paid = paid(&drawn[..laid], order);
+            few += i32::from(as_many < f64::from(count) / 2.0);
+            for (told, paid_for_it) in told.iter().zip(&paid[1..]) {
+                let less: Vec<f64> = paid[0].iter().zip(paid_for_it).map(|(first, other)| f64::from(first - other)).collect();
+                let of = f64::from(count);
+                let mean = less.iter().sum::<f64>() / of;
+                let error = (less.iter().map(|less| (less - mean).powi(2)).sum::<f64>() / of / (of.min(as_many) - 1.0).max(1.0)).sqrt();
+                assert!(
+                    (f64::from(told.less) - mean).abs() < 1e-3 && (f64::from(told.error) - error).abs() < 1e-3,
+                    "{told:?}, and it is {mean} +- {error} in {game:?}"
+                );
+            }
             *if laid < drawn.len() { &mut fewer } else { &mut all } += 1;
         });
         assert!(
@@ -493,13 +495,12 @@ mod tests {
         late(120, 3, |game, order, rng| {
             let read = (rng.below(3) > 0).then(|| read(rng));
             let effort = Effort { from: 3, deals: 64, positions: u32::MAX, sure: true };
-            let (Some(one), Some((_, other))) =
-                (apart(game, [order[0], order[1]], effort, read.as_deref()), worths(game, order, effort, read.as_deref()))
-            else {
+            let (Some(one), Some((_, other))) = (apart(game, order, effort, read.as_deref()), worths(game, order, effort, read.as_deref())) else {
                 return;
             };
+            let one = one[0];
             if one.error > 0.5 {
-                squares += (one.more - (other[0] - other[1])).powi(2) / (2.0 * one.error.powi(2));
+                squares += (one.less - (other[0] - other[1])).powi(2) / (2.0 * one.error.powi(2));
                 looked += 1;
             }
         });
@@ -514,11 +515,7 @@ mod tests {
         late(130, 1, |game, order, rng| {
             let (effort, read) = (Effort { from: 1, deals: 8, positions: 100_000, sure: rng.below(2) > 0 }, read(rng));
             let counted = |game: &Game| {
-                (
-                    best_and_second(game, order, effort, Some(&read)),
-                    worths(game, order, effort, Some(&read)),
-                    apart(game, [order[0], order[1]], effort, Some(&read)),
-                )
+                (best_and_second(game, order, effort, Some(&read)), worths(game, order, effort, Some(&read)), apart(game, order, effort, Some(&read)))
             };
             let told = |game: &Game| (counted(game), as_known(game, effort));
             let (all, known) = told(game);
