@@ -5,7 +5,7 @@
   import Screen from './Screen.svelte';
   import TricksSheet from './TricksSheet.svelte';
   import Watch from './Watch.svelte';
-  import { controlsOf, pictureOf } from './side-screen.js';
+  import { controlsOf, pictureOf, settingsOf } from './side-screen.js';
   import { ALL_TRICKS, backThen, DONE, END, EXERCISE, NEXT_DEAL, ONCE_MORE, WATCH } from './words.de.js';
 
   // The side table looks like any other. A cross in place of the menu ends it, and its bills lead on in their own way: from a deal once more to the same decision again or back, and from one in which
@@ -45,4 +45,4 @@
 {/snippet}
 {#snippet watch()}{#if controls}<Watch {controls} shown={`${now.at} ${held.tip?.state}`} onauto={isAuto => on.auto(isAuto)} onmore={() => on.press('more')} onnext={() => on.nextMove()} onretry={() => on.retry()} />{/if}{/snippet}
 
-{#key side.round}<Screen state={now} held={{ ...held, guess }} {picture} hand={side.hand} {settings} {network} {ki} {canGuess} {part} side={name} {bills} controls={controls ? watch : undefined} on={table} />{/key}
+{#key side.round}<Screen state={now} held={{ ...held, guess }} {picture} hand={side.hand} settings={settingsOf(side, settings)} {network} {ki} {canGuess} {part} side={name} {bills} controls={controls ? watch : undefined} on={table} />{/key}

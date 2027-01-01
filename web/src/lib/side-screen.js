@@ -18,11 +18,13 @@ const LOST = ['failed', 'off', 'late', 'broken'];
 /** @param {string} id @param {string} words @returns {Button} */
 const button = (id, words) => ({ id, words, small: '', faint: false });
 
-/** Whoever watches sees every tip with its shares, whatever is set for his own table.
- * @param {SideState} side @param {Omit<Settings, 'rules'>} settings @returns {Picture} */
-export function pictureOf({ now, held, then, watch }, settings) {
-  /** @type {Omit<Settings, 'rules'>} */
-  const set = { ...settings, offered: OFFERS, offeredIn: null, ...(watch && { tips: 'immer', shares: true }) }, picture = show(now, held, set);
+/** What is set at the side table. Whoever watches sees every tip with its shares, whatever he has chosen for his own table, and so is never warned.
+ * @param {Pick<SideState, 'watch'>} side @param {Omit<Settings, 'rules'>} settings @returns {Omit<Settings, 'rules'>} */
+export const settingsOf = ({ watch }, settings) => ({ ...settings, offered: OFFERS, offeredIn: null, ...(watch && { tips: 'immer', shares: true }) });
+
+/** @param {SideState} side @param {Omit<Settings, 'rules'>} settings @returns {Picture} */
+export function pictureOf(side, settings) {
+  const { now, held, then, watch } = side, picture = show(now, held, settingsOf(side, settings));
   if (watch) return { ...picture, ask: null, line: lineOf(now, held, watch, picture.line), tip: watch.isAuto ? '' : picture.tip };
   // Nobody has anything here, and what this deal brings is not added to anything.
   const seats = picture.seats.map(seat => ({ ...seat, total: '' }));

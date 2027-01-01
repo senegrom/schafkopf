@@ -110,6 +110,12 @@ export class MadeUpDeal {
     this.#use();
     return this.#phase === 'say' ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(NAMES.includes(move - NAME))) } : null;
   }
+  /** Whoever plays the next card may pick it while he is asked for Kontra or Re. */
+  ifNo() {
+    this.#use();
+    const isPicked = ['kontra', 're'].includes(this.#phase) && this.#next() === this.#seat && this.#turn === this.#seat;
+    return isPicked ? { planes: new Uint8Array(), mask: Uint8Array.from({ length: 59 }, (_, move) => Number(this.#follows(this.#seat).includes(move))) } : null;
+  }
   /** Too thin is a hand without an Ober. */
   isThin() {
     this.#use();

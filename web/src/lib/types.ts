@@ -150,6 +150,8 @@ export declare class Deal {
   question(): Question;
   /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. */
   ifYes(): Question | null;
+  /** In a question for Kontra or Re the one that comes next if you say no and nobody else doubles: which card. null where you cannot pick one yet. */
+  ifNo(): Question | null;
   /** Whether that place is asked for a yes, nobody holds the game yet, and its hand is too thin for a Rufspiel. */
   isThin(): boolean;
   /** The question to which whoever names his game now has last said yes, as it was asked; null where no game is being named. */
@@ -317,7 +319,7 @@ export declare class Reckoner {
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
-export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'beforeLead' | 'position' | 'counted' | 'facts' | 'strength' | 'tally'>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'ifNo' | 'beforeYes' | 'beforeLead' | 'position' | 'counted' | 'facts' | 'strength' | 'tally'>;
 /** What of that the KI is asked by, and has counted. */
 export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'beforeLead' | 'position' | 'counted'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
@@ -347,7 +349,7 @@ export type Apart = (signal: AbortSignal) => Promise<Less[] | null>;
  *
  * `costs` are the points of the bill that each other open card brings less than this one on average, by card, 0 where that is hardly any difference (cost.js). It is null until somebody looks
  * behind the tip, or is to be warned, and as long as that is `weighing`; for a word, in the first trick, and where it did not come. `against` are the cards of the first trick that the KI
- * is clearly against. */
+ * is clearly against; while you are asked for Kontra and could play one already, by what it would say after a "Nein", and then only for whoever is to be warned. */
 export interface Tip {
   at: State['at']; state: 'none' | 'asked' | 'there' | 'quiet'; missing: Without | null;
   advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null; reason: Reason | null;
@@ -680,12 +682,12 @@ export interface Slot { card: number; isOut: boolean }
 export interface Out {
   rows: { suit: number | null; words: string; spoken: string; cards: { card: number; with: string }[] }[]; augen: string[]; sau: string; names: string[]; who: { suit: number | null; words: string; has: Has[] }[];
 }
-/** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes.
+/** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `room` is where the button for a tip is not, but may still come in this position, so that its place is kept. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes.
  * `warns` is heard in place of the line where that warns of the card that you have lifted, and else empty: it has the name of the card too, or the same words for two of them would be heard once. */
 export interface Picture {
   bar: string; stake: string; line: string; warns: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
-  help: boolean; flagged: boolean; ask: Ask | null; flags: Record<number, Flag>; tip: string; fields: Fields | null;
+  help: boolean; flagged: boolean; ask: Ask | null; room: Ask['place'] | null; flags: Record<number, Flag>; tip: string; fields: Fields | null;
 }
 /** What stands behind a tip: what is said of it, one paragraph after another, and how much the KI is for each move, but for those that it hardly thinks of;
  * no `rows` during the bidding. `card` is null for a word. From the second trick on there is one for every open card, where the engine has decided without a `part`; and `costs` says how it

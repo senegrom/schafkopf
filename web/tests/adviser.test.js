@@ -848,7 +848,7 @@ test('whoever plays while that is counted has it given up at once, and hears not
   }
 });
 
-test('"warnen" asks at every card of yours and at no word, as soon as it is your turn, and nothing of what it hears is told before you lift a card that costs something', async t => {
+test('"warnen" asks at every card of yours and about no word, as soon as it is your turn, and nothing of what it hears is told before you lift a card that costs something', async t => {
   const clock = clockFor(t), reckoner = new MadeUpReckoner(), page = await open(clock, THIRD, { tips: 'warnen', reckoner }), [first, second, third, fourth] = page.state.choices, isTipped = () => page.saved.tipped === true;
   assert.equal(page.network.left.length, 1);
   await answer(page, { [first]: .9, [second]: .1 });
@@ -908,16 +908,12 @@ test('in the first trick it warns of a card that the KI gives under 5 in 100 whi
   }
 });
 
-test('for a warning nobody asks at a word, nothing stops the time for Kontra, and the pauses of whole deals are as long as without help, and the same is played', async t => {
+test('for a warning nobody asks about a word, nothing stops the time for Kontra, and the pauses of whole deals are as long as without help, and the same is played', async t => {
   const clock = clockFor(t), told = [];
   const kontra = await open(clock, YOU_GIVE, { tips: 'warnen' });
   assert.deepEqual([kontra.network.asked.length, kontra.state.window, kontra.state.stands], [0, 6000, false]);
   kontra.adviser.want();
   kontra.close();
-  // You may pick a card there already, but what is asked of you is a word.
-  const both = await open(clock, YOU_LEAD, { tips: 'warnen' });
-  assert.deepEqual([both.state.view.phase, both.network.asked.length], ['kontra', 0]);
-  both.close();
   for (const tips of ['aus', 'warnen']) {
     const from = clock.now, page = await sitDown(clock, { tips, random: chance(9), pace: 'flott' }), seen = [];
     let asked = 0;
@@ -934,6 +930,69 @@ test('for a warning nobody asks at a word, nothing stops the time for Kontra, an
     page.close();
   }
   assert.deepEqual(told[1], told[0]);
+});
+
+test('whoever could play a card already while he is asked for Kontra is warned of it there too, by what the KI would play after his "Nein", and the tip there stays one about the word', async t => {
+  const clock = clockFor(t), YOU_FOLLOW = { seat: 1, moves: [WEITER, WEITER, SPIELE, WEITER, RUF_EICHEL, NEIN, NEIN, NEIN, NEIN, 0, NEIN] };
+  for (const saved of [YOU_LEAD, YOU_FOLLOW]) {
+    const page = await open(clock, saved, { tips: 'warnen' }), { at, choices, view } = page.state, cards = choices.filter(move => move < NEIN), [first, second, third, , , king, ten] = cards, [question] = page.network.left;
+    assert.deepEqual([view.phase, page.network.asked.length, question.rank, question.open.toSorted((a, b) => a - b)], ['kontra', 1, 1, cards.toSorted((a, b) => a - b)], 'only the cards are asked about, and not the word');
+    page.lift(king);
+    assert.deepEqual([stands(page), page.tip.isWarned, page.saved.tipped], ['none null', false, undefined]);
+    // The answer comes while the card is lifted.
+    question.say({ [ten]: .9, [second]: .06, [king]: .04 });
+    await settled();
+    assert.deepEqual([stands(page), page.tip.isWarned, page.saved.tipped, page.tip.against.toSorted((a, b) => a - b)], ['none null', true, true, cards.filter(card => card !== ten && card !== second).toSorted((a, b) => a - b)]);
+    const { tips: { length } } = page;
+    for (const card of [null, first, second]) page.lift(card);
+    page.look();
+    clock.pass(60_000);
+    assert.deepEqual([page.tips.length, page.network.asked.length, page.state.at, page.state.stands], [length, 1, at, false], 'asked once, and nothing waits for it');
+    // "Tipp" is about the word, as with any other choice of tips, and says nothing of the cards.
+    page.adviser.want();
+    assert.deepEqual([page.network.left.length, page.network.left[0].open], [1, [NEIN, KONTRA]]);
+    // Once more as the first card lies, it is asked about the word before that card as well.
+    while (page.network.left.length) await answer(page, { [NEIN]: .99 });
+    assert.deepEqual([page.tip.state, page.tip.advice.move, page.tip.isWarned, page.tip.against.includes(king)], ['there', NEIN, true, true]);
+    // To play the card says "Nein" first, and after that it goes as ever.
+    page.session.choose(third);
+    await settled();
+    assert.equal(page.saved.moves.at(saved.moves.length), NEIN);
+    page.close();
+  }
+});
+
+test('with any other choice of tips nobody asks there which card it would be, and what comes after you have answered warns of nothing', async t => {
+  const clock = clockFor(t);
+  for (const tips of ['aus', 'wunsch', 'immer']) {
+    const page = await open(clock, YOU_LEAD, { tips });
+    page.adviser.want();
+    assert.ok(page.network.asked.every(({ open }) => open.includes(NEIN)), tips);
+    // Whoever chooses it in the middle of the question is warned from then on.
+    page.set({ tips: 'warnen' });
+    const [question] = page.network.left.filter(({ open }) => !open.includes(NEIN)), [card, other] = page.state.choices.filter(move => move < NEIN);
+    page.lift(other);
+    page.session.choose(NEIN);
+    await settled();
+    assert.deepEqual([question.signal.aborted, page.tips.some(({ tip }) => tip?.isWarned), page.saved.tipped, page.network.left.some(({ signal }) => signal === question.signal)], [true, false, undefined, false], `${tips}, ${card}`);
+    page.close();
+  }
+  // A network that comes late, or has failed once, is asked as soon as it is there; and where it has no answer nobody asks again.
+  const page = await open(clock, YOU_LEAD, { tips: 'warnen', network: new MadeUpNetwork('loading') });
+  assert.equal(page.network.asked.length, 0);
+  page.network.stand('ready');
+  await fail(page, 'late');
+  page.look();
+  assert.deepEqual([page.network.asked.length, page.tip.isWarned], [1, false]);
+  page.network.stand('failed');
+  await settled();
+  page.network.stand('ready');
+  assert.equal(page.network.left.length, 1);
+  page.close();
+  // Whoever plays is not asked for Kontra, and his "Nein" goes by itself: the others, who are, do not wait for a question about his card.
+  const yours = await open(clock, { seat: 1, moves: [WEITER, SPIELE, WEITER, WEITER, RUF_SCHELLEN, NEIN, NEIN, NEIN, NEIN, 0, NEIN] }, { tips: 'warnen' });
+  assert.deepEqual([yours.network.asked.length, yours.state.view.phase], [1, 'play']);
+  yours.close();
 });
 
 test('a card that was lifted before your turn is warned of as the answer comes, and what comes after you have played it is none', async t => {

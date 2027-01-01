@@ -129,8 +129,8 @@ test('the sheet behind a tip says what the card does or the word brings, why by 
     'more-leads': ['Tipp: Herz-Acht', '5 höhere sind noch draußen. Zieht Trumpf.', '*Herz-Acht 99 %, Gras-Zehn 0 % ≈, Schellen-Neun 0 % ≈, Schellen-Unter 0 % ≈, Herz-Ober 0 % ≈, Gras-Unter 0 % −2, Herz-Zehn 0 % −15', 'costs there'],
     'more-nearly': ['Tipp: Herz-Acht', 'Sticht nicht. Kostet am wenigsten Augen.', 'Fast genauso gern: Schellen-Unter.', '*Herz-Acht 45 %, Schellen-Unter 40 % ≈, Gras-Unter 14 % ≈, Herz-Zehn 1 % −37', 'costs there'],
     // Where a card was counted out there are no shares, or the tip would have the least of all.
-    'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.', '*Herz-Zehn, Gras-Unter −9', 'costs there'],
-    'more-counted-weighing': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Herz-Zehn mehr.', '*Herz-Zehn, Gras-Unter', 'costs asked'],
+    'more-counted': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet liegt Herz-Zehn vorn.', '*Herz-Zehn, Gras-Unter −9', 'costs there'],
+    'more-counted-weighing': ['Tipp: Herz-Zehn', 'Sticht sicher, 31 Augen. Die kleinste, die sicher reicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet liegt Herz-Zehn vorn.', '*Herz-Zehn, Gras-Unter', 'costs asked'],
     'more-under': ['Tipp: Herz-Zehn', 'Die Herz-Sau ist noch draußen. Macht dich in Herz frei.', PLAIN, '*Herz-Zehn 99 %'],
     'more-adds': ['Tipp: Gras-Sau', 'Sticht nicht. 11 Augen dazu, Resi kann den Stich noch holen.', '*Gras-Sau 99 %, Schellen-Ober 1 %'],
     'more-ours': ['Tipp: Gras-Sau', 'Euer Stich, aber Resi kann noch drüber. Schmiert 11 Augen.', '*Gras-Sau 97 %, Gras-König 3 %'],
@@ -177,8 +177,8 @@ const BEFORE = {
 };
 test('while no help is on, every picture is what it was before there was any', () => {
   const sorted = (_, value) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value);
-  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, flagged, ask, flags, tip, fields, warns, ...picture } }]) => {
-    assert.deepEqual([help, flagged, ask, flags, tip, fields, warns], [false, false, null, {}, '', null, ''], name);
+  const names = [...[...helped, ...looked].map(([name]) => name), ...Object.keys(REAL)], now = Object.entries(pictures).filter(([name]) => !names.includes(name)).map(([name, { picture: { help, flagged, ask, room, flags, tip, fields, warns, ...picture } }]) => {
+    assert.deepEqual([help, flagged, ask, room, flags, tip, fields, warns], [false, false, null, null, {}, '', null, ''], name);
     return [name, createHash('sha256').update(JSON.stringify(picture, sorted)).digest('hex').slice(0, 8)];
   });
   assert.deepEqual(Object.fromEntries(now), BEFORE);

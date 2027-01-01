@@ -5,7 +5,7 @@ import {
   again, atLeast, BACK, because, called, cardDoes, cardName, countedOut, dealing, doubles, freeSpoken, HELP_OFFER, LAST_TRICK, liftedDoes, likes, LINE, MORE, NAMES, nearly, newsOut, NO, NO_CALL, noTip, only, onlyHigher,
   percent, percentSpoken, plays, REVIEW, said, SIE, signed, tag, takes, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, wants, warnsOf, warnsSpoken, why, YOUR_GAME, yourHand,
 } from './words.de.js';
-import { canWeigh, warningOf } from './warn.js';
+import { canPick, canWeigh, warningOf } from './warn.js';
 
 /** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').View} View
@@ -240,16 +240,17 @@ const button = (id, words, small = '', faint = false) => ({ id, words, small, fa
 
 /** What help adds: the button for a tip, or the offer of help where that would stand; and once the tip is there, its flag, and what is heard of it.
  * @param {State} state @param {Held} held @param {Help} settings @param {Pick<Picture, 'left' | 'wide'>} buttons
- * @returns {Pick<Picture, 'help' | 'flagged' | 'ask' | 'flags' | 'tip'>} */
+ * @returns {Pick<Picture, 'help' | 'flagged' | 'ask' | 'room' | 'flags' | 'tip'>} */
 function helpOf(state, held, { tips, shares, tally = false, offered, offeredIn }, { left, wide }) {
   // The deal in which it is offered for the last time has been counted already.
   const isOffered = left?.id === 'pass' && (offered < OFFERS || offeredIn === state.deal);
-  if (tips === 'aus') return { help: tally, flagged: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
-  // A tip for another position is none. Whoever only wants to be warned is not offered one before that.
-  const tip = held.tip?.at === state.at ? held.tip : null, ask = tips !== 'warnen' || tip?.isWarned || tip?.state === 'there' ? tipButton(state, held, tip, wide, tips === 'immer') : null;
-  if (tip?.state !== 'there' || !tip.advice) return { help: true, flagged: true, ask, flags: {}, tip: '' };
+  if (tips === 'aus') return { help: tally, flagged: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, room: null, flags: {}, tip: '' };
+  // A tip for another position is none. Whoever only wants to be warned is not offered one before that, but has its place kept wherever he may yet be warned.
+  const tip = held.tip?.at === state.at ? held.tip : null, button = tipButton(state, held, tip, wide, tips === 'immer'), isOut = tips === 'warnen' && !tip?.isWarned && tip?.state !== 'there';
+  const ask = isOut ? null : button, room = isOut && button && (button.place === 'right' || canPick(state)) ? button.place : null;
+  if (tip?.state !== 'there' || !tip.advice) return { help: true, flagged: true, ask, room, flags: {}, tip: '' };
   const { flags, tip: heard } = flagsOf(state, tip.advice, shares, held.picked);
-  return { help: true, flagged: true, ask, flags: held.last ? {} : flags, tip: heard };
+  return { help: true, flagged: true, ask, room, flags: held.last ? {} : flags, tip: heard };
 }
 
 /** What the KI thinks of each move, on its card or button, and what is heard of it as it comes. `picked` is the game that you are about to name.
