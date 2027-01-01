@@ -33,7 +33,7 @@
 <style>
   p { margin-bottom: 6px; }
   .when { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 4px; }
-  /* Four of them have room only with their words a little closer, two of them in two lines. */
-  .four { --button-inner: 2px; --size-button: min(.9375rem, 4.6vw); }
+  /* Four of them have room only with their words a little closer, two of them in two lines; and these grow with the sheet, which on a phone on its side is much narrower than the window. */
+  .four { --button-inner: 2px; --size-button: min(.9375rem, 5.1cqw); container-type: inline-size; }
   .stands { min-height: 1.35em; margin: 0; font-size: .9375em; line-height: 1.35; }
 </style>
