@@ -50,7 +50,7 @@ console.log(name, 'fields:', JSON.stringify(await fields()));
 let turns = 0, guessed = false;
 for (const end = Date.now() + 260000; !(await isBill()) && Date.now() < end;) {
   if (await pressed('^(Weiter|Nein)( |$)')) { await wait(400); continue; }
-  const isMine = /Du bist dran|Du kommst raus/.test(await words());
+  const isMine = /Du bist dran|Du kommst raus|ist gesucht/.test(await words());
   if (!isMine) { await wait(250); continue; }
   turns += 1;
   console.log(name, 'turn', turns, since(), JSON.stringify(await fields()).slice(0, 520));
