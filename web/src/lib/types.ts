@@ -171,7 +171,7 @@ export declare class Deal {
   position(): Position | null;
   /** The same as `counted` in the worker, in such a position: over 64 deals, which may take a second or two. */
   best(order: number[], hands: Float32Array | null): Counted;
-  /** How much less each of the others would bring than the first of `order` in such a position, for whoever looks back at a deal: over 128 deals, others than those of `best`. null where
+  /** How much less each of the others would bring than the first of `order` in such a position, behind a tip and for whoever looks back at a deal: over 128 deals, others than those of `best`. null where
    * that takes too many positions. */
   apart(order: number[], hands: Float32Array | null): Less[] | null;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
