@@ -92,7 +92,7 @@
   .none { padding-block: 16px; text-align: center; }
 
   /* The numbers stand under their words, whatever is played, as all of it grows with the width of the sheet at most, which ends at 560. */
-  .row, .list { font-size: min(1em, 4.6vw, 25px); }
+  .row, .list { --size-row: min(1em, 4.6vw, 25px); font-size: var(--size-row); }
   .row { --brought: 3.7em; --given: 4.4em; display: grid; grid-template-columns: calc(var(--digits, 0) * 1ch) minmax(0, 1fr) var(--brought) var(--given); align-items: center; gap: 6px; font-variant-numeric: tabular-nums; text-align: right; }
   .row .row, .list .row { font-size: inherit; }
   .heads { margin-inline: -3px; padding: 0 8px 2px; }
@@ -105,7 +105,8 @@
   button:focus-visible { outline-offset: -3px; }
   .number { color: var(--faint); }
   .played { line-height: 1.2; text-align: left; }
-  i { display: inline-block; font-style: normal; vertical-align: -1px; }
+  /* Among words it does not always lie on whole points, and so is a little higher than over a card, or its own would reach beyond it. */
+  i { --flag: calc(1.25 * var(--size-flag)); display: inline-block; font-style: normal; vertical-align: -2px; }
   i > :global(.flag) { padding-inline: 4px; }
   small { display: block; margin-top: 2px; color: var(--faint); font-size: .8125em; line-height: 1.25; }
   strong { font-weight: 700; }
@@ -115,7 +116,7 @@
   /* On its side each of these sentences has room in one line, in large text too, and so there is more of the list in sight. */
   @media (max-height: 500.98px) and (orientation: landscape) {
     .line, .yours { font-size: min(.9375em, 2.3vw); }
-    .row, .list { font-size: min(1em, 2.8vw); }
+    .row, .list { --size-row: min(1em, 2.8vw); }
   }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }
 </style>
