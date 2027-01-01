@@ -29,9 +29,9 @@ async function answer({ planes, mask }) {
   const random = chance(sum);
   return { ratings: Float32Array.from(mask, isOpen => (isOpen ? 6 * random() : -Infinity)), hands: null };
 }
-/** Counts as the page's worker does, but gives up on the first tricks, which take seconds: with open hands, and what a card has cost of the second and the third. */
+/** Counts as the page's worker does, but gives up on the first tricks, which take seconds: with open hands, and what a card has cost of the second. */
 const counter = { ...reckonerInNode, async apart(position, order, hands) {
-  return position.moves.filter(move => move < NO).length < 12 ? null : reckonerInNode.apart(position, order, hands);
+  return position.moves.filter(move => move < NO).length < 8 ? null : reckonerInNode.apart(position, order, hands);
 }, async reached(kept, step) {
   const review = kept.entries ? Review.real(RULES, kept.seat, kept.hand, kept.entries) : Review.of(RULES, kept.seat, kept.cards, kept.moves);
   try { return review.reached(step, 20_000); } finally { review.free(); }
@@ -134,7 +134,7 @@ test('of a deal that ends anywhere every word is so as the cards really lay, and
     count(there.isOpen ? 'open' : 'closed');
     if (steps.some(({ costs, like, move }) => like === 'far' && costs?.[move])) {
       count(`something that it has cost, ${there.isOpen ? 'open' : 'closed'}`);
-      const from = pastOf({ ...there, steps: steps.filter(({ trick }) => trick === null || trick > 2) }, null, READY), sum = steps.reduce((sum, { like, costs, move }) => sum + (like === 'far' && costs ? costs[move] : 0), 0);
+      const from = pastOf({ ...there, steps: steps.filter(({ trick }) => trick !== 1) }, null, READY), sum = steps.reduce((sum, { like, costs, move }) => sum + (like === 'far' && costs ? costs[move] : 0), 0);
       assert.ok(from.count.endsWith(` ${sum}\u00a0Punkte verschenkt`), `${where}: ${from.count}`);
     }
     for (const [nth, step] of steps.entries()) {
@@ -359,13 +359,16 @@ test('where the bill has a Kontra, a Re or a Tout that nobody has told here, not
       const kept = last(page), { told } = kept, isUnknown = kind => kind in wordOf && told[wordOf[kind]] && !(hasKontra && kind === 'kontra'), there = await look(kept);
       const left = agreed.steps.filter(({ kind }) => !isUnknown(kind)), judged = left.filter(({ like, tells }) => tells && ['same', 'other', 'far'].includes(like)), { count: words, stake } = pastOf({ ...there, on: 0 }, null, READY);
       assert.deepEqual([told[part], there.steps], [true, left], `${where}, ${part}`);
-      assert.equal(words.split(' · ')[2] ?? '', judged.length ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : '', where);
+      // What your cards have cost is told in all only where each of them was counted that is not the KI's.
+      const weighed = left.filter(({ trick }) => trick > 0), cost = weighed.reduce((sum, { like, costs, move }) => sum + (like === 'far' ? costs[move] : 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || costs);
+      if (isCounted) count('counted');
+      assert.equal(words.split(' · ')[2] ?? '', isCounted ? `${cost ? `${cost}\u00a0Punkte` : 'nichts'} verschenkt` : judged.length ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : '', where);
       assert.equal(stake, told.re ? '×4' : '×2', where);
       for (const kind of new Set(agreed.steps.map(({ kind }) => kind))) if (isUnknown(kind)) count(`${part}: ${kind}`);
     }
     page.table.dispose();
   }
-  for (const [what, least] of [['kontra: kontra', 15], ['re: re', 5], ['tout: name', 2], ['tout: tout', 1]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of [['kontra: kontra', 15], ['re: re', 5], ['tout: name', 2], ['tout: tout', 1], ['counted', 5]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test('what was found of the other steps stays theirs as the bill is put right, and only what was left out until then is asked anew', async t => {

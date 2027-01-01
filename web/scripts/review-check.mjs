@@ -1,5 +1,5 @@
 /** A deal that is over, looked back at in the built game, in Chrome or, with ENGINE=webkit, in Safari's engine: step by step in every phone, with what the same parts say
- * of it here in Node; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; on a page
+ * of it here in Node, also of what each card has cost; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; on a page
  * that was opened by the address of the real table; with what its marks mean over it; with the large network on offer, refused, on its way, called off and closed over; and once
  * more from what is kept, without any network. The pictures are written to test-results/review. */
 import assert from 'node:assert/strict';
@@ -37,12 +37,15 @@ const browser = await launchBrowser(), { answer } = await networkInNode('large')
 const READY = { state: 'ready', part: 1 }, OFFER = { state: 'off', part: 0, size: FILES.large.bytes };
 /** All that a review draws of one of its steps in words: where the strip stands, and every sentence. */
 const drawn = (review, on, ki) => { const { spoken, says } = pastOf({ ...review, on }, null, ki); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim()).filter(Boolean)]; };
-/** Of this deal each step of the strip, that at which the review begins once all of it is known, and how often you did as the KI; `without` the KI all of its steps; and its number with the mark of each step, as they are kept. */
+/** Of this deal each step of the strip, that at which the review begins once all of it is known, and the line on top with what your cards have cost; `without` the KI all of its steps; `asks` what it says of each other card that one can ask about, where there are most of them that cost something;
+ * and its number with the mark of each step and what the cards cost there, as they are kept. */
 async function wantedOf({ kept }) {
   const review = await lookedBack(kept, answer), { steps } = review, { columns, count: same } = pastOf(review, null, READY);
-  const bare = { ...review, steps: steps.map(step => ({ ...step, counts: true, like: null, advice: null, game: null, reason: null })) };
+  const bare = { ...review, steps: steps.map(step => ({ ...step, counts: true, like: null, advice: null, game: null, reason: null, costs: null })) };
+  const dear = ({ costs }) => Object.values(costs ?? {}).filter(Boolean).length, [at] = [...steps.keys()].toSorted((one, other) => dear(steps[other]) - dear(steps[one])), ofCard = asked => pastOf({ ...review, on: at }, asked, READY).says.map(({ about, words }) => `${about} ${words}`.trim());
   return { same, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
-    without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like }) => like)] };
+    asks: { nth: columns.findIndex(({ step }) => step === at), cards: pastOf({ ...review, on: at }, null, READY).hand.map(({ card, open }) => open && ofCard(card)) },
+    without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like, costs }) => [like, Object.entries(costs ?? {}).map(([card, points]) => [Number(card), points])])] };
 }
 const [twelve, thrown, saved] = await Promise.all([TWELVE, THROWN, SAVED].map(wantedOf));
 
@@ -97,10 +100,10 @@ async function says(page, wanted, what, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end && JSON.stringify(await shown(page)) !== JSON.stringify(wanted); await wait(50));
   assert.deepEqual(await shown(page), wanted, what);
 }
-/** What is kept of the deals that are over, as their numbers and the mark of each step. */
-const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).map(({ deal, found }) => [deal, found?.steps.map(({ like }) => like) ?? null]));
-/** Until the KI has said something of every step of the deal with this number, and that and what the cards come to is kept. */
-const isFound = (page, number) => until(page, number => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).find(({ deal }) => deal === number)?.found?.steps.every(({ like }) => like), number, 120000);
+/** What is kept of the deals that are over, as their numbers and of each step its mark and what the cards cost there. */
+const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).map(({ deal, found }) => [deal, found?.steps.map(({ like, costs }) => [like, costs]) ?? null]));
+/** Until the KI has said something of every step of the deal with this number, and that, what the cards cost beside its own and what they come to is kept. */
+const isFound = (page, number) => until(page, number => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).find(({ deal }) => deal === number)?.found?.steps.every(({ like, costs }) => like && costs), number, 120000);
 /** How it stands with the KI. */
 const stands = (page, state) => page.waitForSelector(`main[data-ki="${state}"]`, { timeout: 60000 });
 /** Until the page has no worker any more: what the review has needed is free again. */
@@ -135,6 +138,31 @@ try {
       assert.deepEqual([await kept(page), (await record(page)).moves, page.wrong], [[twelve.marks], TWELVE.kept.moves, []], where);
       await page.close();
     }
+  });
+
+  await check('what your cards have cost comes with the marks, and in all as soon as the last one is judged, as the same parts count it here; and another card that one taps on has its own number', async () => {
+    assert.match(twelve.same, / · (nichts|[\d.]+\u00a0Punkte) verschenkt$/);
+    const page = await open(eveningOf(TWELVE), { settings: { tips: 'wunsch' } }), line = async () => (await words(page, '.count')).replace(twelve.same, '');
+    await lookBack(page);
+    // Nothing stands there before that, and then all of it at once.
+    await page.evaluate(() => { const line = document.querySelector('.count'); window.lines = [line.textContent]; new MutationObserver(() => window.lines.push(line.textContent)).observe(line, { characterData: true, childList: true, subtree: true }); });
+    await isFound(page, TWELVE.kept.deal);
+    assert.equal(await line(), '');
+    const lines = new Set(await page.evaluate(() => window.lines)), [without] = twelve.same.split(/ · (?=[^·]*$)/);
+    assert.deepEqual([...lines].filter(line => line !== without && line !== twelve.same), []);
+    const { nth, cards } = twelve.asks;
+    await tap(page, `.column:nth-child(${nth + 1})`);
+    await until(page, nth => document.querySelector('.strip').getAttribute('aria-valuenow') === String(nth), nth + 1, 5000);
+    assert.ok(cards.filter(Boolean).some(says => /Im Schnitt \d+\u00a0Punkte mehr/.test(says.join(' '))), 'some of them cost something');
+    for (const [at, says] of cards.entries()) if (says) {
+      const card = `.yours button:nth-child(${at + 1})`;
+      if (await page.$eval(card, card => card.ariaPressed) !== 'true') await press(page, card);
+      await until(page, card => document.querySelector(card).ariaPressed === 'true', card, 5000);
+      assert.deepEqual((await shown(page)).slice(1), says, `card ${at}`);
+      await atRest(page);
+      await page.screenshot({ path: `${pictures}asked-${at}.png` });
+    }
+    assert.deepEqual(page.wrong, []);
   });
 
   await check('the phone\'s own way back closes the review and not the game, and so do its button and Escape; a page that is loaded again in the middle stands at the bill; and after that the way back leads out of the game as ever', async () => {
@@ -304,7 +332,7 @@ try {
     } finally { held.goOn(); }
     for (let turn = 0; page.workers().length && turn < 600; turn++) await wait(100);
     await areGone(page);
-    assert.deepEqual([asked(), (await kept(page))[0][1]?.some(Boolean) ?? false], [[1, 1], false], 'it has come, and nobody has asked it anything');
+    assert.deepEqual([asked(), (await kept(page))[0][1]?.some(([like]) => like) ?? false], [[1, 1], false], 'it has come, and nobody has asked it anything');
     await lookBack(page);
     assert.equal(await page.$(LOADS), null);
     await isFound(page, TWELVE.kept.deal);
