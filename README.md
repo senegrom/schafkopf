@@ -227,10 +227,10 @@ played before that step, and one plays on oneself, against the opponents that ar
 what the deal came to when it counted, with the points of one's own side, since another card often changes these alone. From there it goes once more from the same step, or
 back to it.
 
-"Zuschauen", under "Hilfe", gives one's own seat to the KI. It stops before each move there and shows it with its shares, as a tip does, or goes on by itself. The move is that
+"Zuschauen", under "Hilfe", gives one's own seat to the KI. It stops before each move there and shows it with its shares, as a tip does, or goes on by itself, and then the phone does not go dark. The move is that
 of a tip, by the same function that moves the strong opponents, so it is what one of those would do in that seat, and with it the large network has to be there.
-Where that has no answer the table waits, and nobody else's move passes for one of its own. As long as one has lifted another card, or picked another game, the next move is
-one's own.
+Where that has no answer the table waits, and nobody else's move passes for one of its own. Whoever lifts a card, also while the others play, or picks a game stops what goes by
+itself, and as long as it is another than that of the KI the next move is one's own.
 
 Whoever keeps count of the cards does so there too: the same fields, the same words in the line, "Noch draußen", and "Die KI schätzt", which is asked by the deal on that table. "Ab hier nochmal" is
 offered for one's own deals; one with real cards is looked back at without it.

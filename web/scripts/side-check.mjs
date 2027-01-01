@@ -38,8 +38,14 @@ const OVER = eveningOf(TWELVE.kept);
 /** Resi has just named the Schellen-Sau, and you are asked for a Kontra. */
 const KONTRA = eveningOf({ seat: 3, cards: cards('GU GO H8 S8 E7 E8 GA HO HU HA SU SA E9 EO EK SK EA G7 G10 HK EU E10 H7 H10 S7 S9 SO S10 G8 G9 GK H9'), moves: [YES, NO, NO, NO, NAME + 2] });
 
-/** Runs in the page ahead of the game: the evening and the settings where the game looks for them, once. */
+/** Runs in the page ahead of the game: the evening and the settings where the game looks for them, once; and the browser's hold on the screen, to be counted. */
 function prepare({ evening, settings }) {
+  // How many times over the phone is kept from going dark.
+  window.awake = 0;
+  Object.defineProperty(navigator, 'wakeLock', { value: { async request() {
+    window.awake += 1;
+    return Object.assign(new EventTarget(), { async release() { window.awake -= 1; this.dispatchEvent(new Event('release')); } });
+  } } });
   if (sessionStorage.getItem('begun')) return;
   sessionStorage.setItem('begun', 'yes');
   for (const [key, value] of Object.entries({ table: evening, settings })) localStorage.setItem(`schafkopf.${key}.v1`, JSON.stringify(value));
@@ -78,6 +84,8 @@ async function press(page, words, isLate = false) {
   await page.touchscreen.tap(...(await spotOf(page, words)).at);
 }
 const words = (page, selector) => page.$$eval(selector, all => all.map(one => one.textContent.trim()).join(' | ')), line = page => words(page, 'main > .line');
+/** Until the phone is kept from going dark, or may again. */
+const isAwake = (page, times) => until(page, times => window.awake === times, times, 5000);
 /** All that the browser keeps under the names of this page. */
 const keeps = page => page.evaluate(() => JSON.stringify(Object.entries(localStorage).toSorted(([a], [b]) => (a < b ? -1 : 1))));
 const shown = page => page.evaluate(() => [document.querySelector('.strip')?.getAttribute('aria-valuetext'), ...[...document.querySelectorAll('dialog[open] .says')].map(one => one.innerText.trim())]);
@@ -241,13 +249,18 @@ try {
     await photograph(page, 'watch-bill');
     await press(page, NEXT_DEAL);
     await until(page, () => !document.querySelector('dialog[open]'), null, 5000);
+    await isAwake(page, 0);
     await press(page, BY_ITSELF);
+    await isAwake(page, 1);
     await photograph(page, 'watch-by-itself', false);
     await page.waitForSelector(BILL, { timeout: 180000 });
     await wait(4000);
     assert.ok(await page.$(BILL), 'it stops at the bill');
+    await isAwake(page, 0);
     await press(page, NEXT_DEAL);
+    await isAwake(page, 1);
     await press(page, HALT);
+    await isAwake(page, 0);
     await isShown(page);
     const stands = await words(page, 'main > header, .hand');
     await wait(5000);

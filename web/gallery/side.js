@@ -20,6 +20,8 @@ const without = ki => watch('dealt', { isReady: false, ki, held: { tip: noTip('t
 const ALL_THE_TIME = { now: { window: null, stands: false } };
 /** A card that may go, and is not that of the KI. */
 const { state: third, held: { tip: its } } = pictures['tip-lifted'], OTHER = third.choices.find(card => card !== its.advice.move);
+/** Here the Schellen-Sau was led, and you have a single card of that suit, which the game itself lifts. */
+const { state: { view: asked } } = pictures['tip-kontra-card'];
 
 export const SIDE = {
   again: again('turn'),
@@ -52,6 +54,7 @@ export const SIDE = {
   'watch-name-tout': watch('tip-name-tout'),
   'watch-kontra': watch('tip-kontra', ALL_THE_TIME),
   'watch-kontra-card': watch('tip-kontra-card'),
+  'watch-kontra-single': watch('tip-kontra-card', { now: { view: { ...asked, trick: { ...asked.trick, cards: [null, null, null, 31] } }, choices: [32, 57, 26] }, held: { lifted: 26 } }),
   'watch-passed': watch('tip-passed', { held: { why: null } }),
   'watch-late': watch('tip-late', { held: { why: null } }),
   'watch-loading': without(LOADING),

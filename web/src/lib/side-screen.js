@@ -58,5 +58,9 @@ export function controlsOf({ now, held, watch }) {
   return { isAuto, canRun: isReady && isAuto || canGo, canStep: canGo && !isYours(now, held), hasMore: held.tip?.at === now.at && held.tip.state === 'there' && !held.last, isLost: missing !== null && LOST.includes(missing) };
 }
 
+/** Whether it goes on without a touch, so that the phone may not go dark over it: not where it waits for you, at the bill, under a sheet or over the last trick, nor where the KI is not there.
+ * @param {SideState} side */
+export const goesOn = side => { const { isAuto, canStep, isLost } = controlsOf(side) ?? {}; return isAuto === true && canStep === true && !isLost && side.held.sheet === null; };
+
 /** The button for a tip, or for what stands behind it, that a key can press there. @param {SideState} side @param {Omit<Settings, 'rules'>} settings */
 export const askedBy = (side, settings) => (side.watch ? controlsOf(side)?.hasMore ? 'more' : null : pictureOf(side, settings).ask?.id);
