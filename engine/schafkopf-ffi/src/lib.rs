@@ -161,7 +161,7 @@ pub unsafe extern "C" fn sk_observe(arena: *const Arena, tables: *const u32, n: 
 
 /// Where a card of the last tricks is to be played, puts the one that counting finds best in place of a network's move. `likes` is how much the network
 /// likes each card, `odds` how likely each card is with each of the other three, as logarithms, or null. `sure`: what a card is paid more has to be more
-/// than chance, as in the page. `late` says where it was counted.
+/// than chance, as in the page. After so many `positions` there is an end, as there, and `u32::MAX` is none. `late` says where it was counted.
 ///
 /// # Safety
 /// `actions` and `late` hold `n` numbers, `likes` `n * CARDS` and `odds` `n * 3 * CARDS`.
@@ -175,11 +175,12 @@ pub unsafe extern "C" fn sk_count(
     odds: *const f32,
     from: usize,
     deals: usize,
+    positions: u32,
     sure: bool,
     actions: *mut u8,
     late: *mut u8,
 ) {
-    let effort = Effort { from, deals, positions: u32::MAX, sure };
+    let effort = Effort { from, deals, positions, sure };
     count_out(
         &*arena,
         std::slice::from_raw_parts(tables, n),
@@ -209,12 +210,13 @@ pub unsafe extern "C" fn sk_worths(
     odds: *const f32,
     from: usize,
     deals: usize,
+    positions: u32,
     sure: bool,
     actions: *mut u8,
     late: *mut u8,
     worths: *mut f32,
 ) {
-    let effort = Effort { from, deals, positions: u32::MAX, sure };
+    let effort = Effort { from, deals, positions, sure };
     let worths = std::slice::from_raw_parts_mut(worths, n * CARDS);
     worths.fill(0.0);
     let find = |game: &Game, order: &[Card], odds: Option<&[f32]>| match count::worths(game, order, effort, odds) {

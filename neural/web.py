@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from .arena import ACTIONS, CARDS, NETWORK, Arena
-from .counted import DEALS, START, odds
+from .counted import DEALS, POSITIONS, START, odds
 
 #: Smaller tensors stay floats: a scale or a norm's epsilon keeps every bit.
 LEAST = 1024
@@ -110,7 +110,7 @@ def sample(network: bytes, known: int, deals: int, is_counted: bool) -> list[dic
         moves = ratings.argmax(1)
         best, late = moves, np.zeros(len(tables), bool)
         if is_counted:
-            best, late = arena.count(tables, moves, ratings[:, :CARDS], START, DEALS, odds(hands[0]) if hands else None, sure=True)
+            best, late = arena.count(tables, moves, ratings[:, :CARDS], START, DEALS, odds(hands[0]) if hands else None, sure=True, positions=POSITIONS)
         for table, seen, move, said, is_open, card, is_late in zip(tables, planes, moves, ratings, legal, best, late):
             told = None if len(played[table]) % TOLD else [round(float(number), 4) for number in said[is_open != 0]]
             decision = [hashlib.sha256(seen.tobytes()).hexdigest(), int(move), told, int(card) if is_late else None]

@@ -78,7 +78,7 @@ for (const kind of ['gross', 'klein']) test(`the network is asked for every move
       if (deal.beforeLead()) twice++;
       asked++;
       if (position) {
-        // From the third trick on whoever counts is given the deal as he knows it, the cards as the network likes them, which says the same of all but the first, and
+        // From the second trick on whoever counts is given the deal as he knows it, the cards as the network likes them, which says the same of all but the first, and
         // what that very answer said of the other hands.
         const question = reckoner.asked.shift();
         assert.deepEqual([question.position, question.order, question.rank, new Set(question.hands)], [position, [move, ...open.filter(other => other !== move)], 0, new Set([asked + doubts])]);
@@ -137,7 +137,7 @@ test('whoever has his cards counted out plays within the pause that he makes any
     gaps[ms] = gapsOf(page);
   }
   assert.deepEqual([0, 200].map(ms => [...new Set(gaps[ms])]), [[350], [350]], 'as if nothing were counted');
-  // In the first two tricks, and where a single card may go, nothing is, and all the others come as soon as they can.
+  // In the first trick, and where a single card may go, nothing is, and all the others come as soon as they can.
   const slow = gaps[1000].filter(gap => gap !== 350);
   assert.ok(slow.length > 5 && slow.length < gaps[1000].length && slow.every(gap => gap >= 1100 && gap <= 1160), `${gaps[1000]}`);
 });
