@@ -10,7 +10,7 @@ import { reckonerInNode } from './reckoner-in-node.js';
 
 const READY = { state: 'ready', part: 1 };
 /** What the reckoner's worker does. */
-const reckoner = {
+export const reckoner = {
   ...reckonerInNode,
   async reached(kept, step) {
     const review = isReal(kept) ? Review.real(RULES, kept.seat, kept.hand, kept.entries) : Review.of(RULES, kept.seat, kept.cards, kept.moves);
@@ -23,7 +23,7 @@ export async function lookedBack(kept, answer, counter = reckoner, { deals = new
   let now = null, hasAll = () => {};
   const all = new Promise(done => { hasAll = done; }), reviewer = new Reviewer({
     advise: adviceFrom({ network: { answer, status: READY }, reckoner: counter }), status: () => status, net: kiName(FILES.large), needs() {}, reckoner: counter, deals,
-    onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, counting }) => !asking && !counting)) hasAll(); },
+    onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, weighing, counting }) => !asking && !weighing && !counting)) hasAll(); },
   }, Review);
   reviewer.open(kept);
   await all;

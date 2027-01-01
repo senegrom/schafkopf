@@ -102,7 +102,7 @@ async function lookBack(page, column, isAsked = false) {
   await page.waitForSelector(BILL, { timeout: 20000 });
   await press(page, REVIEW);
   await page.waitForSelector(REVIEWED, { timeout: 10000 });
-  await until(page, isAsked => JSON.parse(localStorage.getItem('schafkopf.deals.v1'))[0].found?.steps.every(({ reached, like }, nth) => (reached || nth < 2) && (like || !isAsked)), isAsked, 120000);
+  await until(page, isAsked => JSON.parse(localStorage.getItem('schafkopf.deals.v1'))[0].found?.steps.every(({ reached, like, costs }, nth) => (reached || nth < 2) && (like && costs || !isAsked)), isAsked, 120000);
   await ownPress();
   const [x, y] = await page.$eval(`.column:nth-child(${column})`, one => { const box = one.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; });
   await page.touchscreen.tap(x, y);

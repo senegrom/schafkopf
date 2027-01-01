@@ -80,6 +80,41 @@ pub fn worths(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>)
     Some((order[best], (0..order.len()).map(|at| paid(at) as f32 / counted.deals as f32).collect()))
 }
 
+/// How much less a card is paid on average than another over so many deals, and the error of that.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Apart {
+    pub less: f32,
+    pub error: f32,
+    pub deals: i32,
+}
+
+/// How much less each of the others is paid than the first of `order`, for whoever asks what a card has cost him. The deals for it are drawn anew. For the
+/// first card was often chosen as it leads over those that `best` draws, and there its lead is told as larger than it is; if it leads at all. None before the
+/// time of counting, and where hardly any of the deals comes to an end.
+pub fn apart(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Option<Vec<Apart>> {
+    if !is_late(game, effort) {
+        return None;
+    }
+    let (mut table, mut leads, mut deals) = (Table::new(game.contract?, ROOM, effort.positions), vec![Lead::default(); order.len()], 0);
+    let (drawn, as_many) = Drawing::anew(game).drawn(effort.deals.clamp(TOO_FEW as usize, MOST), odds);
+    for (number, (deal, times)) in drawn.iter().enumerate() {
+        let start = table.lay(deal, number as u8 + 1);
+        let mut pays = |card: Card| {
+            let mut comes = table.unknown();
+            let steps = table.settle(start, card, &mut comes);
+            let (points, tricks) = table.at_least(steps);
+            deal.paid(game.turn, points, tricks)
+        };
+        let paid: Vec<i32> = order.iter().map(|card| pays(*card)).collect();
+        if table.is_over() {
+            break;
+        }
+        leads.iter_mut().zip(&paid).for_each(|(lead, other)| lead.add(paid[0] - other, *times));
+        deals += times;
+    }
+    (deals >= TOO_FEW).then(|| leads[1..].iter().map(|lead| lead.on_average(deals, as_many)).collect())
+}
+
 /// The deal as the seat to move knows it, if its card is one that is counted out: the cards that it has not seen lie in one of the ways that fit, always
 /// in the same one, and nothing tells how they do lie. What is counted in it is the same.
 pub fn as_known(game: &Game, effort: Effort) -> Option<Game> {
@@ -124,14 +159,29 @@ impl Drawing<'_> {
         Drawing { game, unseen: Unseen::new(game), rng: Rng(u64::from(game.played) << 32 | u64::from(game.hands[game.turn])) }
     }
 
+    /// Others than these, and always the same ones as well.
+    fn anew(game: &Game) -> Drawing<'_> {
+        let first = Drawing::new(game);
+        Drawing { rng: Rng(!first.rng.0), ..first }
+    }
+
     /// Those that fit among so many.
     fn fitting(&mut self, looks: usize) -> impl Iterator<Item = Game> + '_ {
         (0..looks).filter_map(|_| self.game.with_hands(self.unseen.draw(&mut self.rng)))
     }
 
     /// So many of them, each with how often it counts: the likelier ones oftener.
-    fn deals(mut self, wanted: usize, odds: Option<&[f32]>) -> Vec<(Game, i32)> {
-        let Some(odds) = odds else { return self.fitting(wanted * LOOKS).take(wanted).map(|deal| (deal, 1)).collect() };
+    fn deals(self, wanted: usize, odds: Option<&[f32]>) -> Vec<(Game, i32)> {
+        self.drawn(wanted, odds).0
+    }
+
+    /// The same, and how many deals that are all as likely would tell as much: few, where some are by far the likeliest, however often these count.
+    fn drawn(mut self, wanted: usize, odds: Option<&[f32]>) -> (Vec<(Game, i32)>, f64) {
+        let Some(odds) = odds else {
+            let deals: Vec<_> = self.fitting(wanted * LOOKS).take(wanted).map(|deal| (deal, 1)).collect();
+            let many = deals.len() as f64;
+            return (deals, many);
+        };
         let all: Vec<Game> = self.fitting(wanted * LOOKS_BY_ODDS).collect();
         likely(all, self.game.turn, odds, wanted, &mut self.rng)
     }
@@ -173,6 +223,13 @@ impl Lead {
     /// Whether it is at least one and a half times its own error, over so many deals.
     fn is_sure(&self, deals: i64) -> bool {
         4 * self.sum * self.sum * (deals - 1) >= 9 * (deals * self.squares - self.sum * self.sum)
+    }
+
+    /// Over so many deals, which tell no more than `as_many` that are all as likely.
+    fn on_average(&self, deals: i32, as_many: f64) -> Apart {
+        let of = f64::from(deals);
+        let (mean, squares) = (self.sum as f64 / of, self.squares as f64 / of);
+        Apart { less: mean as f32, error: ((squares - mean * mean).max(0.0) / (as_many.min(of) - 1.0).max(1.0)).sqrt() as f32, deals }
     }
 }
 
@@ -269,8 +326,8 @@ impl Counted<'_> {
     }
 }
 
-/// `wanted` of these deals, each as often as it is likely beside the others.
-fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut Rng) -> Vec<(Game, i32)> {
+/// `wanted` of these deals, each as often as it is likely beside the others; and how many that are all as likely would tell as much.
+fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut Rng) -> (Vec<(Game, i32)>, f64) {
     let weight = |deal: &Game| {
         let of = |step: usize| cards(deal.hands[(seat + 1 + step) % 4]).map(|card| odds[step * 32 + card as usize]).sum::<f32>();
         (0..3).map(of).sum::<f32>()
@@ -278,7 +335,8 @@ fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut 
     let weights: Vec<f32> = deals.iter().map(weight).collect();
     let highest = weights.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     let weights: Vec<f64> = weights.iter().map(|weight| f64::from(weight - highest).exp()).collect();
-    let step = weights.iter().sum::<f64>() / wanted as f64;
+    let (all, squares) = (weights.iter().sum::<f64>(), weights.iter().map(|weight| weight * weight).sum::<f64>());
+    let step = all / wanted as f64;
     // One draw for all, at even distances: every deal comes as often as its weight says, give or take one.
     let (mut next, mut sum, mut out) = (step * (rng.below(1 << 20) as f64 + 0.5) / f64::from(1 << 20), 0.0, vec![]);
     for (deal, weight) in deals.into_iter().zip(weights) {
@@ -292,7 +350,7 @@ fn likely(deals: Vec<Game>, seat: usize, odds: &[f32], wanted: usize, rng: &mut 
             out.push((deal, times));
         }
     }
-    out
+    (out, all * all / squares)
 }
 
 #[cfg(test)]
@@ -386,13 +444,79 @@ mod tests {
         );
     }
 
+    /// Over deals of its own, and as many of them as come to an end.
+    #[test]
+    fn cards_are_as_far_apart_as_they_are_paid_over_deals_that_are_drawn_anew() {
+        let (mut all, mut fewer, mut none, mut other_deals, mut few) = (0, 0, 0, 0, 0);
+        late(60, 2, |game, order, rng| {
+            let (read, is_short) = ((rng.below(4) > 0).then(|| read(rng)), rng.below(2) == 0);
+            let effort = Effort { from: 2, deals: 24, positions: if is_short { 1 + rng.below(4_000) as u32 } else { u32::MAX }, sure: true };
+            let (drawn, as_many) = Drawing::anew(game).drawn(effort.deals, read.as_deref());
+            other_deals += i32::from(drawn != Drawing::new(game).deals(effort.deals, read.as_deref()));
+            let Some(told) = apart(game, order, effort, read.as_deref()) else {
+                assert!(is_short || drawn.iter().map(|(_, times)| times).sum::<i32>() < TOO_FEW, "in {game:?}");
+                none += 1;
+                return;
+            };
+            // The first of them, in their order, up to where there was an end to it.
+            let (mut count, mut laid) = (0, 0);
+            while count < told[0].deals {
+                count += drawn[laid].1;
+                laid += 1;
+            }
+            assert!(
+                told.len() == order.len() - 1 && count == told[0].deals && count >= TOO_FEW && (is_short || laid == drawn.len()),
+                "{laid} deals in {game:?}"
+            );
+            let paid = paid(&drawn[..laid], order);
+            few += i32::from(as_many < f64::from(count) / 2.0);
+            for (told, paid_for_it) in told.iter().zip(&paid[1..]) {
+                let less: Vec<f64> = paid[0].iter().zip(paid_for_it).map(|(first, other)| f64::from(first - other)).collect();
+                let of = f64::from(count);
+                let mean = less.iter().sum::<f64>() / of;
+                let error = (less.iter().map(|less| (less - mean).powi(2)).sum::<f64>() / of / (of.min(as_many) - 1.0).max(1.0)).sqrt();
+                assert!(
+                    (f64::from(told.less) - mean).abs() < 1e-3 && (f64::from(told.error) - error).abs() < 1e-3,
+                    "{told:?}, and it is {mean} +- {error} in {game:?}"
+                );
+            }
+            *if laid < drawn.len() { &mut fewer } else { &mut all } += 1;
+        });
+        assert!(
+            all > 300 && fewer > 50 && none > 20 && other_deals > 400 && few > 50,
+            "{all} times over all deals, {fewer} times over fewer, {none} times not at all; {other_deals} times over others than the choice, and {few} times over few that are likely"
+        );
+    }
+
+    /// The error that is told is the one that there is: what is told over other deals of the same kind lies about as far away as it says.
+    #[test]
+    fn what_is_told_over_other_deals_is_as_far_away_as_its_error_says() {
+        let (mut squares, mut looked) = (0.0, 0);
+        late(120, 3, |game, order, rng| {
+            let read = (rng.below(3) > 0).then(|| read(rng));
+            let effort = Effort { from: 3, deals: 64, positions: u32::MAX, sure: true };
+            let (Some(one), Some((_, other))) = (apart(game, order, effort, read.as_deref()), worths(game, order, effort, read.as_deref())) else {
+                return;
+            };
+            let one = one[0];
+            if one.error > 0.5 {
+                squares += (one.less - (other[0] - other[1])).powi(2) / (2.0 * one.error.powi(2));
+                looked += 1;
+            }
+        });
+        let far = squares / looked as f32;
+        assert!(looked > 300 && (0.3..1.3).contains(&far), "{far} times the square of the error in {looked} choices");
+    }
+
     /// R38, also of the second choice, of what each card brings, and of the deal that goes to whoever counts elsewhere.
     #[test]
     fn what_a_seat_cannot_know_has_no_part_in_what_is_counted_for_it() {
         let (mut worlds, mut partners, mut changed) = (0, 0, 0);
         late(130, 1, |game, order, rng| {
             let (effort, read) = (Effort { from: 1, deals: 8, positions: 100_000, sure: rng.below(2) > 0 }, read(rng));
-            let counted = |game: &Game| (best_and_second(game, order, effort, Some(&read)), worths(game, order, effort, Some(&read)));
+            let counted = |game: &Game| {
+                (best_and_second(game, order, effort, Some(&read)), worths(game, order, effort, Some(&read)), apart(game, order, effort, Some(&read)))
+            };
             let told = |game: &Game| (counted(game), as_known(game, effort));
             let (all, known) = told(game);
             let known = known.expect("some deal fits");

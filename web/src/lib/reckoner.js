@@ -13,7 +13,7 @@ import { RULES } from './settings.js';
  * for the answer.
  * @typedef {{ asked: object, rank: number, patience: number, tries: number, id: number, take: (answer: any) => void, fail: (missing: Missing, why: string) => void }} Asking */
 
-/** Whose question goes first is `How.rank`, and of a deal that is over what the KI would have played goes before what each card comes to. */
+/** Whose question goes first is `How.rank`, and of a deal that is over what the KI would have played goes before all else that is counted there. */
 const TIP = 1, LOOKS_BACK = 3;
 /** The table waits for a card no longer than for its network. The longest counting of a deal that is over takes a slow phone a quarter of a minute. */
 const PATIENCE = 5000, FOR_LONG = 60000;
@@ -62,6 +62,13 @@ export class Reckoner {
   best(position, order, hands, { rank, signal }) {
     if (this.#isDown) return Promise.reject(none(signal.aborted ? 'dropped' : 'failed', 'It has failed a moment ago'));
     return this.#ask({ what: 'best', ...position, order, hands }, { rank, signal, patience: PATIENCE, tries: 1 });
+  }
+
+  /** How much less each of the others would bring than the first of `order` (`Deal.apart`), for whoever looks back at a deal that is over, null where that takes too many positions.
+   * Without an answer it is an Error with `missing`.
+   * @param {import('./types.ts').Position} position @param {number[]} order @param {Float32Array | null} hands @param {AbortSignal} signal @returns {Promise<import('./types.ts').Less[] | null>} */
+  apart(position, order, hands, signal) {
+    return this.#ask({ what: 'apart', ...position, order, hands }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });
   }
 
   /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Without an answer it is an Error with `missing`.

@@ -17,7 +17,7 @@
   const TRUMP = 18, PLAIN = 26, VEILED = { number: PLAIN, veiled: true }, WHITE = { number: PLAIN, ring: 'takes' as const }, BLUE = { number: PLAIN, ring: 'lifted' as const };
   const CARDS: Record<string, { number?: number; trump?: boolean; veiled?: boolean; ring?: 'lifted' | 'takes' }> = { trump: { number: TRUMP, trump: true }, takes: WHITE, took: WHITE, lifted: BLUE, asked: BLUE, veiled: VEILED, later: VEILED, back: {} };
   const FLAGS: Record<string, Flagged> = { tip: { kind: 'tip', words: TIP, spoken: '' }, clear: { kind: 'tip', words: percent(.57), spoken: '' }, share: { kind: 'share', words: percent(.35), spoken: '' } };
-  const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'won', 'time', 'help', 'free', ...Object.keys(FLAGS), 'words', 'likes', 'halves'];
+  const DRAWN = [...Object.keys(CARDS), 'led', 'next', 'won', 'time', 'help', 'free', ...Object.keys(FLAGS), 'words', 'likes', 'cost', 'halves'];
 </script>
 
 <Sheet title={GUIDE} lists {onclose}>
@@ -33,6 +33,7 @@
               {:else if mark === 'next'}<b class="next">{NAMES[1]}</b>
               {:else if mark === 'words'}<span class="words"><Bubble /><b>{column({ kind: 'kontra', trick: null })}</b></span>
               {:else if mark === 'likes'}<span class="likes"><Mark mark="same" /><Mark mark="other" /><Mark mark="far" /></span>
+              {:else if mark === 'cost'}<b class="cost">{name}</b>
               {:else if mark === 'halves'}<span class="halves"><i></i><i></i></span>
               {:else if mark === 'won'}<Tricks won={2} />
               {:else if mark === 'free'}<Free suits={[null, 1]} spoken={name} />
@@ -65,7 +66,7 @@
   svg { width: 24px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   span.help { color: var(--gold-words); font-size: .75em; line-height: 1.15; }
   .words, .likes { display: flex; align-items: center; gap: 3px; }
-  .words b { padding: 0; border: 0; background: none; font-size: 1em; }
+  .words b, .cost { padding: 0; border: 0; background: none; font-size: 1em; }
   .halves { display: grid; grid-template-columns: 20px 20px; }
   .halves i { height: 4px; background: var(--gold-words); }
   .halves i + i { background: var(--lost); transform: translateY(3px); }

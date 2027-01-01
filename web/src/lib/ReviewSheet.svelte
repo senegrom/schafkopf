@@ -12,7 +12,7 @@
   import { cameTooSoon, onePress } from './press.js';
   import { ASK, BACK, cardName, FROM_HERE, GUIDE, LAY, NAMES, STEPS, YOUR_CARDS } from './words.de.js';
 
-  // A deal that is over, once more, with all hands open: what was played, and how often you did what the KI would have done; the strip of your decisions; and
+  // A deal that is over, once more, with all hands open: what was played, and what your cards have cost; the strip of your decisions; and
   // of the one on show the other three, your cards as they lay then, and what there is to be said of it. Every row has its place at every step. A card of yours
   // that might have gone can be asked about in place of the one you played, which stays lifted, as does your own lead at a word that came after it. Among the sentences
   // stands the button that brings the KI, and at the foot the one for what the marks mean, which then lie over all this (`covered`).
@@ -85,10 +85,10 @@
         {/each}
       </ul>
     {/if}
-    {#each past.says as { about, words, known, press: button }, nth (nth)}
+    {#each past.says as { about, words, known, room, press: button }, nth (nth)}
       {#if button}
         <div class="offer" bind:this={sentences[nth]}>{#if words}<p class="says" class:waits={!known}><Words {words} /></p>{/if}<div class="press"><Button words={button.words} onpress={press(button.does)} /></div></div>
-      {:else}<p class="says" class:waits={!known} bind:this={sentences[nth]}>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} /></p>{/if}
+      {:else}<p class="says" class:waits={!known} bind:this={sentences[nth]}>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} />{#if room}{' '}<span class="room" aria-hidden="true"><Words words={room} /></span>{/if}</p>{/if}
     {/each}
   {/snippet}
   {#snippet buttons()}
@@ -110,8 +110,8 @@
   .there { --longest: 5.2; }
   h2 { padding-top: 3px; overflow: hidden; font-size: var(--size-head, var(--size-bar)); font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   h2 strong { color: var(--gold-words); }
-  /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 10 von 14 wie die KI", is some 25 times as wide as its letters are high. */
-  .count { font-size: min(var(--size-count, var(--size-small)), var(--inner) / 25); line-height: 1.3; white-space: nowrap; }
+  /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 1.128 Punkte verschenkt", is some 26 times as wide as its letters are high. */
+  .count { font-size: min(var(--size-count, var(--size-small)), var(--inner) / 26.5); line-height: 1.3; white-space: nowrap; }
   .ended { display: none; }
   .steps { min-height: 44px; }
   .had { display: flex; justify-content: space-between; gap: 8px; min-height: 1.4em; font-size: var(--size-had, min(.9375em, 4.3vw)); line-height: 1.4; white-space: nowrap; }
@@ -139,6 +139,7 @@
   i { flex: none; width: 1.4em; height: 1.4em; }
   .says { padding-bottom: 3px; font-size: min(.9375rem, 1em); line-height: 1.3; }
   .waits { color: var(--faint); }
+  .room { visibility: hidden; }
   .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 2px 0 5px; }
   .offer .says { padding: 0; }
   div.press { --button-high: 44px; --size-button: min(.9375rem, 4.6vw, 20px); --button-inner: 14px; max-width: 100%; }
@@ -176,7 +177,7 @@
     div.press { --button-high: 44px; }
   }
   @media (min-width: 761px) and (min-height: 501px) {
-    .past { --size-strip: 1rem; --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 530px) / 3, 100px); --size-flag: min(.875rem, max(13px, 2vh), .36 * var(--mine)); --lift: 12px; }
+    .past { --size-strip: min(1rem, var(--inner) / 21); --size-names: 1.125rem; --row: clamp(50px, (var(--high) - 530px) / 3, 100px); --size-flag: min(.875rem, max(13px, 2vh), .36 * var(--mine)); --lift: 12px; }
     button { flex-basis: calc(var(--mine) + var(--gap)); }
     .says { font-size: 1em; }
   }

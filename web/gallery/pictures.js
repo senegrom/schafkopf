@@ -315,16 +315,18 @@ const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, e
   const { over, bill, kept } = deal, on = where(deal), steps = deal.steps.map((step, n) => ({ ...step, ...known(n, on), ...(step.kind !== 'card' && UNCOUNTED) }));
   return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, explains, review: { ...deal, on, steps, ...endsAt(steps, on), ...ends } }, ki: { state: 'ready', part: 1 }, ...rest });
 };
-/** What is not known of a step, and will not be, or is still to come. */
-const NO_ANSWER = { like: null, advice: null, game: null, reason: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
+/** What is not known of a step, and will not be, or is still to come; and where the KI has answered, but what your card has cost is still being counted. */
+const NO_ANSWER = { like: null, advice: null, game: null, reason: null, costs: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, TO_WEIGH = ({ like, trick }) => (trick ? { like: like === 'same' ? like : 'other', costs: null, weighing: true } : {}), UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
+/** As if no card made more than hardly any difference. */
+const FOR_NOTHING = ({ like, trick, costs }) => (trick ? { like: like === 'same' ? like : 'other', costs: Object.fromEntries(Object.keys(costs).map(card => [card, 0])) } : {});
 /** As many decisions as fit into the strip, and in every place the longest words that it has to take, though they do not come together. */
 function longest() {
   const [say] = LONG.steps, shown = LONG.steps[inTrick(4)(LONG)], [own, its] = cards('SO EU'), ends = { [own]: { points: 66, paid: 600 }, [its]: { points: 58, paid: -600 } };
   const step = {
-    ...shown, move: own, like: 'other', advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reason: { rule: 'takes', count: 14 }, reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
+    ...shown, move: own, like: 'far', costs: { ...shown.costs, [own]: 120 }, advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reason: { rule: 'takes', count: 14 }, reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
     facts: { ...shown.facts, [own]: facts('ruffed', 3, { who: [1, 2, 3], does: [does('frees', 0, 3)] }), [its]: facts('takes', 2, { does: [does('lowest')] }) },
   };
-  const steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : other))];
+  const dear = { 1: 528, 2: 480 }, steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : dear[other.trick] ? { ...other, like: 'far', costs: { ...other.costs, [other.move]: dear[other.trick] } } : other))];
   return lookBack({ ...LONG, kept: { ...LONG.kept, deal: 1128 }, over: { ...LONG.over, declarer: 3, stake: 4 }, steps }, () => steps.indexOf(step));
 }
 
@@ -348,6 +350,10 @@ export const LOOKED_BACK = {
     'review-asked': lookBack(TWELVE, inTrick(2), { known: (n, on) => ({ ...(n >= on && ASKED), ...(n !== on && TO_COUNT) }) }),
     'review-counting': lookBack(TWELVE, inTrick(2), { known: () => TO_COUNT }),
     'review-uncounted': lookBack(TWELVE, inTrick(1), { known: (n, on) => (n === on ? UNCOUNTED : {}) }),
+    'review-weighing': lookBack(TWELVE, inTrick(4), { known: (n, on) => ({ ...(n > on && ASKED), ...(n === on && TO_WEIGH(TWELVE.steps[n])) }) }),
+    'review-first': lookBack(LED, inTrick(1)),
+    'review-nothing': lookBack(TWELVE, inTrick(4), { known: n => FOR_NOTHING(TWELVE.steps[n]) }),
+    'review-card-costs': lookBack(TWELVE, inTrick(5), { asked: c('H10') }),
     'review-loading': lookBack(TWELVE, inTrick(2), { known: () => ASKED, ki: { state: 'loading', part: .41, isAsked: true } }),
     'review-failed': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, ki: { state: 'failed', part: 0 } }),
     'review-off': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, ki: { state: 'off', part: 0, size: FILES.large.bytes }, settings: { opponent: 'einfach' } }),

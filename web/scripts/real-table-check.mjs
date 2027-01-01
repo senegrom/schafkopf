@@ -493,7 +493,7 @@ try {
     await title(3);
     assert.equal(await page.evaluate(() => history.length), before + 1);
     // Once all is found no column goes any more, and it is there at once as it is opened again.
-    await until(page, key => JSON.parse(localStorage.getItem(key)).at(-1).found?.steps.every(({ like }) => like), REAL_DEALS_KEY, 120000);
+    await until(page, key => JSON.parse(localStorage.getItem(key)).at(-1).found?.steps.every(({ like, costs }) => like && costs), REAL_DEALS_KEY, 120000);
     await tap(page, '.back button');
     await isBill();
     await lookBack();

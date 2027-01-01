@@ -29,8 +29,10 @@ async function answer({ planes, mask }) {
   const random = chance(sum);
   return { ratings: Float32Array.from(mask, isOpen => (isOpen ? 6 * random() : -Infinity)), hands: null };
 }
-/** Counts as the page's worker does, but gives up on the first tricks, which take seconds. */
-const counter = { ...reckonerInNode, async reached(kept, step) {
+/** Counts as the page's worker does, but gives up on the first tricks, which take seconds: with open hands, and what a card has cost of the second. */
+const counter = { ...reckonerInNode, async apart(position, order, hands) {
+  return position.moves.filter(move => move < NO).length < 8 ? null : reckonerInNode.apart(position, order, hands);
+}, async reached(kept, step) {
   const review = kept.entries ? Review.real(RULES, kept.seat, kept.hand, kept.entries) : Review.of(RULES, kept.seat, kept.cards, kept.moves);
   try { return review.reached(step, 20_000); } finally { review.free(); }
 } };
@@ -78,11 +80,11 @@ test('the same deal played at the page\'s own table and entered by hand at the r
     const [mine, theirs] = [allDrawn(here), allDrawn(there)];
     mine.forEach((past, nth) => assert.equal(wordsOf(theirs[nth]), renamed(wordsOf(past)), where));
     if (deal.number % 8 === 0) assert.equal(drawn(theirs[0], NAMES_THERE).replaceAll(' there', ''), renamed(drawn(mine[0])), `${where}, as it is drawn`);
-    for (const { kind, like, advice } of real.steps) { count(kind); count(like); if (advice) count(advice.by); }
+    for (const { kind, like, advice, costs, move } of real.steps) { count(kind); count(like); if (advice) count(advice.by); if (costs?.[move]) count('has cost something'); }
     count(real.over.game.tout ? 'tout' : real.over.game.kind);
     if (real.steps.some(({ reached }) => reached)) count('open cards');
   }
-  for (const [what, least] of [['sie', 4], ['thrown', 20], ['ruf', 30], ['solo', 8], ['wenz', 3], ['tout', 8], ['say', 60], ['name', 10], ['kontra', 40], ['re', 10], ['card', 300], ['same', 100], ['other', 100], ['far', 40], ['counted', 30], ['open cards', 50]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of [['sie', 4], ['thrown', 20], ['ruf', 30], ['solo', 8], ['wenz', 3], ['tout', 8], ['say', 60], ['name', 10], ['kontra', 40], ['re', 10], ['card', 300], ['same', 100], ['other', 100], ['far', 40], ['has cost something', 20], ['counted', 30], ['open cards', 50]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 /** What those who have played it would tell of a deal in the end. */
@@ -122,14 +124,19 @@ test('of a deal that ends anywhere every word is so as the cards really lay, and
     const there = await look(kept), itself = await look(keptOf(deal)), moves = movesOf(deal.seat, kept.entries), end = Deal.restore(RULES, deal.seat, deal.cards, moves), view = end.view(), fallen = new Set(moves.filter(move => move < NO));
     end.free();
     assert.deepEqual(moves, deal.moves.slice(0, moves.length), where);
-    // What the KI would have done, and why, is what it would have said of the whole deal, for it hangs on nothing but what the player knew.
-    const { steps } = there, asKnown = ({ at, kind, trick, move, view, open, facts, lies, like, advice, game, reason, points, hand }) => ({ at, kind, trick, move, view, open, facts, lies, like, advice, game, reason, points, hand });
+    // What the KI would have done, and why, and what your cards have cost beside its own, is what it would have said of the whole deal, for it hangs on nothing but what the player knew.
+    const { steps } = there, asKnown = ({ at, kind, trick, move, view, open, facts, lies, like, advice, game, reason, points, hand, costs, weighing }) => ({ at, kind, trick, move, view, open, facts, lies, like, advice, game, reason, points, hand, costs, weighing });
     assert.ok(steps.length > 0 && steps.length === itself.steps.filter(({ at }) => at < moves.length).length, where);
     assert.deepEqual(steps.map(asKnown), itself.steps.slice(0, steps.length).map(asKnown), where);
     // How it ended is what the bill has.
     const { side, points } = itself.bill, isUncounted = told.tout || [60, 61].includes(told.points);
     assert.deepEqual([there.bill, there.over], [{ side, points: isUncounted ? null : points, paid: [kept.paid] }, { ...view, partner: itself.over.partner, stake: itself.over.stake }], where);
     count(there.isOpen ? 'open' : 'closed');
+    if (steps.some(({ costs, like, move }) => like === 'far' && costs?.[move])) {
+      count(`something that it has cost, ${there.isOpen ? 'open' : 'closed'}`);
+      const from = pastOf({ ...there, steps: steps.filter(({ trick }) => trick !== 1) }, null, READY), sum = steps.reduce((sum, { like, costs, move }) => sum + (like === 'far' && costs ? costs[move] : 0), 0);
+      assert.ok(from.count.endsWith(` ${sum}\u00a0Punkte verschenkt`), `${where}: ${from.count}`);
+    }
     for (const [nth, step] of steps.entries()) {
       const { hands, closed, after, reached } = step, { hands: real, after: trick } = itself.steps[nth], past = pastOf({ ...there, on: nth }, null, READY), html = drawn(past, NAMES_THERE);
       const cards = trick?.cards.map(card => (fallen.has(card) ? card : null)) ?? null;
@@ -157,7 +164,7 @@ test('of a deal that ends anywhere every word is so as the cards really lay, and
       count(step.like);
     }
   }
-  for (const [what, least] of [['open', 5], ['closed', 40], ['a trick cut off', 15], ['backs', 400], ['same', 20], ['other', 60]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of [['open', 5], ['closed', 40], ['a trick cut off', 15], ['backs', 400], ['same', 20], ['other', 60], ['something that it has cost, closed', 10]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 // ---- One deal, and what is told of it.
@@ -352,13 +359,16 @@ test('where the bill has a Kontra, a Re or a Tout that nobody has told here, not
       const kept = last(page), { told } = kept, isUnknown = kind => kind in wordOf && told[wordOf[kind]] && !(hasKontra && kind === 'kontra'), there = await look(kept);
       const left = agreed.steps.filter(({ kind }) => !isUnknown(kind)), judged = left.filter(({ like, tells }) => tells && ['same', 'other', 'far'].includes(like)), { count: words, stake } = pastOf({ ...there, on: 0 }, null, READY);
       assert.deepEqual([told[part], there.steps], [true, left], `${where}, ${part}`);
-      assert.equal(words.split(' · ')[2] ?? '', judged.length ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : '', where);
+      // What your cards have cost is told in all only where each of them was counted that is not the KI's.
+      const weighed = left.filter(({ trick }) => trick > 0), cost = weighed.reduce((sum, { like, costs, move }) => sum + (like === 'far' ? costs[move] : 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || costs) && (cost > 0 || left.every(({ trick, like }) => trick > 0 || like === 'same'));
+      if (isCounted) count('counted');
+      assert.equal(words.split(' · ')[2] ?? '', isCounted ? `${cost ? `${cost}\u00a0Punkte` : 'nichts'} verschenkt` : judged.length ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : '', where);
       assert.equal(stake, told.re ? '×4' : '×2', where);
       for (const kind of new Set(agreed.steps.map(({ kind }) => kind))) if (isUnknown(kind)) count(`${part}: ${kind}`);
     }
     page.table.dispose();
   }
-  for (const [what, least] of [['kontra: kontra', 15], ['re: re', 5], ['tout: name', 2], ['tout: tout', 1]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
+  for (const [what, least] of [['kontra: kontra', 15], ['re: re', 5], ['tout: name', 2], ['tout: tout', 1], ['counted', 5]]) assert.ok(seen[what] >= least, `${what}: ${JSON.stringify(seen)}`);
 });
 
 test('what was found of the other steps stays theirs as the bill is put right, and only what was left out until then is asked anew', async t => {

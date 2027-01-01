@@ -424,11 +424,15 @@ export const cardNames = cards => all(cards.map(card => cardName(card)));
 
 // The review of a deal that is over, and what opens it from the bill and from the table on which a deal was thrown in.
 export const REVIEW = 'Rückblick';
+/** What the bill is counted in, and not the Augen of a trick. @param {number} points */
+const ofTheBill = points => `${number(points)}\u00a0Punkte`;
 /** Its title, which is only heard. @param {number} deal */
 export const reviewOf = deal => `${REVIEW}, Spiel ${number(deal)}`;
 /** Under what was played: "Spiel 12 · gewonnen mit 71 · 5 von 8 wie die KI", without an end if the deal was thrown in, and without the KI while there is nothing to count.
  * @param {number} deal @param {string} ended @param {number} same @param {number} counted */
 export const asTheKi = (deal, ended = '', same = 0, counted = 0) => [`Spiel ${number(deal)}`, ended, counted ? `${same} von ${counted} wie die KI` : ''].filter(Boolean).join(' · ');
+/** The same with what your cards have cost in all: "Spiel 12 · gewonnen mit 71 · 12 Punkte verschenkt". @param {number} deal @param {string} ended @param {number} points */
+export const gaveAway = (deal, ended, points) => `${asTheKi(deal, ended)} · ${points ? ofTheBill(points) : 'nichts'} verschenkt`;
 /** How the deal ended for your side: "verloren mit 57". In a Tout no Augen are counted. @param {boolean} isWon @param {number | null} points */
 export const endedWith = (isWon, points = null) => `${isWon ? 'gewonnen' : 'verloren'}${points === null ? '' : ` mit ${points}`}`;
 /** Over a column of the strip: "2." for a trick, and what a Kontra or a Re makes of the deal, with "1." before it if that was asked once more as the first card lay. For any
@@ -437,13 +441,15 @@ export const endedWith = (isWon, points = null) => `${isWon ? 'gewonnen' : 'verl
 export const column = ({ kind, trick, repeats = false }) => (trick !== null ? `${trick + 1}.` : ['kontra', 're'].includes(kind) ? `${repeats ? '1.' : ''}${times(kind === 're' ? 4 : 2)}` : '');
 /** What stands below it, and nothing where the KI has nothing to say. @type {Partial<Record<import('./types.ts').Like, string>>} */
 export const LIKES = { same: '✓', other: '·', far: '≠' };
+/** In place of the last of these, what your card has cost: "−7". @param {number} points */
+export const costMark = points => number(-points);
 /** The strip is one control, and says where it stands: "2. Stich, Gras-Zehn, die KI klar anders, zu gewinnen vorher und nachher, 3 von 8", or with a word to which
  * `question` "Kontra? Nein, wie die KI, 1 von 8". `move` is in the words of its card or button; `before` and `after`: with open cards your side would win from there on,
- * null where that is not known; and it is the `nth` of so many `steps`.
- * @param {{ question: string, trick: number | null, move: string, like: import('./types.ts').Like | null, before: boolean | null, after: boolean | null, nth: number, steps: number }} stands */
-export const stepSpoken = ({ question, trick, move, like, before, after, nth, steps }) => [
+ * null where that is not known; `cost`: so many points your card has cost, where that is known, "im Schnitt 7 Punkte weniger"; and it is the `nth` of so many `steps`.
+ * @param {{ question: string, trick: number | null, move: string, like: import('./types.ts').Like | null, cost?: number | null, before: boolean | null, after: boolean | null, nth: number, steps: number }} stands */
+export const stepSpoken = ({ question, trick, move, like, cost = null, before, after, nth, steps }) => [
   ...(trick !== null ? [`${trick + 1}. Stich`, move] : [`${question} ${move}`]),
-  like ? { same: 'wie die KI', other: 'die KI anders', far: 'die KI klar anders', passed: 'die KI hätte gepasst', tout: 'die KI ohne Tout' }[like] : '',
+  like ? { same: 'wie die KI', other: 'die KI anders', far: cost ? `im Schnitt ${ofTheBill(cost)} weniger` : 'die KI klar anders', passed: 'die KI hätte gepasst', tout: 'die KI ohne Tout' }[like] : '',
   before === null ? '' : !before ? 'nicht zu gewinnen' : after ? 'zu gewinnen vorher und nachher' : 'zu gewinnen vorher, nachher nicht mehr',
   `${nth} von ${steps}`,
 ].filter(Boolean).join(', ');
@@ -510,6 +516,10 @@ export const kiSays = (like, by, move, isCard = true, isAlike = false) => {
   }
   return by === 'counted' ? `Die KI hat durchgerechnet: ${what}.` : `Die KI hätte ${what} ${isCard ? 'gespielt' : 'gesagt'}.`;
 };
+/** The longest that can stand behind "Im Schnitt", but for numbers that there hardly are: so much room is kept as long as it is being counted. */
+export const AVERAGE_ROOM = 'kaum ein Unterschied.';
+/** Behind that, what the KI's card brings beside the one that is spoken of, over all the deals that were possible for you; 0 where it makes hardly any difference. @param {number} points */
+export const onAverage = points => (points ? `Im Schnitt ${ofTheBill(points)} mehr.` : `Im Schnitt ${AVERAGE_ROOM}`);
 /** What a card would have come to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all, which has its name
  * there. That one is named too where both of them would have lost, and it would not. The deal may have ended otherwise, as nobody saw all of that: so it says what would have
  * been, and where two cards end on the same side of the game but at another price, what makes that. `isPlayed`: it is the card that you played, and not another that you ask
@@ -542,7 +552,7 @@ export const openCards = (own, other, best, { isTout = false, isPlayed = true, i
 export const openTout = isWon => `Mit offenen Karten wäre er ${isWon ? 'gewonnen' : 'verloren'}.`;
 /** As long as the KI has not answered yet, and as nothing is counted out yet. */
 export const KI_ASKED = `${KI_FLAG} …`;
-export const OPENING = 'Mit offenen Karten …';
+export const OPENING = 'Mit offenen Karten …', AVERAGE = 'Im Schnitt …';
 /** In place of what the KI says as long as it does not. That it is on its way says `kiLoads`. */
 export const WITHOUT_KI = 'Ohne KI.';
 export const TRY_AGAIN = 'Nochmal versuchen';
@@ -600,7 +610,8 @@ export const MARKS = [
 /** Those of the review, which mean something else there, from the top to the bottom of the screen. */
 export const REVIEW_MARKS = [
   { mark: 'words', name: 'Sprechblase, ×2 und ×4', means: 'Was du gesagt hast: ×2 bei Kontra, ×4 bei Re. 1.×2: noch einmal gefragt, als die erste Karte lag.' },
-  { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Die KI war klar für etwas anderes; schlechter muss deine Karte darum nicht sein. Ohne Zeichen: Dazu sagt die KI nichts.' },
+  { mark: 'likes', name: `${LIKES.same} ${LIKES.other} ${LIKES.far}`, means: 'Wie die KI. Anders. Beim Ansagen und im ersten Stich: Die KI war klar für etwas anderes; schlechter muss deins darum nicht sein. Ohne Zeichen: Dazu sagt die KI nichts.' },
+  { mark: 'cost', name: costMark(7), means: 'So viele Punkte auf der Abrechnung, nicht Augen, bringt deine Karte im Schnitt weniger als die der KI, über viele mögliche Verteilungen gerechnet. Ab dem zweiten Stich, davor weiß es niemand.' },
   { mark: 'halves', name: 'Goldene und rote Linie', means: 'Mit offenen Karten von hier an gewonnen oder verloren.' },
   { mark: 'opened', name: 'Mit offenen Karten', means: 'So viele Augen wären es, wenn ab da alle vier alles sehen und bestens spielen.' },
   { mark: 'led', name: '1.', means: 'Damit fing der Stich an.' },

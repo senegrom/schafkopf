@@ -2,9 +2,9 @@
   import type { Column } from './types';
   import Bubble from './Bubble.svelte';
   import Mark from './Mark.svelte';
-  import { DECISIONS } from './words.de.js';
+  import { costMark, DECISIONS } from './words.de.js';
 
-  // Your decisions in the order of play, a column for each: which trick it was, or a word; what the KI thinks of it; and under the tricks a line that is gold
+  // Your decisions in the order of play, a column for each: which trick it was, or a word; what the KI thinks of it, or what your card has cost beside its own; and under the tricks a line that is gold
   // as long as your side would win from there on with open cards, and red and lower where it would lose. It has a half before your card and one after it: so
   // one sees where a deal turned, and whether with a card of yours. Like the hand it means the column under the finger, also while that slides. For whoever
   // hears it, it is one control that says where it stands.
@@ -23,11 +23,11 @@
 
 <div class="strip" role="slider" tabindex="0" aria-label={DECISIONS} aria-valuemin="1" aria-valuemax={columns.length} aria-valuenow={at + 1} aria-valuetext={spoken} bind:this={strip}
   onpointerdown={pointer('down')} onpointermove={pointer('move')} onpointerup={pointer('up')} onpointercancel={pointer('up')}>
-  {#each columns as { step, words, mark, won }, nth (step)}
+  {#each columns as { step, words, mark, less, won }, nth (step)}
     <div class="column" class:chosen={nth === at} aria-hidden="true">
       <span class="what">
         {#if words}<b>{words}</b>{:else}<Bubble />{/if}
-        <span class:quiet={mark === 'same' || mark === 'asked'}><Mark {mark} /></span>
+        {#if less}<span class="less" class:long={less > 99}>{costMark(less)}</span>{:else}<span class:quiet={mark === 'same' || mark === 'asked'}><Mark {mark} /></span>{/if}
       </span>
       {#if won}<span class="halves">{#each won as isWon, half (half)}<i class:won={isWon} class:lost={isWon === false}></i>{/each}</span>{/if}
     </div>
@@ -40,6 +40,8 @@
   .column { display: grid; grid-template-rows: 2.4em 1fr; }
   .what { display: grid; grid-template-rows: 1.25em 1.15em; place-items: center; margin-inline: 1px; border-radius: .35em; }
   b { font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .less { font-size: .95em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .long { font-size: .72em; }
   /* What is not as the KI would have it is seen first, but only as it is lighter: that is no reproach. */
   .quiet { color: var(--faint); }
   .chosen .what { background: var(--words); color: var(--ink); }

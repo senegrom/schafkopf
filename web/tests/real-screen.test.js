@@ -199,8 +199,8 @@ test('a deal of this table is looked back at on the same sheet, with the names o
     if (!review.isOpen && !name.endsWith('guide')) assert.ok(!/offenen Karten/.test(text(name)), name);
   }
   assert.match(text('there-review'), /Mit offenen Karten wären es/);
-  assert.match(text('there-review'), /Links spielt mit der Gras-Sau ×2.*Spiel 1 · gewonnen mit 71 · \d von \d wie die KI/);
-  assert.match(text('there-review-early'), /Spiel 1 · gewonnen mit 72 · \d von \d wie die KI.*Ihr \d+, sie \d+ Augen Dein Stich: 17/);
+  assert.match(text('there-review'), /Links spielt mit der Gras-Sau ×2.*Spiel 1 · gewonnen mit 71 · 6\s+Punkte verschenkt/);
+  assert.match(text('there-review-early'), /Spiel 1 · gewonnen mit 72 · 6\s+Punkte verschenkt.*Ihr \d+, sie \d+ Augen Dein Stich: 17/);
   assert.match(text('there-review-cut'), /Spiel 1 · gewonnen · /, 'nobody has counted, and the last trick did not come to its end');
   assert.ok(!/Stich für|Dein Stich/.test(text('there-review-cut')));
   assert.match(text('there-review-thrown'), /Zusammengeworfen/);

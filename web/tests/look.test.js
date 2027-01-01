@@ -10,7 +10,7 @@ import { guessesOf, outOf } from '../src/lib/counting.js';
 import { pastOf } from '../src/lib/past.js';
 import { pointsOf } from '../src/lib/side-screen.js';
 import { moreOf } from '../src/lib/screen.js';
-import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, costMark, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { Deal } from './fixtures/engine.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
@@ -311,7 +311,7 @@ test('from the bill one looks back at the deal, but not after a Sie, and between
 });
 
 test('the review says what was played, how it stood and what became of it, and every sentence', () => {
-  assert.equal(reviews.length, 32);
+  assert.equal(reviews.length, 36);
   for (const [name, { title, played, stake, count, had, took, says }, html] of reviews) {
     const inOneLine = words => words.replace(/\s+/g, ' ').trim(), text = inOneLine(plain(html));
     assert.equal(labelsOf(html)[0], title, name);
@@ -327,8 +327,8 @@ test('the strip is one control that says where it stands, with a column for each
     assert.deepEqual(['role', 'tabindex', 'aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map(what => new RegExp(` ${what}="([^"]*)"`).exec(strip)[1]), ['slider', '0', String(at + 1), String(columns.length), spoken], name);
     assert.equal(all.length, columns.length, name);
     all.forEach((column, nth) => {
-      const { words, mark, won } = columns[nth], end = column.indexOf('<div'), own = end < 0 ? column : column.slice(0, end);
-      assert.deepEqual([/^[^"]*\bchosen\b/.test(own), plain(own.split('<ul')[0]).includes(words), /<path|<circle/.test(own.split('<svg').at(-1))], [nth === at, true, mark !== null], `${name}, ${nth}`);
+      const { words, mark, less, won } = columns[nth], end = column.indexOf('<div'), own = end < 0 ? column : column.slice(0, end);
+      assert.deepEqual([/^[^"]*\bchosen\b/.test(own), plain(own.split('<ul')[0]).replace(/\s/g, '').includes(`${words}${less ? costMark(less) : ''}`), /<path|<circle/.test(own.split('<svg').at(-1)) && !less], [nth === at, true, mark !== null && !less], `${name}, ${nth}`);
       assert.deepEqual(each(own, /<i class="([^"]*)"/g).map(classes => (/\bwon\b/.test(classes) ? true : /\blost\b/.test(classes) ? false : null)), won ?? [], `${name}, ${nth}`);
     });
   }

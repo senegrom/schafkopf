@@ -203,16 +203,27 @@ measured it: there it is held back the most, as against `einfach`, the Ober too,
 ## Looking back
 
 After each deal, also one that was thrown in, one can go through one's own decisions once more with all hands open: "Rückblick", on the bill, or on
-the table where nobody has played. Of each it says what the card did, or how strong the hand was; what the strong opponents would have done in that place, how clearly,
-and by which rule of thumb, if there is one; and with how many Augen the deal would have ended with open cards. What a card does is found as for a tip, from what the player could know then, but told so that it holds by the open hands too: of somebody
-who might have gone over it, that he was still to come.
+the table where nobody has played. Of each it says what the card did, or how strong the hand was; what the strong opponents would have done in that place, and
+by which rule of thumb, if there is one; how many points their card brings more on average; and with how many Augen the deal would have ended with open cards.
+On top stands what one's own cards have given away from the second trick on, or, if that is nothing but a word or the first card was another than theirs, how
+often one did as they would have. What a card does is found as for a tip, from what the player could know then, but told so
+that it holds by the open hands too: of somebody who might have gone over it, that he was still to come.
 
 What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents
 were it asks the large network. So it is the move that this one rates highest, and from the second trick on what counting makes of it. No rule of thumb has a part in
-that here either: one stands there only as behind a tip, for what the network itself has done by it, and never about what the player did. A mark for something quite
-else is no reproach: that the network was sure does not say that it was right. A card that is worth the same as its own, with nobody else's between them, counts as
+that here either: one stands there only as behind a tip, for what the network itself has done by it, and never about what the player did. Of a word and of the first
+card it is told how clearly the network was for something else, which is no reproach: that it was sure does not say that it was right. A card that is worth the same as its own, with nobody else's between them, counts as
 that one. Of a game that somebody names with a hand on which it would have passed it says nothing, as there is no tip, and it is no measure for a Tout, which it hardly
 ever names. Where it is not on the device all the rest stands there without it, and a button says what it costs to load it, once 55 MB, which can be called off. It is let go as the review is closed, unless tips or opponents need it.
+
+From the second trick on it is counted what a card has cost: 128 deals are drawn that fit what the player knew, the likelier ones oftener by what the network
+says of the other hands, and every open card is counted out to the end in each of them. What the network's own card is paid more on average is what another one
+has cost beside it (`Deal.apart` in the engine). These are not the deals by which its own card was chosen, or the lead of that one would be told too large.
+Counting sees all hands, and so it punishes a mistake harder than play does. How much harder was tried with 97,000 cards that were played otherwise, each in a
+deal that the network then played to its end: of a point that is counted 0.7 are paid in the second to the fourth trick, 0.85 in the fifth and the sixth, and
+all of it in the seventh, and that much the page tells (`web/src/lib/cost.js`). Under two points, and where the counting is not sure of it, it says that there
+is hardly a difference. That a card would have been better than the network's own it never says: where the counting found one it was not so. Of a word and of
+the first trick nobody knows any of this, and nothing is said. The strong opponents and the tips do not ask for it, and take no moment longer.
 
 What a card comes to if from there on all four see everything and play their best the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its
 own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which happens with one first card in some 250 and with none of the later tricks.
@@ -274,7 +285,7 @@ ended is kept, also one that was thrown in, or whose bill nobody has written dow
 against the computer, in the browser as well.
 
 Often not all cards are known in the end, as people lay them down before the last trick. What the network would have done is there all the same, for it hangs on nothing
-but what the player knew. Of the other hands one sees the cards that were played, and the backs of the rest, and nothing is said of open cards: who would have won with
+but what the player knew, and so is what his cards have cost. Of the other hands one sees the cards that were played, and the backs of the rest, and nothing is said of open cards: who would have won with
 them, nobody can know. How such a deal ended is what was told for its bill, and the Augen stand there only if somebody has counted them. If the bill has a Kontra, Re or
 Tout that was not entered at the table, nobody knows who said it and when, and so nothing is said of what the player answered there. Where all cards can be concluded
 all of it is there.
