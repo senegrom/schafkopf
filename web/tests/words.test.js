@@ -55,7 +55,7 @@ const THERE = [
 ];
 /** Everything the functions can say. */
 const SAID = [
-  ...REAL, ...THERE,
+  ...REAL, ...THERE, ...[7, 'far'].flatMap(warning => [words.warnsOf(warning), words.warnsSpoken(warning, 20)]), ...[0, 7].flatMap(points => [words.lessThanTip(points), words.lessSpoken(points)]),
   ...codes('Part').flatMap(what => [true, false].flatMap(won => [[1, 2], [0]].map(side => words.partMeans(what, { side, won })))), words.cardNames([4, 12, 20]),
   words.reviewOf(12), words.asTheKi(12), ...[true, false].flatMap(isWon => [null, 71].map(points => words.asTheKi(12, words.endedWith(isWon, points), 5, 8))), ...[0, 7].flatMap(points => [words.gaveAway(12, words.endedWith(true, 71), points), words.onAverage(points)]), words.costMark(7), ...['kontra', 're'].flatMap(kind => [false, true].map(repeats => words.column({ kind, trick: null, repeats }))), words.column({ kind: 'card', trick: 1 }),
   ...[null, 1].flatMap(trick => [...LIKES, null].flatMap(like => [[null, null], [true, true], [true, false], [false, false]].map(([before, after]) => words.stepSpoken({ question: words.LINE.stillKontra, trick, move: 'Weiter', like, before, after, nth: 3, steps: 8 })))), words.stepSpoken({ question: '', trick: 1, move: 'Gras-Zehn', like: 'far', cost: 7, before: null, after: null, nth: 3, steps: 8 }),
@@ -163,6 +163,16 @@ test('a share is in hundredths and never all of them, and is spoken in full', ()
 test('how much the KI is for a move cannot be read as a chance to win, nor the other way round', () => {
   for (const said of [words.SURE, ...words.MARKS.filter(({ mark }) => ['clear', 'share'].includes(mark)).map(({ means }) => means)]) assert.doesNotMatch(said, /sicher|keine|chance/i, said);
   assert.equal(words.SURE, 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.');
+});
+
+test('what a card costs is told in points and on average, as in the look back, and nobody is told what he should do', () => {
+  const [HO, S7] = ['HO', 'S7'].map(card);
+  assert.deepEqual([words.warnsOf(7), words.warnsOf(1207), words.warnsOf('far'), words.warnsSpoken(7, HO), words.warnsSpoken('far', S7)].map(loose), ['Kostet im Schnitt 7 Punkte', 'Kostet im Schnitt 1.207 Punkte', 'Die KI rät ab', 'Herz-Ober: Kostet im Schnitt 7 Punkte.', 'Schellen-Sieben: Die KI rät ab.']);
+  assert.deepEqual([words.lessThanTip(7), words.lessThanTip(0), words.lessSpoken(7), words.lessSpoken(0)].map(loose), ['−7', '≈', 'im Schnitt 7 Punkte weniger', 'im Schnitt kaum ein Unterschied']);
+  // The line over the hand has room for 30 letters on every phone (Screen.svelte), and 528 points are the most that there ever were.
+  for (const warning of [2, 528, 'far']) assert.ok(words.warnsOf(warning).length <= 30, words.warnsOf(warning));
+  assert.deepEqual(Object.values(words.TIPS_WHEN), ['aus', 'nur warnen', 'auf Wunsch', 'immer']);
+  assert.deepEqual(Object.keys(words.TIPS_THERE), ['immer', 'aus'], 'at the real table nothing is lifted');
 });
 
 test('what a card does is one sentence for the trick and one for the card', () => {
@@ -448,7 +458,7 @@ test('what is needed to win is that of the game, and the prices are those of the
   const { means } = words.MARKS.find(({ mark }) => mark === 'prices');
   assert.ok(means.startsWith(`Rufspiel ${RULES.ruf}, Wenz und Solo ${RULES.solo}. Schneider ${RULES.extra}, Schwarz noch einmal ${RULES.extra}, Laufende je ${RULES.extra}, `), means);
   // What the page does not have yet is explained nowhere.
-  assert.deepEqual(words.MARKS.map(({ mark }) => mark), ['trump', 'takes', 'lifted', 'veiled', 'led', 'next', 'won', 'time', 'help', 'trumps', 'suits', 'lacks', 'free', 'ki', 'tip', 'clear', 'share', 'sure', 'prices', 'keys']);
+  assert.deepEqual(words.MARKS.map(({ mark }) => mark), ['trump', 'takes', 'lifted', 'veiled', 'led', 'next', 'won', 'time', 'help', 'trumps', 'suits', 'lacks', 'free', 'ki', 'tip', 'clear', 'share', 'less', 'sure', 'prices', 'keys']);
 });
 
 test('what one can keep count of is told in few and plain words, and a guess is called one', () => {

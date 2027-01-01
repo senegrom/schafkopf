@@ -282,7 +282,7 @@ test('the buttons make the engine\'s moves, and the games have the engine\'s num
 
 // Help. Every tip is for the position with the number 7.
 const says = (...parts) => ({ move: parts[0][0], shares: parts.map(([move, part]) => ({ move, part })), by: 'ki', alone: parts[0][0] });
-const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, reason: null, ...more });
+const tipOf = (advice, more) => ({ at: 7, state: advice ? 'there' : 'none', missing: null, advice, game: null, facts: null, hand: null, second: null, reason: null, weighing: false, costs: null, against: [], isWarned: false, ...more });
 const at7 = (stage, more) => ({ ...stateOf(stage, more), at: 7 });
 const helped = (state, tip, settings, held) => show(state, heldOf({ tip, ...held }), { tips: 'wunsch', shares: false, offered: 0, offeredIn: null, ...settings });
 /** What the engine says of a card. */
@@ -370,10 +370,52 @@ test('a game and its Tout have one button together, and the Tout a flag of its o
   assert.deepEqual([null, 11, 3].map(picked => 55 in seen(tout, {}, { picked })[0]), [true, true, false]);
 });
 
-test('where a card was counted out there are no numbers at all, or the tip would have less than the card that it brings more than, and the sheet says so', () => {
+test('where a card was counted out there are no shares at all, or the tip would have less than the card that it brings more than, and the sheet says so', () => {
   const [GU, SU, H10] = cards('GU SU H10'), tip = tipOf({ ...says([GU, .99], [H10, .006], [SU, .004]), move: SU, by: 'counted' }, { facts: factsOf('misses') }), { flags, tip: heard } = helped(ASKED.play, tip, { shares: true });
-  assert.deepEqual([flags, heard, moreOf(ASKED.play, tip).rows], [{ [SU]: { kind: 'tip', words: 'Tipp', spoken: 'Tipp' } }, 'Tipp: Schellen-Unter.', []]);
+  assert.deepEqual([flags, heard, moreOf(ASKED.play, tip).rows.every(({ part }) => part === null)], [{ [SU]: { kind: 'tip', words: 'Tipp', spoken: 'Tipp' } }, 'Tipp: Schellen-Unter.', true]);
   assert.deepEqual(behind(ASKED.play, tip), ['Sticht nicht.', 'Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Schellen-Unter mehr.']);
+});
+
+test('from the second trick on there is a row behind the tip for every open card, with what it brings less, and none of them moves as that comes', () => {
+  const [HO, GU, SU, H10, H8] = cards('HO GU SU H10 H8'), advice = says([GU, .6], [H10, .3], [SU, .096], [H8, .004], [HO, 0]), costs = { [HO]: 12, [SU]: 0, [H10]: 7, [H8]: 0 };
+  const sheet = (more, state = ASKED.play, its = advice) => { const { rows, costs } = moreOf(state, tipOf(its, { facts: factsOf('open'), ...more })); return [costs, rows.map(({ card, part, less, isTip }) => [card, part, less, isTip])]; };
+  const shares = [[GU, .6], [H10, .3], [SU, .096], [H8, .004], [HO, 0]], rows = less => shares.map(([card, part]) => [card, part, less(card), card === GU]);
+  assert.deepEqual(sheet({ weighing: true }), ['asked', rows(() => null)]);
+  assert.deepEqual(sheet({ costs }), ['there', rows(card => costs[card] ?? null)], 'also those of which the KI hardly thinks');
+  assert.deepEqual(sheet({}), ['lost', rows(() => null)], 'it was not asked for, or did not come');
+  // Without shares the tip, and then the others as they lie in your hand: not by what they cost, or they would change their places.
+  const counted = { ...advice, move: H10, by: 'counted' }, inHand = [HO, GU, SU, H8];
+  for (const more of [{ weighing: true }, { costs: { [HO]: 12, [GU]: 3, [SU]: 0, [H8]: 0 } }]) assert.deepEqual(sheet(more, ASKED.play, counted)[1], [[H10, null, null, true], ...inHand.map(card => [card, null, more.costs?.[card] ?? null, false])]);
+  // In the first trick nobody knows it, nor of a word, and there all is as it was.
+  const first = at7('play', named({ turn: 0, trick: trick('- - HK S10', 2, 2), won: [0, 0, 0, 0], choices: cards('HO GU SU H10 H8') }));
+  assert.deepEqual([sheet({ costs: null }, first), sheet({}, first, { ...counted })], [[null, rows(() => null).slice(0, 3)], [null, []]]);
+  assert.deepEqual(sheet({ facts: null }, ASKED.kontra, says([KONTRA, .97], [PASS, .03])), [null, [[null, .97, null, true], [null, .03, null, false]]]);
+});
+
+test('whoever only wants to be warned sees and hears nothing of help until he lifts a card that costs something, and then what it costs, and "Tipp" from then on', () => {
+  const [HO, GU, SU, H10, H8] = cards('HO GU SU H10 H8'), advice = says([GU, .6], [H10, .3], [SU, .1], [H8, 0], [HO, 0]), costs = { [HO]: 12, [SU]: 0, [H10]: 1207, [H8]: 0 }, WARNED = { tips: 'warnen', shares: true };
+  const quiet = more => tipOf(advice, { state: 'quiet', facts: factsOf('open'), costs, ...more }), at = (tip, held, settings) => { const { line, warns, ask, flags, tip: heard, help, flagged } = helped(ASKED.play, tip, { ...WARNED, ...settings }, held); return { line: line.replaceAll('\u00a0', ' '), warns: warns.replaceAll('\u00a0', ' '), ask: ask && [ask.id, ask.words, ask.faint, ask.place], flags, heard, help, flagged }; };
+  const NOTHING = { warns: '', ask: null, flags: {}, heard: '', help: true, flagged: true };
+  for (const tip of [null, tipOf(null), tipOf(null, { missing: 'failed' }), tipOf(null, { missing: 'loading' }), tipOf(null, { state: 'asked' }), quiet(), quiet({ costs: null, weighing: true })]) for (const lifted of [null, GU, SU]) {
+    assert.deepEqual(at(tip, { lifted }), { ...NOTHING, line: lifted === null ? 'Du bist dran' : `Nochmal tippen: ${lifted === GU ? 'Gras' : 'Schellen'}-Unter` }, `${tip?.state}, ${lifted}`);
+  }
+  assert.equal(at(quiet({ costs: null, weighing: true }), { lifted: HO }).line, 'Nochmal tippen: Herz-Ober', 'as long as it is being counted');
+  const TIP = ['tip', 'Tipp', false, 'right'], warned = quiet({ isWarned: true });
+  assert.deepEqual(at(warned, { lifted: HO }), { ...NOTHING, line: 'Kostet im Schnitt 12 Punkte', warns: 'Herz-Ober: Kostet im Schnitt 12 Punkte.', ask: TIP }, 'the card of the KI is not named');
+  assert.deepEqual([at(warned, { lifted: H10 }).line, at(warned, { lifted: SU }), at(warned, { lifted: null })], ['Kostet im Schnitt 1.207 Punkte', { ...NOTHING, line: 'Nochmal tippen: Schellen-Unter', ask: TIP }, { ...NOTHING, line: 'Du bist dran', ask: TIP }]);
+  // Once you have asked for it there is a tip like any other, and the card costs what it costs.
+  const there = quiet({ isWarned: true, state: 'there' });
+  assert.deepEqual(at(there, { lifted: HO }), { ...NOTHING, line: 'Kostet im Schnitt 12 Punkte', warns: 'Herz-Ober: Kostet im Schnitt 12 Punkte.', ask: ['more', 'Genauer', false, 'right'], flags: helped(ASKED.play, there, { shares: true }).flags, heard: 'Tipp: Gras-Unter, 60 Prozent.' });
+  // With any other choice nobody is warned, whatever is known.
+  for (const tips of ['aus', 'wunsch', 'immer']) assert.deepEqual([at(there, { lifted: HO }, { tips }).line, at(there, { lifted: HO }, { tips }).warns], ['Nochmal tippen: Herz-Ober', ''], tips);
+  // What is told for a moment goes before it, as it is about another card; and the last trick, over which nothing can be played.
+  assert.deepEqual([at(warned, { lifted: HO, why: { reason: 'trump', suit: null } }).line, at({ ...warned, at: 6 }, { lifted: HO }).line], ['Trumpf zugeben!', 'Nochmal tippen: Herz-Ober']);
+  // Whoever counts along is told what a lifted card does, and of this one what it costs, also before what has just become certain.
+  const counting = { tally: { free: [[], [], [], []], out: [], sorts: [null, 0, 1, 3].map(suit => ({ suit, out: [], has: ['free', 'free', 'free', 'free'] })), taken: null, sides: null, sau: null, may: [[], [], [], []], left: [0, 0, 0, 0] }, does: factsOf('takes') }, line = held => show(ASKED.play, heldOf({ tip: warned, ...counting, ...held }), { ...WARNED, tally: true, offered: 3, offeredIn: null }).line.replaceAll('\u00a0', ' ');
+  assert.deepEqual([line({ lifted: GU }), line({ lifted: HO }), line({ lifted: HO, news: { what: 'gone', suit: null } })], ['Gras-Unter: Stich sicher', 'Kostet im Schnitt 12 Punkte', 'Kostet im Schnitt 12 Punkte']);
+  // In the first trick it is not known what a card costs, but that the KI is clearly against it.
+  const against = { ...warned, costs: null, against: [HO] };
+  assert.deepEqual([at(against, { lifted: HO }).line, at(against, { lifted: HO }).warns, at(against, { lifted: H10 }).line], ['Die KI rät ab', 'Herz-Ober: Die KI rät ab.', 'Nochmal tippen: Herz-Zehn']);
 });
 
 test('behind a tip there is nothing until it is there', () => {

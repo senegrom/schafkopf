@@ -3,8 +3,9 @@
 import { fieldsOf } from './counting.js';
 import {
   again, atLeast, BACK, because, called, cardDoes, cardName, countedOut, dealing, doubles, freeSpoken, HELP_OFFER, LAST_TRICK, liftedDoes, likes, LINE, MORE, NAMES, nearly, newsOut, NO, NO_CALL, noTip, only, onlyHigher,
-  percent, percentSpoken, plays, REVIEW, said, SIE, signed, tag, takes, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, wants, why, YOUR_GAME, yourHand,
+  percent, percentSpoken, plays, REVIEW, said, SIE, signed, tag, takes, THROWN, times, TIP, TIP_ASKED, tipFor, tipHeard, tipPercent, tipSpoken, wants, warnsOf, warnsSpoken, why, YOUR_GAME, yourHand,
 } from './words.de.js';
+import { canWeigh, warningOf } from './warn.js';
 
 /** @typedef {import('./types.ts').State} State
  * @typedef {import('./types.ts').View} View
@@ -38,11 +39,11 @@ const LEAST = .01;
 export function show(state, held, settings = NO_HELP) {
   const { stage, view, choices } = state, buttons = foot(state, held);
   // The fields are there while cards are played and until the bill, and not while something is asked.
-  const tally = settings.tally && (stage === 'play' || stage === 'full') ? held.tally : null;
+  const tally = settings.tally && (stage === 'play' || stage === 'full') ? held.tally : null, warning = settings.tips === 'warnen' ? warningIn(state, held) : null;
   return {
     bar: bar(state),
     stake: view.stake > 1 ? times(view.stake) : '',
-    line: line(state, held, tally !== null),
+    line: warning ? warnsOf(warning.what) : line(state, held, tally !== null), warns: warning ? warnsSpoken(warning.what, warning.card) : '',
     ...large(state),
     seats: NAMES.map((name, place) => ({ name, total: signed(state.totals[place]), tag: tagOf(place, view), ...onTable(place, state, held), ...(tally?.free[place].length && { free: { suits: tally.free[place], spoken: freeSpoken(place, tally.free[place]) } }) })),
     outline: stage === 'play' && !held.last && choices.some(isCard),
@@ -105,6 +106,14 @@ function line({ stage, view, choices, anew }, held, counts) {
   if (stage !== 'play') return '';
   if (cards.length > 1) return trick ? LINE.follow : LINE.lead;
   return isSought(view, cards[0]) ? why({ reason: 'sought', suit: cards[0] >> 3 }, promised) : only(trick ? 'follow' : 'lead', cards[0]);
+}
+
+/** What you are warned of: the card that you have lifted costs something. It goes before all else that the line has to say of that one, but not before what you have just been told for a moment, as why
+ * another card may not go, nor while the last trick lies there.
+ * @param {State} state @param {Held} held */
+function warningIn({ at, choices }, held) {
+  const { tip, lifted, why, last } = held, what = tip?.at === at && !why && !last && hasLifted(choices.filter(isCard), held) ? warningOf(tip, lifted) : null;
+  return what === null || lifted === null ? null : { what, card: lifted };
 }
 
 /** What you are asked where a word is wanted. @param {View} view */
@@ -236,8 +245,8 @@ function helpOf(state, held, { tips, shares, tally = false, offered, offeredIn }
   // The deal in which it is offered for the last time has been counted already.
   const isOffered = left?.id === 'pass' && (offered < OFFERS || offeredIn === state.deal);
   if (tips === 'aus') return { help: tally, flagged: false, ask: isOffered ? askFor('help', HELP_OFFER, 'corner') : null, flags: {}, tip: '' };
-  // A tip for another position is none.
-  const tip = held.tip?.at === state.at ? held.tip : null, ask = tipButton(state, held, tip, wide, tips === 'immer');
+  // A tip for another position is none. Whoever only wants to be warned is not offered one before that.
+  const tip = held.tip?.at === state.at ? held.tip : null, ask = tips !== 'warnen' || tip?.isWarned || tip?.state === 'there' ? tipButton(state, held, tip, wide, tips === 'immer') : null;
   if (tip?.state !== 'there' || !tip.advice) return { help: true, flagged: true, ask, flags: {}, tip: '' };
   const { flags, tip: heard } = flagsOf(state, tip.advice, shares, held.picked);
   return { help: true, flagged: true, ask, flags: held.last ? {} : flags, tip: heard };
@@ -301,12 +310,16 @@ export function wordsOf(move, { view: { phase, yes } }) {
 
 /** What stands behind the tip that is there, and all of it is so by the rules and by the cards that you know: what the card does, or what the word brings; why the
  * KI does so, if a rule of thumb says it; that the card was counted out, or what the KI would do nearly as gladly; and your hand, where something is said, with a
- * "Weiter" as in a Rufspiel. The shares of the auction stand on its buttons alone, and where the engine has counted there are none.
+ * "Weiter" as in a Rufspiel. The shares of the auction stand on its buttons alone, and where the engine has counted there are none. Where it can be known what each card costs beside the tip
+ * there is a row for all of them, in an order that does not hang on that, so that none moves as it comes.
  * @param {State} state @param {Tip | null} tip @param {string[]} [four] what the four are called @returns {import('./types.ts').More | null} */
 export function moreOf(state, tip, four) {
   if (!tip?.advice) return null;
   const { advice, game, facts, hand, second, reason } = tip, { move, shares, by, alone } = advice, { view } = state, isPass = !view.game && move === PASS;
   const named = view.game ?? (isPass ? gameOf(RUFSPIEL) : gameIn(game ?? advice)), words = (/** @type {number} */ other) => wordsOf(other, state);
+  const isWeighed = isCard(move) && canWeigh(state), { weighing = false, costs = null } = tip;
+  /** Without shares the tip, and then the others as they lie in your hand. */
+  const all = by === 'ki' ? shares : isWeighed ? [move, ...view.hand.filter(card => card !== move && state.choices.includes(card))].map(move => ({ move, part: null })) : [];
   return {
     title: tipFor(words(move)),
     says: [
@@ -315,7 +328,8 @@ export function moreOf(state, tip, four) {
       by === 'counted' ? countedOut(words(move), words(alone)) : second !== null ? nearly(words(second)) : '',
       hand && named ? yourHand(hand, named) : '',
     ].filter(Boolean),
-    rows: view.game && by === 'ki' ? shares.filter(({ part }) => part >= LEAST).map(share => ({ ...share, card: isCard(share.move) ? share.move : null, words: words(share.move), isTip: share.move === move })) : [],
+    rows: view.game ? all.filter(({ part }) => isWeighed || part !== null && part >= LEAST).map(one => ({ ...one, card: isCard(one.move) ? one.move : null, words: words(one.move), isTip: one.move === move, less: costs?.[one.move] ?? null })) : [],
+    costs: !isWeighed ? null : costs ? 'there' : weighing ? 'asked' : 'lost',
   };
 }
 

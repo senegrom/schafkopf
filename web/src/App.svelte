@@ -66,7 +66,7 @@
   const reckoner = new Reckoner(), advise = adviceFrom({ network: networks.large, reckoner });
   const opponent = opponents(() => settings.opponent, { gross: strong(advise), klein: helped(networks.small) });
   const adviser = new Adviser({ advise, status: () => networks.tips, when: () => settings.tips, counts: () => settings.tally, onChange: tell });
-  const look = () => { if (real && table) tips.look(table); else if (sideTable) sideTable.look(); else if (now && session) adviser.look(now, session); reviewer.look(); reviewerThere.look(); guesser.look(); };
+  const look = () => { if (real && table) tips.look(table); else if (sideTable) sideTable.look(); else if (now && session) adviser.look(now, session, held.lifted); reviewer.look(); reviewerThere.look(); guesser.look(); };
 
   // A deal that is over is kept, and can be looked back at from its bill or from the table on which it was thrown in, where that ends again. The KI is asked as for a
   // tip, by what you knew then, and what the cards come to with open hands is counted out by the same worker.
@@ -174,6 +174,7 @@
     // Whoever comes back to it is not asked again what he left without an answer.
     if (sheet === 'price') evening().ask(false);
     change({ sheet, explains: false });
+    if (sheet === 'more') adviser.weigh();
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     seeWhoIsThere();
     // The phone's own way back closes the review and not the game. What that has needed is let go with it.
@@ -363,7 +364,7 @@
     press, sheet: openSheet,
     pick: (game: number) => change({ ...pick(game, now!, held), why: null }),
     hurry: () => session?.hurry(),
-    lift: (lifted: number | null) => { change({ lifted, does: doesNow(lifted), why: null }); teller.drop(); },
+    lift: (lifted: number | null) => { change({ lifted, does: doesNow(lifted), why: null }); teller.drop(); if (now && session) adviser.look(now, session, lifted); },
     play: (card: number) => session?.choose(card),
     closed: sayWhy,
     tout: (tout: boolean) => change({ tout, why: null }),

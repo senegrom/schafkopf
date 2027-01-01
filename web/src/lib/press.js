@@ -16,13 +16,13 @@ const TAPPING = 800;
  * @typedef {import('./types.ts').Press & { again?: boolean }} Touch
  * `card` is the one under the finger, if any; with the key Enter the one that has focus.
  * @typedef {{ type: 'down' | 'move' | 'up' | 'cancel' | 'key', card?: number, x: number, y: number, mouse: boolean, key?: string }} Pressed
- * `open` holds the cards that may be played, none while it is not your turn; `turn` changes with every turn.
- * @typedef {{ cards: number[], open: number[], twice: boolean, turn: number }} Hand */
+ * `open` holds the cards that may be played, none while it is not your turn; `turn` changes with every turn. `warns`: you are to be warned between the two touches, so there have to be two, of a mouse too.
+ * @typedef {{ cards: number[], open: number[], twice: boolean, turn: number, warns?: boolean }} Hand */
 
 const isClosed = (/** @type {Hand} */ hand, /** @type {number} */ card) => hand.open.length > 0 && !hand.open.includes(card);
 
 /** A finger lifts the card it touches, and sliding sideways moves the lift. What is lifted goes at the second touch, or pushed up and let go in one
- * stroke. A mouse plays with one click, and so does a finger if `twice` is off. A touch from before the turn plays nothing.
+ * stroke. A mouse plays with one click, and so does a finger if `twice` is off; but not where you are to be warned. A touch from before the turn plays nothing.
  * @param {Touch} now
  * @param {Pressed} event
  * @param {Hand} hand
@@ -41,7 +41,7 @@ export function press(now, event, hand) {
  * @param {Touch} now @param {Pressed} event @param {Hand} hand */
 function begin(now, event, hand) {
   if (event.card === undefined) return { ...now, down: null };
-  return touch({ ...now, turn: hand.turn }, event, hand, event.mouse || !hand.twice || event.card === now.lifted);
+  return touch({ ...now, turn: hand.turn }, event, hand, !hand.warns && (event.mouse || !hand.twice) || event.card === now.lifted);
 }
 
 /** The finger comes to a card. One that may not go is not lifted, and cannot be pushed up.
@@ -76,7 +76,7 @@ function pressKey(now, { key = '', card }, hand) {
   const meant = key === 'Enter' ? card ?? now.lifted : hand.cards[Number(key) - 1];
   if (meant === undefined || meant === null) return { now };
   if (isClosed(hand, meant)) return { now, closed: meant };
-  const plays = hand.open.length > 0 && (meant === now.lifted || (meant === card && !hand.twice));
+  const plays = hand.open.length > 0 && (meant === now.lifted || (meant === card && !hand.twice && !hand.warns));
   return plays ? { now: { ...now, lifted: null }, play: meant } : { now: { ...now, lifted: meant } };
 }
 

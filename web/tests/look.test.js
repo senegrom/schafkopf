@@ -10,7 +10,7 @@ import { guessesOf, outOf } from '../src/lib/counting.js';
 import { pastOf } from '../src/lib/past.js';
 import { pointsOf } from '../src/lib/side-screen.js';
 import { moreOf } from '../src/lib/screen.js';
-import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, costMark, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, costMark, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, LESS, LESS_LOST, lessSpoken, lessThanTip, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TWICE_TO_WARN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { Deal } from './fixtures/engine.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
@@ -181,15 +181,19 @@ test('the menu says that help is on, and the settings lead to it', () => {
   for (const [name, isOn] of [['settings', false], ['settings-help', true]]) assert.ok(plain(sheet(drawn(pictures[name]))).includes(HELP_IS(isOn)), name);
 });
 
-test('the sheet for help has one of three choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
+test('the sheet for help has one of four choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
   const look = name => {
     const html = sheet(drawn(pictures[name])), [, shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
     return { when: each(html, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true'), line: /<p class="stands[^>]*>([^<]*)</.exec(html)[1], shares: [isChecked(shares), isDisabled(shares)], twice: [isChecked(twice), isDisabled(twice)] };
   };
-  const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
+  const [AUS, WARNEN, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
   assert.deepEqual(look('help'), { when: AUS, line: costs, shares: [false, true], twice });
   assert.deepEqual(look('help-strong'), { when: AUS, line: '', shares: [false, true], twice }, 'the strong opponents have it already');
   assert.deepEqual(look('help-on'), { when: WUNSCH, line: '', shares: [true, false], twice });
+  // You are warned between two taps, so there have to be two, whatever was set before.
+  assert.deepEqual([look('help-warns'), pictures['help-warns'].settings.twice], [{ when: WARNEN, line: '', shares: [false, false], twice: [true, true] }, false]);
+  const isNeeded = name => plain(sheet(drawn(pictures[name]))).includes(TWICE_TO_WARN);
+  assert.deepEqual(['help', 'help-on', 'help-warns'].map(isNeeded), [false, false, true]);
   assert.deepEqual(look('help-loading'), { when: IMMER, line: KI.loading(.41), shares: [false, false], twice });
   assert.deepEqual(look('help-failed'), { when: IMMER, line: KI.failed(), shares: [true, false], twice });
   assert.deepEqual(look('help-given-up'), { when: IMMER, line: KI.givenUp(), shares: [false, false], twice });
@@ -199,15 +203,17 @@ test('the sheet for help has one of three choices for the tips, says what they c
   for (const network of [{ state: 'loading', part: .7 }, { state: 'failed', part: 0 }]) assert.deepEqual([line('aus', { state: 'off', part: 0 }, network), line('immer', { state: 'loading', part: 0 }, network), line('immer', { state: 'ready', part: 1 }, network)], [costs, KI.loading(0), '']);
 });
 
-test('behind a tip stands all that is said of it, and a bar for each share', () => {
+test('behind a tip stands all that is said of it, a bar for each share, and what each card brings less', () => {
   for (const [name, shown] of Object.entries(pictures).filter(([, { held }]) => held.sheet === 'more')) {
-    const html = sheet(drawn(shown)), text = plain(html), { title, says, rows } = moreOf(shown.state, shown.held.tip);
+    const html = sheet(drawn(shown)), text = plain(html), { title, says, rows, costs } = moreOf(shown.state, shown.held.tip), hasShares = rows.length > 0 && rows[0].part !== null;
     for (const words of [title, ...says]) assert.ok(text.includes(words), `${name}: ${words}`);
-    assert.deepEqual(each(html, /<li[^>]*><span class="visually-hidden">([^<]*)</g), rows.map(({ words, part }) => `${words}, ${percentSpoken(part)}`), name);
-    assert.deepEqual(each(html, /style="width: ?([^;"]*)/g), rows.map(({ part }) => `${100 * part}%`), name);
+    assert.deepEqual(each(html, /<li[^>]*><span class="visually-hidden">([^<]*)</g), rows.map(({ words, part, isTip, less }) => [words, ...part === null ? [] : [percentSpoken(part)], ...isTip || less === null ? [] : [lessSpoken(less)]].join(', ')), name);
+    assert.deepEqual(each(html, /style="width: ?([^;"]*)/g), rows.filter(({ part }) => part !== null && percent(part) !== percent(0)).map(({ part }) => `${100 * part}%`), name);
+    assert.deepEqual(each(html, /<span class="less[^"]*" aria-hidden="true">([^<]*)</g), costs ? rows.map(({ isTip, less }) => (isTip ? TIP : costs === 'asked' ? '…' : costs === 'lost' ? '' : lessThanTip(less))) : [], name);
+    assert.deepEqual([LESS, LESS_LOST].map(words => text.includes(words)), [costs === 'asked' || costs === 'there', costs === 'lost'], name);
     assert.deepEqual(each(html, /<li class="([^"]*)"/g).map(classes => classes.includes('tip')), rows.map(({ isTip }) => isTip), name);
-    assert.equal(text.includes(SURE), rows.length > 0, name);
-    if (rows.length) assert.ok(text.includes(percent(rows[0].part)), name);
+    assert.equal(text.includes(SURE), hasShares, name);
+    if (hasShares) assert.ok(text.includes(percent(rows[0].part)), name);
   }
 });
 

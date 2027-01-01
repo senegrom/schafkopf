@@ -28,6 +28,7 @@ export const SIDE = {
   'again-dealt': again('dealt'),
   'again-lifted': again('lifted'),
   'again-tip': again('tip-shares'),
+  'again-warn': again('warn-costs'),
   'again-kontra': again('named', ALL_THE_TIME),
   'again-last': again('last'),
   'again-thrown': again('thrown', { paid: -60 }),

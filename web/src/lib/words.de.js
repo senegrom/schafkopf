@@ -23,6 +23,8 @@ export const number = n => `${n < 0 ? '−' : ''}${String(Math.abs(n)).replace(/
 export const signed = n => `${n > 0 ? '+' : ''}${number(n)}`;
 /** What the deal is multiplied by: "×2". @param {number} n */
 export const times = n => `×${number(n)}`;
+/** What the bill is counted in, and not the Augen of a trick. @param {number} points */
+const ofTheBill = points => `${number(points)}\u00a0Punkte`;
 /** A number that stays with its word on one line. @param {number} count @param {string} word */
 const some = (count, word) => `${count}\u00a0${word}`;
 /** How much of a file has come: "41 %". @param {number} part */
@@ -147,6 +149,12 @@ export const noTip = ({ missing, part }) => ({
   broken: 'Kein Tipp: da ging etwas schief',
 })[missing];
 
+/** As you lift a card, where you only want to be warned: what it costs beside that of the KI; or in the first trick, where nobody knows that, that the KI is clearly for another.
+ * @param {number | 'far'} warning */
+export const warnsOf = warning => (warning === 'far' ? 'Die KI rät ab' : `Kostet im Schnitt ${ofTheBill(warning)}`);
+/** The same as it is heard, with the card that it is about. @param {number | 'far'} warning @param {number} card */
+export const warnsSpoken = (warning, card) => `${cardName(card)}: ${warnsOf(warning)}.`;
+
 // Large over the table.
 export const THROWN = 'Zusammengeworfen';
 /** @param {number} place */
@@ -189,6 +197,8 @@ export const SETTINGS = 'Einstellungen';
 export const PACE = 'Tempo';
 export const PACES = { ruhig: 'ruhig', normal: 'normal', flott: 'flott' };
 export const TWICE = 'Karte zweimal antippen';
+/** Under that, where it cannot be otherwise: between the two you are warned. */
+export const TWICE_TO_WARN = 'Nötig für „nur warnen“';
 export const OPPONENT = 'Gegner';
 /** The large network, the small one, and the engine's own player. */
 export const OPPONENTS = { gross: 'stark', klein: 'mittel', einfach: 'einfach' };
@@ -221,7 +231,7 @@ export const HELP_IS = isOn => `${HELP}: ${isOn ? 'an' : 'aus'}`;
 /** The offer, where "Tipp" would stand. */
 export const HELP_OFFER = `${HELP}?`;
 export const TIPS = 'Tipps';
-export const TIPS_WHEN = { aus: 'aus', wunsch: 'auf Wunsch', immer: 'immer' };
+export const TIPS_WHEN = { aus: 'aus', warnen: 'nur warnen', wunsch: 'auf Wunsch', immer: 'immer' };
 export const SHARES = 'Prozente dazu';
 /** Under that choice: what tips cost, as long as there are none; and then how it is with the KI until it is there. `givenUp` is where only the same choice,
  * made once more, brings it back. That it is there is only heard. */
@@ -312,6 +322,15 @@ export const because = ({ rule, who = 0, card = 0, count = 0, class: level = 0 }
 }[rule]}`;
 /** Under the shares. */
 export const SURE = 'Prozent heißt: So klar ist die KI dafür. Ob du gewinnst, sagt das nicht.';
+/** At the right end of each row, what its card brings less than the tip: "−7", or "≈" where that is hardly any difference. @param {number} points */
+export const lessThanTip = points => (points ? costMark(points) : '≈');
+/** The same after the name of the card. @param {number} points */
+export const lessSpoken = points => `im Schnitt ${points ? `${ofTheBill(points)} weniger` : 'kaum ein Unterschied'}`;
+/** In their place as long as it is being counted; and under them what they are, or that they cannot be had. That they have come is only heard. */
+export const LESS_ASKED = '…';
+export const LESS = 'Rechts: so viele Punkte weniger als der Tipp, im Schnitt.';
+export const LESS_LOST = 'Was die anderen kosten, ließ sich nicht ausrechnen.';
+export const LESS_IS_THERE = 'Die Punkte sind ausgerechnet.';
 /** Which game it would be, after "Tipp: Ich spiele". @param {Game} game */
 export const likes = game => `Am liebsten ${played(game)}.`;
 /** After "Tipp: Weiter", where you could name none but a higher game: `least` is the lowest class of these. @param {number} least */
@@ -424,8 +443,6 @@ export const cardNames = cards => all(cards.map(card => cardName(card)));
 
 // The review of a deal that is over, and what opens it from the bill and from the table on which a deal was thrown in.
 export const REVIEW = 'Rückblick';
-/** What the bill is counted in, and not the Augen of a trick. @param {number} points */
-const ofTheBill = points => `${number(points)}\u00a0Punkte`;
 /** Its title, which is only heard. @param {number} deal */
 export const reviewOf = deal => `${REVIEW}, Spiel ${number(deal)}`;
 /** Under what was played: "Spiel 12 · gewonnen mit 71 · 5 von 8 wie die KI", without an end if the deal was thrown in, and without the KI while there is nothing to count.
@@ -603,6 +620,7 @@ export const MARKS = [
   { mark: 'tip', name: 'Fähnchen Tipp', means: 'Das würde die KI tun. Sie weiß nur, was du auch weißt.' },
   { mark: 'clear', name: `Helles Fähnchen, ${percent(.57)}`, means: 'Auch das ist der Tipp, und so klar ist die KI dafür. Ob du gewinnst, sagt das nicht.' },
   { mark: 'share', name: `Dunkles Fähnchen, ${percent(.35)}`, means: 'Eine andere Karte, und so klar ist die KI für die. Schlechter muss sie nicht sein.' },
+  { mark: 'less', name: `${costMark(7)} ≈`, means: 'Hinter „Genauer“: So viele Punkte bringt die Karte im Schnitt weniger als der Tipp. ≈: kaum ein Unterschied. Im ersten Stich weiß das niemand.' },
   { mark: 'sure', name: 'sicher', means: 'Kein Gegner kann mehr drüber, nach allem, was du wissen kannst.' },
   { mark: 'prices', name: 'Preise', means: 'Rufspiel 20, Wenz und Solo 50. Schneider 10, Schwarz noch einmal 10, Laufende je 10, ab drei, im Wenz ab zwei. Tout, Kontra und Re verdoppeln. Kontra und Re, bis die zweite Karte liegt.' },
   { mark: 'keys', name: 'Tasten', means: '1 bis 8 und Pfeile heben, Enter spielt, Leertaste weiter, T Tipp, G Genauer, D Noch draußen.' },

@@ -19,7 +19,7 @@ export class MadeUpReckoner {
 
   wake() { this.woken += 1; }
   best(position, order, hands, { rank, signal }) { return this.#ask({ position, order, hands, rank, signal }); }
-  apart(position, order, hands, signal) { return this.#ask({ position, order, hands, rank: 2, signal, isApart: true }); }
+  apart(position, order, hands, { rank, signal }) { return this.#ask({ position, order, hands, rank, signal, isApart: true }); }
   reached(kept, step, signal) { return this.#ask({ kept, step, rank: 2, signal }); }
 
   /** `say` answers, and `fail` with the reason why there is no answer. */

@@ -35,7 +35,7 @@ export async function ranked(answer, asked) {
  * So the first one is put to it as well, and a Kontra or a Re there, with its shares, is its word for the second one too. A network that has learned that one with every
  * hand has no need of this. Whoever moves at the table (rank 0) has been asked that first question and has said no, or he would not be asked again: it would only take him time.
  *
- * Whoever looks back at a deal (rank 2) can have it counted after that how much less each other card would have brought than this one (`apart`). Nobody at the table is given that.
+ * After that it can be counted how much less each other card would bring than this one (`apart`): for your tip, and for whoever looks back at a deal. Whoever moves at the table is not given that.
  * @param {Parts} parts @returns {import('./types.ts').Advise} */
 export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
   const answer = (/** @type {Question} */ asked) => network.answer(asked, how), before = seen.beforeYes(), lead = how.rank > 0 ? seen.beforeLead() : null, position = seen.position();
@@ -52,7 +52,7 @@ export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
     return null;
   })) ?? onThePage(seen, order, hands, isWanted);
   const { card, second } = await counts();
-  const apart = how.rank > 1 && position ? (/** @type {AbortSignal} */ signal) => reckoner.apart(position, [card, ...order.filter(move => move !== card)], hands, signal) : null;
+  const apart = how.rank > 0 && position ? (/** @type {AbortSignal} */ signal) => reckoner.apart(position, [card, ...order.filter(move => move !== card)], hands, { rank: how.rank, signal }) : null;
   return { move: card, shares: all, by: card === alone ? 'ki' : 'counted', alone, second: isWanted && card === alone ? second : null, apart };
 };
 

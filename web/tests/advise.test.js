@@ -153,17 +153,17 @@ test('the KI has another name with every change of how it comes to a card, or a 
   assert.deepEqual([kiName(FILES.large), efforts.length, sum], [`${FILES.large.sha256.slice(0, 12)} 3`, 2, '7e651f453a3a'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
 });
 
-test('whoever looks back at a deal can have it counted how much less the other cards would have brought than the one that the KI would play, and nobody at the table is given that, nor waits a moment for it', async () => {
+test('for a tip and for whoever looks back at a deal it can be counted how much less the other cards bring than the one that the KI would play; whoever moves at the table is not given that, and nobody waits a moment for it', async () => {
   const [unter, ten, seven] = cards('EU G10 G7'), says = { [ten]: .5, [unter]: .3, [seven]: .2 }, sixth = wenz(20), hands = new Float32Array(96).fill(.5), answer = async ({ mask }) => ({ ratings: rated(mask, says), hands });
   const less = [{ card: ten, less: 7, error: 1 }, { card: seven, less: 0, error: 0 }];
-  for (const [rank, plays, order] of [[0, unter], [1, unter], [2, unter, [unter, ten, seven]], [2, ten, [ten, unter, seven]], [2, seven, [seven, ten, unter]]]) {
+  for (const [rank, plays, order] of [[0, unter], [1, unter, [unter, ten, seven]], [1, seven, [seven, ten, unter]], [2, unter, [unter, ten, seven]], [2, ten, [ten, unter, seven]], [2, seven, [seven, ten, unter]]]) {
     const reckoner = new MadeUpReckoner(() => ({ card: plays, second: null }), () => less), advice = await advise(answer, sixth, reckoner, { rank, signal });
-    assert.deepEqual([advice.move, Boolean(advice.apart), reckoner.asked.length], [plays, rank === 2, 1], 'the card alone is counted, and nothing after it');
-    if (rank < 2) continue;
+    assert.deepEqual([advice.move, Boolean(advice.apart), reckoner.asked.length], [plays, rank > 0, 1], 'the card alone is counted, and nothing after it');
+    if (!rank) continue;
     const abort = new AbortController();
     assert.equal(await advice.apart(abort.signal), less);
     const [, { isApart, ...asked }] = reckoner.asked;
-    assert.deepEqual([isApart, asked.order, asked.position, asked.hands === hands, asked.signal === abort.signal], [true, order, sixth.position(), true, true], 'its own card first, whether the network or the counting has chosen it');
+    assert.deepEqual([isApart, asked.rank, asked.order, asked.position, asked.hands === hands, asked.signal === abort.signal], [true, rank, order, sixth.position(), true, true], 'its own card first, whether the network or the counting has chosen it');
   }
   sixth.free();
   // Before the second trick, and for a word, there is nothing to be counted.

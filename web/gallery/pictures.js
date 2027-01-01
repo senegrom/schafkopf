@@ -155,24 +155,26 @@ export function ki(...parts) {
   const shares = parts.map(([move, part]) => ({ move, part: part / 100 }));
   return { move: shares[0].move, shares, by: 'ki', alone: shares[0].move };
 }
-export const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null });
+export const noTip = (missing = null, state = 'none') => ({ at: AT, state, missing, advice: null, game: null, facts: null, hand: null, second: null, reason: null, weighing: false, costs: null, against: [], isWarned: false });
 /** Where nothing was counted out, a second choice that is nearly as good comes along. */
 export const tip = (advice, more) => ({ ...noTip(null, 'there'), advice, second: advice.by === 'ki' && isNear(advice.shares) ? advice.shares[1].move : null, ...more });
 /** What the engine says of a card. Whoever leads takes no trick from anybody, and else it is the others' unless `more` says so. */
 export const facts = (about, there, more) => ({ about, who: [], count: 0, over: null, ours: ['comes', 'higher', 'under', 'top'].includes(about) ? null : false, there, does: [], ...more }), does = (what, points = 0, suit = null) => ({ what, suit, points });
-const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true };
+const ON = { tips: 'wunsch' }, WITH_SHARES = { tips: 'immer', shares: true }, TO_WARN = { tips: 'warnen', shares: true };
+/** What each of these cards costs beside the tip. */
+const costs = named => Object.fromEntries(Object.entries(named).map(([name, points]) => [c(name), points]));
 
 /** The Gras-Unter in the third trick, which Resi can still take. */
-const UNTER = tip(ki([c('GU'), 56.9], [c('H10'), 35.1], [c('SU'), 7.4], [c('H8'), .4], [c('HO'), .2]), { facts: facts('open', 16, { who: [1] }) });
+const UNTER = tip(ki([c('GU'), 56.9], [c('H10'), 35.1], [c('SU'), 7.4], [c('H8'), .4], [c('HO'), .2]), { facts: facts('open', 16, { who: [1] }), costs: costs({ HO: 4, SU: 0, H10: 15, H8: 3 }) });
 /** In the second trick the network leads trump. */
 const second = { stage: 'play', view: { ...playing, partner: null, turn: 0, hand: cards('HO GU SU H10 H8 G10 S9'), gap: 5, won: [1, 0, 0, 0], last: TRICKS[0] }, choices: cards('HO GU SU H10 H8 G10 S9') };
-const TRUMPS_LED = tip(ki([c('H8'), 99.1], [c('G10'), .4], [c('S9'), .3], [c('SU'), .2], [c('HO'), 0], [c('GU'), 0], [c('H10'), 0]), { facts: facts('higher', 0, { count: 5, does: [does('draws')] }) });
+const TRUMPS_LED = tip(ki([c('H8'), 99.1], [c('G10'), .4], [c('S9'), .3], [c('SU'), .2], [c('HO'), 0], [c('GU'), 0], [c('H10'), 0]), { facts: facts('higher', 0, { count: 5, does: [does('draws')] }), costs: costs({ HO: 0, GU: 2, SU: 0, H10: 15, G10: 0, S9: 0 }) });
 /** In the fifth it cannot choose between two cards. */
 const fifth = { stage: 'play', view: { ...playing, turn: 0, hand: cards('GU SU H10 H8'), gap: 4, won: [2, 1, 1, 0], last: TRICKS[3], trick: trick('- EU EA E9', 1, 1) }, choices: cards('GU SU H10 H8') };
-const TWO_ALIKE = tip(ki([c('H8'), 45.2], [c('SU'), 40.1], [c('GU'), 13.8], [c('H10'), .9]), { facts: facts('misses', 13, { does: [does('least')] }) });
+const TWO_ALIKE = tip(ki([c('H8'), 45.2], [c('SU'), 40.1], [c('GU'), 13.8], [c('H10'), .9]), { facts: facts('misses', 13, { does: [does('least')] }), costs: costs({ GU: 0, SU: 0, H10: 37 }) });
 /** In the seventh the engine has counted what is left. */
 const seventh = { stage: 'play', view: { ...playing, turn: 0, hand: cards('GU H10'), gap: 2, won: [2, 3, 1, 0], last: TRICKS[5], trick: trick('- E10 E8 SA', 1, 1) }, choices: cards('GU H10') };
-const COUNTED = tip({ move: c('H10'), shares: ki([c('GU'), 99.6], [c('H10'), .4]).shares, by: 'counted', alone: c('GU') }, { facts: facts('takes', 31, { does: [does('lowest')] }) });
+const COUNTED = tip({ move: c('H10'), shares: ki([c('GU'), 99.6], [c('H10'), .4]).shares, by: 'counted', alone: c('GU') }, { facts: facts('takes', 31, { does: [does('lowest')] }), costs: costs({ GU: 9 }) });
 /** The first card of a deal, with something to say for each of the eight. */
 const lead = { stage: 'play', view: { ...playing, dealer: 3, partner: null, turn: 0 }, choices: MINE.hand };
 const ALL_EIGHT = tip(ki([c('H8'), 31], [c('SU'), 21], [c('S9'), 14], [c('G10'), 11], [c('H10'), 9], [c('GU'), 7], [c('HO'), 5], [c('EO'), 2]), { facts: facts('higher', 0, { count: 7, does: [does('draws')] }) });
@@ -228,6 +230,12 @@ const NOT_AWAY = tip(ki([c('EA'), 23], [c('SK'), 21], [c('S9'), 17], [c('E10'), 
 /** With the longest of all reasons. */
 const DRAWN_FOR_HER = tip(ki([c('GU'), 48], [c('HO'), 44], [c('EA'), 2], [c('SK'), 2], ...cards('S9 E10 SA S10').map(card => [card, 1])), { facts: facts('higher', 2, { count: 4, does: [does('draws')] }), reason: { rule: 'helps' } });
 
+/** The same in the second trick, with as much to be said, and with what each of the seven costs, at the highest price. */
+const LED_ON = { stage: 'play', view: { ...MINE_CALLED.view, stake: 4, hand: cards('HO GU EA E10 SA S10 SK'), won: [1, 0, 0, 0], last: TRICKS[0] }, choices: cards('HO GU EA E10 SA S10 SK') };
+const DRAWN_ON = tip(ki([c('GU'), 48], [c('HO'), 44], [c('EA'), 3], [c('SK'), 2], ...cards('E10 SA S10').map(card => [card, 1])), { facts: facts('higher', 2, { count: 2, does: [does('draws')] }), reason: { rule: 'helps' }, costs: costs({ HO: 0, EA: 120, E10: 528, SA: 36, S10: 7, SK: 48 }) });
+/** What the others cost is still to come, or could not be had; and a tip of which nothing is shown but what the lifted card costs. */
+const weighing = tip => ({ ...tip, weighing: true, costs: null }), lost = tip => ({ ...tip, costs: null }), quiet = (tip, more) => ({ ...tip, state: 'quiet', ...more }), WARNED = { isWarned: true };
+
 /** One of these, with the tip on it, and with the sheet behind it. */
 const tipped = (picture, tip, { held, ...more } = {}) => made({ settings: ON, ...picture, ...more, held: { ...picture.held, tip, ...held } });
 const behind = (picture, tip) => tipped(picture, tip, { held: { sheet: 'more' } });
@@ -242,6 +250,7 @@ export const HELPED = {
     help: help({}),
     'help-strong': help({ opponent: 'gross' }),
     'help-on': help({ tips: 'wunsch', shares: true }),
+    'help-warns': help({ tips: 'warnen', twice: false }),
     'help-loading': help({ tips: 'immer' }, { state: 'loading', part: .41 }),
     'help-failed': help({ tips: 'immer', shares: true }, { state: 'failed', part: 0 }),
     'help-given-up': help({ tips: 'immer' }, { state: 'failed', part: 0, isGivenUp: true }),
@@ -272,6 +281,13 @@ export const HELPED = {
     'tip-kontra-card': tipped(kontraOrCard, tip(ki([KONTRA, 88], [NO, 12]), { hand: SIX_TRUMPS }), { settings: WITH_SHARES }),
     'tip-re': tipped(re, SAYS_NO, { settings: WITH_SHARES }),
     'tip-tout': tipped(tout, SAYS_TOUT),
+    warn: tipped(third, quiet(UNTER), { settings: TO_WARN, held: { lifted: c('GU') } }),
+    'warn-costs': tipped(third, quiet(UNTER, WARNED), { settings: TO_WARN, held: { lifted: c('H10') } }),
+    'warn-again': tipped(third, quiet(UNTER, WARNED), { settings: TO_WARN }),
+    'warn-tip': tipped(third, { ...UNTER, ...WARNED }, { settings: TO_WARN, held: { lifted: c('H10') } }),
+    'warn-first': tipped(toni, quiet(BARE, { ...WARNED, against: cards('EO G9 E8 E7 SA S9 S8') }), { settings: TO_WARN, held: { lifted: c('EO') } }),
+    'longest-warn': tipped(LED_ON, quiet(DRAWN_ON, WARNED), { settings: TO_WARN, held: { lifted: c('E10'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }) },
+      seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
     'longest-tip-named': tipped({ stage: 'named', view: { ...called, ...FOR_SOLO, dealer: 1, turn: 2, holder: 3, declarer: 3, game: { ...SCHELLEN_SOLO, tout: true }, said: said([2, 'weiter'], [3, 'spiele', 1], [0, 'weiter'], [1, 'weiter'], [3, 'game', 9, { ...SCHELLEN_SOLO, tout: true }]) }, choices: [NO, KONTRA], window: 6000 }, noTip()),
     'longest-tip': tipped(lead, ALL_EIGHT, { settings: WITH_SHARES, held: { lifted: c('SU'), waits: true }, words: { bar: plays(3, { ...SCHELLEN_SOLO, tout: true }), stake: '×4' },
       seats: [{ total: FAR, tag: 'spielst', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }, { total: FAR, tag: 'spielt mit', won: 8 }] }),
@@ -284,6 +300,9 @@ export const HELPED = {
     'more-leads': behind(second, TRUMPS_LED),
     'more-nearly': behind(fifth, TWO_ALIKE),
     'more-counted': behind(seventh, COUNTED),
+    'more-weighing': behind(third, weighing(UNTER)),
+    'more-lost': behind(third, lost(UNTER)),
+    'more-counted-weighing': behind(seventh, weighing(COUNTED)),
     'more-under': behind(toni, BARE),
     'more-adds': behind(sepp, ADDED),
     'more-ours': behind(resi, OURS),
@@ -298,6 +317,8 @@ export const HELPED = {
     'longest-more': behind(MINE_CALLED, NOT_AWAY),
     'longest-why': behind(toni, ALL_BUT_TRUMPS),
     'longest-draws': behind(MINE_CALLED, DRAWN_FOR_HER),
+    'longest-weighed': behind(LED_ON, DRAWN_ON),
+    'longest-weighing': behind(LED_ON, weighing(DRAWN_ON)),
   },
   GuideSheet: {
     guide: made({ ...third, held: { sheet: 'guide' }, settings: ON }),

@@ -51,8 +51,8 @@ function sit(t, workers = [{}]) {
       reckoner.best(position(n), [n, 31], null, { rank, signal: abort.signal }).then(({ card }) => card, ({ missing }) => missing).then(answer => note(`${n}`, answer));
       return abort;
     },
-    apart(n, abort = new AbortController()) {
-      reckoner.apart(position(n), [n, 31], null, abort.signal).then(apart => apart && apart[0].less, ({ missing }) => missing).then(answer => note(`${n}?`, answer));
+    apart(n, abort = new AbortController(), rank = 2) {
+      reckoner.apart(position(n), [n, 31], null, { rank, signal: abort.signal }).then(apart => apart && apart[0].less, ({ missing }) => missing).then(answer => note(`${n}?`, answer));
       return abort;
     },
     async pass(ms, step = 50) {
@@ -245,7 +245,7 @@ test('the table waits five seconds for a card and no longer, a deal that is over
 
 test('what other cards would have cost is asked like all else of a deal that is over: behind the table and a tip, which break it off, once more where a worker fails, and no more as soon as nobody waits for it', async t => {
   const hands = new Float32Array(96), { signal } = new AbortController(), asks = sit(t);
-  asks.reckoner.apart(position(5), [5, 31], hands, signal);
+  asks.reckoner.apart(position(5), [5, 31], hands, { rank: 2, signal });
   assert.deepEqual(asks.made[0].asked, [{ id: 1, what: 'apart', ...position(5), order: [5, 31], hands }]);
   // In the order in which they came, beside what the cards come to.
   t.mock.restoreAll();
@@ -271,6 +271,32 @@ test('what other cards would have cost is asked like all else of a deal that is 
   slow.apart(8);
   await slow.pass(21_000);
   assert.deepEqual([slow.reached, slow.ended.map(([name, answer]) => [name, answer]), slow.warned.callCount()], [[['8?'], ['8?']], [['8?', 8]], 0]);
+});
+
+test('what the other cards cost beside your tip goes before a deal that is over and behind the table, which breaks it off; and where it fails the cards of the table are counted out as ever', async t => {
+  const page = sit(t);
+  page.ask(1, 2);
+  page.apart(2, undefined, TIP);
+  await page.pass(50);
+  page.best(3);
+  await page.pass(400);
+  assert.deepEqual([page.reached, page.ended.map(([name, answer]) => [name, answer])], [[['1.2'], ['2?'], ['3', '2?', '1.2']], [['3', 3], ['2?', 2], ['1.2', '1.2']]]);
+  // Whoever plays meanwhile needs it no more, and another worker is there for the next card.
+  const abort = page.apart(4, undefined, TIP);
+  await page.pass(50);
+  const { length } = page.made;
+  abort.abort();
+  await page.pass(0);
+  assert.deepEqual([page.ended.at(-1).slice(0, 2), page.made[length - 1].hasEnded, page.made.length], [['4?', 'dropped'], true, length + 1]);
+  // Two workers have failed over it: whoever moves at the table has nothing to do with that, and is not left to the engine on the page for the next minute.
+  t.mock.restoreAll();
+  const broken = sit(t, [{ says: () => new Error('no memory') }, { says: () => new Error('no memory') }]);
+  broken.apart(5, undefined, TIP);
+  await broken.pass(300);
+  assert.deepEqual([broken.ended.map(([name, answer]) => [name, answer]), broken.made.length], [[['5?', 'failed']], 2]);
+  broken.best(6);
+  await broken.pass(200);
+  assert.deepEqual(broken.ended.slice(1).map(([name, answer]) => [name, answer]), [['6', 6]]);
 });
 
 test('that a card takes too many positions is an answer', async t => {
@@ -363,7 +389,7 @@ test('the real worker finds the card that the engine on this thread finds, for a
       const order = [...table.question().mask.keys()].filter(move => table.question().mask[move]).toReversed();
       const [forTheTable, forATip] = await Promise.all([0, 1].map(rank => reckoner.best(position, order, hands, { rank, signal })));
       assert.deepEqual([forTheTable, forATip], [table.best(order, hands), forTheTable]);
-      if (counted % 3 === 0) assert.deepEqual(await reckoner.apart(position, order, hands, signal), table.apart(order, hands), 'and for a deal that is over what the others cost beside the first');
+      if (counted % 3 === 0) assert.deepEqual(await reckoner.apart(position, order, hands, { rank: 1 + counted % 2, signal }), table.apart(order, hands), 'and for a tip, and a deal that is over, what the others cost beside the first');
       counted++;
     }
     table.play(table.plain(.5));
