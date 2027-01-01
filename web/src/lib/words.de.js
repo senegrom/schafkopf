@@ -551,6 +551,28 @@ export const TRY_AGAIN = 'Nochmal versuchen';
 export const loadKi = bytes => `KI laden, ${megabytes(bytes)}`;
 /** On either side of what stands there, heard for ‹ and ›. */
 export const STEPS = { back: 'Vorige Entscheidung', on: 'Nächste Entscheidung' };
+
+// The side table: a deal once more from one of your decisions on, and deals in which the KI plays for you.
+export const FROM_HERE = 'Ab hier nochmal';
+/** Under the cross, and before the bill. */
+export const EXERCISE = 'Übung';
+/** "Übung: gewonnen" @param {boolean} isWon */
+export const exercised = isWon => `${EXERCISE}: ${isWon ? 'gewonnen' : 'verloren'}`;
+/** What it was when it counted: "Damals −40 mit 52 Augen", for the Augen tell two cards apart that bring the same money. @param {import('./types.ts').Then} then */
+export const backThen = ({ paid, isThrown, points }) => `Damals ${isThrown ? 'zusammengeworfen' : signed(paid)}${points === null ? '' : ` mit ${points} ${POINTS}`}`;
+export const ONCE_MORE = 'Nochmal';
+export const WATCH = 'Zuschauen';
+export const WATCHING = 'Die KI spielt für dich';
+/** The cross, which is only heard. */
+export const END = { exercise: `${EXERCISE} beenden`, watch: `${WATCH} beenden` };
+export const BY_ITSELF = 'Von selbst';
+export const HALT = 'Halt';
+export const NEXT_MOVE = 'Nächster Zug';
+/** Why the KI makes no move, in the line. @param {import('./types.ts').NoTip} none */
+export const noMove = ({ missing, part }) => ({
+  loading: kiLoads(part), failed: 'Die KI ist nicht geladen', off: 'Die KI ist nicht geladen', late: 'Die KI braucht zu lange', passed: 'Die KI hätte gepasst. Dein Spiel?', broken: 'Da ging etwas schief',
+})[missing];
+
 // The marks of the table, explained: by `mark` the page draws a sample of each, whose `name` is read out. The keys are for a screen with a mouse alone.
 export const GUIDE = 'Zeichen erklärt';
 export const MARKS = [

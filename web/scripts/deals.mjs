@@ -416,7 +416,7 @@ const play = (size, name, how, options) => check(`${name} in ${size.join(' x ')}
     } catch (error) {
       // Safari's engine now and then crashes where pages are loaded by the hundred within minutes, as nobody does who plays, and has done so as two networks
       // start. A window that has crashed cannot be loaded again: the deal is played once more in a new one, but not in silence.
-      if (!WEBKIT || isAgain || !/crashed/.test(error.message)) throw error;
+      if (!WEBKIT || isAgain || !/crashed/.test(error.message)) throw table?.wrong.length ? new Error(`${error.message}; and the page has said ${JSON.stringify(table.wrong)}`, { cause: error }) : error;
       console.log(`${name}-${size.join('x')}: ${error.message}; played once more`);
     } finally { await table?.browser.close(); }
     return through(true);

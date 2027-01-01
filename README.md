@@ -220,6 +220,25 @@ All hands are told of a deal that is over, and of no other: the engine makes a `
 In the page only `web/src/lib/review.js` and that worker may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal
 opened again is there at once.
 
+## The side table
+
+A second table beside one's own, which stands still behind it. From any step of the look back "Ab hier nochmal" deals the same cards again, with all that was said and
+played before that step, and one plays on oneself, against the opponents that are set and with all the time for one's own Kontra. The bill says that it was an exercise, and
+what the deal came to when it counted, with the points of one's own side, since another card often changes these alone. From there it goes once more from the same step, or
+back to it.
+
+"Zuschauen", under "Hilfe", gives one's own seat to the KI. It stops before each move there and shows it with its shares, as a tip does, or goes on by itself, and then the phone does not go dark. The move is that
+of a tip, by the same function that moves the strong opponents, so it is what one of those would do in that seat, and with it the large network has to be there.
+Where that has no answer the table waits, and nobody else's move passes for one of its own. Whoever lifts a card, also while the others play, or picks a game stops what goes by
+itself, and as long as it is another than that of the KI the next move is one's own.
+
+Whoever keeps count of the cards does so there too: the same fields, the same words in the line, "Noch draußen", and "Die KI schätzt", which is asked by the deal on that table. "Ab hier nochmal" is
+offered for one's own deals; one with real cards is looked back at without it.
+
+Nothing of it is kept, counted into the evening or put among the deals that can be looked back at: the session of the side table (`web/src/lib/aside.js`) is given a store that
+only has the deal to begin with. The tests hold whole deals of every kind to the strong opponent, move for move; play deals on from each of their steps with the moves of then,
+which have to end as they did; and in the built page (`web/scripts/side-check.mjs`) compare all that the browser keeps before and after.
+
 ## An evening with real cards
 
 Under "Hilfe" the page also has the bill for a game that was played at another table, with real cards: "Abrechnung". One taps in who played, what and with

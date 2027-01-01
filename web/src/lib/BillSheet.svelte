@@ -6,16 +6,18 @@
   import Words from './Words.svelte';
   import { Token } from './faces.js';
   import { onePress } from './press.js';
-  import { ALL_TRICKS, amount, cardNames, LOST, NAMES, NEXT_DEAL, names, number, part, partMeans, POINTS, REVIEW, signed, STANDING, SUM, TRICKS_WORD, WON } from './words.de.js';
+  import { ALL_TRICKS, amount, cardNames, exercised, LOST, NAMES, NEXT_DEAL, names, number, part, partMeans, POINTS, REVIEW, signed, STANDING, SUM, TRICKS_WORD, WON } from './words.de.js';
 
   // What the deal has brought: both sides over a bar, yours in gold, with a mark where the game is won; what the price is made of; and what
   // everybody gets, over their new totals. In a Tout tricks are counted and not points. A Sie is not played, so there is nothing to count.
   // A line of the price says what it stands for once it is pressed, one at a time (`open`), and the Laufenden show their cards, the first of the `trumps`. Where you had
   // something to decide (`decided`) one can look back at the deal from here. At the real table the four have other names, and other buttons lead on from there.
-  let { bill, game, trumps, totals, four = NAMES, open = null, decided = false, onopen, ontricks = () => {}, onreview = () => {}, onnext = () => {}, others }:
-    { bill: Bill; game: Game; trumps: number[]; totals: number[]; four?: string[]; open?: number | null; decided?: boolean; onopen: (line: number | null) => void; ontricks?: () => void; onreview?: () => void; onnext?: () => void; others?: Snippet } = $props();
+  // A deal once more at the side table is an exercise, which is in nobody's total: in place of that stands what it was then (`before`).
+  let { bill, game, trumps, totals, four = NAMES, open = null, decided = false, before: was = '', onopen, ontricks = () => {}, onreview = () => {}, onnext = () => {}, others }:
+    { bill: Bill; game: Game; trumps: number[]; totals: number[]; four?: string[]; open?: number | null; decided?: boolean; before?: string; onopen: (line: number | null) => void; ontricks?: () => void; onreview?: () => void; onnext?: () => void; others?: Snippet } = $props();
 
   const PLACES: Place[] = [0, 1, 2, 3];
+  let ended = $derived(was ? exercised(bill.paid[0] > 0) : bill.paid[0] > 0 ? WON : LOST);
   let mine = $derived(bill.side.includes(0) ? 0 : 1);
   // Your side is named first, and on it you.
   let sides = $derived([true, false].map(yours => PLACES.filter(place => (bill.side.includes(place) === bill.side.includes(0)) === yours)));
@@ -27,8 +29,9 @@
   $effect(() => { if (open !== null && open !== before) lines[open]?.scrollIntoView({ block: 'nearest' }); before = open; });
 </script>
 
-<Sheet title="{bill.paid[0] > 0 ? WON : LOST} {signed(bill.paid[0])}">
-  <h2><span>{bill.paid[0] > 0 ? WON : LOST}</span> <span class:plus={bill.paid[0] > 0}>{signed(bill.paid[0])}</span></h2>
+<Sheet title="{ended} {signed(bill.paid[0])}">
+  <h2><span>{ended}</span> <span class:plus={bill.paid[0] > 0}>{signed(bill.paid[0])}</span></h2>
+  {#if was}<p class="was">{was}</p>{/if}
   {#if game.kind !== 'sie'}
     <p class="sides"><span>{names(sides[0], four)} <b>{counts[mine]}</b> {game.tout ? TRICKS_WORD : POINTS}</span> <span><b>{counts[1 - mine]}</b> {names(sides[1], four)}</span></p>
     <div class="scale" class:tout={game.tout} aria-hidden="true"><i style:width="{100 * counts[mine] / whole}%"></i></div>
@@ -51,9 +54,9 @@
       {/each}
       <p class="sum"><span>{SUM}</span> <span>{number(bill.value)}</span></p>
     </div>
-    <ul>
-      <li class="heading" aria-hidden="true"><span>{STANDING}</span></li>
-      {#each four as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong> <span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span></li>{/each}
+    <ul class:was>
+      {#if !was}<li class="heading" aria-hidden="true"><span>{STANDING}</span></li>{/if}
+      {#each four as name, place (place)}<li><span>{name}</span> <strong class:plus={bill.paid[place] > 0}>{signed(bill.paid[place])}</strong>{#if !was}{' '}<span><span class="visually-hidden">{STANDING}</span> {signed(totals[place] + bill.paid[place])}</span>{/if}</li>{/each}
     </ul>
   </div>
   {#snippet buttons()}
@@ -72,6 +75,7 @@
   h2 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; font-size: 1.5em; font-weight: 700; line-height: 1.3; }
   h2 span + span { font-size: 1.17em; }
   .plus { color: var(--gold-words); }
+  p.was { font-size: 1.0625em; font-weight: 700; }
   .sides { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: min(1em, 4.3vw); }
   .scale { position: relative; height: 12px; margin: 8px 0 12px; border-radius: 6px; background: #5b7565; }
   .scale i { display: block; height: 100%; border-radius: 6px; background: var(--gold-words); }
@@ -89,6 +93,7 @@
   .sums { container-type: inline-size; }
   .sum { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-weight: 700; }
   ul { display: grid; grid-template-columns: auto repeat(4, 1fr); column-gap: .3em; margin-top: 12px; text-align: center; font-size: min(1em, 4.8cqw); font-variant-numeric: tabular-nums; }
+  ul.was { grid-template-columns: repeat(4, 1fr); }
   li { display: grid; line-height: 1.4; }
   .heading { align-content: end; }
   strong { font-size: 1.125em; }
@@ -104,7 +109,7 @@
     .sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr)); gap: 12px 28px; }
     .scale { margin: 6px 0 8px; }
     .price { line-height: 1.4; }
-    ul { grid-template-columns: none; align-content: start; margin-top: 0; font-size: min(1em, 4.6cqw); }
+    ul, ul.was { grid-template-columns: none; align-content: start; margin-top: 0; font-size: min(1em, 4.6cqw); }
     li { grid-template-columns: 1fr 1.2fr 1.2fr; column-gap: 6px; align-items: baseline; text-align: right; line-height: 1.5; }
     li > span:first-child { text-align: left; }
     .heading > span:first-child { grid-column: 3; text-align: right; }

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { COUNTED, counts } from '../gallery/counts.js';
 import { pictures } from '../gallery/pictures.js';
+import { SIDE, sideOf } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { guessesOf, outOf } from '../src/lib/counting.js';
 import { pastOf } from '../src/lib/past.js';
+import { pointsOf } from '../src/lib/side-screen.js';
 import { moreOf } from '../src/lib/screen.js';
 import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { Deal } from './fixtures/engine.js';
@@ -15,7 +17,7 @@ import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-compon
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
 const face = await svelteModule('<script>let { card = null, trump = false } = $props();</script><u data-card={card} data-trump={trump}></u>');
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
-const Screen = await load('Screen.svelte');
+const Screen = await load('Screen.svelte'), SideScreen = await load('SideScreen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
 const drawn = ({ state, held, picture, hand, settings, network, ki, costs, canGuess, part, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, ki, costs, canGuess, part, saved, note, on } }).body;
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
@@ -26,6 +28,43 @@ test('every picture of the gallery is drawn, with its sentence, its words and it
     const html = drawn(shown), text = plain(html), { bar, line, large, seats, left, right } = shown.picture;
     for (const words of [bar, line, large, ...seats.flatMap(seat => [seat.total, seat.tag, seat.words]), left?.words, right?.words]) if (words) assert.ok(text.includes(words), `${name}: ${words}`);
   }
+});
+
+test('at the side table a cross stands in place of the menu, a deal once more is called an exercise, and what one presses while the KI plays is always there', () => {
+  const buttons = html => each(html, /<button([^>]*>(?:(?!<\/button>).)*)/gs).map(button => [plain(`<${button}`).trim().replace(/\s+/g, ' '), button.includes('aria-disabled="true"')]);
+  for (const [name, { side, settings, network, ki }] of Object.entries(SIDE)) {
+    const html = render(SideScreen, { props: { side, settings, network, ki, on, ondone() {} } }).body, { then, watch } = side, head = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    assert.deepEqual([head.includes('Einstellungen'), head.includes(`aria-label="${then ? 'Übung' : 'Zuschauen'} beenden"`), plain(head).endsWith('Übung')], [false, true, then !== null], name);
+    const [, controls = ''] = html.split('class="controls'), three = controls ? buttons(controls).slice(0, 3) : null;
+    if (!watch) { assert.equal(three, null, name); continue; }
+    const { isAuto, isReady, ki: its } = watch, isLost = its.state === 'failed' || side.held.tip?.missing === 'late', { last } = side.held, hasMore = side.held.tip?.state === 'there' && !last, isPassed = name === 'watch-passed', isOther = name === 'watch-lifted-other';
+    assert.deepEqual(three, [[isAuto ? 'Halt' : 'Von selbst', !isReady || !isAuto && (last || isPassed)], ['Genauer', !hasMore], [isLost ? 'Nochmal versuchen' : 'Nächster Zug', !isLost && (!isReady || last || isPassed || isOther)]], name);
+  }
+  const billOf = name => { const { side, settings } = SIDE[name], html = render(SideScreen, { props: { side, settings, on, ondone() {} } }).body, sheet = html.slice(html.indexOf('<dialog')); return [plain(sheet), buttons(sheet).map(([words]) => words).filter(words => !/^(Rufspiel|Kontra|Schneider|3 Laufende)/.test(words))]; };
+  const [exercise, ways] = billOf('again-bill'), [watched, on_] = billOf('watch-bill');
+  assert.match(exercise, /^\s*Übung: gewonnen\s*\+40\s*Damals −40 mit 52 Augen/);
+  assert.deepEqual([ways, exercise.includes('Stand'), watched.includes('Stand'), on_], [['Alle Stiche', 'Nochmal', 'Fertig'], false, true, ['Alle Stiche', 'Fertig', 'Nächstes Spiel']]);
+});
+
+test('whoever counts at the side table sees there what he would see at his own: the fields, all that is out, and the KI that guesses where it is here', () => {
+  const at = (name, more = {}) => render(SideScreen, { props: { ...sideOf(name, { Deal }), ...more, on, ondone() {} } }).body, own = name => drawn(counts(name, { Deal }));
+  const fields = html => each(html, /aria-label="([^"]*)"[^>]*class="tally|class="tally[^>]*aria-label="([^"]*)"/g).length, sheet = html => plain(html.slice(html.indexOf('<dialog')));
+  for (const [there, here] of [['again-tally', 'tally'], ['watch-tally', 'tally-tips'], ['watch-tally-full', 'tally-full']]) {
+    assert.ok(fields(own(here)) > 0, here);
+    assert.equal(fields(at(there)), fields(own(here)), there);
+  }
+  assert.equal(sheet(at('watch-out')), sheet(own('out')));
+  assert.ok(sheet(at('watch-out')).includes(GUESS));
+  assert.ok(!sheet(at('watch-out', { canGuess: false })).includes(GUESS));
+  assert.equal(sheet(at('watch-out', { guess: counts('out-guess', { Deal }).held.guess })), sheet(own('out-guess')));
+});
+
+test('the bill of an exercise has the Augen of then as the review has them that leads there', () => {
+  const reviews = Object.values(pictures).filter(({ held }) => held.review).map(({ held: { review } }) => [pointsOf(review), Number(/mit (\d+)/.exec(pastOf(review, null, { state: 'off', part: 0 }).count)?.[1] ?? NaN)]);
+  assert.ok(reviews.length > 5);
+  for (const [points, told] of reviews) assert.equal(points ?? NaN, told);
+  const { state } = pictures['bill-tout'], over = state.view;
+  assert.deepEqual([pointsOf({ over, bill: state.bill }), pointsOf({ over: { ...over, game: { ...over.game, tout: false } }, bill: state.bill }), pointsOf({ over, bill: null })], [null, 109, null]);
 });
 
 test('your cards are buttons that are read out by name, and one that may not go says so', () => {
@@ -328,11 +367,12 @@ test('the answers to a question stand below, with yours marked and the KI\'s fla
   assert.ok(count > 10, `${count} answers`);
 });
 
-test('at the foot stand back, what the marks mean, and a step to either side, faint where there is none', () => {
-  const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim().replace(/\s+/g, ' ')}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`), marks = `${GUIDE} ?`;
-  assert.deepEqual(['review', 'review-say', 'review-thrown'].map(buttons), [['Zurück', marks, STEPS.back, STEPS.on], ['Zurück', marks, `${STEPS.back} (faint)`, STEPS.on], ['Zurück', marks, STEPS.back, `${STEPS.on} (faint)`]]);
+test('at the foot stand back, the way to play on from here, what the marks mean, and a step to either side, faint where there is none', () => {
+  const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim().replace(/\s+/g, ' ')}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`), ways = ['Zurück', 'Ab hier nochmal', `${GUIDE} ?`];
+  assert.deepEqual(['review', 'review-say', 'review-thrown'].map(buttons), [[...ways, STEPS.back, STEPS.on], [...ways, `${STEPS.back} (faint)`, STEPS.on], [...ways, STEPS.back, `${STEPS.on} (faint)`]]);
+  assert.equal(buttons('review-opening')[1], 'Ab hier nochmal (faint)', 'as long as no step is on show');
   // The sign is only seen, and the name of the list is heard.
-  const [, asks] = buttonsOf(reviewOf('review')[1]);
+  const [, , asks] = buttonsOf(reviewOf('review')[1]);
   assert.match(asks, /aria-haspopup="dialog".*visually-hidden[^>]*>.*Zeichen.*<span aria-hidden="true">\?<\/span>/s);
 });
 
