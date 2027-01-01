@@ -12,7 +12,7 @@
   import { cameTooSoon, onePress } from './press.js';
   import { ASK, BACK, cardName, FROM_HERE, GUIDE, LAY, NAMES, STEPS, YOUR_CARDS } from './words.de.js';
 
-  // A deal that is over, once more, with all hands open: what was played, and how often you did what the KI would have done; the strip of your decisions; and
+  // A deal that is over, once more, with all hands open: what was played, and what your cards have cost; the strip of your decisions; and
   // of the one on show the other three, your cards as they lay then, and what there is to be said of it. Every row has its place at every step. A card of yours
   // that might have gone can be asked about in place of the one you played, which stays lifted, as does your own lead at a word that came after it. Among the sentences
   // stands the button that brings the KI, and at the foot the one for what the marks mean, which then lie over all this (`covered`).
@@ -110,8 +110,8 @@
   .there { --longest: 5.2; }
   h2 { padding-top: 3px; overflow: hidden; font-size: var(--size-head, var(--size-bar)); font-weight: 700; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   h2 strong { color: var(--gold-words); }
-  /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 10 von 14 wie die KI", is some 25 times as wide as its letters are high. */
-  .count { font-size: min(var(--size-count, var(--size-small)), var(--inner) / 25); line-height: 1.3; white-space: nowrap; }
+  /* The longest that can stand there, "Spiel 1.128 · gewonnen mit 120 · 1.128 Punkte verschenkt", is some 26 times as wide as its letters are high. */
+  .count { font-size: min(var(--size-count, var(--size-small)), var(--inner) / 26.5); line-height: 1.3; white-space: nowrap; }
   .ended { display: none; }
   .steps { min-height: 44px; }
   .had { display: flex; justify-content: space-between; gap: 8px; min-height: 1.4em; font-size: var(--size-had, min(.9375em, 4.3vw)); line-height: 1.4; white-space: nowrap; }

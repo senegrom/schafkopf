@@ -7,4 +7,8 @@ export const reckonerInNode = {
     const deal = Deal.restore(rules, 0, cards, moves);
     try { return deal.best(order, hands); } finally { deal.free(); }
   },
+  async apart({ rules, cards, moves }, order, hands) {
+    const deal = Deal.restore(rules, 0, cards, moves);
+    try { return deal.apart(order, hands); } finally { deal.free(); }
+  },
 };

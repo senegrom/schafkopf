@@ -125,8 +125,8 @@ function lookedAt(Reviewer, kept, { of, trick, known, explains = false }) {
   reviewer.open(kept);
   reviewer.close();
   const steps = review.steps.map((step, nth) => {
-    const { like, advice, game, reason, counts, tells, hand, reached } = { ...step, ...of?.steps[nth], ...known(nth) };
-    return { ...step, asking: false, counting: false, like, advice, game, reason, counts, tells, hand, reached: review.isOpen ? reached : null };
+    const { like, advice, game, reason, counts, tells, hand, reached, costs } = { ...step, ...of?.steps.find(({ kind, trick }) => kind === step.kind && trick === step.trick), ...known(nth) };
+    return { ...step, asking: false, counting: false, like, advice, game, reason, counts, tells, hand, reached: review.isOpen ? reached : null, weighing: false, costs };
   });
   const on = steps.findIndex(step => step.counts && (trick === null || step.trick === trick - 1));
   return { review: { ...review, steps, on, ...endsAt(steps, on) }, asked: null, explains, ki: READY };

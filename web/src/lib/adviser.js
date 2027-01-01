@@ -160,12 +160,12 @@ function needless({ choices, view: { phase } }) {
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
 /** What the KI would do in your place, and with "Ich spiele" also which game that would be: for your tip, and for whoever looks back at a deal (review.js). `second` and
- * `isWorse` are what `Advise` gives beside its advice (types.ts).
+ * `apart` are what `Advise` gives beside its advice (types.ts).
  * @param {import('./types.ts').Seen} seen @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how */
 export async function chosen(seen, { advise }, how) {
-  const { second, isWorse, ...advice } = await advise(seen, how), after = advice.move === PLAY ? seen.ifYes() : null;
+  const { second, apart, ...advice } = await advise(seen, how), after = advice.move === PLAY ? seen.ifYes() : null;
   const game = after && await advise({ question: () => after, beforeYes: () => null, beforeLead: () => null, position: () => null, counted: ([first]) => first }, how);
-  return { advice, game, second, isWorse };
+  return { advice, game, second, apart };
 }
 
 /** What the KI would do, and what the engine knows of it: what a card does, or how strong your hand is in the game that is named, or would be. And once the tip stands it is

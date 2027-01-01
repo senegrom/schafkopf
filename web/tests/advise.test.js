@@ -147,24 +147,40 @@ test('the engine on the page counts once for the table, and for a tip once more 
 });
 
 test('the KI has another name with every change of how it comes to a card, or a review would go on showing what it has said before', () => {
-  // How the engine counts, and how much of it, without its comments and its tests.
-  const read = name => readFileSync(new URL(`../../engine/${name}`, import.meta.url), 'utf8').split('#[cfg(test)]')[0].replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
-  const [effort] = read('schafkopf-wasm/src/deal.rs').match(/const EFFORT[^;]*;/), sum = createHash('sha256').update(read('schafkopf-core/src/count.rs') + effort).digest('hex').slice(0, 12);
-  assert.deepEqual([kiName(FILES.large), sum], [`${FILES.large.sha256.slice(0, 12)} 2`, 'e6500558cffb'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
+  // How the engine counts, and how much of it, and what a card costs by that, without the comments and the tests.
+  const read = name => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8').split('#[cfg(test)]')[0].replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const efforts = read('engine/schafkopf-wasm/src/deal.rs').match(/const (EFFORT|TO_LOOK_BACK)[^;]*;/g), sum = createHash('sha256').update(read('engine/schafkopf-core/src/count.rs') + efforts.join() + read('web/src/lib/cost.js')).digest('hex').slice(0, 12);
+  assert.deepEqual([kiName(FILES.large), efforts.length, sum], [`${FILES.large.sha256.slice(0, 12)} 3`, 2, '7e651f453a3a'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
 });
 
-test('whoever looks back at a card that counting has put another one in place of is told whether it would for his own card too, and nobody else has that counted', async () => {
-  const [unter, ten, seven] = cards('EU G10 G7'), says = { [ten]: .5, [unter]: .3, [seven]: .2 }, sixth = wenz(20);
-  // It plays the Unter in place of the ten, and in place of the seven or not.
-  for (const [own, leavesSeven, wanted, times] of [[undefined, true, true, 1], [ten, true, true, 1], [unter, true, false, 1], [seven, true, false, 2], [seven, false, true, 2]]) {
-    const reckoner = new MadeUpReckoner(({ order: [first] }) => ({ card: first === seven && leavesSeven ? seven : unter, second: null }));
-    const advice = await advise(network(says).answer, sixth, reckoner, { rank: 2, signal, own });
-    assert.deepEqual([short(advice), advice.isWorse, reckoner.asked.length], [[unter, 'counted', ten], wanted, times], `${own}`);
-    if (times > 1) assert.deepEqual(reckoner.asked[1].order, [seven, ten, unter], 'his own first, and the others as the network has them');
+test('whoever looks back at a deal can have it counted how much less the other cards would have brought than the one that the KI would play, and nobody at the table is given that, nor waits a moment for it', async () => {
+  const [unter, ten, seven] = cards('EU G10 G7'), says = { [ten]: .5, [unter]: .3, [seven]: .2 }, sixth = wenz(20), hands = new Float32Array(96).fill(.5), answer = async ({ mask }) => ({ ratings: rated(mask, says), hands });
+  const less = [{ card: ten, less: 7, error: 1 }, { card: seven, less: 0, error: 0 }];
+  for (const [rank, plays, order] of [[0, unter], [1, unter], [2, unter, [unter, ten, seven]], [2, ten, [ten, unter, seven]], [2, seven, [seven, ten, unter]]]) {
+    const reckoner = new MadeUpReckoner(() => ({ card: plays, second: null }), () => less), advice = await advise(answer, sixth, reckoner, { rank, signal });
+    assert.deepEqual([advice.move, Boolean(advice.apart), reckoner.asked.length], [plays, rank === 2, 1], 'the card alone is counted, and nothing after it');
+    if (rank < 2) continue;
+    const abort = new AbortController();
+    assert.equal(await advice.apart(abort.signal), less);
+    const [, { isApart, ...asked }] = reckoner.asked;
+    assert.deepEqual([isApart, asked.order, asked.position, asked.hands === hands, asked.signal === abort.signal], [true, order, sixth.position(), true, true], 'its own card first, whether the network or the counting has chosen it');
   }
-  const stays = new MadeUpReckoner(leaves), advice = await advise(network(says).answer, sixth, stays, { rank: 2, signal, own: seven });
-  assert.deepEqual([advice.isWorse, stays.asked.length], [false, 1], 'and where the card is the network\'s own there is nothing to ask');
   sixth.free();
+  // Before the second trick, and for a word, there is nothing to be counted.
+  for (const moves of [WENZ_MOVES.slice(0, 9), []]) {
+    const early = Deal.restore(RULES, 0, WENZ_HANDS, moves), { apart } = await advise(async ({ mask }) => ({ ratings: Float32Array.from(mask, isOpen => (isOpen ? 0 : -Infinity)), hands }), early, undefined, { rank: 2, signal });
+    assert.equal(apart, null);
+    early.free();
+  }
+});
+
+test('what is counted for it is what the engine says of that very position, in the worker as on this thread', async t => {
+  const hands = Float32Array.from({ length: 96 }, (_, at) => at * 7 % 13 / 4), answer = async ({ mask }) => ({ ratings: Float32Array.from(mask, (isOpen, move) => (isOpen ? move % 5 : -Infinity)), hands });
+  for (const played of [8, 20]) for (const reckoner of [inItsWorker(t), reckonerInNode]) {
+    const deal = wenz(played), { move, shares, apart } = await advise(answer, deal, reckoner, { rank: 2, signal }), order = [move, ...shares.map(({ move }) => move).filter(other => other !== move)];
+    assert.deepEqual(await apart(signal), deal.apart(order, hands), `after ${played} cards`);
+    deal.free();
+  }
 });
 
 test('where the network has no answer there is no advice', async () => {

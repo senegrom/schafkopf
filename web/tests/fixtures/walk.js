@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { adviceFrom } from '../../src/lib/advise.js';
 import { areAlike } from '../../src/lib/alike.js';
+import { isUnjudged } from '../../src/lib/cost.js';
 import { Deals } from '../../src/lib/deals.js';
 import { helped, strong } from '../../src/lib/players.js';
 import { moveOf, show } from '../../src/lib/screen.js';
@@ -238,11 +239,15 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     if (!page.began || !isSame(page.began.kept, kept)) page.began = { kept, at: clock.now };
     assert.ok(steps.some(({ counts }) => counts) && (on === null || steps[on].counts), 'the step on show stands in the strip');
     for (const one of steps) {
-      const { kind, move, view, open, like, asking, advice, game, counts, tells, hand, facts, counting, reached, lies } = one, part = of => advice.shares.find(share => share.move === of).part, isWord = kind !== 'card';
+      const { kind, move, view, open, like, asking, advice, game, counts, tells, hand, facts, counting, reached, weighing, costs, trick, lies } = one, part = of => advice.shares.find(share => share.move === of).part, isWord = kind !== 'card';
       assert.ok(open.length > 1 && open.includes(move));
       assert.deepEqual([Boolean(advice), asking && like !== null, counting && reached !== null, Boolean(hand), Object.keys(facts).length], [like !== null && like !== 'passed', false, false, isWord, isWord ? 0 : open.length]);
       assert.deepEqual([lies !== null, counts || !tells], [isWord && Boolean(view.trick) && view.trick.cards[0] !== null, true]);
       if (isWord) assert.deepEqual([counting, reached], [false, null]);
+      // What a card has cost is told from the second trick on, beside the KI's.
+      assert.ok(!weighing && !costs || trick > 0 && like && !(weighing && costs));
+      if (costs) assert.deepEqual(Object.keys(costs).map(Number).toSorted(byNumber), open.filter(card => card !== advice.move).toSorted(byNumber));
+      if (weighing) count('being weighed'); else if (costs) count(like === 'far' ? 'it has cost something' : 'weighed');
       if (reached) assert.deepEqual(reached.map(({ card }) => card).toSorted(byNumber), open.toSorted(byNumber));
       if (!counts) count('left out');
       if (!tells) assert.ok(move === 32 && like === 'same' && part(32) >= .99, 'only a word that nobody gets wrong is left out');
@@ -254,8 +259,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       const isFar = part(move) < .05 && part(advice.move) >= .6;
       if (move === advice.move || !isWord && areAlike(one, move, advice.move)) assert.equal(like, 'same');
       else if (kind === 'name' && move >= 47 && part(move) < .01) assert.equal(like, 'tout');
-      // How much better a card is that was counted out the engine alone knows.
-      else assert.ok(advice.by === 'ki' ? like === (isFar ? 'far' : 'other') : ['far', 'other'].includes(like), `${like}, by ${advice.by}`);
+      else assert.equal(like, (trick > 0 ? costs?.[move] > 0 : isFar) ? 'far' : 'other', `by ${advice.by}`);
     }
   }
 
@@ -263,18 +267,20 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   function assertReview(page) {
     const { review, asks, network: { status } } = page, counts = countedBack(page).length, out = askedBack(page).length;
     for (const { whom, review: { kept, steps, on }, cards, at, step } of asks.splice(0)) {
-      const isKi = whom === 'ki', nth = isKi ? steps.findIndex(one => one.at === at) : step, waits = one => (isKi ? one.asking : one.counting);
+      const isKi = whom === 'ki', nth = isKi ? steps.findIndex(one => one.at === at) : step, waits = one => (isKi ? one.asking || one.weighing : one.counting);
       assert.ok(isSame(kept, { cards }) && waits(steps[nth]), 'nothing is asked that is known');
-      if (on !== null && waits(steps[on])) assert.equal(nth, on, 'the step on show goes first');
+      // What the other cards would have cost where you played as the KI would have comes after all the rest.
+      if (on !== null && (isKi ? isUnjudged : waits)(steps[on])) assert.equal(nth, on, 'the step on show goes first');
     }
     if (!review) assert.deepEqual([out, counts], [0, 0], 'once it is closed there are no more questions');
     else {
       assert.ok(page.held.has('sheet'), 'the table stands still under it');
       // What the network has said already may still be counted out after it has failed.
       const isReady = status.state === 'ready', isLeft = !isReady && out === 1 && askedBack(page)[0].order;
-      assert.deepEqual([out, counts], [Number(isLeft ? 1 : isReady && review.steps.some(({ asking }) => asking)), Number(review.steps.some(({ counting }) => counting))], 'one after the other, as long as there are any');
+      const due = review.steps.filter(({ counting }, nth) => counting && (nth === review.on || review.steps[nth].trick > 0 || !out));
+      assert.deepEqual([out, counts], [Number(isLeft ? 1 : isReady && review.steps.some(({ asking, weighing }) => asking || weighing)), due.length || counts ? 1 : 0], 'one after the other, as long as there are any, and the first trick once the KI has nothing more to say');
       // Nobody waits for a KI that is not ready, and for what the cards come to only after a deal that was lost.
-      if (review.on === null) assert.ok(clock.now - page.began.at < 1000 && (status.state === 'ready' && review.steps.some(({ asking }) => asking) || review.bill?.paid[0] < 0 && review.steps.some(({ counting }) => counting)), 'after a second it is known where to begin');
+      if (review.on === null) assert.ok(clock.now - page.began.at < 1000 && (status.state === 'ready' && review.steps.some(isUnjudged) || review.bill?.paid[0] < 0 && review.steps.some(({ counting }) => counting)), 'after a second it is known where to begin');
       else if (clock.now - page.began.at >= 1000 && review.steps.some(({ asking }) => asking)) count('slow KI');
     }
     const all = page.deals.all();
@@ -297,6 +303,9 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   const waiting = ({ network, small, reckoner }) => [...network.left, ...small.left, ...reckoner.left.filter(({ order }) => order)];
   /** Counting leaves the network's first card, or it plays any other. */
   const counted = ({ order: [first, second = null, ...others] }) => (random() < 0.5 ? { card: first, second: pick([second, null]) } : { card: pick([second ?? first, ...others]), second: null });
+  /** How much less the others bring than the first of them: anything, and more than chance or not. */
+  const weighed = ({ order: [, ...others] }) => (random() < .1 ? null : others.map(card => ({ card, less: 40 * random() - 20, error: 10 * random() })));
+  const reckoned = question => (question.isApart ? weighed : counted)(question);
   /** Nobody is waited for, neither you nor one of the others. */
   const isIdle = page => !page.state.choices.length && !page.held.size && page.state.stage !== 'bill'
     && ![...thinking, ...waiting(page).filter(({ rank }) => rank === 0)].some(({ signal }) => !signal.aborted);
@@ -363,7 +372,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       else if (alive().some(page => page.held.size)) count('held answer');
       if (hasFailed) count('failed answer');
       if (one.order) {
-        if (hasFailed) one.fail(pick(['late', 'failed'])); else one.say(counted(one));
+        if (hasFailed) one.fail(pick(['late', 'failed'])); else one.say(reckoned(one));
         return;
       }
       if (one.say) {
@@ -531,7 +540,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   for (let step = 0; page.state.deal < deal + 2; step += 1) {
     assert.ok(step < 2000, `it goes on from ${page.state.stage}, ${page.state.view.phase}`);
     for (const { resolve, move: answer } of thinking.splice(0)) resolve(answer);
-    for (const question of waiting(page)) question.say(question.order ? counted(question) : { [any(question.open)]: 1 });
+    for (const question of waiting(page)) question.say(question.order ? reckoned(question) : { [any(question.open)]: 1 });
     await settled();
     await acts.time(page, 3200);
     if (page.state.choices.length) acts.choose(page);

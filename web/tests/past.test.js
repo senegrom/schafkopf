@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { AGREED, EARLIER, LED, LONG, LOST, NEITHER, RECKONED, SAVED, THROWN, TOUT, TWELVE } from '../gallery/reviews.js';
 import { pastOf } from '../src/lib/past.js';
+import { asTheKi, column, costMark, endedWith, gaveAway } from '../src/lib/words.de.js';
 import { card, cards } from './fixtures/cards.js';
 
 // What is drawn of a review, where the gallery has no picture for it. The deals are those of the gallery.
@@ -75,7 +77,7 @@ test('of a card that you ask about everything is said as if it had been played, 
   assert.deepEqual(says(look(TWELVE, inTrick(3), { asked: SU })), ['Schellen-Unter: sticht, Resi kommt noch.', 'Die KI hätte Schellen-Unter gespielt.', 'Mit offenen Karten brächte Herz-Ober 69 statt 66 Augen: gewonnen so oder so.']);
   // Whoever played like the KI hears what it would have played as soon as he asks about another.
   assert.deepEqual(says(look(TWELVE, inTrick(1), { asked: card('H8') })).slice(-2), ['Die KI hätte Eichel-Ober gespielt. Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 'Mit offenen Karten wären es 60 statt 67 Augen: gewonnen so oder so.']);
-  assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI hat durchgerechnet: Eichel-Ober.', 'Mit offenen Karten wären es 63 statt 71 Augen: gewonnen so oder so.']);
+  assert.deepEqual(says(look(RECKONED, inTrick(5), { asked: card('EU') })).slice(-2), ['Die KI hat durchgerechnet: Eichel-Ober. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären es 63 statt 71 Augen: gewonnen so oder so.']);
 });
 
 test('a card that makes no difference beside the KI\'s counts as its own, whether you played it or only ask about it', () => {
@@ -95,7 +97,7 @@ test('where your card and the KI\'s would both have lost the deal, the one that 
 
 test('the KI has no mark where it is no measure, and that step is none of those by which is told how often you did as it did', () => {
   for (const [deal, where, like] of [[SAVED, at('name'), 'passed'], [TOUT, at('name'), 'tout']]) {
-    const { columns, at: place, count } = look(deal, where), judged = deal.steps.filter(({ like }) => ['same', 'other', 'far'].includes(like));
+    const { columns, at: place, count } = look(deal, where, { all: { costs: null } }), judged = deal.steps.filter(({ like }) => ['same', 'other', 'far'].includes(like));
     assert.deepEqual([deal.steps[where(deal)].like, columns[place].mark], [like, null]);
     assert.ok(count.endsWith(`· ${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI`), `${like}: ${count}`);
   }
@@ -137,12 +139,12 @@ test('the KI is brought by a button in place of what it would say, only where th
   const loading = more => line({ state: 'loading', part: .419, ...more }, { ...nothing, asking: true });
   assert.deepEqual([loading(), loading({ isAsked: true }), loading({ part: 1, isAsked: true }), line(READY, { ...nothing, asking: true })],
     [['Lädt noch: 41\u00a0%', false, null], ['Lädt noch: 41\u00a0%', false, 'stop: Abbrechen'], ['KI …', false, 'stop: Abbrechen'], ['KI …', false, null]]);
-  for (const status of [OFFER, { state: 'failed', part: 0 }]) assert.deepEqual(line(status, {}), ['Die KI war klar für Herz-Acht.', true, null], 'what was found earlier is there without it');
+  for (const status of [OFFER, { state: 'failed', part: 0 }]) assert.deepEqual(line(status, {}), ['Die KI hätte Herz-Acht gespielt. Im Schnitt kaum ein Unterschied.', true, null], 'what was found earlier is there without it');
 });
 
 test('until it is known where to begin nothing but the deal is drawn, for the strip may still become shorter', () => {
   const { title, played, stake, count, columns, at: place, others, hand, answers, says: said } = look(TWELVE, () => null);
-  assert.deepEqual([title, played, stake, count], ['Rückblick, Spiel 12', 'Resi spielt mit der Gras-Sau', '×2', 'Spiel 12 · gewonnen mit 71 · 5 von 8 wie die KI']);
+  assert.deepEqual([title, played, stake, count], ['Rückblick, Spiel 12', 'Resi spielt mit der Gras-Sau', '×2', 'Spiel 12 · gewonnen mit 71 · 6\u00a0Punkte verschenkt']);
   assert.deepEqual([columns, place, others, hand, answers, said], [[], -1, [], [], [], []]);
 });
 
@@ -162,4 +164,65 @@ test('of a word one sees the question to which it was the answer, as it stood at
   assert.deepEqual(asked.slice(0, 2).map(({ answers, spoken }) => [answers.map(({ words, said }) => `${words}${said ? '*' : ''}`), spoken]), [
     [['Nein', 'Kontra*'], 'Kontra? Kontra, wie die KI, 1 von 8'], [['Nein*', 'Re'], 'Re? Nein, die KI klar anders, 3 von 11']]);
   assert.ok(TWELVE.steps[at('kontra')(TWELVE)].open.includes(KONTRA));
+});
+
+// ---- What a card has cost.
+
+const line = (picture, nth = -2) => picture.says.at(nth).words.replaceAll('\u00a0', ' '), sumOf = picture => picture.count.replaceAll('\u00a0', ' ').split(' · ').slice(picture.ended.split(' · ').length).join();
+test('behind what the KI would have done stands how much more its card brings than yours or another one that you ask about, and in the strip and the line on top what yours have cost', () => {
+  const fourth = more => look(TWELVE, inTrick(4), more), [S9, H8, H10, GU] = cards('S9 H8 H10 GU');
+  assert.deepEqual([null, S9, H10, GU, H8].map(asked => line(fourth({ asked }))), ['Im Schnitt 6 Punkte mehr.', 'Im Schnitt 6 Punkte mehr.', 'Im Schnitt 18 Punkte mehr.', 'Im Schnitt kaum ein Unterschied.', ''].map(words => `Die KI hätte Herz-Acht gespielt. ${words}`.trim()), 'always beside the card of the KI');
+  const { columns, spoken } = fourth();
+  assert.deepEqual([columns.map(({ mark, less }) => less ?? mark), spoken], [['same', 'same', 'other', 'other', 6, 'same', 'same', 'same'], '4. Stich, Schellen-Neun, im Schnitt 6\u00a0Punkte weniger, zu gewinnen vorher und nachher, 5 von 8']);
+  // Where you played as the KI would have, or a card that is as good as the same, there is no such thing for yours, but for any other.
+  assert.deepEqual([null, H10].map(asked => line(look(TWELVE, inTrick(5), { asked }))).map(words => /Im Schnitt/.test(words)), [false, true]);
+  const second = look(TOUT, inTrick(5));
+  assert.deepEqual([line(second).startsWith('Wie die KI'), line(look(TOUT, inTrick(5), { asked: card('SO') }))].map(words => /Im Schnitt/.test(words)), [false, false]);
+});
+
+test('nothing of it is said of a word, of the first trick, and where it was not counted, and how sure the KI was of its card only there where nothing else is known', () => {
+  let told = 0;
+  for (const deal of [EARLIER, LED, LONG, LOST, NEITHER, RECKONED, SAVED, TOUT, TWELVE]) for (const [nth, { trick, open, kind }] of deal.steps.entries()) {
+    const about = known => (kind === 'card' ? open : [null]).map(asked => JSON.stringify(look(deal, () => nth, { asked, known }).says));
+    if (!trick) assert.ok(!about({}).some(words => /Im Schnitt/.test(words)), `${deal.kept.deal}, step ${nth}`);
+    else assert.ok(!about({}).some(words => /war klar/.test(words)) && !about({ costs: null }).some(words => /Im Schnitt|war klar/.test(words)), `${deal.kept.deal}, step ${nth}`);
+    told += about({}).filter(words => /Im Schnitt/.test(words)).length;
+  }
+  assert.ok(told > 100, `${told} cards`);
+  assert.equal(line(look(LED, inTrick(1))), 'Die KI war klar für Herz-König.');
+});
+
+test('the sum comes at once, when every card from the second trick on is judged; where it cannot be known the line says how often you did as the KI', () => {
+  const sum = (deal, known = () => ({})) => sumOf(pastOf({ ...deal, steps: deal.steps.map((step, nth) => ({ ...step, ...known(step, nth) })) }, null, READY));
+  assert.deepEqual([TWELVE, LOST, TOUT, NEITHER, SAVED].map(deal => sum(deal)), ['6 Punkte verschenkt', '113 Punkte verschenkt', '295 Punkte verschenkt', '5 Punkte verschenkt', 'nichts verschenkt']);
+  // It is that of the numbers in the strip.
+  for (const deal of [TWELVE, LOST, TOUT, NEITHER]) { const { columns, count } = look(deal, inTrick(2)); assert.ok(count.includes(` ${columns.reduce((sum, { less }) => sum + (less ?? 0), 0)}\u00a0Punkte`)); }
+  // As long as one of them is still to come nothing stands there, whichever it is; but it does not wait for a word, for the first trick or for what other cards would have cost where you played as the KI.
+  const asked = { like: null, advice: null, costs: null, asking: true }, weighing = { like: 'other', costs: null, weighing: true };
+  for (const [nth, { trick, like }] of TWELVE.steps.entries()) {
+    assert.equal(sum(TWELVE, (_, at) => (at === nth ? asked : {})), trick ? '' : '6 Punkte verschenkt', `step ${nth}`);
+    if (trick) assert.equal(sum(TWELVE, (_, at) => (at === nth ? { ...weighing, like: like === 'same' ? like : 'other' } : {})), like === 'same' ? '6 Punkte verschenkt' : '', `step ${nth}`);
+  }
+  // A card that could not be counted, one of which the KI has said nothing, and no KI at all.
+  assert.equal(sum(TWELVE, ({ like, trick }) => (trick === 1 ? { costs: null, like } : {})), '4 von 8 wie die KI'.replace('4', String(TWELVE.steps.filter(({ like, tells }) => tells && like === 'same').length)));
+  assert.match(sum(TWELVE, ({ trick }) => (trick === 3 ? { ...asked, asking: false } : {})), /^\d von 7 wie die KI$/);
+  assert.equal(sum(TWELVE, () => ({ ...asked, asking: false })), '');
+  // No card at all, as nobody has played, or none after the first trick, as it ended there.
+  assert.equal(sum(THROWN), '0 von 1 wie die KI');
+  const short = { ...TWELVE, on: 2, steps: TWELVE.steps.filter(({ trick }) => !trick) };
+  assert.equal(sum(short), '2 von 2 wie die KI');
+});
+
+test('the longest line on top and the fullest strip have their room on a small phone', () => {
+  const css = name => readFileSync(new URL(`../src/lib/${name}.svelte`, import.meta.url), 'utf8'), [, across] = /\.count \{ font-size: min\([^;]*\/ ([\d.]+)\);/.exec(css('ReviewSheet'));
+  // How wide the letters of Helvetica, Arial and, but for a hair, Roboto are, in thousandths of their height.
+  const WIDE = { ' ': 278, '\u00a0': 278, '.': 278, '·': 333, S: 667, P: 667, K: 667, I: 278, i: 222, j: 222, l: 222, t: 278, f: 278, r: 333, c: 500, k: 500, s: 500, v: 500, z: 500, w: 722, m: 833, '−': 584 };
+  const wide = (words, size = 1) => [...words].reduce((sum, letter) => sum + (WIDE[letter] ?? 556), 0) / 1000 * size;
+  const lines = [gaveAway(1128, endedWith(true, 120), 1128), gaveAway(1128, endedWith(true, 120), 0), asTheKi(1128, endedWith(true, 120), 10, 14)];
+  for (const words of lines) assert.ok(wide(words) < Number(across), `${words}: ${wide(words)}`);
+  assert.ok(wide(lines[0]) > 24, 'and it is as long as it can be');
+  // In the strip of 304 points five words, ×4 and 1.×4, and seven cards, of which all but the first have cost something: each of them has two points beside it.
+  const [, most, long] = /\.less \{ font-size: ([.\d]+)em[^}]*\}\s*\.long \{ font-size: ([.\d]+)em/.exec(css('Strip')), BOLD = 1.06, size = 14;
+  const words = 5 * size + [column({ kind: 're', trick: null }), column({ kind: 're', trick: null, repeats: true }), '1.'].reduce((sum, head) => sum + wide(head, BOLD * size), 0), cost = points => wide(costMark(points), BOLD * size * (points > 99 ? long : most));
+  for (const points of [99, 999]) assert.ok(words + 6 * cost(points) + 14 * 2 < 304, `${points}: ${words + 6 * cost(points) + 28}`);
 });
