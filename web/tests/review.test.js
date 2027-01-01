@@ -817,3 +817,32 @@ test('no module but the review and the reckoner\'s worker names the engine\'s re
   assert.deepEqual(saying(/\bReview\b/), ['lib/review.js', 'lib/types.ts']);
   assert.deepEqual(saying(/wasm\/schafkopf/), ['App.svelte', 'lib/review.js']);
 });
+
+test('while somebody plays on from it at the side table the deal stays open at its step, and nothing is asked, counted or kept; then it goes on', async t => {
+  const page = openAt(t, TWELVE), { reviewer, deals, network, reckoner } = page, kept = () => JSON.stringify(deals.all());
+  await sayAsIn(TWELVE, page);
+  await count(page);
+  reviewer.show(4);
+  const { now, questions } = page, before = kept();
+  assert.ok(network.left.length > 0 && reckoner.left.length > 0);
+  reviewer.rest(true);
+  await settled();
+  assert.deepEqual([network.left.length, reckoner.left.length], [0, 0], 'the table has both for itself');
+  network.stand('loading');
+  network.stand('ready');
+  reviewer.look();
+  page.clock.pass(60_000);
+  await settled();
+  assert.deepEqual([page.now, page.questions, kept()], [now, questions, before]);
+  reviewer.rest(false);
+  assert.equal(page.now.on, 4);
+  await answerAll(page, TWELVE);
+  assertAlike({ ...page.now, on: TWELVE.on }, TWELVE, 'nothing is lost');
+  // Back at once, before the questions that were called off have come to their end.
+  const other = openAt(t, LOST);
+  other.reviewer.rest(true);
+  other.reviewer.rest(false);
+  await settled();
+  await answerAll(other, LOST);
+  assert.ok(other.now.steps.every(({ asking, counting }) => !asking && !counting));
+});

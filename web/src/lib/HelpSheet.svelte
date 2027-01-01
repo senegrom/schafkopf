@@ -4,13 +4,14 @@
   import Check from './Check.svelte';
   import Sheet from './Sheet.svelte';
   import Tips from './Tips.svelte';
-  import { DONE, GUIDE, HELP, LOADS_ONCE, PRICE, REAL_TABLE, SHARES, TALLY, TALLY_OF, TIPS_WHEN, TWICE, WHOLE } from './words.de.js';
+  import { DONE, GUIDE, HELP, LOADS_ONCE, PRICE, REAL_TABLE, SHARES, TALLY, TALLY_OF, TIPS_WHEN, TWICE, WATCH, WHOLE } from './words.de.js';
 
   // What helps you to play: that the page keeps count of the cards for you, when the KI gives a tip, whether it says how sure it is, and how a card is played. All of it holds at once, also in the middle
   // of a trick. What tips cost is said as long as neither the strong opponents need the same nor it is on the device (`costs`). And here is the way to the real table, to a
   // whole game with real cards and to the bill alone. For the tips there the large network is loaded too, and whoever goes there for the first time is told so on the button.
-  let { settings, ki = { state: 'off', part: 0 }, costs = 0, ontally, ontips, onshares, ontwice, onreal, onprice, onguide, onclose }:
-    { settings: Omit<Settings, 'rules'>; ki?: NetworkStatus; costs?: number; ontally: (on: boolean) => void; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onreal: () => void; onprice: () => void; onguide: () => void; onclose: () => void } = $props();
+  // So is whoever watches the KI, for as long as it would have to be loaded for that.
+  let { settings, ki = { state: 'off', part: 0 }, costs = 0, ontally, ontips, onshares, ontwice, onwatch = () => {}, onreal, onprice, onguide, onclose }:
+    { settings: Omit<Settings, 'rules'>; ki?: NetworkStatus; costs?: number; ontally: (on: boolean) => void; ontips: (when: Settings['tips']) => void; onshares: (on: boolean) => void; ontwice: (on: boolean) => void; onwatch?: () => void; onreal: () => void; onprice: () => void; onguide: () => void; onclose: () => void } = $props();
 
   let isOn = $derived(settings.tips !== 'aus'), isPaid = $derived(settings.opponent === 'gross' || !costs), isNew = $derived(!isOn && !isPaid && settings.realTips === null);
 </script>
@@ -21,6 +22,7 @@
   <Tips choices={TIPS_WHEN} chosen={settings.tips} {isOn} {isPaid} {ki} onchoose={ontips} />
   <Check words={SHARES} checked={settings.shares} disabled={!isOn} onchange={onshares} />
   <Check words={TWICE} checked={settings.twice} onchange={ontwice} />
+  <Button words={WATCH} small={isOn || isPaid ? '' : LOADS_ONCE(costs)} arrow onpress={onwatch} />
   <div class="real" role="group" aria-labelledby="real">
     <p id="real">{REAL_TABLE}</p>
     <div><Button words={WHOLE} small={isNew ? LOADS_ONCE(costs) : ''} onpress={onreal} /><Button words={PRICE} opens onpress={onprice} /></div>

@@ -7,7 +7,7 @@ import { SETS } from '../src/cards/sets.js';
 import { heardThere } from '../src/lib/heard.js';
 import { canCount, rowsOf, showReal, sortedHand } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
-import { cardName, LEAVE, MORE, NAMES_THERE } from '../src/lib/words.de.js';
+import { cardName, FROM_HERE, LEAVE, MORE, NAMES_THERE } from '../src/lib/words.de.js';
 import { Reviewer } from '../src/lib/review.js';
 import { price, Real } from '../src/wasm/schafkopf.js';
 import { card, cards } from './fixtures/cards.js';
@@ -192,6 +192,7 @@ test('a deal of this table is looked back at on the same sheet, with the names o
   for (const name of names) {
     const html = drawn(name), { review } = shown(name).held.back, backs = /(\d) Karten? verdeckt/g;
     assert.ok(!NAMES_HERE.test(sheet(html)), name);
+    assert.ok(!html.includes(FROM_HERE), `${name}: of one with real cards nothing is played again`);
     assert.deepEqual(each(html, backs).map(Number), review.steps[review.on].closed.filter(Boolean), name);
     assert.equal(review.isOpen, ['there-review', 'there-review-kontra'].includes(name), name);
     // What the line for that means stands among the marks.

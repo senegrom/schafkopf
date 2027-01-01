@@ -74,12 +74,12 @@
 
   .apart { position: relative; inset: auto; width: 100%; max-width: 220px; height: min(100cqh - 8px, 178px); }
 
-  .small { display: none; }
+  .small { display: none; place-content: center start; position: static; container-type: inline-size; width: 100%; height: auto; min-height: var(--button-high); padding: 3px 8px; font-size: var(--size-small); }
+  .small > span > * { display: block; }
+  .small .words { --inside: 100cqw; }
   @media (max-height: 500.98px) and (orientation: landscape) {
     .tally:not(.small, .apart) { display: none; }
-    .small { display: grid; place-content: center start; position: static; container-type: inline-size; width: 100%; height: auto; min-height: var(--button-high); padding: 3px 8px; font-size: var(--size-small); }
-    .small > span > * { display: block; }
-    .small .words { --inside: 100cqw; }
+    .small { display: grid; }
   }
   @keyframes appear { from { opacity: 0; } }
 </style>

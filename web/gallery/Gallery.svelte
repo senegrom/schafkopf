@@ -7,6 +7,8 @@
   import { COUNTED, counts } from './counts.js';
   import { endsAt, pictures, SIZES } from './pictures.js';
   import { laid, THERE } from './real-table.js';
+  import { SIDE, sideOf, SIDES } from './side.js';
+  import SideScreen from '../src/lib/SideScreen.svelte';
 
   // Every picture of the game without a game behind it, for looking at and for scripts/pictures.mjs: gallery.html lists them, and
   // gallery.html?picture=...&cards=... shows one as the game would, with this set of cards; with &size=... all cards of the set. It is no part of the site.
@@ -14,7 +16,7 @@
   let cards = $state(setOf(asked.get('cards')).id);
   const shown = pictures[name];
   const nothing = () => {};
-  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'tally', 'guess', 'there', 'restart', 'update', 'next', 'bring', 'leave'].map(what => [what, nothing]));
+  const on = Object.fromEntries(['press', 'sheet', 'hurry', 'lift', 'play', 'closed', 'pick', 'tout', 'pace', 'twice', 'opponent', 'tips', 'shares', 'tally', 'guess', 'there', 'restart', 'update', 'next', 'bring', 'leave', 'again', 'watch'].map(what => [what, nothing]));
   on.cards = id => { cards = id; };
   // What needs no game behind it answers here too, for scripts/look-back-check.mjs: the lines of the bill, a review whose steps are all known, and the way to another sheet.
   let held = $state.raw(shown?.held);
@@ -31,6 +33,7 @@
     return { ...built, Reviewer };
   };
   const there = Object.fromEntries(['tap', 'tell', 'nobody', 'back', 'deals', 'change', 'own', 'next', 'early', 'finish', 'lift', 'aside', 'sheet', 'want', 'tips', 'tally', 'guess', 'update', 'leave'].map(what => [what, nothing]));
+  const aside = Object.fromEntries(['press', 'sheet', 'lift', 'play', 'closed', 'pick', 'tout', 'part', 'hurry', 'nextDeal', 'nextMove', 'auto', 'retry'].map(what => [what, nothing]));
   there.past = Object.fromEntries(['look', 'go', 'ask', 'bring', 'leave', 'explain'].map(what => [what, nothing]));
   on.real = there.real = Object.fromEntries(['tell', 'type', 'step', 'write', 'back', 'ask', 'restart'].map(what => [what, nothing]));
 </script>
@@ -46,13 +49,17 @@
   {#if shown.notice}<Notice {...shown.notice} onpress={nothing} />{/if}
 {:else if name in THERE}
   {#await engine().then(built => laid(name, built)) then { settings, ...table }}<RealScreen {...table} settings={{ ...settings, cards }} on={there} />{/await}
+{:else if name in SIDE}
+  <SideScreen {...SIDE[name]} settings={{ ...SIDE[name].settings, cards }} on={aside} ondone={nothing} />
+{:else if SIDES.includes(name)}
+  {#await engine().then(built => sideOf(name, built)) then shown}<SideScreen {...shown} settings={{ ...shown.settings, cards }} on={aside} ondone={nothing} />{/await}
 {:else if name in COUNTED}
   {#await engine().then(built => counts(name, built)) then shown}{@render screen(shown, shown.held)}{/await}
 {:else}
   <ul>
     {#each SETS as set (set.id)}
       {#each SIZES as size (size)}<li><a href="?picture=cards&cards={set.id}&size={size}">all cards {size} wide, {set.name}</a></li>{/each}
-      {#each [...Object.keys(pictures), ...Object.keys(COUNTED), ...Object.keys(THERE)] as listed (listed)}<li><a href="?picture={listed}&cards={set.id}">{listed}, {set.name}</a></li>{/each}
+      {#each [...Object.keys(pictures), ...Object.keys(COUNTED), ...Object.keys(THERE), ...SIDES] as listed (listed)}<li><a href="?picture={listed}&cards={set.id}">{listed}, {set.name}</a></li>{/each}
     {/each}
   </ul>
 {/if}
