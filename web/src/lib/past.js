@@ -50,11 +50,15 @@ export function pastOf({ kept, isOpen, over, bill, steps, on, earlier, later }, 
 }
 
 /** The line under what was played. What your cards have cost in all is told at once, when every one of them is judged from the second trick on, and nothing in its place before that. Where it cannot be known,
- * without such a card, without the KI or with a card that could not be counted, it says how often you did as the KI. @param {number} deal @param {string} ended @param {Judged[]} steps */
+ * without such a card, without the KI or with a card that could not be counted, it says how often you did as the KI. So it does where they have cost nothing, but a word or your first card was another than the
+ * KI's: what that has cost nobody knows, and it may have been the whole deal. @param {number} deal @param {string} ended @param {Judged[]} steps */
 function countOf(deal, ended, steps) {
   const weighed = steps.filter(({ trick }) => isWeighed(trick)), judged = steps.filter(({ tells, like }) => tells && like !== null && MARKS.includes(like));
   if (weighed.some(isUnjudged)) return asTheKi(deal, ended);
-  if (weighed.length && weighed.every(({ like, costs }) => like === 'same' || like && costs)) return gaveAway(deal, ended, weighed.reduce((sum, step) => sum + (costOf(step) ?? 0), 0));
+  const cost = weighed.reduce((sum, step) => sum + (costOf(step) ?? 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || like && costs);
+  if (isCounted && cost) return gaveAway(deal, ended, cost);
+  if (isCounted && steps.some(isUnjudged)) return asTheKi(deal, ended);
+  if (isCounted && steps.every(({ trick, like }) => isWeighed(trick) || like === 'same')) return gaveAway(deal, ended, 0);
   return asTheKi(deal, ended, judged.filter(({ like }) => like === 'same').length, judged.length);
 }
 /** What your card has cost at this step, null if that is nothing that would be told. @param {Judged} step */

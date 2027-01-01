@@ -205,7 +205,8 @@ measured it: there it is held back the most, as against `einfach`, the Ober too,
 After each deal, also one that was thrown in, one can go through one's own decisions once more with all hands open: "Rückblick", on the bill, or on
 the table where nobody has played. Of each it says what the card did, or how strong the hand was; what the strong opponents would have done in that place, and
 by which rule of thumb, if there is one; how many points their card brings more on average; and with how many Augen the deal would have ended with open cards.
-On top stands what one's own cards have given away in the whole deal. What a card does is found as for a tip, from what the player could know then, but told so
+On top stands what one's own cards have given away from the second trick on, or, if that is nothing but a word or the first card was another than theirs, how
+often one did as they would have. What a card does is found as for a tip, from what the player could know then, but told so
 that it holds by the open hands too: of somebody who might have gone over it, that he was still to come.
 
 What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents

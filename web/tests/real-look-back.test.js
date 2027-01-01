@@ -360,7 +360,7 @@ test('where the bill has a Kontra, a Re or a Tout that nobody has told here, not
       const left = agreed.steps.filter(({ kind }) => !isUnknown(kind)), judged = left.filter(({ like, tells }) => tells && ['same', 'other', 'far'].includes(like)), { count: words, stake } = pastOf({ ...there, on: 0 }, null, READY);
       assert.deepEqual([told[part], there.steps], [true, left], `${where}, ${part}`);
       // What your cards have cost is told in all only where each of them was counted that is not the KI's.
-      const weighed = left.filter(({ trick }) => trick > 0), cost = weighed.reduce((sum, { like, costs, move }) => sum + (like === 'far' ? costs[move] : 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || costs);
+      const weighed = left.filter(({ trick }) => trick > 0), cost = weighed.reduce((sum, { like, costs, move }) => sum + (like === 'far' ? costs[move] : 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || costs) && (cost > 0 || left.every(({ trick, like }) => trick > 0 || like === 'same'));
       if (isCounted) count('counted');
       assert.equal(words.split(' · ')[2] ?? '', isCounted ? `${cost ? `${cost}\u00a0Punkte` : 'nichts'} verschenkt` : judged.length ? `${judged.filter(({ like }) => like === 'same').length} von ${judged.length} wie die KI` : '', where);
       assert.equal(stake, told.re ? '×4' : '×2', where);

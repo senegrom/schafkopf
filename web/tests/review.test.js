@@ -6,6 +6,7 @@ import { adviceFrom } from '../src/lib/advise.js';
 import { areAlike } from '../src/lib/alike.js';
 import { Deals } from '../src/lib/deals.js';
 import { NetworkClient } from '../src/lib/network-client.js';
+import { pastOf } from '../src/lib/past.js';
 import { Reviewer } from '../src/lib/review.js';
 import { card, cards } from './fixtures/cards.js';
 import { clockFor, settled } from './fixtures/clock.js';
@@ -934,6 +935,40 @@ test('what was found of it is kept, and nothing of that is asked anew; where a d
   assert.deepEqual([[...page.questions, weigher.asked.length], page.needs], [asked, needs + 1], 'nobody is asked, and the KI is not wanted');
   assert.deepEqual([page.now.steps.map(({ costs, like, weighing }) => [costs, like, weighing]), page.now.on], [all.steps.map(({ costs, like }) => [costs, like, false]), 3]);
   reviewer.close();
+});
+
+/** What each card costs at a step, if all of them cost as much. */
+const allFor = points => ({ open }) => Object.fromEntries(open.map(card => [card, points]));
+
+test('once another network has said all there is nothing left of what was counted for the one before: the cards, the strip and the sum are those of a deal that is looked at for the first time, and so they are kept', async t => {
+  const told = ({ now }) => { const { columns, count } = pastOf({ ...now, on: 0 }, null, { state: 'ready', part: 1 }); return { costs: now.steps.map(({ costs }) => costs), strip: columns.map(({ mark, less }) => [mark, less]), sum: count.split(' · ').at(-1) }; };
+  const site = browser(), version = (net, points, storage) => openAt(t, NEITHER, { net, weighs: allFor(points), deals: new Deals(storage.window()) }), found = storage => new Deals(storage.window()).all()[0].found;
+  const first = version(LARGE, 50, site), others = NEITHER.steps.filter(({ trick, like }) => trick && like !== 'same').length;
+  await answerAll(first, NEITHER);
+  assert.ok(others > 1);
+  assert.equal(told(first).sum, `${others * 50}\u00a0Punkte verschenkt`);
+  first.reviewer.close();
+  const afresh = browser(), pages = [version(NEXT, 3, site), version(NEXT, 3, afresh)];
+  for (const page of pages) await answerAll(page, NEITHER);
+  const [next, fresh] = pages.map(told);
+  assert.deepEqual([next, next.sum], [fresh, `${others * 3}\u00a0Punkte verschenkt`]);
+  for (const { reviewer } of pages) reviewer.close();
+  assert.deepEqual(found(site), found(afresh));
+});
+
+test('a deal in which the KI has answered everything, and only a card is still to be counted, wants the KI all the same, and asks it about that step alone', async t => {
+  const first = openAt(t, TWELVE);
+  await answerAll(first, TWELVE);
+  first.reviewer.close();
+  const { found } = first.deals.all()[0], weighed = TWELVE.steps.flatMap(({ trick }, nth) => (trick ? [nth] : []));
+  assert.ok(found.steps.every(({ like }) => like));
+  for (const lacks of [null, ...weighed]) {
+    const page = lookBack(t, { deals: first.deals });
+    first.deals.found(TWELVE.kept, { ...found, steps: found.steps.map((step, nth) => (nth === lacks ? { ...step, costs: null } : step)) });
+    page.reviewer.open(first.deals.all()[0]);
+    assert.deepEqual([page.needs, page.asked, page.reckoner.asked.length], lacks === null ? [0, [], 0] : [1, [lacks], 0], `step ${lacks}`);
+    page.reviewer.close();
+  }
 });
 
 test('where nobody can count it, or not to the end, nothing is told of it, and only what has failed is tried again the next time', async t => {

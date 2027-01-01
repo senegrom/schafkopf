@@ -317,6 +317,8 @@ const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, e
 };
 /** What is not known of a step, and will not be, or is still to come; and where the KI has answered, but what your card has cost is still being counted. */
 const NO_ANSWER = { like: null, advice: null, game: null, reason: null, costs: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, TO_WEIGH = ({ like, trick }) => (trick ? { like: like === 'same' ? like : 'other', costs: null, weighing: true } : {}), UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
+/** As if no card made more than hardly any difference. */
+const FOR_NOTHING = ({ like, trick, costs }) => (trick ? { like: like === 'same' ? like : 'other', costs: Object.fromEntries(Object.keys(costs).map(card => [card, 0])) } : {});
 /** As many decisions as fit into the strip, and in every place the longest words that it has to take, though they do not come together. */
 function longest() {
   const [say] = LONG.steps, shown = LONG.steps[inTrick(4)(LONG)], [own, its] = cards('SO EU'), ends = { [own]: { points: 66, paid: 600 }, [its]: { points: 58, paid: -600 } };
@@ -350,6 +352,7 @@ export const LOOKED_BACK = {
     'review-uncounted': lookBack(TWELVE, inTrick(1), { known: (n, on) => (n === on ? UNCOUNTED : {}) }),
     'review-weighing': lookBack(TWELVE, inTrick(4), { known: (n, on) => ({ ...(n > on && ASKED), ...(n === on && TO_WEIGH(TWELVE.steps[n])) }) }),
     'review-first': lookBack(LED, inTrick(1)),
+    'review-nothing': lookBack(TWELVE, inTrick(4), { known: n => FOR_NOTHING(TWELVE.steps[n]) }),
     'review-card-costs': lookBack(TWELVE, inTrick(5), { asked: c('H10') }),
     'review-loading': lookBack(TWELVE, inTrick(2), { known: () => ASKED, ki: { state: 'loading', part: .41, isAsked: true } }),
     'review-failed': lookBack(TWELVE, inTrick(2), { known: () => NO_ANSWER, ki: { state: 'failed', part: 0 } }),
