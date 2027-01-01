@@ -327,7 +327,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   /** Counting leaves the network's first card, or it plays any other. */
   const counted = ({ order: [first, second = null, ...others] }) => (random() < 0.5 ? { card: first, second: pick([second, null]) } : { card: pick([second ?? first, ...others]), second: null });
   /** How much less the others bring than the first of them: anything, and more than chance or not. */
-  const weighed = ({ order: [, ...others] }) => (random() < .1 ? null : others.map(card => ({ card, less: 60 * random() - 20, error: 10 * random() })));
+  const weighed = ({ order: [, ...others] }) => (random() < .1 ? null : others.map(card => ({ card, less: 40 * random() - 20, error: 10 * random() })));
   const reckoned = question => (question.isApart ? weighed : counted)(question);
   /** Nobody is waited for, neither you nor one of the others. */
   const isIdle = page => !page.state.choices.length && !page.held.size && page.state.stage !== 'bill'
@@ -470,6 +470,12 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
       const cards = page.state.choices.filter(isCard);
       page.lift(cards.length && random() < .8 ? pick(cards) : null);
     },
+    /** You go through your cards, one after another, once it is known what they cost. */
+    async heed(page) {
+      for (const question of weighs(page)) question.say(weighed(question));
+      await settled();
+      for (const card of page.state.choices.filter(isCard)) { page.lift(card); assertHelp(page); }
+    },
     /** You look behind a tip that is there. */
     weigh(page) {
       if (page.tip?.state === 'there') count('behind a tip');
@@ -514,9 +520,9 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
   const OFTEN = [...Array(6).fill('time'), ...Array(5).fill('choose'), ...Array(5).fill('answer'), 'hurry', 'hold', 'hold', 'release', 'release', 'next', 'restart', 'reload', 'window', 'news', 'want', 'want', 'weigh', 'lift', 'lift', 'lift', 'tips', 'opponents', 'network', 'network'];
 
   /** What may happen while a tip is on its way, which it is seldom, and most seldom while the time for Kontra runs. */
-  const MEANWHILE = ['time', 'time', 'time', 'choose', 'answer', 'answer', 'lift', 'hold', 'hold', 'restart', 'reload', 'window', 'window', 'tips', 'opponents', 'network'];
+  const MEANWHILE = ['time', 'time', 'time', 'choose', 'answer', 'answer', 'answer', 'lift', 'hold', 'hold', 'hold', 'restart', 'reload', 'window', 'window', 'tips', 'opponents', 'network'];
   /** What may happen while the KI has something to warn of, which is as seldom. */
-  const QUIET = ['lift', 'lift', 'lift', 'answer', 'answer', 'answer', 'want', 'hold', 'tips'];
+  const QUIET = ['lift', 'heed', 'heed', 'answer', 'want', 'hold', 'tips'];
   const RUNNING = [...MEANWHILE, ...Array(12).fill('time')];
   /** What may happen while a deal is looked back at. No button lets another one begin under it, but nothing may come of that either. */
   const BACK = [...Array(6).fill('look'), ...Array(8).fill('answer'), ...Array(6).fill('reckon'), 'time', 'time', 'back', 'hold', 'hold', 'network', 'network', 'opponents', 'tips', 'restart', 'reload', 'window', 'news', 'next'];
@@ -528,7 +534,7 @@ export async function walk(clock, evening, seen, Deal, Review = reviewOf(Deal)) 
     for (const kept of played) deals.add(kept);
     const last = finished(number, seat, random() < .3);
     await open(record({ deal: number, seat, cards: last.cards, moves: last.moves, totals: [0, 0, 0, 0] }));
-  } else if (evening % 3 === 2) await open(midway(below(4)), pick(['warnen', 'warnen', 'wunsch', 'immer']));
+  } else if (evening % 3 === 2) await open(midway(below(4)), pick(['warnen', 'immer', 'immer']));
   else await open();
   for (let step = 0; step < STEPS; step += 1) {
     let page = pick(alive());

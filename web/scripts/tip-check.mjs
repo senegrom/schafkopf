@@ -3,14 +3,16 @@
  * anything; the time for Kontra stands while you look at one; the others move no later for it; and the red button that comes where "Tipp" was takes no press at
  * first, nor does what comes where somebody taps on the table. Whoever has to name a game with a hand on which the KI all but surely passes has no tip. Help is
  * offered in the first three deals, chosen in its sheet, which says what it costs, and loads the large network beside the one of the table; and a tip that was
- * asked for before that is there comes by itself. The pictures are written to test-results/tips. */
+ * asked for before that is there comes by itself. Behind a tip it is counted what each card costs beside it, as soon as somebody looks there and not before, and nothing moves as that comes. And
+ * whoever only wants to be warned sees nothing of all that until he lifts a card that costs something. The pictures are written to test-results/tips. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
 import { adviceFrom } from '../src/lib/advise.js';
+import { costsIn } from '../src/lib/cost.js';
 import { RULES } from '../src/lib/settings.js';
-import { cardName, countedOut, GUIDE, HELP, HELP_OFFER, KI, LINE, MORE, noTip, TIP, tipFor } from '../src/lib/words.de.js';
+import { again, cardName, countedOut, GUIDE, HELP, HELP_OFFER, KI, LESS, LESS_ASKED, LESS_IS_THERE, lessSpoken, LINE, MORE, noTip, TIP, tipFor, TWICE_TO_WARN, warnsOf, warnsSpoken } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
@@ -32,6 +34,12 @@ const site = await serveSite({ async intercept(name) {
 const browser = await launchBrowser(), advise = adviceFrom({ network: await networkInNode('large'), reckoner: reckonerInNode }), { signal } = new AbortController();
 const isCounted = evening => { const deal = dealOf(evening); try { return deal.position() !== null; } finally { deal.free(); } };
 const adviceFor = evening => { const deal = dealOf(evening); return advise(deal, { rank: 1, signal }).finally(() => deal.free()); }, strongMove = async evening => (await adviceFor(evening)).move;
+/** What each of the other cards costs beside that one, by card; null where nobody can know it. */
+async function costsFor(evening) {
+  const { apart } = await adviceFor(evening), deal = dealOf(evening), trick = deal.view().won.reduce((sum, won) => sum + won, 0);
+  deal.free();
+  return apart && costsIn(trick, await apart(signal));
+}
 
 // ---- The deals: the hands by seat, from the one who speaks first, your seat, and what has been said and played.
 const PHONE = [390, 664], SIZES = [[320, 568], PHONE, [568, 268]], LAPTOP = [1280, 720];
@@ -61,6 +69,20 @@ async function countedCard() {
   }
   throw new Error('counting never plays another card');
 }
+/** A card of yours, in deals that four strong ones play, where one of the others costs something and another one does not. */
+async function costlyCard() {
+  for (let number = 0; number < 50; number++) {
+    const deal = Deal.fresh(RULES, 0, number, 6), { cards } = deal.record();
+    try {
+      while (deal.turn() >= 0) {
+        const { moves } = deal.record(), seat = deal.turn(), evening = { ...eveningOf({ seat, hands: [], moves }), cards }, its = deal.position() && Object.values(await costsFor(evening));
+        if (its?.some(Boolean) && its.includes(0)) return evening;
+        deal.play((await advise(deal, { rank: 0, signal })).move);
+      }
+    } finally { deal.free(); }
+  }
+  throw new Error('no card ever costs anything');
+}
 /** You play with the Gras-Sau, and the small network says Kontra. */
 const GRAS = { seat: 0, hands: ['G8 G9 GU H9 GO HU HA SA', 'E9 EK HK S8 EU G7 G10 SK', 'E8 GK GA S9 E10 EA H7 SU', 'E7 EO H10 S7 H8 HO SO S10'] };
 const RUFSPIEL = { seat: 0, hands: ['HK H10 HA S8 EU EO GA SO', 'G8 H9 SK S10 E8 EA H7 SU', 'E7 E9 EK S7 E10 G10 H8 HO', 'G9 GU GO SA G7 GK HU S9'] };
@@ -88,6 +110,7 @@ const ASKED = {
   card: onTo(eveningOf({ ...RESI, moves: RESI_PLAYS }), ({ phase, last }, deal) => phase === 'play' && last && deal.turn() === 0 && deal.choices().length > 2),
   counted: await countedCard(),
 };
+const COSTLY = await costlyCard(), COSTS = await costsFor(COSTLY);
 /** You have named your game, and somebody says Kontra a moment later. */
 const NAMED = onTo(eveningOf(GRAS), ({ game }) => game);
 /** Nobody plays, if you do not either. */
@@ -95,7 +118,7 @@ const THROWN = eveningOf({ seat: 1, hands: ['E9 GO H9 S7 E7 EA GU H7', 'G9 GA S8
 
 // ---- The page.
 /** Runs in the page ahead of the game. It puts the evening and the settings where the game looks for them, once, with `isCutOff` as after a page that was closed
- * while the large network got ready, and notes when each move is kept, and what the engine's worker has counted out. The page is one that nobody sees until
+ * while the large network got ready, and notes when each move is kept, what the engine's worker has counted out, and how often it was asked what the other cards cost. The page is one that nobody sees until
  * comeBack(), so that nobody moves before the network is there. */
 function prepare({ evening, settings, isCutOff }) {
   if (!sessionStorage.getItem('begun')) {
@@ -106,9 +129,11 @@ function prepare({ evening, settings, isCutOff }) {
   }
   window.kept = [];
   window.counted = [];
+  window.weighed = 0;
   const { postMessage } = Worker.prototype;
   Worker.prototype.postMessage = function post(data, ...rest) {
     if (data.what === 'best') this.addEventListener('message', ({ data: { answer } }) => window.counted.push(answer), { once: true });
+    if (data.what === 'apart') window.weighed += 1;
     return postMessage.call(this, data, ...rest);
   };
   const { setItem } = Storage.prototype;
@@ -165,7 +190,7 @@ async function openHelp(page) {
   await page.waitForSelector(`dialog[open][aria-label="${HELP}"]`);
   await ownPress();
 }
-const NEVER = 'dialog[open] .when button:first-child', ON_REQUEST = 'dialog[open] .when button:nth-child(2)';
+const NEVER = 'dialog[open] .when button:first-child', TO_WARN = 'dialog[open] .when button:nth-child(2)', ON_REQUEST = 'dialog[open] .when button:nth-child(3)';
 /** What the open sheet has a screen reader say. */
 const heardIn = page => words(page, 'dialog[open] [role="status"]');
 /** Where on the screen this move is made. */
@@ -186,12 +211,25 @@ try {
       await atRest(page);
       await page.screenshot({ path: `${pictures}${what}-${size.join('x')}.png` });
       await ownPress();
+      assert.equal(await page.evaluate(() => window.weighed), 0, `${what}: nobody has looked behind it`);
       await tap(page, ASK);
       await page.waitForSelector('dialog[open]');
+      const places = () => page.$$eval('dialog[open] :is(h2, p:not(.visually-hidden), li, .what, .bar, .part)', all => all.map(one => { const { x, y } = one.getBoundingClientRect(); return [x, y].map(Math.round); })), begun = (await atRest(page), await places());
       assert.ok((await page.$eval('dialog[open]', sheet => sheet.getAttribute('aria-label'))).startsWith(tipFor('')), what);
-      // Where counting has decided, it is told which card the network would have played, and no numbers are.
+      // From the second trick on each card says what it costs beside the tip, by what the engine says of this very position here; that comes after the sheet, and nothing moves for it.
+      const costs = await costsFor(before);
+      await until(page, asked => ![...document.querySelectorAll('dialog[open] .less')].some(one => one.textContent === asked), LESS_ASKED, 30000);
+      const rows = await page.$$eval('dialog[open] li > .visually-hidden', all => all.map(row => row.textContent));
+      assert.deepEqual([await page.evaluate(() => window.weighed), await count(page, 'dialog[open] .less'), (await page.$eval('dialog[open]', sheet => sheet.textContent)).includes(LESS)], costs ? [1, rows.length, true] : [0, 0, false], what);
+      if (costs) {
+        assert.equal(rows.length, Object.keys(costs).length + 1, `${what}: every card that may go`);
+        for (const [card, points] of Object.entries(costs)) assert.ok(rows.some(row => row.startsWith(`${cardName(Number(card))}, `) && row.endsWith(lessSpoken(points))), `${what}: ${rows.join('; ')}, and not ${cardName(Number(card))} ${points}`);
+        assert.equal(await heardIn(page), LESS_IS_THERE, what);
+      }
+      assert.deepEqual(await places(), begun, `${what}: all stays where it is`);
+      // Where counting has decided, it is told which card the network would have played, and there are no shares.
       const isDecided = what === 'counted', told = await page.$$eval('dialog[open] p', all => all.map(line => line.textContent.trim()));
-      assert.deepEqual([by === 'counted', told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] li') > 0], [isDecided, isDecided, !isDecided && what !== 'say' && what !== 'name'], what);
+      assert.deepEqual([by === 'counted', told.includes(countedOut(cardName(move), cardName(alone))), await count(page, 'dialog[open] .part') > 0], [isDecided, isDecided, !isDecided && what !== 'say' && what !== 'name'], what);
       // From the second trick on every card comes from the worker that counts, whether it is the network's or not.
       assert.deepEqual(await page.evaluate(() => window.counted.map(({ card }) => card)), isCounted(before) ? [move] : [], what);
       await atRest(page);
@@ -292,9 +330,9 @@ try {
     }
   });
 
-  for (const opponent of ['klein', 'gross']) await check(`with a tip at every question the others move no later than without: ${opponent}`, async () => {
+  for (const opponent of ['klein', 'gross']) await check(`with a tip at every question, or a warning at every card, the others move no later than without: ${opponent}`, async () => {
     const context = await openContext(browser), runs = [];
-    for (const tips of ['aus', 'immer']) {
+    for (const tips of ['aus', 'immer', 'warnen']) {
       const page = await open(eveningOf(RESI), { tips, opponent }, { context });
       for (;;) {
         await until(page, () => document.querySelector('dialog[open], footer.wide button, .spot.outline'), null, 20000);
@@ -324,10 +362,69 @@ try {
       assert.deepEqual(page.wrong, []);
       await page.close();
     }
-    const [without, always] = runs;
-    assert.deepEqual(always.moves, without.moves);
-    const later = without.gaps.map((gap, index) => (gap === null ? null : always.gaps[index] - gap)).filter(gap => gap !== null), mean = later.reduce((sum, ms) => sum + ms, 0) / later.length;
-    assert.ok(later.length > 15 && Math.abs(mean) < 40 && Math.max(...later) < 400, `${later.map(ms => Math.round(ms))}: on the whole, and none of them by itself`);
+    const [without, ...others] = runs;
+    for (const helped of others) {
+      assert.deepEqual(helped.moves, without.moves);
+      const later = without.gaps.map((gap, index) => (gap === null ? null : helped.gaps[index] - gap)).filter(gap => gap !== null), mean = later.reduce((sum, ms) => sum + ms, 0) / later.length;
+      assert.ok(later.length > 15 && Math.abs(mean) < 40 && Math.max(...later) < 400, `${later.map(ms => Math.round(ms))}: on the whole, and none of them by itself`);
+    }
+  });
+
+  for (const size of [...SIZES, LAPTOP]) await check(`whoever only wants to be warned sees nothing until he lifts a card that costs something, which goes with the second tap as ever, at ${size.join(' x ')}`, async () => {
+    // He has set that a card goes with one tap, and a mouse plays with one click: between the two he is warned.
+    const page = await open(COSTLY, { tips: 'warnen', twice: false }, { size }), { move } = await adviceFor(COSTLY), { moves } = await record(page), isMouse = size === LAPTOP;
+    const press = async selector => (isMouse ? page.mouse.click(...await middle(page, selector)) : tap(page, selector)), others = Object.entries(COSTS).map(([card, points]) => [Number(card), points]), seen = async () => [await line(page), await count(page, '.flag'), await count(page, ASK), (await record(page)).moves.length, await count(page, '[data-lifted]')];
+    await page.waitForSelector('.spot.outline');
+    await until(page, () => window.weighed === 1, null, 20000);
+    await ownPress();
+    assert.deepEqual(await seen(), [LINE[dealOf(COSTLY).view().trick ? 'follow' : 'lead'], 0, 0, moves.length, 0], 'the KI is asked, and nothing says so');
+    const [free] = others.find(([, points]) => !points), costly = others.filter(([, points]) => points);
+    await press(cardButton(free));
+    await ownPress();
+    assert.deepEqual(await seen(), [again(free), 0, 0, moves.length, 1]);
+    assert.equal((await record(page)).tipped, undefined, 'there was no help yet');
+    for (const [card, points] of costly) {
+      await press(cardButton(card));
+      await until(page, words => document.querySelector('main > .line').textContent === words, warnsOf(points), 20000);
+      assert.deepEqual(await seen(), [warnsOf(points), 0, 1, moves.length, 1], cardName(card));
+      assert.ok(await page.evaluate(words => [...document.querySelectorAll('[role="status"]')].some(one => one.textContent === words), warnsSpoken(points, card)), 'and it is heard by the name of the card');
+      await ownPress();
+    }
+    await atRest(page);
+    await page.screenshot({ path: `${pictures}warned-${size.join('x')}.png` });
+    assert.equal((await record(page)).tipped, true);
+    // Another card says what it always says, "Tipp" stays, and tells the card of the KI at once.
+    await press(cardButton(free));
+    await ownPress();
+    assert.deepEqual([await seen(), await words(page, ASK)], [[again(free), 0, 1, moves.length, 1], TIP]);
+    await press(ASK);
+    await says(page, MORE);
+    assert.equal(await count(page, `${cardButton(move)} ${FLAG}`), 1);
+    const [[card]] = costly;
+    await ownPress();
+    await press(cardButton(card));
+    await ownPress();
+    assert.equal((await record(page)).moves.length, moves.length);
+    await press(cardButton(card));
+    await until(page, played => JSON.parse(localStorage.getItem('schafkopf.table.v1')).moves.length > played, moves.length, 5000);
+    assert.deepEqual([(await record(page)).moves[moves.length], page.wrong], [card, []], 'nothing is held back');
+  });
+
+  await check('to be warned is the second of four choices, which needs two taps for a card, and asks nothing at a word', async () => {
+    const page = await open(ASKED.kontra, { opponent: 'einfach', twice: false }, { size: [320, 568] }), twice = () => page.$eval('dialog[open] .content > label:last-of-type input', box => [box.checked, box.disabled]);
+    await openHelp(page);
+    assert.deepEqual([await count(page, 'dialog[open] .when button'), await twice()], [4, [false, false]]);
+    await tap(page, TO_WARN);
+    await page.waitForSelector('main[data-ki="ready"]', { timeout: 60000 });
+    assert.deepEqual([await twice(), (await page.$eval('dialog[open]', sheet => sheet.textContent)).includes(TWICE_TO_WARN), (await settingsOf(page)).tips], [[true, true], true, 'warnen']);
+    await atRest(page);
+    await page.screenshot({ path: `${pictures}choose-warn.png` });
+    await closeSheet(page);
+    // The time for Kontra runs on, and there is no button for a tip.
+    const width = () => page.$eval('.time', line => Math.round(line.getBoundingClientRect().width)), left = await width();
+    await wait(1000);
+    assert.ok(await width() < left);
+    assert.deepEqual([await count(page, ASK), await count(page, '.flag'), (await record(page)).tipped, page.wrong], [0, 0, undefined, []]);
   });
 
   await check('help is offered at the first question of three deals, whoever loads the page again, and no more once somebody has looked at it', async () => {

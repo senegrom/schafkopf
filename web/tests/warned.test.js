@@ -14,7 +14,7 @@ import { chance, HELD } from './fixtures/evening.js';
 import { lookedBack, reckoner } from './fixtures/looked-back.js';
 import { networkInNode } from './fixtures/network-in-node.js';
 
-const DEALS = Number(process.env.DEALS ?? 6), NO = 32, READY = { state: 'ready', part: 1 }, isCard = move => move < NO, loose = words => words.replaceAll('\u00a0', ' ');
+const DEALS = Number(process.env.DEALS ?? 6), READY = { state: 'ready', part: 1 }, loose = words => words.replaceAll('\u00a0', ' ');
 const sum = numbers => numbers.reduce((sum, number) => sum + number, 0), key = (...parts) => parts.reduce((hash, part) => hash.update(part), createHash('sha256')).digest('hex');
 /** The answer to the same question is the same, so nobody is asked it twice. */
 function once(ask, nameOf) {
