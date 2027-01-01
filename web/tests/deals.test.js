@@ -231,6 +231,10 @@ test('where the browser keeps nothing, or has no room, the last one of the real 
     real.add(there(1));
     real.add(there(2));
     assert.deepEqual(real.all(), [there(2)]);
+    const found = { net: 'one', steps: [] };
+    real.found(there(1), found);
+    real.found(there(2), found);
+    assert.deepEqual(real.all(), [{ ...there(2), found }], 'with what was found in it');
     real.drop('2-1000');
     assert.deepEqual(real.all(), []);
   }
