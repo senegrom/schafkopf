@@ -93,6 +93,13 @@ const COUNTED = [words.NAMES, words.NAMES_THERE].flatMap(four => [
 ]).concat([null, ...SUITS].flatMap(suit => [words.sortName(suit), ...[[], [7], [7, 6]].map(cards => words.outSpoken(suit, cards))]), [0, 1, 3].map(words.sauOf), words.trumpsOut(4),
   [0, .001, .57, .999].flatMap(part => [words.guessed(part), words.guessedSpoken(part)]), ['turn', 'loading', 'failed', 'off', 'late', 'broken'].flatMap(missing => [.41, 1].map(part => words.noGuess({ missing, part }))));
 SAID.push(...COUNTED);
+/** What the list of earlier deals says. */
+const EARLIER = [
+  ...GAMES.flatMap(game => [words.playedBy(1, game), words.playedBy(2, game, words.NAMES_THERE)]), ...[0, .3, 1, 6.4, 1128].flatMap(points => [null, 0, .3, 9].map(before => words.averages(20, points, before))), words.whenAverage(10), words.whenAverage(10, true), ...[1, 2, 10].flatMap(count => [words.stillMissing(count), words.stillMissing(count, true)]),
+  words.yoursOf(0, 1, 0), words.yoursOf(14, 60, 9), words.goingThrough(3, 20), words.asTheKi(null, '', 5, 8),
+  ...[-50, 0, 1340].flatMap(paid => [null, 0, 12].flatMap(cost => [true, false].map(is => words.earlierSpoken({ deal: 1128, played: 'Resi, Wenz', tipped: is, paid, cost, says: cost === null && is ? words.NOTHING_ASKED : '', isLeft: cost === null && !is })))),
+];
+SAID.push(...EARLIER);
 /** All else that stands there, but for the codes of the marks. */
 const texts = value => (typeof value === 'string' ? [value] : typeof value === 'object' ? Object.entries(value).flatMap(([key, one]) => (key === 'mark' ? [] : texts(one))) : []);
 const constants = Object.values(words).flatMap(texts);
@@ -206,7 +213,9 @@ test('nothing that is said of a tip judges a move or tells what one should do, n
   const all = [...SAID, ...constants];
   assert.ok(all.length > 1000);
   // What your cards have cost in all has the word that the table has for it, and is no more than a sum of what was counted.
-  for (const said of all.map(said => said.replace(/ · (nichts|[\d.]+\u00a0Punkte) verschenkt$/, ''))) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
+  // So has the list of earlier deals, over the numbers and for which of them it shows.
+  const SUMS = / · (nichts|[\d.]+\u00a0Punkte) verschenkt$|^verschenkt$|^Bisher nichts verschenkt\.$|im Schnitt (nichts|(weniger als )?[\d.]+\u00a0Punkte?) verschenkt|, (nichts|[\d.]+\u00a0Punkte) verschenkt$/;
+  for (const said of all.map(said => said.replace(SUMS, ''))) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
 });
 
 test('a reason begins with "Warum:", or says that it is one for any trump or any plain card, says "du" to you, and is no more than a line or two', () => {

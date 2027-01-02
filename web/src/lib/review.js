@@ -1,6 +1,6 @@
 /** Looks back at a deal that is over, with all hands open, or of one with real cards that has ended early with all of them that anybody has seen: what the KI would have done at each of your decisions, by what you knew then, and what every card
  * would have come to if from there on all four had seen everything. The KI gets one question at a time, and so does the reckoner, always first about the step
- * on show. What they find is kept with the deal. Beside this module only the reckoner's worker is given the engine's `Review`, for all hands are in it. */
+ * on show. What they find is kept with the deal. Where nobody looks at it, and only what your cards have cost is to be known (`isBrief`), nothing else is asked. Beside this module only the reckoner's worker is given the engine's `Review`, for all hands are in it. */
 import { Review as Built } from '../wasm/schafkopf.js';
 import { chosen, numberOf } from './adviser.js';
 import { areAlike } from './alike.js';
@@ -10,6 +10,7 @@ import { reasonFor } from './reasons.js';
 import { gameOf } from './screen.js';
 import { RULES } from './settings.js';
 import { isFarOff, partOf } from './shares.js';
+import { sumOf } from './sum.js';
 
 /** @typedef {import('./types.ts').Kept | import('./types.ts').RealKept} Kept
  * @typedef {import('./types.ts').Found} Found
@@ -69,6 +70,21 @@ export class Reviewer {
       return length > 0;
     } catch {
       return false;
+    }
+  }
+
+  /** What a list says of this deal, by what was found in it and without asking anybody. What is still missing for the sum of what your cards have cost leaves that open, as does what another KI has said.
+   * @param {Kept} kept @returns {import('./types.ts').Summed} */
+  sumUp(kept) {
+    let review = null;
+    try {
+      review = this.#reviewOf(kept);
+      const every = review.steps(), known = kept.found?.net === this.#parts.net && kept.found.steps?.length === every.length ? kept.found.steps : null, decisions = decisionsIn(review, kept, every);
+      return { kept, ...endOf(review, kept), decided: decisions.length > 0, sum: known && sumIn(review, decisions, known) };
+    } catch {
+      return { kept, over: null, bill: null, decided: false, sum: null };
+    } finally {
+      review?.free();
     }
   }
 
@@ -188,14 +204,14 @@ export class Reviewer {
 
   /** @param {Open} open */
   #begin(open) {
-    if (open.on !== null) return;
+    if (open.on !== null || this.#parts.isBrief) return;
     const on = startIn(this.#steps(open), open.from, { isLate: open.isLate, isReady: this.#parts.status().state === 'ready', isLost: (open.bill?.paid[0] ?? 0) < 0 });
     if (on !== null) stand(open, on);
     else open.timer ??= setTimeout(() => { open.isLate = true; this.#goOn(open); }, SOON);
   }
 
   /** Asks the KI as for a tip, about the step on show and then about the others in their order, and has it counted at once what your card has cost beside its own. Where you played as it
-   * would have, that is only told of a card that you ask about, and comes after all the rest. What was kept says no more than what the KI would have done, so if there is still something to
+   * would have, that is only told of a card that you ask about, and comes after all the rest, or not at all where nobody looks at it. What was kept says no more than what the KI would have done, so if there is still something to
    * be counted it is asked once more.
    * @param {Open} open */
   #ask(open) {
@@ -203,7 +219,7 @@ export class Reviewer {
     const { decisions, on } = open, all = [...decisions.keys()], isReady = this.#parts.status().state === 'ready', isKnown = open.net === this.#parts.net;
     const lacks = (/** @type {Decision} */ { said, isMissed }) => isReady && !isMissed && !(isKnown && said);
     const isDue = (/** @type {Decision} */ { said, isMissed, weighed, apart }) => isKnown && said !== null && weighed === 'due' && (apart !== null || isReady && !isMissed);
-    const nth = nextOf(on, all, decision => lacks(decision) || isDue(decision) && decision.said?.like !== 'same', decisions) ?? nextOf(on, all, isDue, decisions);
+    const nth = nextOf(on, all, decision => lacks(decision) || isDue(decision) && decision.said?.like !== 'same', decisions) ?? (this.#parts.isBrief ? undefined : nextOf(on, all, isDue, decisions));
     if (nth === undefined) return;
     const { step, asked, nth: at, apart } = decisions[nth], question = open.question = new AbortController();
     if (apart) return this.#weigh(open, decisions[nth], apart, question);
@@ -247,7 +263,7 @@ export class Reviewer {
    * the KI has come to its end, which has its own cards counted by the same worker.
    * @param {Open} open */
   #count(open) {
-    if (this.#isResting) return;
+    if (this.#isResting || this.#parts.isBrief) return;
     const { decisions, on, question } = open, isDue = (/** @type {Decision} */ { count }) => count === 'due';
     if (open.count) {
       // So whoever looks at another step does not wait for it. It is begun again later.
@@ -286,10 +302,10 @@ export class Reviewer {
    * @param {Open} open @returns {Judged[]} */
   #steps(open) {
     const { decisions } = open, { state } = this.#parts.status(), isKnown = open.net === this.#parts.net, said = decisions.map(({ said }) => (isKnown ? said : null));
-    const goes = decisions.map(({ step }, nth) => isTrivial(step.move, said[nth])), isAll = goes.every(Boolean);
+    const tells = whichTell(decisions.map(({ step }) => step), said);
     const isToCome = (/** @type {boolean} */ isMissed) => state === 'loading' || state === 'ready' && !isMissed;
     return decisions.map(({ step, isMissed, count, reached, weighed, costs, apart, hasStood }, nth) => ({
-      ...step, ...said[nth] ?? NOTHING, like: likeOf(step, said[nth], costs), asking: !said[nth] && isToCome(isMissed), counts: !goes[nth] || isAll || hasStood, tells: !goes[nth] || isAll,
+      ...step, ...said[nth] ?? NOTHING, like: likeOf(step, said[nth], costs), asking: !said[nth] && isToCome(isMissed), counts: tells[nth] || hasStood, tells: tells[nth],
       hand: step.kind === 'card' ? null : handOf(open, nth, said[nth]?.game ?? null), counting: count === 'due', reached,
       weighing: said[nth] !== null && weighed === 'due' && (apart !== null || isToCome(isMissed)), costs: isKnown ? costs : null,
     }));
@@ -322,11 +338,23 @@ function endOf(review, kept) {
  * where the bill of a deal that ended early says otherwise, nobody knows who has said it and when: then what you answered there is not known either, and is left out. So is the
  * game that you have named, if it was a Tout by the one and none by the other.
  * @param {import('./types.ts').Review} review @param {Kept} kept */
-function decisionsIn(review, kept) {
-  const steps = review.steps().map((step, nth) => ({ step, nth })), told = isReal(kept) ? kept.told : null;
+function decisionsIn(review, kept, every = review.steps()) {
+  const steps = every.map((step, nth) => ({ step, nth })), told = isReal(kept) ? kept.told : null;
   if (!told) return steps;
   const { stake, game } = review.view(), isTout = Boolean(told.tout) !== Boolean(game?.tout), /** @type {Partial<Record<Judged['kind'], boolean>>} */ isUnknown = { kontra: Boolean(told.kontra) !== stake > 1, re: Boolean(told.re) !== stake > 2, tout: isTout, name: isTout };
   return steps.filter(({ step }) => !isUnknown[step.kind]);
+}
+
+/** What your cards have cost by what is known of each step, null as long as that may still change.
+ * @param {import('./types.ts').Review} review @param {ReturnType<typeof decisionsIn>} decisions @param {unknown[]} known */
+function sumIn(review, decisions, known) {
+  const all = decisions.map(({ step, nth }) => {
+    const deal = review.at(nth), open = openIn(deal, step);
+    deal.free();
+    return { step, ...keptOf(known[nth], open, step) };
+  }), tells = whichTell(decisions.map(({ step }) => step), all.map(({ said }) => said));
+  const steps = all.map(({ step, said, weighed, costs }, nth) => ({ trick: step.trick, move: step.move, like: likeOf(step, said, costs), costs, tells: tells[nth], asking: !said, weighing: said !== null && weighed === 'due' })), sum = sumOf(steps);
+  return sum?.cost || !steps.some(isUnjudged) ? sum : null;
 }
 
 /** Another step stands on show. @param {Open} open @param {number} nth */
@@ -370,14 +398,23 @@ const nextOf = (on, order, waits, decisions) => (on !== null && waits(decisions[
 /** @param {import('./types.ts').Review} review @param {import('./types.ts').Step} step @param {number} nth @param {number[]} unseen
  * @param {unknown} known what was found earlier @returns {Decision} */
 function decisionOf(review, step, nth, unseen, known) {
-  const deal = review.at(nth), isCard = step.kind === 'card', open = deal.choices().filter(move => isCard || move >= NO);
+  const deal = review.at(nth), isCard = step.kind === 'card', open = openIn(deal, step);
   const facts = Object.fromEntries((isCard ? open : []).map(card => [card, /** @type {import('./types.ts').Facts} */ (deal.facts(card))])), view = deal.view(), asked = deal.question();
   deal.free();
-  const said = unpackedSaid(known, open, step.trick), isCounted = isCard && !unseen.length, counted = isCounted ? unpackedCount(known, open) : null, weighs = isWeighed(step.trick), costs = weighs && said ? unpackedCosts(known, open) : null;
+  const { said, weighed, costs } = keptOf(known, open, step), isCounted = isCard && !unseen.length, counted = isCounted ? unpackedCount(known, open) : null;
   return {
     nth, asked, step: { ...step, view, open, facts, hands: review.hands(nth), closed: review.closed(nth), unseen, points: review.points(nth), after: review.after(nth), lies: isCard ? null : view.trick?.cards[0] ?? null }, said: said && withReason({ view, move: step.move }, asked, said), isMissed: false,
-    count: isCounted && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, weighed: weighs && !costs ? 'due' : 'done', costs: costs?.length ? Object.fromEntries(costs) : null, apart: null, hasStood: false,
+    count: isCounted && !counted ? 'due' : 'done', reached: counted?.length ? counted : null, weighed, costs, apart: null, hasStood: false,
   };
+}
+
+/** What was an answer to what was asked at this step: a card is none to a question for Kontra. @param {import('./types.ts').Deal} deal @param {import('./types.ts').Step} step */
+const openIn = (deal, { kind }) => deal.choices().filter(move => kind === 'card' || move >= NO);
+
+/** What the KI has said to a step and what your cards have cost there, as it was kept. @param {unknown} known @param {number[]} open @param {import('./types.ts').Step} step @returns {Pick<Decision, 'said' | 'weighed' | 'costs'>} */
+function keptOf(known, open, { trick }) {
+  const said = unpackedSaid(known, open, trick), weighs = isWeighed(trick), costs = weighs && said ? unpackedCosts(known, open) : null;
+  return { said, weighed: weighs && !costs ? 'due' : 'done', costs: costs?.length ? Object.fromEntries(costs) : null };
 }
 
 /** What you held, in the game that it was about: the one that is named; else the one that you have named in the end, or that the KI would; and where neither is
@@ -401,7 +438,7 @@ function saidOf(step, { advice, game }) {
   return { ...NOTHING, like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }
 
-/** Your move beside the KI's, by what it has cost where that is known. @param {Decision['step']} step @param {Said | null} said @param {Decision['costs']} costs @returns {Judged['like']} */
+/** Your move beside the KI's, by what it has cost where that is known. @param {Pick<Judged, 'move'>} step @param {Said | null} said @param {Decision['costs']} costs @returns {Judged['like']} */
 const likeOf = ({ move }, said, costs) => (said?.like === 'other' && costs?.[move] ? 'far' : said?.like ?? null);
 
 /** Why the KI would have done so, as behind a tip: it follows from what it said, and is not kept. Where it wanted something else than you did, a rule that your own
@@ -411,6 +448,11 @@ const withReason = ({ view, move }, asked, said) => ({ ...said, reason: reasonFo
 
 /** A "Weiter" or "Nein" that nobody gets wrong. @param {number} move @param {Said | null} said */
 const isTrivial = (move, said) => move === NO && said?.like === 'same' && partOf(said.advice?.shares ?? [], NO) >= CERTAIN;
+/** Of which steps something is to be said: of all but those, unless there is nothing else. @param {Pick<Judged, 'move'>[]} steps @param {(Said | null)[]} said */
+function whichTell(steps, said) {
+  const goes = steps.map(({ move }, nth) => isTrivial(move, said[nth])), isAll = goes.every(Boolean);
+  return goes.map(isOne => !isOne || isAll);
+}
 
 // ---- As it is kept: shares in thousandths, rounded down, so that whatever was 99 in 100 is that again; and without the moves that have none.
 

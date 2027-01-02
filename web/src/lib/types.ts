@@ -438,12 +438,14 @@ export interface Reviewed { kept: Kept | RealKept; isOpen: boolean; over: View; 
 /** Goes through a deal that is over (review.js): asks the KI about every decision, and has it counted what your cards have cost and what every card comes to, the step on show first, and tells of each
  * change; null once it is closed. */
 export declare class Reviewer {
-  /** `deals` are those that one can go on to from there: of the page's own table, or of the real one. `status` is that of the large network, and `net` its name as in `Found`; `needs` is told as a deal is opened of which that has not said everything yet. `Engine` is
-   * another one than that of the page, for the tests. */
+  /** `deals` are those that one can go on to from there: of the page's own table, or of the real one. `status` is that of the large network, and `net` its name as in `Found`; `needs` is told as a deal is opened of which that has not said everything yet. `isBrief`: nobody
+   * looks at the deal, so the KI is asked only for what the sum of what your cards have cost hangs on, and nothing is counted with open cards. `Engine` is another one than that of the page, for the tests. */
   constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; needs(): void; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals<Kept | RealKept>, 'all' | 'found'>;
-    onChange(reviewed: Reviewed | null): void }, Engine?: typeof Review);
+    isBrief?: boolean; onChange(reviewed: Reviewed | null): void }, Engine?: typeof Review);
   /** Whether you had anything to decide in this deal. */
   has(kept: Kept | RealKept): boolean;
+  /** What a list says of it, by what was found, without asking anybody. */
+  sumUp(kept: Kept | RealKept): Summed;
   /** Looks at this deal, in place of the one that was open. */
   open(kept: Kept | RealKept): void;
   /** Another step is looked at, by its place in `steps`. */
@@ -456,6 +458,32 @@ export declare class Reviewer {
   rest(isResting: boolean): void;
   /** Nothing more is asked or counted, and what was found is kept. */
   close(): void;
+}
+
+/** What your cards have cost in a deal (sum.js), in points of the bill: null where nobody can know it; and `isTold`: that is what the look back says. Else it says how often you did `same` as the KI, of so many
+ * `judged` decisions. */
+export interface Sum { cost: number | null; isTold: boolean; same: number; judged: number }
+/** What a list says of a deal that is over: how it stood in the end, null where the engine cannot follow it any more; its bill, null if it was thrown in; whether you had anything to decide in it; and the sum, null as
+ * long as the KI that the page has now was not asked for all of it. */
+export interface Summed { kept: Kept | RealKept; over: View | null; bill: Ended | null; decided: boolean; sum: Sum | null }
+/** The same in the list, with what tells it from the others there. */
+export interface Listed extends Summed { key: string }
+/** How far somebody has come who goes through them: he is at the deal with this `key`, the `nth` of so many; or the KI is still on its way, and `part` of it has come. */
+export interface Round { nth: number; of: number; key: string | null; part: number | null }
+/** The list of the deals that are over, and who has the KI judge those that it has not judged yet (auditor.js), one after the other. */
+export declare class Auditor {
+  /** The parts are those of a `Reviewer`. `onChange` is told how far he has come, and null at the end, with whether the KI has gone or did not come. */
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; deals: Pick<Deals<Kept | RealKept>, 'all' | 'found'>; onChange(round: Round | null, isLost?: boolean): void }, Engine?: typeof Review);
+  /** As they are kept now, the newest first. */
+  all(): Listed[];
+  readonly isOn: boolean;
+  /** Somebody has pressed for it. */
+  start(): void;
+  /** To be called when it stands otherwise with the network. */
+  look(): void;
+  /** One of the deals is looked at, and nothing is asked until that is over. */
+  rest(isResting: boolean): void;
+  halt(): void;
 }
 
 /** Pictures of one size in columns and rows; `size` is that of the whole sheet. */
@@ -621,16 +649,17 @@ export interface Guess { at: number; state: 'asked' | 'there' | 'none'; missing:
 
 /** Which sheet is open: `more` is what stands behind a tip, `out` the cards that are out, `guide` explains the marks, `review` looks back at a deal that is over, and `price` is the bill for a
  * game with real cards. */
-export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'out' | 'guide' | 'review' | 'price';
+export type Open = null | 'said' | 'bill' | 'tricks' | 'settings' | 'help' | 'more' | 'out' | 'guide' | 'review' | 'price' | 'earlier';
 /** Why there is no tip, for the line to say; `part` of the network has come. */
 export interface NoTip { missing: Exclude<Without, 'dropped' | 'single' | 'turn'>; part: number }
 /** What only the screen knows. `why` stands in the line for a moment, `waits` is a new version. Once a deal is over: `part` is the line of the bill that is open,
  * by its place in `Bill.parts`; `decided`: you had something to decide in it, so there is a `review`; `asked` is the open card that you ask about there in place of
  * the one you played, and `explains`: its marks are explained over it. `tally` is what you can keep count of, null while that is off or there is nothing yet; `news` of it stand in the line for
- * a moment; `does` is what the lifted card does, by all of that; and `guess` is there once the KI was asked who has which card. `real` is the evening with real cards, once its sheet was opened. */
+ * a moment; `does` is what the lifted card does, by all of that; and `guess` is there once the KI was asked who has which card. `real` is the evening with real cards, once its sheet was opened. `earlier` is
+ * the list of earlier deals, as long as it is open, also under a deal that was opened from it. */
 export interface Held {
   lifted: number | null; picked: number | null; tout: boolean; last: boolean; why: Why | NoTip | null; sheet: Open; waits: boolean; tip: Tip | null;
-  part: number | null; decided: boolean; review: Reviewed | null; asked: number | null; explains: boolean; tally: Tally | null; news: News | null; does: Facts | null; guess: Guess | null; real?: Ledger;
+  part: number | null; decided: boolean; review: Reviewed | null; asked: number | null; explains: boolean; tally: Tally | null; news: News | null; does: Facts | null; guess: Guess | null; real?: Ledger; earlier?: Earlier | null;
 }
 
 export interface Button { id: string; words: string; small: string; faint: boolean }
@@ -689,12 +718,26 @@ export interface Past {
   says: { about: string; words: string; known: boolean; room?: string; press: { does: 'bring' | 'stop'; words: string } | null }[];
 }
 
+/** The list of earlier deals while it is open: what is known of each, and whether it shows `only` those in which you have given something away. `round` is how far somebody has come who goes through them, null while
+ * nobody does, and `isLost`: he has ended as the KI had gone, or did not come. `top`: so far the list was scrolled, and `at` is the
+ * deal that was opened from it last. */
+export interface Earlier { all: Listed[]; only: boolean; round: Round | null; isLost: boolean; top: number; at?: string }
+/** What is drawn of it (earlier.js): a row for each deal, or in their place why there is `none`. `says` stands under what was `played` where there is no sum, and only what `opens` can be pressed. Over them the `line`
+ * says what you give away on average, or how far he has come, and has `room` for the longest of that; `yours` is how many you have played yourself; and when he has `done` all of them, that is heard. `loads` is what the button says under its words unless he is on his way. */
+export interface EarlierPicture {
+  rows: { key: string; kept: Kept | RealKept; opens: boolean; number: string; played: string; says: string; tipped: boolean; paid: string; cost: string; spoken: string }[];
+  none: string; only: boolean; line: string; room: string; yours: string; isOn: boolean; isLost: boolean; press: { words: string; small: string; faint: boolean }; loads: string; done: string;
+}
+/** What every press in it leads to. */
+export interface OnEarlier { look(kept: Kept | RealKept, key: string): void; only(isOnly: boolean): void; recount(isOn: boolean): void; scrolled(top: number): void }
+
 /** What only the screen of the real table knows: the card that is lifted; the word of which it is asked who has said it; which sheet is open, and behind which of the tips `more` is; the
  * tips themselves, by your decisions; how it stands with whoever gives them; what you can keep count of, null while that is off or there is nothing yet; and the guess of the KI, once it was
- * asked for one. `canLook`: there is a deal to look back at, as the menu was opened; and `back` is that deal while somebody does, with what `Held` has of the same. */
+ * asked for one. `canLook`: there is a deal to look back at, as the menu was opened; and `back` is that deal while somebody does, with what `Held` has of the same, as
+ * of the list of `earlier` ones. */
 export interface RealHeld {
-  lifted: number | null; aside: Aside | null; sheet: null | 'menu' | 'change' | 'said' | 'more' | 'out' | 'price' | 'guide' | 'review'; more: number; tips: (Tip | null)[]; ki: NetworkStatus;
-  tally: Tally | null; guess: Guess | null; canLook: boolean; back: { review: Reviewed; asked: number | null; explains: boolean; ki: NetworkStatus } | null;
+  lifted: number | null; aside: Aside | null; sheet: null | 'menu' | 'change' | 'said' | 'more' | 'out' | 'price' | 'guide' | 'review' | 'earlier'; more: number; tips: (Tip | null)[]; ki: NetworkStatus;
+  tally: Tally | null; guess: Guess | null; canLook: boolean; back: { review: Reviewed; asked: number | null; explains: boolean; ki: NetworkStatus } | null; earlier?: Earlier | null;
 }
 /** A button there: with an `entry` it tells just that. */
 export interface RealButton { id: string; words: string; entry: Entry | null; flag: Flag | null; faint?: boolean }
