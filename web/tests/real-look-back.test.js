@@ -351,7 +351,9 @@ test('where the bill has a Kontra, a Re or a Tout that nobody has told here, not
       assert.ok(page.evening.write(), where);
       const kept = last(page), { told } = kept, isUnknown = kind => kind in wordOf && told[wordOf[kind]] && !(hasKontra && kind === 'kontra'), there = await look(kept);
       const left = agreed.steps.filter(({ kind }) => !isUnknown(kind)), judged = left.filter(({ like, tells }) => tells && ['same', 'other', 'far'].includes(like)), { count: words, stake } = pastOf({ ...there, on: 0 }, null, READY);
-      assert.deepEqual([told[part], there.steps], [true, left], `${where}, ${part}`);
+      // Which step is on show, and so keeps the room for something, may be another one.
+      const [its, were] = [there.steps, left].map(steps => steps.map(step => ({ ...step, room: null })));
+      assert.deepEqual([told[part], its], [true, were], `${where}, ${part}`);
       // What your cards have cost is told in all only where each of them was counted that is not the KI's.
       const weighed = left.filter(({ trick }) => trick > 0), cost = weighed.reduce((sum, { like, costs, move }) => sum + (like === 'far' ? costs[move] : 0), 0), isCounted = weighed.length > 0 && weighed.every(({ like, costs }) => like === 'same' || costs) && (cost > 0 || left.every(({ trick, like }) => trick > 0 || like === 'same'));
       if (isCounted) count('counted');
