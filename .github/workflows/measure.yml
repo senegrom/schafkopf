@@ -1,0 +1,88 @@
+name: one network against another
+on:
+  push:
+    branches: [measure-10000]
+permissions:
+  contents: read
+concurrency:
+  group: measure-10000
+  cancel-in-progress: true
+env:
+  PUPPETEER_SKIP_DOWNLOAD: "1"
+  NEW: a2c6a4eb0c90500fe2fa59c77176b18e3db7226b
+  LIVE: 3e039ba516dacc341759750a702d0398b5e0c15b
+jobs:
+  engines:
+    name: both engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - run: command -v wasm-pack || cargo install wasm-pack --version 0.15.0 --locked
+      - run: |
+          for one in "new $NEW" "live $LIVE"; do
+            set -- $one
+            git worktree add --quiet --detach "$RUNNER_TEMP/$1" "$2"
+            (cd "$RUNNER_TEMP/$1/web" && npm run wasm)
+            mkdir -p "out/$1" && cp "$RUNNER_TEMP/$1"/web/src/wasm/schafkopf* "$RUNNER_TEMP/$1"/web/src/wasm/package.json "out/$1/"
+          done
+          sha256sum out/*/*.wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: engines
+          path: out
+          retention-days: 7
+  play:
+    name: play ${{ matrix.part }}
+    needs: engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engines
+          path: engines
+      - name: Lay both versions side by side
+        run: |
+          git worktree add --quiet --detach "$RUNNER_TEMP/new" "$NEW"
+          git worktree add --quiet --detach "$RUNNER_TEMP/live" "$LIVE"
+          for one in new live; do mkdir -p "$RUNNER_TEMP/$one/web/src/wasm" && cp engines/$one/* "$RUNNER_TEMP/$one/web/src/wasm/"; done
+          (cd "$RUNNER_TEMP/new/web" && npm ci --no-audit --silent)
+          ln -s "$RUNNER_TEMP/new/web/node_modules" "$RUNNER_TEMP/live/web/node_modules"
+          grep -m1 'model name' /proc/cpuinfo
+      - name: Play
+        run: |
+          mkdir -p out
+          for i in 0 1 2 3; do node measure/match.mjs "$RUNNER_TEMP/new/web" "$RUNNER_TEMP/live/web" $((4 * PART + i)) 32 45 49000000000000 > "out/$((4 * PART + i)).jsonl" & done
+          wait
+          wc -l out/*; tail -qn 1 out/*.jsonl; head -n 2 out/*.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: play-${{ matrix.part }}
+          path: out
+          retention-days: 14
