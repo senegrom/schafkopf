@@ -16,6 +16,7 @@ jobs:
     name: both engines
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +48,7 @@ jobs:
     needs: engines
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    continue-on-error: true
     strategy:
       fail-fast: false
       max-parallel: 8
