@@ -596,10 +596,12 @@ export const NOTHING_ASKED = 'nichts zu entscheiden', NOT_READ = 'nicht mehr les
 export const THROWN_APART = 'Zusammen\u00adgeworfen';
 /** "Resi, Gras-Sau" @param {number} place @param {Game} game */
 export const playedBy = (place, game, four = NAMES) => `${four[place]}, ${game.kind === 'ruf' ? sau(game.suit) : gameName(game)}`;
+/** Less than half a point on average. @param {number} points */
+const isLittle = points => points > 0 && points < .5;
 /** An average in whole points, and where it is less than half of one that it is so little. @param {number} points */
-const inWhole = points => (points && points < .5 ? 'weniger als 1' : points ? number(Math.round(points)) : 'nichts');
+const inWhole = points => (isLittle(points) ? 'fast nichts' : points ? number(Math.round(points)) : 'nichts');
 /** "Letzte 20 Spiele: im Schnitt 6 Punkte verschenkt, davor 9." @param {number} count @param {number} points @param {number | null} before */
-export const averages = (count, points, before = null) => `Letzte ${some(count, 'Spiele')}: im Schnitt ${inWhole(points)}${points ? `\u00a0${points < 1.5 ? 'Punkt' : 'Punkte'}` : ''} verschenkt${before === null ? '' : `, davor ${inWhole(before)}`}.`;
+export const averages = (count, points, before = null) => `Letzte ${some(count, 'Spiele')}: im Schnitt ${inWhole(points)}${points && !isLittle(points) ? `\u00a0${points < 1.5 ? 'Punkt' : 'Punkte'}` : ''} verschenkt${before === null ? '' : `, davor ${isLittle(points) && isLittle(before) ? 'auch' : inWhole(before)}`}.`;
 /** In its place, as long as there are too few. @param {number} least @param {boolean} hasTips */
 export const whenAverage = (least, hasTips = false) => `Deinen Schnitt gibt es ab ${least} nachgerechneten Spielen${hasTips ? ' ohne Tipps' : ''}.`;
 /** The same where the KI has looked at enough of them, but not all of these tell what you have given away. @param {number} count @param {boolean} hasTips */

@@ -214,7 +214,7 @@ test('nothing that is said of a tip judges a move or tells what one should do, n
   assert.ok(all.length > 1000);
   // What your cards have cost in all has the word that the table has for it, and is no more than a sum of what was counted.
   // So has the list of earlier deals, over the numbers and for which of them it shows.
-  const SUMS = / · (nichts|[\d.]+\u00a0Punkte) verschenkt$|^verschenkt$|^Bisher nichts verschenkt\.$|im Schnitt (nichts|(weniger als )?[\d.]+\u00a0Punkte?) verschenkt|, (nichts|[\d.]+\u00a0Punkte) verschenkt$/;
+  const SUMS = / · (nichts|[\d.]+\u00a0Punkte) verschenkt$|^verschenkt$|^Bisher nichts verschenkt\.$|im Schnitt ((fast )?nichts|[\d.]+\u00a0Punkte?) verschenkt|, (nichts|[\d.]+\u00a0Punkte) verschenkt$/;
   for (const said of all.map(said => said.replace(SUMS, ''))) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
 });
 

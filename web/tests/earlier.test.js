@@ -22,7 +22,8 @@ test('the average is that of the last twenty deals beside all before them, and b
   assert.equal(lineOf(many(last.slice(0, 10))), 'Letzte 10 Spiele: im Schnitt 5 Punkte verschenkt.');
   assert.equal(lineOf(many([...last.slice(0, 8), null])), 'Deinen Schnitt gibt es ab 10 nachgerechneten Spielen.');
   assert.equal(lineOf(many(Array(40).fill(0))), 'Letzte 20 Spiele: im Schnitt nichts verschenkt, davor nichts.');
-  assert.equal(lineOf(many([2, 2, 2, ...Array(17).fill(0), 9, ...Array(19).fill(0)])), 'Letzte 20 Spiele: im Schnitt weniger als 1 Punkt verschenkt, davor weniger als 1.');
+  assert.equal(lineOf(many([2, 2, 2, ...Array(17).fill(0), 9, ...Array(19).fill(0)])), 'Letzte 20 Spiele: im Schnitt fast nichts verschenkt, davor auch.');
+  assert.equal(lineOf(many([2, 2, 2, ...Array(17).fill(0), 60, 60, ...Array(18).fill(0)])), 'Letzte 20 Spiele: im Schnitt fast nichts verschenkt, davor 6.');
   assert.equal(lineOf(many(Array(10).fill(1))), 'Letzte 10 Spiele: im Schnitt 1 Punkt verschenkt.');
 });
 
