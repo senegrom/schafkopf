@@ -1,16 +1,16 @@
-name: one network against another
+name: the KI of today against the one of 29 December
 on:
   push:
-    branches: [measure-10000]
+    branches: [measure-since]
 permissions:
   contents: read
 concurrency:
-  group: measure-10000
+  group: measure-since
   cancel-in-progress: true
 env:
   PUPPETEER_SKIP_DOWNLOAD: "1"
   NEW: a2c6a4eb0c90500fe2fa59c77176b18e3db7226b
-  LIVE: 3e039ba516dacc341759750a702d0398b5e0c15b
+  LIVE: aeb9697b2ea8c73b1c0f1e46b984bcfc5426f832
 jobs:
   engines:
     name: both engines
@@ -77,7 +77,7 @@ jobs:
       - name: Play
         run: |
           mkdir -p out
-          for i in 0 1 2 3; do node measure/match.mjs "$RUNNER_TEMP/new/web" "$RUNNER_TEMP/live/web" $((4 * PART + i)) 32 45 49000000000000 > "out/$((4 * PART + i)).jsonl" & done
+          for i in 0 1 2 3; do node measure/match.mjs "$RUNNER_TEMP/new/web" "$RUNNER_TEMP/live/web" $((4 * PART + i)) 32 45 55000000000000 > "out/$((4 * PART + i)).jsonl" & done
           wait
           wc -l out/*; tail -qn 1 out/*.jsonl; head -n 2 out/*.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
