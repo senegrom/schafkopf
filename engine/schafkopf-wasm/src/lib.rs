@@ -120,6 +120,11 @@ impl Deal {
         js(&told(self.0.apart(&from_value::<Vec<usize>>(order)?, hands.as_deref()))?)
     }
 
+    #[wasm_bindgen(js_name = onlyIf)]
+    pub fn only_if(&self, card: f64, beside: f64, hands: Option<Vec<f32>>) -> Result<JsValue, JsError> {
+        js(&told(self.0.only_if(whole(card)?, whole(beside)?, hands.as_deref()))?)
+    }
+
     pub fn corrected(&self, action: f64) -> Result<usize, JsError> {
         Ok(self.0.corrected(whole(action)?))
     }
