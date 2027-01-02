@@ -2,6 +2,7 @@ import { RealEvening } from '../src/lib/real.js';
 import { RealTable } from '../src/lib/real-table.js';
 import { RULES } from '../src/lib/settings.js';
 import { PAGE } from '../src/lib/words.de.js';
+import { LISTS } from './earlier.js';
 import { c, cards, endsAt, facts, ki, noTip, tip } from './pictures.js';
 import { THROWN, TWELVE } from './reviews.js';
 
@@ -105,6 +106,7 @@ export const THERE = {
   'there-menu-loading': there({ taps: START, held: { sheet: 'menu' }, ki: LOADING }),
   'there-menu-failed': there({ held: { sheet: 'menu' }, ki: { state: 'failed', part: 0, isGivenUp: true }, isKept: false }),
   'there-menu-update': there({ held: { sheet: 'menu' }, waits: true, note: PAGE.otherWindows }),
+  'there-earlier': there({ taps: START, held: { sheet: 'earlier', earlier: LISTS.there } }),
   'there-review': there({ taps: WHOLE, held: back(TWELVE, 2) }),
   'there-review-kontra': there({ taps: WHOLE, held: back(TWELVE) }),
   'there-review-early': there({ taps: [...WHOLE.slice(0, 19), EARLY, on('tell', 'points', 48), FINISH], held: back(TWELVE, 3) }),

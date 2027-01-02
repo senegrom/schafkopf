@@ -61,14 +61,27 @@ test('what is opened over something else is closed first, by the way back or by 
 test('all of it is closed at once, and nothing is closed twice', () => {
   const { view, backs, way, open } = opened(['elsewhere', null]);
   way.close();
-  way.close(true);
+  way.close(0);
   open();
   open('marks');
-  way.close(true);
-  way.close(true);
+  way.close(0);
+  way.close(0);
   way.close();
   view.settle();
   assert.deepEqual([view.where[0], backs], [1, []]);
+});
+
+test('what lies over a list goes at once, with all that is over that, and the list stays and has its own step back', () => {
+  const { view, backs, way, open } = opened(['elsewhere', null]);
+  for (const name of ['list', 'review', 'marks']) open(name);
+  way.close(1);
+  view.settle();
+  assert.deepEqual([view.where[0], backs], [2, []]);
+  way.close(1);
+  view.settle();
+  assert.deepEqual([view.where[0], backs], [2, []], 'there was nothing more over it');
+  view.press(-1);
+  assert.deepEqual([view.where[0], backs], [1, ['list']]);
 });
 
 test('opened again before the last entry is gone it stays open, and is closed by one press', () => {

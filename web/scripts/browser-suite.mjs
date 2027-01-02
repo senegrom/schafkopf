@@ -4,21 +4,40 @@
  * runs once more, and only one that fails again fails the suite; one that
  * passes on its second try is named as FLAKY. What a failed script wrote to
  * test-results on its first try is kept in test-results/first-try.
- * Names run only those scripts, and --list prints what would run:
- *   node scripts/browser-suite.mjs [--list] [script.mjs ...] */
+ * Names run only those scripts, and --list prints what would run. Of all of
+ * them, or of those named, --part 2/3 runs the second of three shares that take
+ * about the same time, for machines beside each other:
+ *   node scripts/browser-suite.mjs [--list] [--part 2/3] [script.mjs ...] */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const here = fileURLToPath(new URL('./', import.meta.url));
 const scripts = readdirSync(here).filter(name => name.endsWith('-check.mjs')).sort();
-const named = process.argv.slice(2).filter(argument => argument !== '--list');
+const { values: { list, part }, positionals: named } = parseArgs({ allowPositionals: true, options: { list: { type: 'boolean' }, part: { type: 'string', default: '1/1' } } });
 const unknown = named.filter(name => !scripts.includes(name));
 if (unknown.length) throw new Error(`Not in the browser suite: ${unknown.join(', ')}`);
-const chosen = named.length ? scripts.filter(script => named.includes(script)) : scripts;
 
-if (process.argv.includes('--list')) {
+// How many minutes a script takes on GitHub's machines; one that is not here, about one.
+const MINUTES = { 'network-check.mjs': 7, 'tip-check.mjs': 7, 'real-table-check.mjs': 4, 'side-check.mjs': 4, 'price-check.mjs': 3, 'tally-check.mjs': 3, 'play-check.mjs': 2, 'review-check.mjs': 2 };
+const minutes = script => MINUTES[script] ?? 1;
+/** One of so many shares of these scripts: the longest first, each goes to the share that has least to do. */
+function shareOf(all) {
+  const [nth, count] = part.split('/').map(Number);
+  if (!/^[1-9]\/[1-9]$/.test(part) || nth > count) throw new Error(`Not a part: ${part}`);
+  const shares = Array.from({ length: count }, () => ({ takes: 0, scripts: [] }));
+  for (const script of [...all].sort((a, b) => minutes(b) - minutes(a))) {
+    const share = shares.reduce((least, one) => (one.takes < least.takes ? one : least));
+    share.takes += minutes(script);
+    share.scripts.push(script);
+  }
+  return shares[nth - 1].scripts.sort();
+}
+const chosen = shareOf(named.length ? scripts.filter(script => named.includes(script)) : scripts);
+
+if (list) {
   for (const script of chosen) console.log(script);
 } else {
   const web = fileURLToPath(new URL('../', import.meta.url)), evidence = join(web, 'test-results');

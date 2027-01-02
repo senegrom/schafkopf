@@ -22,9 +22,9 @@ export class WayBack {
     this.#window.history.pushState({ [MARK]: this.#open.length }, '');
   }
 
-  /** The uppermost was left by a button, or `all` of it at once. */
-  close(all = false) {
-    const left = all ? 0 : Math.max(0, this.#open.length - 1);
+  /** The uppermost was left by a button, or at once all but the lowest so many that stay open. */
+  close(stay = this.#open.length - 1) {
+    const left = Math.max(0, Math.min(stay, this.#open.length));
     this.#open.length = left;
     if (this.#depth > left) this.#window.history.go(left - this.#depth);
   }

@@ -226,13 +226,14 @@ try {
       await photograph(page, 'watch-loading');
     } finally { held?.goOn(); }
     await until(page, () => !document.querySelector('.controls button:last-child').hasAttribute('aria-disabled'), null, 90000);
-    let moves = 0, flagged = 0;
+    let moves = 0, laid = 0, flagged = 0;
     for (await isShown(page); !await page.$(BILL); await isShown(page)) {
       assert.ok(moves++ < 60);
       const card = await page.evaluate(() => (document.querySelector('.hand button .flag:not(.share)') ?? document.querySelector('.hand button[data-lifted]'))?.closest('button').getAttribute('aria-label').split(',')[0] ?? null);
       if (moves === 1 || card && flagged === 0) await photograph(page, card ? 'watch-card' : 'watch-word');
-      // One that is the only one has no tip, and nothing stands behind it.
+      // One that is the only one has no tip, and nothing stands behind it. The deal is a new one each time, so nobody knows beforehand in how many tricks that is so.
       const isTip = card !== null && await page.$('.hand button .flag:not(.share)').then(Boolean);
+      if (card) assert.equal(isTip, await page.$$eval('.hand button:not([aria-disabled])', all => all.length) > 1, `card ${++laid}, ${card}`);
       if (isTip) flagged += 1;
       const at = await page.evaluate(() => document.querySelector('main').innerText);
       if (isTip && flagged === 2) {
@@ -245,7 +246,7 @@ try {
       if (card) await until(page, card => ![...document.querySelectorAll('.hand button')].some(one => one.getAttribute('aria-label').startsWith(card)), card, 5000);
       else await until(page, at => document.querySelector('main').innerText !== at, at, 20000);
     }
-    assert.ok(flagged > 3, `${flagged} cards`);
+    assert.equal(laid, 8, 'each of its cards is shown before it goes');
     await photograph(page, 'watch-bill');
     await press(page, NEXT_DEAL);
     await until(page, () => !document.querySelector('dialog[open]'), null, 5000);

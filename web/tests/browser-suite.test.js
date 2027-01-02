@@ -42,6 +42,26 @@ test('every browser check in the folder runs, in the order of their names, and n
   assert.match(unknown.stderr, /Not in the browser suite: no-such-check\.mjs/);
 });
 
+test('the shares of the suite are all of it, each script in one of them, and the two longest in different ones', async t => {
+  const listed = (...args) => run(['--list', ...args]).stdout.split('\n').filter(Boolean), all = listed();
+  for (const count of [1, 2, 3, 4]) {
+    const shares = Array.from({ length: count }, (_, nth) => listed('--part', `${nth + 1}/${count}`));
+    assert.deepEqual(shares.flat().sort(), all);
+    for (const share of shares) assert.ok(share.length, `${count} shares, one of them empty`);
+  }
+  for (const count of [2, 3]) assert.ok(Array.from({ length: count }, (_, nth) => listed('--part', `${nth + 1}/${count}`)).every(share => !(share.includes('network-check.mjs') && share.includes('tip-check.mjs'))), `${count} shares`);
+  const some = ['play-check.mjs', 'side-check.mjs', 'tally-check.mjs'];
+  assert.deepEqual([...listed('--part', '1/2', ...some), ...listed('--part', '2/2', ...some)].sort(), some, 'of those that are named');
+  const { copy } = await standIns(t, { 'a-check.mjs': [0], 'b-check.mjs': [1, 1], 'c-check.mjs': [0] });
+  assert.deepEqual([run(['--part', '1/2'], copy), run(['--part', '2/2'], copy)].map(({ status, stdout }) => [status, stdout.match(/^ran .*/gm)]),
+    [[0, ['ran a-check.mjs, try 1', 'ran c-check.mjs, try 1']], [1, ['ran b-check.mjs, try 1', 'ran b-check.mjs, try 2']]]);
+  for (const part of ['0/3', '4/3', '3', '1/0', 'x/y', '-1/2']) {
+    const refused = run(['--list', '--part', part]);
+    assert.notEqual(refused.status, 0, part);
+    assert.equal(refused.stdout, '', part);
+  }
+});
+
 test('a failed script runs once more at the end, and fails the suite only if it fails again', async t => {
   const { copy, evidence } = await standIns(t, { 'a-check.mjs': [3, 3], 'b-check.mjs': [0], 'c-check.mjs': [1, 0] });
   // An earlier run's evidence: a picture the first stand-in writes over, and a first try of its own.

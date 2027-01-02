@@ -246,6 +246,18 @@ All hands are told of a deal that is over, and of no other: the engine makes a `
 In the page only `web/src/lib/review.js` and that worker may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal
 opened again is there at once.
 
+"Frühere Spiele", under "Hilfe" and in the menu of the real table, each for its own, is the list of these sixty: who has played what, what it has brought, and what one's own cards
+have given away in it, just as the look back at the deal says it. A tap opens that, and whoever closes it finds the list where it was. Where nobody has looked at a deal yet, "Alle
+nachrechnen" has the large network go through them (`web/src/lib/auditor.js`), the newest first, by the same code as the look back (`web/src/lib/review.js`): it is asked
+only for what the sum hangs on, each deal once, and never before somebody presses. It ends at "Halt" and as the list is closed, stands still while one looks at a deal, and what
+it has found by then stays. Where the browser has no room for all of that, the newest deals keep theirs, and where two windows look at the same deal, what each
+has found is put together (`web/src/lib/deals.js`).
+
+Over the list stands what one gives away on average in the last twenty deals, and in those before. Only deals without tips count there that the network has judged whole, and there
+have to be ten of them: one that was thrown in has no such sum, and where there are too few for that reason the line says how many are missing. One in which the cards have cost
+nothing, but a word or the first card was another than the network's, counts as nothing given away, though its row does not say so: left out it would leave the worse deals alone. The tests hold what the list says of a deal to what its look back finds by itself (`web/tests/auditor.test.js`), with the large network
+too (`web/tests/earlier-large.test.js`).
+
 ## The side table
 
 A second table beside one's own, which stands still behind it. From any step of the look back "Ab hier nochmal" deals the same cards again, with all that was said and

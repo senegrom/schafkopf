@@ -6,10 +6,11 @@
   import { adviceFrom, kiName } from './lib/advise.js';
   import { Adviser } from './lib/adviser.js';
   import { SideTable } from './lib/aside.js';
+  import { Auditor } from './lib/auditor.js';
   import { deadline } from './lib/awake.js';
   import { filesOf, loadSet } from './lib/card-pictures.js';
   import { newsOf } from './lib/counting.js';
-  import { Deals, isSame, REAL_DEALS_KEY } from './lib/deals.js';
+  import { Deals, DEALS_KEY, isReal, isSame, REAL_DEALS_KEY } from './lib/deals.js';
   import { Guesser } from './lib/guess.js';
   import { Networks } from './lib/networks.js';
   import { Teller } from './lib/news.js';
@@ -30,7 +31,7 @@
   import { Store } from './lib/store.js';
   import { WayBack } from './lib/way-back.js';
   import { OTHER_WINDOW, PAGE, PLAY_HERE } from './lib/words.de.js';
-  import type { Aside, Facts, Held, Ledger, Open, Place, RealHeld, RealKept, RealState, Reviewed, Seen, Settings, SideState, State, Tally, Tip, Why } from './lib/types';
+  import type { Aside, Earlier, Facts, Held, Kept, Ledger, OnEarlier, Open, Place, RealHeld, RealKept, RealState, Reviewed, Seen, Settings, SideState, State, Tally, Tip, Why } from './lib/types';
   import Notice from './lib/Notice.svelte';
   import RealScreen from './lib/RealScreen.svelte';
   import Screen from './lib/Screen.svelte';
@@ -46,7 +47,7 @@
 
   let settings = $state.raw<Settings>(readSettings(storage)), unwritten: Partial<Settings> = {};
   let now = $state.raw<State | null>(null);
-  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, tally: null, news: null, does: null, guess: null });
+  let held = $state.raw<Held>({ lifted: null, picked: null, tout: false, last: false, why: null, sheet: null, waits: false, tip: null, part: null, decided: false, review: null, asked: null, explains: false, tally: null, news: null, does: null, guess: null, earlier: null });
   let saved = $state(true), note = $state(''), trouble = $state.raw<{ words: string; button: string } | null>(null);
   let store: Store | null = null, session = $state.raw<TableSession | null>(null);
 
@@ -66,7 +67,7 @@
   const reckoner = new Reckoner(), advise = adviceFrom({ network: networks.large, reckoner });
   const opponent = opponents(() => settings.opponent, { gross: strong(advise), klein: helped(networks.small) });
   const adviser = new Adviser({ advise, status: () => networks.tips, when: () => settings.tips, counts: () => settings.tally, onChange: tell });
-  const look = () => { if (real && table) tips.look(table); else if (sideTable) sideTable.look(); else if (now && session) adviser.look(now, session, held.lifted); reviewer.look(); reviewerThere.look(); guesser.look(); };
+  const look = () => { if (real && table) tips.look(table); else if (sideTable) sideTable.look(); else if (now && session) adviser.look(now, session, held.lifted); reviewer.look(); reviewerThere.look(); list.auditor.look(); listThere.auditor.look(); guesser.look(); };
 
   // A deal that is over is kept, and can be looked back at from its bill or from the table on which it was thrown in, where that ends again. The KI is asked as for a
   // tip, by what you knew then, and what the cards come to with open hands is counted out by the same worker.
@@ -81,6 +82,30 @@
   /** Another step, or more that is known of it. The card that you ask about goes with its step. */
   function lookedBack(review: Reviewed | null) {
     change({ review, asked: isStill(held.review, review) ? held.asked : null });
+  }
+
+  /** The list of the deals of one table, which `held` and `hold` are to read and to write where its screen has it. The KI goes through those that it has not judged yet where somebody presses for it, and only as
+   * long as the list is open: at the table, and while one of them is looked at, nobody is to wait for that. */
+  function listOf(deals: Deals<Kept> | Deals<RealKept>, held: () => Earlier | null | undefined, hold: (earlier: Earlier) => void, look: (kept: Kept | RealKept) => void) {
+    const read = (part: Partial<Earlier> = {}) => { const earlier = held(); if (earlier) hold({ ...earlier, all: auditor.all(), ...part }); };
+    const auditor = new Auditor({ advise, status: () => networks.review, net: kiName(FILES.large), deals, onChange: (round, isLost = false) => { read({ round, isLost }); keepOn(); if (!round) letKiGo(); } });
+    const on: OnEarlier = {
+      // That the KI did not come is no longer the last word on it: it may be loaded there.
+      look: (kept, at) => { read({ at, isLost: false }); look(kept); }, only: only => read({ only, top: 0 }), scrolled: top => { const earlier = held(); if (earlier) earlier.top = top; },
+      // Whoever stops it wants nothing more to be loaded for it either.
+      recount: isOn => { if (isOn) { networks.lookBack(true); networks.bring(); auditor.start(); } else { auditor.halt(); networks.leave(); } },
+    };
+    return { auditor, on, read, open: () => { hold({ all: auditor.all(), only: false, round: null, isLost: false, top: 0 }); networks.weigh(); } };
+  }
+  const list = listOf(deals, () => held.earlier, earlier => change({ earlier }), kept => { if (!isReal(kept)) openSheet('review', kept); });
+  const listThere = listOf(dealsThere, () => there.earlier, earlier => holdThere({ earlier }), kept => { if (isReal(kept)) openThere('review', 0, kept); });
+  const isAuditing = () => list.auditor.isOn || listThere.auditor.isOn;
+  /** Nobody looks back at a deal any more, and nobody goes through them. What that has loaded is on the device then. */
+  function letKiGo() {
+    if (held.sheet === 'review' || there.sheet === 'review' || isAuditing()) return;
+    networks.lookBack(false);
+    letCountingGo();
+    networks.weigh();
   }
 
   // What you can keep count of, as long as you have chosen to: with every picture what the engine concludes from what you know. What has become certain with a move stands in the line for a
@@ -165,21 +190,26 @@
   }
 
   /** Nothing goes on under a sheet. The bill holds the game by itself, and is there again as another sheet is closed over it, for a deal that is over has nothing else to go on
-   * from. Whoever has found the help needs no more offers of it. */
-  function openSheet(wanted: Open) {
+   * from. So is the list of earlier deals, as the `deal` is closed that was opened from it. Whoever has found the help needs no more offers of it. */
+  function openSheet(wanted: Open, deal: Kept | null = null) {
     if (wanted !== 'out') guess(false);
-    const sheet = wanted ?? (session && !real ? under() : null), isLeft = held.sheet === 'review' && sheet !== 'review', kept = sheet === 'review' ? session?.kept() : null;
+    const sheet = wanted ?? (session && !real ? under() : null), isLeft = held.sheet === 'review' && sheet !== 'review', kept = sheet === 'review' ? deal ?? session?.kept() : null;
     if (sheet === 'review' && !kept) return;
+    const wasListed = Boolean(held.earlier), isListed = sheet === 'earlier' || deal !== null;
     note = '';
     // Whoever comes back to it is not asked again what he left without an answer.
     if (sheet === 'price') evening().ask(false);
-    change({ sheet, explains: false });
+    change({ sheet, explains: false, ...(!isListed && { earlier: null }) });
     if (sheet === 'more') adviser.weigh();
     session?.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
     seeWhoIsThere();
     // The phone's own way back closes the review and not the game. What that has needed is let go with it.
-    if (kept) { wayBack.open(() => openSheet(null)); reviewer.open(kept); }
-    if (isLeft) { wayBack.close(true); reviewer.close(); networks.lookBack(false); letCountingGo(); }
+    if (isListed && !wasListed) { wayBack.open(() => openSheet(null)); list.open(); }
+    if (kept) { list.auditor.rest(true); wayBack.open(() => openSheet(isListed ? 'earlier' : null)); reviewer.open(kept); }
+    if (isLeft || wasListed && !isListed) wayBack.close(isListed ? 1 : 0);
+    if (isLeft) reviewer.close();
+    if (!isListed) list.auditor.halt();
+    if (isLeft) { list.read(); list.auditor.rest(false); letKiGo(); }
     // Both say what the large network costs, unless it is on the device already.
     if (sheet === 'help' || sheet === 'settings' || sheet === 'out') networks.weigh();
     if (sheet === 'help' && (settings.offered < OFFERS || settings.offeredIn !== null)) set({ offered: OFFERS, offeredIn: null });
@@ -238,10 +268,10 @@
   // ---- The real table, at which somebody tells what is played with real cards. It has its own address, so that a page that is loaded again comes back to it, and the phone's own way back
   // leads from there to this one.
   const THERE = '#tisch', screenOn = new ScreenOn();
-  /** The phone does not go dark while somebody tells a game there, nor while the KI plays on by itself at the side table. */
-  const keepOn = () => { if (real || side && goesOn(side)) screenOn.touch(); else screenOn.stop(); };
+  /** The phone does not go dark while somebody tells a game there, nor while the KI plays on by itself at the side table, or goes through earlier deals. */
+  const keepOn = () => { if (real || side && goesOn(side) || isAuditing()) screenOn.touch(); else screenOn.stop(); };
   let table: RealTable | null = null;
-  let there = $state.raw<Omit<RealHeld, 'ki' | 'back'> & { back: Omit<NonNullable<RealHeld['back']>, 'ki'> | null }>({ lifted: null, aside: null, sheet: null, more: 0, tips: [], tally: null, guess: null, canLook: false, back: null });
+  let there = $state.raw<Omit<RealHeld, 'ki' | 'back'> & { back: Omit<NonNullable<RealHeld['back']>, 'ki'> | null }>({ lifted: null, aside: null, sheet: null, more: 0, tips: [], tally: null, guess: null, canLook: false, back: null, earlier: null });
   const holdThere = (part: Partial<typeof there>) => { there = { ...there, ...part }; };
   const tips = new RealTips({ advise, status: () => networks.tips, isOn: () => real !== null && settings.realTips === true, counts: () => settings.tally, onChange: tips => holdThere({ tips }) });
   const countThere = (): Tally | null => (settings.tally && real ? table?.tally() ?? null : null);
@@ -265,16 +295,20 @@
   const askThere = (part: Partial<NonNullable<typeof there.back>>) => { if (there.back) holdThere({ back: { ...there.back, ...part } }); };
 
   /** One sheet at a time, as at the other table. The phone's own way back closes the review, and stays at the real table. */
-  function openThere(sheet: RealHeld['sheet'], more = 0) {
-    const kept = sheet === 'review' ? lastThere() : null, isLeft = there.sheet === 'review' && sheet !== 'review';
+  function openThere(sheet: RealHeld['sheet'], more = 0, deal: RealKept | null = null) {
+    const kept = sheet === 'review' ? deal ?? lastThere() : null, wasListed = Boolean(there.earlier), isListed = sheet === 'earlier' || deal !== null, isLeft = there.sheet === 'review' && sheet !== 'review';
     if (sheet === 'review' && (!kept || there.sheet === 'review')) return;
     note = '';
     if (sheet !== 'out') guess(false);
     if (sheet === 'price') evening().ask(false);
     if (sheet === 'menu' || sheet === 'out') networks.weigh();
-    holdThere({ sheet, more, ...(sheet === 'menu' && { canLook: lastThere() !== null }) });
-    if (kept) { wayBack.open(() => openThere(null)); reviewerThere.open(kept); }
-    if (isLeft) { wayBack.close(true); reviewerThere.close(); networks.lookBack(false); letCountingGo(); }
+    holdThere({ sheet, more, ...(sheet === 'menu' && { canLook: lastThere() !== null }), ...(!isListed && { earlier: null }) });
+    if (isListed && !wasListed) { wayBack.open(() => openThere(null)); listThere.open(); }
+    if (kept) { listThere.auditor.rest(true); wayBack.open(() => openThere(isListed ? 'earlier' : null)); reviewerThere.open(kept); }
+    if (isLeft || wasListed && !isListed) wayBack.close(isListed ? 1 : 0);
+    if (isLeft) reviewerThere.close();
+    if (!isListed) listThere.auditor.halt();
+    if (isLeft) { listThere.read(); listThere.auditor.rest(false); letKiGo(); }
   }
   function explainThere(explains: boolean) {
     askThere({ explains });
@@ -319,6 +353,7 @@
     aside: (aside: Aside | null) => holdThere({ aside }),
     sheet: openThere,
     past: { look: (step: number) => reviewerThere.show(step), go: (by: -1 | 1) => reviewerThere.go(by), ask: (asked: number | null) => askThere({ asked }), bring: () => networks.bring(), leave: () => networks.leave(), explain: explainThere },
+    earlier: listThere.on,
     want: (index: number) => tips.want(index), guess, tally: keepCount,
     tips: (realTips: boolean) => { set({ realTips }); serve(realTips); look(); },
     leave: () => goThere(false),
@@ -385,7 +420,7 @@
     ask: (asked: number | null) => change({ asked }),
     bring: () => networks.bring(),
     leave: () => networks.leave(),
-    explain, again: playFromHere, watch: () => goAside(null),
+    explain, again: playFromHere, watch: () => goAside(null), earlier: list.on,
     /** The evening with real cards, which has nothing to do with the one at this table and is only there once somebody has opened its sheet. */
     real: null as RealEvening | null,
   };
@@ -395,8 +430,8 @@
     networks.serve(isChosen);
     letCountingGo();
   }
-  /** Without the large network nobody has a card counted out but whoever looks back at a deal. For him alone it may still be on its way. */
-  const letCountingGo = () => { if (settings.opponent !== 'gross' && networks.tips.state === 'off' && held.sheet !== 'review' && there.sheet !== 'review') reckoner.stop(); };
+  /** Without the large network nobody has a card counted out but whoever looks back at a deal, or has them all gone through. For him alone it may still be on its way. */
+  const letCountingGo = () => { if (settings.opponent !== 'gross' && networks.tips.state === 'off' && held.sheet !== 'review' && there.sheet !== 'review' && !isAuditing()) reckoner.stop(); };
   const letGo = () => { networks.stop(); reckoner.stop(); };
 
   /** From the notice. The other window stops at once, if there is one. A version that does not start is replaced by the one that waits. */
@@ -462,7 +497,7 @@
     const unwatch = watchOffline(({ saved, waits }: { saved: boolean; waits: boolean }) => { change({ waits: waits || Boolean(store?.newer || held.real?.newer) }); if (saved) loadCards(); });
     const away = () => { seeWhoIsThere(); networks.seen(); if (!document.hidden) { askAgain(); keepOn(); } };
     // A page that the browser kept while another was shown would go on with an evening that may have gone on elsewhere.
-    const leave = () => { left = true; sideTable?.dispose(); session?.dispose(); adviser.drop(); tips.drop(); reviewer.close(); reviewerThere.close(); store?.close(); letGo(); on.real?.dispose(); table?.dispose(); screenOn.stop(); };
+    const leave = () => { left = true; sideTable?.dispose(); session?.dispose(); adviser.drop(); tips.drop(); reviewer.close(); reviewerThere.close(); list.auditor.halt(); listThere.auditor.halt(); store?.close(); letGo(); on.real?.dispose(); table?.dispose(); screenOn.stop(); };
     // The phone's own way back, and forth.
     const moved = () => { if (session || real) goThere(location.hash === THERE); };
     const back = (event: PageTransitionEvent) => { if (event.persisted) location.reload(); };
@@ -471,6 +506,9 @@
       on.real?.changed(event);
       table?.changed(event);
       if (there.sheet === 'menu') holdThere({ canLook: lastThere() !== null });
+      // A deal may have come to its end there, or somebody has looked at one.
+      if (event.key === DEALS_KEY || event.key === null) list.read();
+      if (event.key === REAL_DEALS_KEY || event.key === null) listThere.read();
       if (event.key === SETTINGS_KEY) { settings = readSettings(storage); recount(); loadCards(); if (session || real) serve(); }
       else if (session || real) networks.changed();
     };

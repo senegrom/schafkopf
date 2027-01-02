@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 // The build's workflow cannot be tried out without publishing: what a release
@@ -16,6 +16,20 @@ test('the site is published from main alone, and only once every other job has p
   assert.match(deploy, /^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
   assert.deepEqual(/permissions:\n((?: {6}.*\n)+)/.exec(deploy)[1].trim().split(/\n */), ['contents: read', 'pages: write', 'id-token: write']);
   assert.match(ci, /^permissions:\n {2}contents: read\n$/m, 'no other job may publish');
+});
+
+test('the build runs every share of the browser checks, in Chrome and in Safari\'s engine', () => {
+  const text = job('game'), shares = [...text.matchAll(/^ {10}- \{ browser: (\w+), part: (\d), of: (\d) \}$/gm)].map(([, browser, part, of]) => ({ browser, part: `${part}/${of}` }));
+  assert.equal(shares.length, text.match(/browser: /g).length);
+  for (const browser of ['Chrome', 'Safari']) {
+    const own = shares.filter(share => share.browser === browser).map(({ part }) => part);
+    assert.ok(own.length, browser);
+    assert.deepEqual(own, own.map((_, nth) => `${nth + 1}/${own.length}`), browser);
+  }
+  assert.match(step(text, 'Check the game'), /^ {8}run: npm run test:browser -- --part \$\{\{ matrix\.part \}\}\/\$\{\{ matrix\.of \}\} \$CHECKS$/m);
+  // Chrome runs all there are, Safari's engine those that are named: each is there, and plays the game.
+  const named = /matrix\.browser == 'Safari' && '([^']*-check\.mjs)' \|\| ''/.exec(text)[1].split(' ');
+  for (const name of named) assert.ok(existsSync(new URL(`../scripts/${name}`, import.meta.url)), name);
 });
 
 test('a build run again whole can be published, and a good one for two weeks', () => {

@@ -10,9 +10,9 @@ import { Reviewer } from '../src/lib/review.js';
 import { RULES } from '../src/lib/settings.js';
 import { cardName, cardsOf, closedCards, NAMES, NAMES_THERE, THROWN } from '../src/lib/words.de.js';
 import { Real } from '../src/wasm/schafkopf.js';
+import { answer } from './fixtures/chance-network.js';
 import { clockFor } from './fixtures/clock.js';
 import { Deal, Review } from './fixtures/engine.js';
-import { chance } from './fixtures/evening.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 import { lookedBack } from './fixtures/looked-back.js';
 import { deals, heardAt, movesOf, sitDownAt, tellAll } from './fixtures/real-game.js';
@@ -22,13 +22,6 @@ import { browser } from './fixtures/storage.js';
 const NO = 32, NAME = 34, KONTRA = 57, READY = { state: 'ready', part: 1 };
 const isCard = ({ move }) => move < NO, cardsIn = ({ entries }) => entries.filter(isCard).length, kindOf = ({ moves }) => moves.find(move => move >= NAME && move < KONTRA) ?? null, isSie = ({ entries }) => entries.at(-1)?.move === 59 || !entries.length;
 
-/** A network that hangs on every number of what it is asked, and on nothing else: the same question has the same answer, and hardly any other one has. */
-async function answer({ planes, mask }) {
-  let sum = 2166136261;
-  for (const number of [...planes, ...mask]) sum = Math.imul(sum ^ Math.round(number * 1000), 16777619) >>> 0;
-  const random = chance(sum);
-  return { ratings: Float32Array.from(mask, isOpen => (isOpen ? 6 * random() : -Infinity)), hands: null };
-}
 /** Counts as the page's worker does, but gives up on the first tricks, which take seconds: with open hands, and what a card has cost of the second. */
 const counter = { ...reckonerInNode, async apart(position, order, hands) {
   return position.moves.filter(move => move < NO).length < 8 ? null : reckonerInNode.apart(position, order, hands);
