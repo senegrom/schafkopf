@@ -119,16 +119,38 @@ test('where the browser is full the oldest deals go, and what cannot be written 
   assert.equal(numbers(deals).at(-1), 21);
 });
 
-test('where there is no room for what was found the deals stay without it, for it can be found again', () => {
+test('what two windows find in the same deal is kept together: whoever stops early takes nothing from whoever came further', () => {
+  const step = (like, more = {}) => ({ like, move: like && 33, by: like && 'ki', shares: like ? [[33, 990]] : [], game: [], reached: null, costs: null, ...more }), none = step(null), of = (...steps) => ({ net: 'x', steps });
+  const meet = (before, now) => { const site = browser(), [one, other] = [new Deals(site.window()), new Deals(site.window())]; one.add(kept(1)); other.found(kept(1), before); one.found(kept(1), now); return other.all()[0].found; };
+  const whole = of(step('same', { costs: [] }), step('far', { costs: [[7, 12]], reached: [[7, 60, 20, 4]] }), step('same'));
+  assert.deepEqual(meet(whole, of(step('same', { costs: [] }), step('other'), none)), whole);
+  assert.deepEqual(meet(of(step('same', { costs: [] }), step('other'), none), whole), whole, 'and the other way round');
+  // Each has something that the other has not.
+  const open = [[7, 61, 20, 4]];
+  assert.deepEqual(meet(of(none, step('other', { costs: [[7, 0]] })), of({ ...none, reached: open }, step('other', { reached: open }))), of({ ...none, reached: open }, step('other', { costs: [[7, 0]], reached: open })));
+  assert.deepEqual(meet(of(step('other', { reached: open })), of(step('far', { costs: [[7, 5]] }))), of(step('far', { costs: [[7, 5]], reached: open })));
+  // What another KI has said, or what cannot be read, is no part of it.
+  for (const before of [{ ...whole, net: 'y' }, of(none), { net: 'x' }, 5]) assert.deepEqual(meet(before, of(none, step('other'), none)), of(none, step('other'), none));
+});
+
+test('where there is no room for all that was found the oldest deals stay without it, for it can be found again', () => {
   const site = browser(), deals = new Deals(site.window()), all = [1, 2, 3, 4, 5];
   for (const n of all) deals.add(kept(n));
   deals.found(kept(2), found('far'));
   const { length } = site.records.get(DEALS_KEY);
   site.room = DEALS_KEY.length + length;
   deals.found(kept(5), found('far'));
-  assert.deepEqual(deals.all(), all.map(n => kept(n)));
-  deals.found(kept(5), found('far'));
-  assert.deepEqual(deals.all().map(({ found }) => found?.steps[0].like), [undefined, undefined, undefined, undefined, 'far'], 'and as soon as there is room again it is kept');
+  const likes = () => deals.all().map(({ found }) => found?.steps[0].like);
+  assert.deepEqual(likes(), [undefined, undefined, undefined, undefined, 'far']);
+  // One that is older than all that have something takes nothing from them.
+  deals.found(kept(1), found('far'));
+  assert.deepEqual(likes(), [undefined, undefined, undefined, undefined, 'far']);
+  site.room += 2 * (length - JSON.stringify(all.map(n => kept(n))).length);
+  for (const n of [4, 3, 2]) deals.found(kept(n), found('far'));
+  assert.deepEqual(likes(), [undefined, undefined, 'far', 'far', 'far'], 'as many as there is room for, the newest');
+  // No deal goes for what was found in it, and a new one comes first.
+  deals.add(kept(6));
+  assert.deepEqual([numbers(deals), likes().at(-1), likes().slice(0, 3)], [[...all, 6], undefined, [undefined, undefined, undefined]]);
 });
 
 // ---- Beside the evening.

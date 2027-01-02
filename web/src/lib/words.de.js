@@ -588,8 +588,8 @@ export const BROUGHT = 'gebracht', GIVEN = 'verschenkt';
 export const ALL_DEALS = 'alle';
 /** In the second column, where nobody has looked yet, and where the KI is just looking. */
 export const UNCOUNTED = '–', DEAL_ASKED = '…';
-/** In place of such deals, if there are none. */
-export const NOTHING_GIVEN = 'Bisher nichts verschenkt.';
+/** In place of such deals, if there are none; and if nobody can say that yet, as the KI has not looked at all of them, or at none. */
+export const NOTHING_GIVEN = 'Bisher nichts verschenkt.', NOT_ALL_COUNTED = 'Noch nicht alles nachgerechnet.', NONE_COUNTED = 'Noch nichts nachgerechnet.';
 /** Under who has played, where you had no choice at all; and in its place, where an older version has kept what cannot be read any more. */
 export const NOTHING_ASKED = 'nichts zu entscheiden', NOT_READ = 'nicht mehr lesbar';
 /** Nobody has played, where that may have to go on to a second line. */
@@ -602,6 +602,8 @@ const inWhole = points => (points && points < .5 ? 'weniger als 1' : points ? nu
 export const averages = (count, points, before = null) => `Letzte ${some(count, 'Spiele')}: im Schnitt ${inWhole(points)}${points ? `\u00a0${points < 1.5 ? 'Punkt' : 'Punkte'}` : ''} verschenkt${before === null ? '' : `, davor ${inWhole(before)}`}.`;
 /** In its place, as long as there are too few. @param {number} least @param {boolean} hasTips */
 export const whenAverage = (least, hasTips = false) => `Deinen Schnitt gibt es ab ${least} nachgerechneten Spielen${hasTips ? ' ohne Tipps' : ''}.`;
+/** The same where the KI has looked at enough of them, but not all of these tell what you have given away. @param {number} count @param {boolean} hasTips */
+export const stillMissing = (count, hasTips = false) => `Für deinen Schnitt ${count === 1 ? 'fehlt noch 1\u00a0Spiel' : `fehlen noch ${some(count, 'Spiele')}`}${hasTips ? ' ohne Tipps' : ''}.`;
 export const TIPS_DO_NOT_COUNT = 'Spiele mit Tipps zählen hier nicht.';
 /** How many of the deals you have played yourself: "14 von 60 selbst gespielt, 9 gewonnen." @param {number} played @param {number} all @param {number} won */
 export const yoursOf = (played, all, won) => `${played} von ${all} selbst gespielt${played ? `, ${won} gewonnen` : ''}.`;

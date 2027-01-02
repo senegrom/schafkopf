@@ -1,8 +1,8 @@
 /** What is drawn of the list of earlier deals: one pure function from what is known of each (auditor.js) to its rows and the lines over them. Of a deal it says what the look back at it says. */
 import { isReal } from './deals.js';
 import {
-  ALL_DONE, asTheKi, averages, costMark, DEAL_ASKED, earlierSpoken, goingThrough, HALT, KI_ASKED, KI_GONE, kiLoads, LOADS_ONCE, NAMES, NAMES_THERE, NO_DEAL, NOT_READ, NOTHING_ASKED, NOTHING_GIVEN, number, playedBy, RECOUNT, signed, THROWN, THROWN_APART, TIPS_DO_NOT_COUNT, UNCOUNTED,
-  whenAverage, yoursOf,
+  ALL_DONE, asTheKi, averages, costMark, DEAL_ASKED, earlierSpoken, goingThrough, HALT, KI_ASKED, KI_GONE, kiLoads, LOADS_ONCE, NAMES, NAMES_THERE, NO_DEAL, NONE_COUNTED, NOT_ALL_COUNTED, NOT_READ, NOTHING_ASKED, NOTHING_GIVEN, number, playedBy, RECOUNT, signed, stillMissing, THROWN, THROWN_APART,
+  TIPS_DO_NOT_COUNT, UNCOUNTED, whenAverage, yoursOf,
 } from './words.de.js';
 
 /** @typedef {import('./types.ts').Listed} Listed
@@ -15,13 +15,18 @@ const LAST = 20, LEAST = 10;
 /** `costs` is what the KI would cost that is not here yet, in bytes.
  * @param {Earlier} earlier @param {number} costs @returns {EarlierPicture} */
 export function earlierOf({ all, only, round, isLost }, costs) {
-  const shown = only ? all.filter(({ sum }) => sum?.cost) : all, hasLeft = all.some(({ decided, sum }) => decided && !sum), average = averageOf(all);
+  const shown = only ? all.filter(({ sum }) => sum?.cost) : all, hasLeft = all.some(isLeft), average = averageOf(all), loads = hasLeft && costs ? LOADS_ONCE(costs) : '';
+  // That nothing was given away can be said only once every deal was looked at.
+  const none = !all.length ? NO_DEAL : shown.length ? '' : !hasLeft ? NOTHING_GIVEN : all.some(({ sum }) => sum) ? NOT_ALL_COUNTED : NONE_COUNTED;
   return {
-    rows: shown.map(one => rowOf(one, round?.key === one.key)), none: !all.length ? NO_DEAL : shown.length ? '' : NOTHING_GIVEN, only,
+    rows: shown.map(one => rowOf(one, round?.key === one.key)), none, only,
     line: !all.length ? '' : round ? roundOf(round) : isLost ? KI_GONE : average, yours: yoursIn(all), room: whenAverage(LEAST, true), isOn: round !== null, isLost,
-    press: { words: round ? HALT : RECOUNT, small: round || !hasLeft || !costs ? '' : LOADS_ONCE(costs), faint: !round && !hasLeft }, done: hasLeft ? '' : `${ALL_DONE} ${average}`,
+    press: { words: round ? HALT : RECOUNT, small: round ? '' : loads, faint: !round && !hasLeft }, loads, done: hasLeft ? '' : `${ALL_DONE} ${average}`,
   };
 }
+
+/** Whether the KI has still to look at it. @param {Listed} listed */
+const isLeft = ({ decided, sum }) => decided && !sum;
 
 /** @param {import('./types.ts').Round} round */
 const roundOf = ({ nth, of, part }) => (part === null ? goingThrough(nth, of) : part < 1 ? kiLoads(part) : KI_ASKED);
@@ -32,7 +37,10 @@ const roundOf = ({ nth, of, part }) => (part === null ? goingThrough(nth, of) : 
 function averageOf(all) {
   const own = all.filter(({ kept }) => !kept.tipped), costs = own.flatMap(({ sum }) => sum?.cost ?? []), last = costs.slice(0, LAST), before = costs.slice(LAST), mean = (/** @type {number[]} */ of) => of.reduce((sum, cost) => sum + cost, 0) / of.length;
   if (last.length >= LEAST) return averages(last.length, mean(last), before.length >= LEAST ? mean(before) : null);
-  return all.length && !own.length ? TIPS_DO_NOT_COUNT : whenAverage(LEAST, own.length < all.length);
+  if (all.length && !own.length) return TIPS_DO_NOT_COUNT;
+  // One that was thrown in, or has a card that could not be counted, has no cost: so ten that were looked at may be too few, and even all of them.
+  const hasTips = own.length < all.length, isEnough = !own.some(isLeft) || own.filter(({ sum }) => sum).length >= LEAST;
+  return own.length && isEnough ? stillMissing(LEAST - last.length, hasTips) : whenAverage(LEAST, hasTips);
 }
 
 /** How many of them you have played yourself, and won. @param {Listed[]} all */

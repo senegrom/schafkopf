@@ -90,7 +90,8 @@
     const read = (part: Partial<Earlier> = {}) => { const earlier = held(); if (earlier) hold({ ...earlier, all: auditor.all(), ...part }); };
     const auditor = new Auditor({ advise, status: () => networks.review, net: kiName(FILES.large), deals, onChange: (round, isLost = false) => { read({ round, isLost }); keepOn(); if (!round) letKiGo(); } });
     const on: OnEarlier = {
-      look: (kept, at) => { read({ at }); look(kept); }, only: only => read({ only, top: 0 }), scrolled: top => { const earlier = held(); if (earlier) earlier.top = top; },
+      // That the KI did not come is no longer the last word on it: it may be loaded there.
+      look: (kept, at) => { read({ at, isLost: false }); look(kept); }, only: only => read({ only, top: 0 }), scrolled: top => { const earlier = held(); if (earlier) earlier.top = top; },
       // Whoever stops it wants nothing more to be loaded for it either.
       recount: isOn => { if (isOn) { networks.lookBack(true); networks.bring(); auditor.start(); } else { auditor.halt(); networks.leave(); } },
     };

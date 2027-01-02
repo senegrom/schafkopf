@@ -34,6 +34,7 @@ test('the large network goes through deals that nobody has looked at, asks for n
     assert.ok(found.steps.every(({ reached }) => reached === null), 'nobody has counted anything with open cards');
     // Where you played as the KI what the others cost is not asked for, and left open for whoever looks at the deal.
     for (const [at, { trick, like, costs }] of review.steps.entries()) if (trick && like !== 'same') assert.deepEqual(Object.fromEntries(found.steps[at].costs), costs ?? {}, `deal ${kept.deal}, step ${at}`);
+    assert.ok(review.steps.every(({ trick, like }, at) => !trick || like !== 'same' || found.steps[at].costs === null), `deal ${kept.deal}: counted without need`);
     const again = await lookedBack(deals.all()[nth], answer, undefined, { deals });
     assert.deepEqual(again.steps.map(({ like, costs, reached }) => [like, costs, reached]), review.steps.map(({ like, costs, reached }) => [like, costs, reached]), 'and the look back at it goes on from there to the same end');
   }

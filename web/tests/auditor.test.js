@@ -4,7 +4,8 @@ import test from 'node:test';
 import { FILES } from '../network/files.js';
 import { adviceFrom, kiName } from '../src/lib/advise.js';
 import { Auditor } from '../src/lib/auditor.js';
-import { Deals, REAL_DEALS_KEY } from '../src/lib/deals.js';
+import { isWeighed } from '../src/lib/cost.js';
+import { Deals, DEALS_KEY, REAL_DEALS_KEY } from '../src/lib/deals.js';
 import { earlierOf } from '../src/lib/earlier.js';
 import { pastOf } from '../src/lib/past.js';
 import { Reviewer } from '../src/lib/review.js';
@@ -32,7 +33,7 @@ function keptOf({ number, seat, cards, moves }, more) {
 const SOME = played(40, 3000).filter(({ number, seat }) => number % 4 === seat && (number < 3026 || number === 3039)).map(deal => keptOf(deal));
 
 /** A list of these deals, and who goes through them. `asked` are the steps that the KI was asked about, as "deal step". */
-function listed(all, { deals = new Deals(browser().window()), network = { answer, status: READY }, reckoner = counter, status = () => network.status, net = KI } = {}) {
+function listed(all, { deals = new Deals(browser().window()), network = { answer, status: READY }, reckoner = counter, status = () => network.status, net = KI, Engine = Review } = {}) {
   const page = {
     deals, network, asked: [], told: [], ends: [],
     get round() { return page.told.at(-1) ?? null; },
@@ -45,7 +46,7 @@ function listed(all, { deals = new Deals(browser().window()), network = { answer
   page.auditor = new Auditor({
     advise(seen, how) { if (seen.record) { const { cards, moves } = seen.record(); page.asked.push(`${cards.join()} ${moves.length}`); } return advise(seen, how); },
     status, net, deals, onChange(round, isLost = false) { page.told.push(round); if (!round) page.ends.push(isLost); },
-  }, Review);
+  }, Engine);
   network.onStatus = () => page.auditor.look();
   return page;
 }
@@ -115,6 +116,76 @@ test('so it is at the real table, with the names of that, also of a deal that ha
   page.auditor.start();
   await page.ended();
   assert.deepEqual([page.rows, page.asked.length > length], [rows, true]);
+});
+
+/** The engine, and how many of the deals that it has given are not given back yet. */
+function countingEngine() {
+  const count = { given: 0, left: 0 }, { of, real } = Review;
+  const watched = one => { const free = one.free.bind(one); count.given += 1; count.left += 1; one.free = () => { count.left -= 1; free(); }; return one; };
+  const whole = make => (...how) => { const review = make.apply(Review, how), at = review.at.bind(review); review.at = nth => watched(at(nth)); return watched(review); };
+  return { count, Engine: { of: whole(of), real: whole(real) } };
+}
+
+test('no card is weighed where you played as the KI, as the sum does not hang on it, and every deal of the engine is given back', { timeout: 280_000 }, async () => {
+  // Whoever counts is not told whose cards these are, but how many moves there were.
+  const weighed = [], inOrder = list => list.toSorted((one, other) => one - other), { count, Engine } = countingEngine();
+  const reckoner = { ...counter, async apart(position, ...how) { weighed.push(position.moves.length); return counter.apart(position, ...how); } };
+  const page = listed(SOME.slice(0, 8), { reckoner, Engine }), { auditor, deals } = page;
+  auditor.start();
+  await page.ended();
+  await settled();
+  assert.deepEqual([count.left, count.given > 100], [0, true], `${count.given}`);
+  const due = [], same = [];
+  for (const kept of deals.all()) {
+    const review = Review.of(RULES, kept.seat, kept.cards, kept.moves);
+    for (const [nth, { at, trick }] of review.steps().entries()) if (isWeighed(trick)) (kept.found.steps[nth].like === 'same' ? same : due).push(at);
+    review.free();
+  }
+  assert.ok(due.length > 5 && same.length > 5, `${due.length} and ${same.length}`);
+  assert.deepEqual(inOrder(weighed), inOrder(due));
+  // So it is where he is stopped in the middle.
+  const other = waiting({ Engine });
+  other.auditor.start();
+  await say(other);
+  other.auditor.halt();
+  await settled();
+  assert.equal(count.left, 0);
+});
+
+test('where only the sum is wanted nobody is asked to count with open cards, nor what the others cost beside a card that the KI would have played too', async () => {
+  const asked = [], [kept] = SOME.filter(({ moves }) => moves.length > 30), judge = async isBrief => {
+    let now = null, weighed = 0;
+    const weigher = { ...counter, apart(...how) { weighed += 1; return counter.apart(...how); } };
+    const reviewer = new Reviewer({ advise: adviceFrom({ network: { answer, status: READY }, reckoner: weigher }), status: () => READY, net: KI, needs() {}, deals: new Deals(null), isBrief, reckoner: { async reached() { asked.push(isBrief); return null; } }, onChange(reviewed) { now = reviewed ?? now; } }, Review);
+    reviewer.open(kept);
+    while (now.steps.some(({ asking, weighing, like }) => asking || weighing && like !== 'same')) await settled();
+    for (let turns = 0; turns < 20; turns += 1) await settled();
+    reviewer.close();
+    const cards = now.steps.filter(({ trick }) => isWeighed(trick));
+    return [weighed, cards.filter(({ like }) => like !== 'same').length, cards.length];
+  };
+  const [brief, others, all] = await judge(true);
+  assert.deepEqual([asked, brief, others < all], [[], others, true]);
+  const [whole] = await judge(false);
+  assert.ok(asked.length > 0 && whole > brief, `${whole} and ${brief}`);
+});
+
+test('where the browser has no room for all that is found the newest deals stay judged, and the next time there is less to do', { timeout: 280_000 }, async () => {
+  const all = SOME.filter(({ moves }) => moves.length > 30).slice(0, 7), rich = browser(), size = site => site.records.get(DEALS_KEY).length, free = listed(all, { deals: new Deals(rich.window()) }), bare = size(rich);
+  free.auditor.start();
+  await free.ended();
+  const needs = size(rich) - bare, isLeft = ({ cost }) => cost === '–';
+  assert.ok(!free.rows.some(isLeft));
+  for (const part of [.4, .8]) {
+    const site = browser({ room: DEALS_KEY.length + bare + Math.floor(part * needs) }), page = listed(all, { deals: new Deals(site.window()) }), judged = () => page.rows.filter(row => !isLeft(row)).length, newest = () => page.rows.findIndex(isLeft);
+    page.auditor.start();
+    await page.ended();
+    const [then, { length }] = [judged(), page.asked];
+    assert.ok(newest() >= Math.floor(part * all.length) - 1 && page.rows.length === all.length, `${newest()} of ${all.length} with room for ${part}`);
+    page.auditor.start();
+    await page.ended();
+    assert.ok(judged() >= then && page.asked.length - length < length, `${judged()} after ${then}, asked ${length} and ${page.asked.length - length}`);
+  }
 });
 
 // ---- When somebody is asked, and when not.
@@ -196,6 +267,17 @@ test('while somebody looks at a deal nothing is asked for the list, and then it 
   assert.deepEqual([network.left.length, auditor.isOn], [0, false]);
 });
 
+test('what another window has found meanwhile in the deal that he is at stays as he is stopped there', async () => {
+  const site = browser(), page = waiting({ deals: new Deals(site.window()) }), { auditor } = page;
+  auditor.start();
+  await say(page);
+  await say(page);
+  await lookedBack(page.deals.all().at(-1), answer, counter, { deals: new Deals(site.window()) });
+  assert.notEqual(page.rows[0].cost, '–');
+  auditor.halt();
+  assert.deepEqual(page.rows.map(({ cost }) => cost === '–'), [false, true, true, true]);
+});
+
 test('as long as the KI is on its way one sees how far it is; it begins as soon as that is there, and ends where it does not come or goes, and what was found stays', async () => {
   const page = waiting({ network: new MadeUpNetwork('loading') }), { auditor, network } = page, line = () => earlierOf({ all: auditor.all(), only: false, round: page.round, isLost: page.ends.at(-1) ?? false, top: 0 }, 0).line;
   network.stand('loading', .41);
@@ -263,7 +345,9 @@ test('a deal that was looked at only in part stands open, and whatever stands in
   await page.ended();
   const { rows } = page, all = page.deals.all();
   for (const spoil of [found => ({ ...found, steps: found.steps.slice(1) }), found => ({ ...found, steps: found.steps.map(() => 7) }), found => ({ ...found, steps: found.steps.map(step => ({ ...step, shares: 'x' })) }), () => 5, () => ({ net: KI })]) {
-    for (const kept of all) page.deals.found(kept, kept === all[0] ? spoil(kept.found) : kept.found);
+    // Nothing of the same KI may be there before, or the two would be put together.
+    page.deals.found(all[0], { net: '', steps: [] });
+    page.deals.found(all[0], spoil(all[0].found));
     assert.deepEqual(page.rows.map(({ cost, says }) => [cost, says]), rows.map(({ cost, says }, nth) => (nth === rows.length - 1 ? ['–', ''] : [cost, says])));
   }
 });

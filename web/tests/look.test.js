@@ -430,6 +430,9 @@ test('the list of earlier deals has a row for each, which is heard in full, and 
   assert.deepEqual(['earlier-none', 'earlier-given', 'earlier', 'earlier-counting'].map(name => { const [one, done] = foot(drawn(pictures[name])); return [plain(one).trim(), /aria-disabled/.test(one), plain(done).trim()]; }),
     [['Alle nachrechnen', true, 'Fertig'], ['Alle nachrechnen', true, 'Fertig'], ['Alle nachrechnen', false, 'Fertig'], ['Halt', false, 'Fertig']]);
   assert.match(plain(foot(drawn(pictures['earlier-first']))[0]), /lädt einmal 55 MB/);
+  // Whatever the button says by turns, it has the room for the most of it.
+  const roomOf = name => { const [button] = foot(drawn(pictures[name])); return [/data-room="([^"]*)"/, /data-room-small="([^"]*)"/].map(room => room.exec(button)?.[1].replaceAll('\u00a0', ' ') ?? ''); };
+  assert.deepEqual(['earlier-first', 'earlier-counting', 'earlier-failed', 'earlier'].map(roomOf), [...Array(3).fill(['Alle nachrechnen', 'lädt einmal 55 MB']), ['Alle nachrechnen', '']]);
 });
 
 test('a deal that was opened from the list lies over it, and the list stays', () => {

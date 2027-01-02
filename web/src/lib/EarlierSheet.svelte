@@ -6,7 +6,7 @@
   import Sheet from './Sheet.svelte';
   import Words from './Words.svelte';
   import { cameTooSoon, onePress } from './press.js';
-  import { ALL_DEALS, BROUGHT, DONE, EARLIER, GIVEN, THROWN_APART, TIP } from './words.de.js';
+  import { ALL_DEALS, BROUGHT, DONE, EARLIER, GIVEN, RECOUNT, THROWN_APART, TIP } from './words.de.js';
 
   // The deals that are over, the newest first: who has played what, what it has brought you, and what your cards have given away. A press on one opens the look back at it, which then lies over all this
   // (`covered`), and whoever closes that finds the list where it was. Over the rows stands how one gets on, or how far the KI has come that goes through them; at the foot the button for that, which
@@ -19,6 +19,9 @@
   $effect.pre(() => { void covered; since = performance.now(); });
   const look = ({ key, kept }: EarlierPicture['rows'][number]) => onePress((event: MouseEvent) => { if (cameTooSoon(event, since)) return; last = key; on.look(kept, key); });
   const recount = (event: MouseEvent) => { const { press, isOn } = earlier; if (!press.faint && !cameTooSoon(event, since) && (!press.small || event.timeStamp - since >= RESTING)) on.recount(!isOn); };
+
+  // The button keeps the room for all that it may say while the sheet is open, so that the foot stays as high as it is.
+  const room = untrack(() => ({ words: RECOUNT, small: earlier.loads }));
 
   // For the Tab key the rows are one stop, and the arrows lead from one to the next.
   let list: HTMLElement, last = $state.raw(untrack(() => at)), stop = $derived((earlier.rows.find(({ key, opens }) => opens && key === last) ?? earlier.rows.find(({ opens }) => opens))?.key);
@@ -76,7 +79,7 @@
     {/each}
   </ul>
   {#snippet buttons()}
-    <Button {...earlier.press} onpress={recount} />
+    <Button {...earlier.press} {room} onpress={recount} />
     <Button words={DONE} onpress={onclose} />
   {/snippet}
 </Sheet>
@@ -113,9 +116,9 @@
   /* Where a bar for scrolling takes its place from the list, it does so from the words over it. */
   @media (min-height: 501px) { .heads { overflow: hidden; } .heads, .list { scrollbar-gutter: stable; } }
   @media (hover: hover) { button:hover { background: var(--button); } }
-  /* On its side each of these sentences has room in one line, in large text too, and so there is more of the list in sight. */
+  /* On its side each of these sentences has room in one line, in an iPhone's wider letters and in large text too, and so there is more of the list in sight. */
   @media (max-height: 500.98px) and (orientation: landscape) {
-    .line, .yours { font-size: min(.9375em, 2.3vw); }
+    .line, .yours { font-size: min(.9375em, 2.15vw); }
     .row, .list { --size-row: min(1em, 2.8vw); }
   }
   @media (max-height: 300px) and (orientation: landscape) { h2 { display: none; } }

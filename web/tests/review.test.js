@@ -770,6 +770,12 @@ test('your hand is told in the game that was named, in the auction in yours, els
 
 // ---- What the page or its storage may do to it.
 
+/** Has just this stand there in place of what was found, and nothing of what the same KI has found before. */
+function plant(deals, kept, found) {
+  deals.found(kept, { net: '', steps: [] });
+  deals.found(kept, found);
+}
+
 test('whatever stands in the storage in place of what was found is found anew, and costs nothing else', async t => {
   const page = openAt(t, TWELVE), { deals, reviewer } = page, { kept } = TWELVE, step = 4;
   await answerAll(page, TWELVE);
@@ -777,7 +783,7 @@ test('whatever stands in the storage in place of what was found is found anew, a
   assert.equal(page.needs, 1);
   const [{ found }] = deals.all(), entry = found.steps[step], all = page.questions;
   const damaged = more => ({ ...found, steps: found.steps.map((one, nth) => (nth === step ? more && { ...entry, ...more } : one)) });
-  const open = wrong => { deals.found(kept, wrong); reviewer.open(kept); const { now } = page, asks = page.network.left.length, counts = page.reckoner.left.length; reviewer.close(); return { now, asks, counts }; };
+  const open = wrong => { plant(deals, kept, wrong); reviewer.open(kept); const { now } = page, asks = page.network.left.length, counts = page.reckoner.left.length; reviewer.close(); return { now, asks, counts }; };
   assert.deepEqual([open(found).asks, open(found).counts], [0, 0]);
   for (const wrong of ['x', 7, [], {}, { net: found.net }, { ...found, steps: 'none' }, { ...found, steps: [] }, { ...found, steps: found.steps.slice(1) }]) {
     const { now, asks, counts } = open(wrong);
@@ -964,7 +970,7 @@ test('a deal in which the KI has answered everything, and only a card is still t
   assert.ok(found.steps.every(({ like }) => like));
   for (const lacks of [null, ...weighed]) {
     const page = lookBack(t, { deals: first.deals });
-    first.deals.found(TWELVE.kept, { ...found, steps: found.steps.map((step, nth) => (nth === lacks ? { ...step, costs: null } : step)) });
+    plant(first.deals, TWELVE.kept, { ...found, steps: found.steps.map((step, nth) => (nth === lacks ? { ...step, costs: null } : step)) });
     page.reviewer.open(first.deals.all()[0]);
     assert.deepEqual([page.needs, page.asked, page.reckoner.asked.length], lacks === null ? [0, [], 0] : [1, [lacks], 0], `step ${lacks}`);
     page.reviewer.close();

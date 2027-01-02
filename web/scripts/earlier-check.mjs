@@ -8,7 +8,7 @@ import { LOST, SAVED, THROWN } from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { pastOf } from '../src/lib/past.js';
 import { RULES } from '../src/lib/settings.js';
-import { BACK, costMark, DONE, EARLIER, FROM_HERE, GIVEN, goingThrough, HALT, HELP, kiLoads, LOADS_ONCE, NO_DEAL, NOTHING_ASKED, RECOUNT, REVIEW, reviewOf } from '../src/lib/words.de.js';
+import { BACK, costMark, DONE, EARLIER, FROM_HERE, GIVEN, goingThrough, HALT, HELP, KI_GONE, kiLoads, LOADS_ONCE, NO_DEAL, NONE_COUNTED, NOTHING_ASKED, RECOUNT, REVIEW, reviewOf, whenAverage } from '../src/lib/words.de.js';
 import { Deal } from '../tests/fixtures/engine.js';
 import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
@@ -22,13 +22,13 @@ import { serveSite } from './static-fixture-server.mjs';
 const results = fileURLToPath(new URL('../test-results/', import.meta.url)), pictures = `${results}earlier/`;
 await mkdir(pictures, { recursive: true });
 const { check, openContext, report } = browserChecks(), wait = ms => new Promise(done => setTimeout(done, ms));
-/** How often the large network was asked for, and whether the server holds it back until `goOn`. */
-let asked = 0, held = null;
+/** How often the large network was asked for, whether the server holds it back until `goOn`, and whether it has lost it. */
+let asked = 0, held = null, isLost = false;
 const site = await serveSite({ async intercept(name) {
   if (name !== FILES.large.url) return undefined;
   asked += 1;
   await held?.promise;
-  return undefined;
+  return isLost ? { status: 503 } : undefined;
 } });
 const hold = () => { held = {}; held.promise = new Promise(goOn => { held.goOn = () => { held = null; goOn(); }; }); };
 const browser = await launchBrowser(), { answer } = await networkInNode('large');
@@ -192,6 +192,32 @@ try {
     assert.deepEqual([await rowsOf(page), await foot(page), page.wrong.filter(what => !what.startsWith('Failed to load'))], [rows, [RECOUNT, '', false], []], 'it is on the device now');
   });
 
+  // On these two the button has two lines or three by turns.
+  for (const size of [[320, 568], [568, 268]]) await check(`at ${size.join(' x ')} the foot stays as it is while the button says something else, and that the KI did not come is no longer said once a deal was opened`, async () => {
+    const page = await open(THREE, { device: deviceOf(size) }), where = size.join('x'), line = words => until(page, words => document.querySelector('dialog[open] .line span').textContent === words, words, 20000);
+    const places = () => page.$$eval('dialog[open] .buttons button', all => all.map(one => { const { x, y, width, height } = one.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }));
+    await openList(page);
+    const before = await places();
+    hold();
+    try {
+      await press(page, RECOUNT, true);
+      await saysAtFoot(page, HALT);
+      assert.deepEqual(await places(), before, HALT);
+      await photograph(page, `halt-${where}`);
+      isLost = true;
+    } finally { held?.goOn(); }
+    try {
+      await line(KI_GONE);
+      assert.deepEqual([await places(), await foot(page)], [before, [RECOUNT, LOADS_ONCE(FILES.large.bytes), false]]);
+      await openRow(page, 1);
+      await isSheet(page, reviewOf(3));
+      await press(page, BACK);
+      await isSheet(page, EARLIER);
+      await line(whenAverage(10));
+    } finally { isLost = false; }
+    assert.deepEqual([await places(), page.wrong.filter(what => !what.startsWith('Failed to load'))], [before, []]);
+  });
+
   for (const size of [[320, 568], PHONE, [568, 268]]) await check(`of sixty deals each is a tap away at ${size.join(' x ')}, and whoever closes it, by whatever way, finds the list where it was; the next step back leads to the table`, async () => {
     const page = await open(SIXTY, { device: deviceOf(size) }), where = size.join('x');
     await openList(page);
@@ -238,6 +264,7 @@ try {
     await isHistory(page, 1);
     await press(page, GIVEN);
     await until(page, () => !document.querySelector('dialog[open] .list li'), null, 5000);
+    assert.equal(await page.$eval('dialog[open] .none', one => one.textContent), NONE_COUNTED);
     await photograph(page, 'given');
     await press(page, DONE);
     await isTable(page);

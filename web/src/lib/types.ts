@@ -723,10 +723,10 @@ export interface Past {
  * deal that was opened from it last. */
 export interface Earlier { all: Listed[]; only: boolean; round: Round | null; isLost: boolean; top: number; at?: string }
 /** What is drawn of it (earlier.js): a row for each deal, or in their place why there is `none`. `says` stands under what was `played` where there is no sum, and only what `opens` can be pressed. Over them the `line`
- * says what you give away on average, or how far he has come, and has `room` for the longest of that; `yours` is how many you have played yourself; and when he has `done` all of them, that is heard. */
+ * says what you give away on average, or how far he has come, and has `room` for the longest of that; `yours` is how many you have played yourself; and when he has `done` all of them, that is heard. `loads` is what the button says under its words unless he is on his way. */
 export interface EarlierPicture {
   rows: { key: string; kept: Kept | RealKept; opens: boolean; number: string; played: string; says: string; tipped: boolean; paid: string; cost: string; spoken: string }[];
-  none: string; only: boolean; line: string; room: string; yours: string; isOn: boolean; isLost: boolean; press: { words: string; small: string; faint: boolean }; done: string;
+  none: string; only: boolean; line: string; room: string; yours: string; isOn: boolean; isLost: boolean; press: { words: string; small: string; faint: boolean }; loads: string; done: string;
 }
 /** What every press in it leads to. */
 export interface OnEarlier { look(kept: Kept | RealKept, key: string): void; only(isOnly: boolean): void; recount(isOn: boolean): void; scrolled(top: number): void }

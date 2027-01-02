@@ -95,7 +95,7 @@ const COUNTED = [words.NAMES, words.NAMES_THERE].flatMap(four => [
 SAID.push(...COUNTED);
 /** What the list of earlier deals says. */
 const EARLIER = [
-  ...GAMES.flatMap(game => [words.playedBy(1, game), words.playedBy(2, game, words.NAMES_THERE)]), ...[0, .3, 1, 6.4, 1128].flatMap(points => [null, 0, .3, 9].map(before => words.averages(20, points, before))), words.whenAverage(10), words.whenAverage(10, true),
+  ...GAMES.flatMap(game => [words.playedBy(1, game), words.playedBy(2, game, words.NAMES_THERE)]), ...[0, .3, 1, 6.4, 1128].flatMap(points => [null, 0, .3, 9].map(before => words.averages(20, points, before))), words.whenAverage(10), words.whenAverage(10, true), ...[1, 2, 10].flatMap(count => [words.stillMissing(count), words.stillMissing(count, true)]),
   words.yoursOf(0, 1, 0), words.yoursOf(14, 60, 9), words.goingThrough(3, 20), words.asTheKi(null, '', 5, 8),
   ...[-50, 0, 1340].flatMap(paid => [null, 0, 12].flatMap(cost => [true, false].map(is => words.earlierSpoken({ deal: 1128, played: 'Resi, Wenz', tipped: is, paid, cost, says: cost === null && is ? words.NOTHING_ASKED : '', isLeft: cost === null && !is })))),
 ];

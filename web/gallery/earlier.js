@@ -25,6 +25,10 @@ export const LISTS = {
   first: earlier(NEWEST.slice(0, 2).map(([, ...row], nth) => [2 - nth, ...row])),
   none: earlier([]),
   given: earlier(DONE, { only: true }),
+  // Nobody has looked at any of them yet.
+  'given-left': earlier(NEWEST.slice(0, 2), { only: true }),
+  // All were looked at, and too few of them have a sum.
+  few: earlier(DONE.slice(0, 11).map(([deal, place, game, paid, cost], nth) => (nth % 4 === 3 ? [deal, null, null, 0, THROWN] : [deal, place, game, paid, cost]))),
   'given-none': earlier([[2, RESI, ruf('G'), 40, 0], [1, SEPP, WENZ, 50, WORD]], { only: true }),
   counting: earlier(ALL, { round: { nth: 1, of: 2, key: 'deal 64', part: null } }),
   loading: earlier(ALL, { round: { nth: 1, of: 2, key: null, part: .41 } }),

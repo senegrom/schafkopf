@@ -416,6 +416,8 @@ export const LOOKED_BACK = {
     'earlier-none': list(LISTS.none, { costs: FILES.large.bytes }),
     'earlier-given': list(LISTS.given),
     'earlier-given-none': list(LISTS['given-none']),
+    'earlier-given-left': list(LISTS['given-left'], { costs: FILES.large.bytes }),
+    'earlier-few': list(LISTS.few),
     'earlier-counting': list(LISTS.counting, { costs: FILES.large.bytes }),
     'earlier-loading': list(LISTS.loading, { costs: FILES.large.bytes }),
     'earlier-failed': list(LISTS.failed, { costs: FILES.large.bytes }),

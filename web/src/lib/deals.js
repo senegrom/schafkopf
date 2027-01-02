@@ -67,14 +67,24 @@ export class Deals {
   found(kept, found) {
     const all = this.all(), one = all.find(other => isSame(other, kept)), isIt = !one || !isReal(one) || !isReal(kept) || JSON.stringify([one.hand, one.entries]) === JSON.stringify([kept.hand, kept.entries]);
     if (!one || !isIt) return;
-    const isWritten = this.#write(all.map(other => (other === one ? { ...one, found } : other)));
-    if (!isWritten && one === this.#left) this.#left = { ...one, found };
+    const now = { ...one, found: together(one.found, found) }, isWritten = this.#write(all.map(other => (other === one ? now : other)));
+    if (!isWritten && one === this.#left) this.#left = now;
   }
 
   /** @param {(Kept | RealKept)[]} deals */
   #write(deals) {
     return write(this.#storage, [{ key: this.#key, deals }]);
   }
+}
+
+/** What was found in a deal with what is kept of it by then: somebody in another window may have come further, and what the same KI has said there stays wherever this one lacks it.
+ * @param {import('./types.ts').Found | null} kept @param {import('./types.ts').Found} found @returns {import('./types.ts').Found} */
+function together(kept, found) {
+  if (!Array.isArray(kept?.steps) || !Array.isArray(found?.steps) || kept.net !== found.net || kept.steps.length !== found.steps.length) return found;
+  return { ...found, steps: found.steps.map((step, nth) => {
+    const other = kept.steps[nth], hasMore = other?.like && (!step?.like || other.costs && !step.costs), reached = step?.reached ?? other?.reached;
+    return hasMore ? { ...other, reached } : step && { ...step, reached };
+  }) };
 }
 
 /** Where the browser has no room for an evening and the deals, the evening comes first: it is written without any of them, and then as many of them as still fit.
@@ -89,20 +99,24 @@ export function giveWay(storage, writeEvening) {
   }
 }
 
-/** Where there is no room for all of that, what was found goes first, since it can be found again, and then the oldest deals, a quarter of each list at a time. What cannot
- * be written at all leaves everything as it stands. Gives back whether something is written.
+/** Where there is no room for all of that, what was found goes first, since it can be found again: of the oldest deal of each list, then of the next, so that the newest keep theirs. And then
+ * the oldest deals go, a quarter of each list at a time. What cannot be written at all leaves everything as it stands. Gives back whether something is written.
  * @param {Storage | null} storage @param {List[]} lists */
 function write(storage, lists) {
   if (!storage) return false;
   let last = lists.map(({ key, deals }) => ({ key, deals: deals.slice(-MOST) }));
   const isEmpty = last.every(({ deals }) => !deals.length);
-  for (let isBare = false; isEmpty || last.some(({ deals }) => deals.length); isBare = true) {
+  while (isEmpty || last.some(({ deals }) => deals.length)) {
     try {
       for (const { key, deals } of last) storage.setItem(key, JSON.stringify(deals));
       return true;
     } catch { /* The browser is full, or takes nothing. */ }
     if (isEmpty) return false;
-    last = last.map(({ key, deals }) => ({ key, deals: isBare ? deals.slice(Math.ceil(deals.length / 4)) : deals.map(kept => ({ ...kept, found: null })) }));
+    const isBare = last.every(({ deals }) => deals.every(({ found }) => !found));
+    last = last.map(({ key, deals }) => {
+      const oldest = deals.find(({ found }) => found);
+      return { key, deals: isBare ? deals.slice(Math.ceil(deals.length / 4)) : deals.map(kept => (kept === oldest ? { ...kept, found: null } : kept)) };
+    });
   }
   return false;
 }
