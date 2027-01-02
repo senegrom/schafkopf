@@ -3,7 +3,7 @@
 import { newsOf } from '../src/lib/counting.js';
 import { RULES } from '../src/lib/settings.js';
 import { liftedDoes, plays } from '../src/lib/words.de.js';
-import { c, cards, facts, made } from './pictures.js';
+import { c, cards, facts, made, pictures } from './pictures.js';
 
 const NO = 32, YES = 33, NAME = 34, KONTRA = 57, NOS = [NO, NO, NO, NO];
 /** The deal of the other pictures: Resi plays with the Gras-Sau, which Sepp has, and you say Kontra as the first card lies. */
@@ -42,6 +42,8 @@ export const COUNTED = {
   'tally-open': counted(TWELVE, 10, { held: { lifted: c('GU') } }),
   'tally-comes': counted(COMES, 21, { held: { lifted: c('S7') } }),
   'tally-tips': counted(TWELVE, 10, { settings: TIPS, ki: { state: 'ready', part: 1 } }),
+  'tally-quiet': counted(TWELVE, 10, { settings: { tally: true, tips: 'warnen' }, held: { lifted: c('GU'), tip: pictures.warn.held.tip } }),
+  'tally-warn': counted(TWELVE, 10, { settings: { tally: true, tips: 'warnen' }, held: { lifted: c('H10'), tip: pictures['warn-costs'].held.tip } }),
   'tally-news': counted(TWELVE, 10, { news: 0 }),
   'tally-news-two': counted(LATE, 25, { news: 0 }),
   'tally-full': counted(TWELVE, 12),

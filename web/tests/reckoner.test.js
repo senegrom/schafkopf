@@ -19,7 +19,7 @@ const comes = (n, step) => [{ card: step, points: n, all: false, none: false, pa
  * of it by itself. */
 class MadeUpWorker {
   hasEnded = false; asked = [];
-  constructor({ ms = 100, says = ({ what, moves: [n], step }) => (what === 'best' ? { card: n, second: null } : comes(n, step)), breaks = () => {} } = {}) { Object.assign(this, { ms, says, breaks }); }
+  constructor({ ms = 100, says = ({ what, moves: [n], step }) => ({ best: { card: n, second: null }, apart: [{ card: 31, less: n, error: 0 }], reached: comes(n, step) })[what], breaks = () => {} } = {}) { Object.assign(this, { ms, says, breaks }); }
   postMessage(message) {
     const asked = structuredClone(message), said = this.says(asked);
     this.asked.push(asked);
@@ -30,7 +30,7 @@ class MadeUpWorker {
 }
 
 /** The reckoner with one of these workers for each time that it begins; `ended` is what each question brought, or why it had no answer, and when; `reached`
- * are the questions that have come to each worker: step s of deal n is n.s, and a card of it, for the table or a tip, is n. */
+ * are the questions that have come to each worker: step s of deal n is n.s, a card of it, for the table or a tip, is n, and what the others would have cost beside that is n?. */
 function sit(t, workers = [{}]) {
   const clock = clockFor(t), made = [], ended = [], warned = t.mock.method(console, 'warn', () => {}).mock;
   const reckoner = new Reckoner(() => {
@@ -42,13 +42,17 @@ function sit(t, workers = [{}]) {
   const note = (name, answer) => ended.push([name, answer, clock.now]);
   return {
     clock, reckoner, made, ended, warned,
-    get reached() { return made.map(worker => worker?.asked.map(({ what, moves: [n], step }) => (what === 'best' ? `${n}` : `${n}.${step}`))); },
+    get reached() { return made.map(worker => worker?.asked.map(({ what, moves: [n], step }) => ({ best: `${n}`, apart: `${n}?`, reached: `${n}.${step}` })[what])); },
     ask(n, step = 0, abort = new AbortController()) {
       reckoner.reached(deal(n), step, abort.signal).then(reached => reached && reached.map(({ card, points }) => `${points}.${card}`)[0], ({ missing }) => missing).then(answer => note(`${n}.${step}`, answer));
       return abort;
     },
     best(n, rank = TABLE, abort = new AbortController()) {
       reckoner.best(position(n), [n, 31], null, { rank, signal: abort.signal }).then(({ card }) => card, ({ missing }) => missing).then(answer => note(`${n}`, answer));
+      return abort;
+    },
+    apart(n, abort = new AbortController(), rank = 2) {
+      reckoner.apart(position(n), [n, 31], null, { rank, signal: abort.signal }).then(apart => apart && apart[0].less, ({ missing }) => missing).then(answer => note(`${n}?`, answer));
       return abort;
     },
     async pass(ms, step = 50) {
@@ -239,6 +243,62 @@ test('the table waits five seconds for a card and no longer, a deal that is over
   assert.deepEqual(ended, [['4', 4, now + 4900], ['5', 'late', now + 5000 + MINUTE + 5000]]);
 });
 
+test('what other cards would have cost is asked like all else of a deal that is over: behind the table and a tip, which break it off, once more where a worker fails, and no more as soon as nobody waits for it', async t => {
+  const hands = new Float32Array(96), { signal } = new AbortController(), asks = sit(t);
+  asks.reckoner.apart(position(5), [5, 31], hands, { rank: 2, signal });
+  assert.deepEqual(asks.made[0].asked, [{ id: 1, what: 'apart', ...position(5), order: [5, 31], hands }]);
+  // In the order in which they came, beside what the cards come to.
+  t.mock.restoreAll();
+  const page = sit(t);
+  page.ask(1, 2);
+  page.apart(1);
+  page.ask(1, 3);
+  page.best(2, OVER);
+  await page.pass(400);
+  assert.deepEqual([page.reached, page.ended.map(([name, answer]) => [name, answer])], [[['1.2', '2', '1?', '1.3']], [['1.2', '1.2'], ['2', 2], ['1?', 1], ['1.3', '1.3']]], 'what the KI would have played goes first');
+  page.apart(3);
+  page.best(4);
+  await page.pass(300);
+  assert.deepEqual(page.reached.slice(1), [['4', '3?']], 'the table does not wait for it');
+  const abort = page.apart(6), { length } = page.made;
+  abort.abort();
+  page.ask(7);
+  await page.pass(200);
+  assert.deepEqual([page.ended.slice(-2).map(([name, answer]) => [name, answer]), page.made.length, page.made[length - 1].hasEnded], [[['6?', 'dropped'], ['7.0', '7.0']], length + 1, true]);
+  // A phone may be slow over it, and a worker may fail.
+  t.mock.restoreAll();
+  const slow = sit(t, [{ says: () => new Error('no memory') }, { ms: 20_000 }]);
+  slow.apart(8);
+  await slow.pass(21_000);
+  assert.deepEqual([slow.reached, slow.ended.map(([name, answer]) => [name, answer]), slow.warned.callCount()], [[['8?'], ['8?']], [['8?', 8]], 0]);
+});
+
+test('what the other cards cost beside your tip goes before a deal that is over and behind the table, which breaks it off; and where it fails the cards of the table are counted out as ever', async t => {
+  const page = sit(t);
+  page.ask(1, 2);
+  page.apart(2, undefined, TIP);
+  await page.pass(50);
+  page.best(3);
+  await page.pass(400);
+  assert.deepEqual([page.reached, page.ended.map(([name, answer]) => [name, answer])], [[['1.2'], ['2?'], ['3', '2?', '1.2']], [['3', 3], ['2?', 2], ['1.2', '1.2']]]);
+  // Whoever plays meanwhile needs it no more, and another worker is there for the next card.
+  const abort = page.apart(4, undefined, TIP);
+  await page.pass(50);
+  const { length } = page.made;
+  abort.abort();
+  await page.pass(0);
+  assert.deepEqual([page.ended.at(-1).slice(0, 2), page.made[length - 1].hasEnded, page.made.length], [['4?', 'dropped'], true, length + 1]);
+  // Two workers have failed over it: whoever moves at the table has nothing to do with that, and is not left to the engine on the page for the next minute.
+  t.mock.restoreAll();
+  const broken = sit(t, [{ says: () => new Error('no memory') }, { says: () => new Error('no memory') }]);
+  broken.apart(5, undefined, TIP);
+  await broken.pass(300);
+  assert.deepEqual([broken.ended.map(([name, answer]) => [name, answer]), broken.made.length], [[['5?', 'failed']], 2]);
+  broken.best(6);
+  await broken.pass(200);
+  assert.deepEqual(broken.ended.slice(1).map(([name, answer]) => [name, answer]), [['6', 6]]);
+});
+
 test('that a card takes too many positions is an answer', async t => {
   const { ask, ended, pass } = sit(t, [{ says: () => [] }]);
   ask(1);
@@ -329,6 +389,7 @@ test('the real worker finds the card that the engine on this thread finds, for a
       const order = [...table.question().mask.keys()].filter(move => table.question().mask[move]).toReversed();
       const [forTheTable, forATip] = await Promise.all([0, 1].map(rank => reckoner.best(position, order, hands, { rank, signal })));
       assert.deepEqual([forTheTable, forATip], [table.best(order, hands), forTheTable]);
+      if (counted % 3 === 0) assert.deepEqual(await reckoner.apart(position, order, hands, { rank: 1 + counted % 2, signal }), table.apart(order, hands), 'and for a tip, and a deal that is over, what the others cost beside the first');
       counted++;
     }
     table.play(table.plain(.5));

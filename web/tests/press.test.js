@@ -168,6 +168,18 @@ test('a mouse plays with one click on one card, and a finger too if it is set so
   }
 });
 
+test('where you are to be warned of a card it is lifted first and played second, by a mouse too, and however it is set', () => {
+  const finger = { type: 'down', card: 9, x: 0, y: 0, mouse: false }, hand = { cards: [8, 9, 10], open: [8, 9, 10], twice: true, turn: 1, warns: true }, nothing = { lifted: null, down: null, x: 0, y: 0, turn: 0 };
+  const click = (now, { mouse, hand: its = hand }) => { const { now: down } = press(now, { ...finger, mouse }, its); return press(down, { ...finger, type: 'up', mouse }, its); };
+  for (const mouse of [true, false]) for (const twice of [true, false]) {
+    const how = { mouse, hand: { ...hand, twice } }, first = click(nothing, how), second = click(first.now, how);
+    assert.deepEqual([first.play, first.now.lifted, second.play], [undefined, 9, 9], `${mouse} ${twice}`);
+    assert.equal(click(nothing, { mouse, hand: { ...hand, twice, warns: false } }).play, mouse || !twice ? 9 : undefined, 'and else as it is set');
+  }
+  const enter = { type: 'key', key: 'Enter', card: 9, x: 0, y: 0, mouse: false }, once = press(nothing, enter, { ...hand, twice: false });
+  assert.deepEqual([once.play, once.now.lifted, press(once.now, enter, { ...hand, twice: false }).play], [undefined, 9, 9]);
+});
+
 test('the numbers and the arrows lift a card, the same number or Enter plays it', () => {
   const of = handOf({ open: [FIRST, SECOND, LAST] });
   of.key('2');

@@ -3,19 +3,21 @@ import assert from 'node:assert/strict';
 import { render } from 'svelte/server';
 import { COUNTED, counts } from '../gallery/counts.js';
 import { pictures } from '../gallery/pictures.js';
+import { SIDE, sideOf, SIDES } from '../gallery/side.js';
 import { FILES } from '../network/files.js';
 import { SETS } from '../src/cards/sets.js';
 import { guessesOf, outOf } from '../src/lib/counting.js';
 import { pastOf } from '../src/lib/past.js';
+import { pointsOf } from '../src/lib/side-screen.js';
 import { moreOf } from '../src/lib/screen.js';
-import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
+import { ALL_TRICKS, amount, cardName, cardNames, cardsOf, costMark, COUNTS, GUESS, GUESS_NOTHING, guessed, GUIDE, HAS, HELP_IS, KI, LAY, LESS, LESS_LOST, lessSpoken, lessThanTip, loadKi, MARKS, needs, NEXT_DEAL, noGuess, OUT, OPPONENTS, part, partMeans, percent, percentSpoken, REVIEW, REVIEW_MARKS, STEPS, STRONG, SURE, TIP, TIPS_WHEN, TWICE_TO_WARN, TRUMPS, YOUR_CARDS } from '../src/lib/words.de.js';
 import { Deal } from './fixtures/engine.js';
 import { componentLoader, moduleUrl, svelteModule } from './fixtures/load-component.js';
 
 // The faces of the cards are drawings alone, so any other pack may stand in for them.
 const face = await svelteModule('<script>let { card = null, trump = false } = $props();</script><u data-card={card} data-trump={trump}></u>');
 const load = componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`) });
-const Screen = await load('Screen.svelte');
+const Screen = await load('Screen.svelte'), SideScreen = await load('SideScreen.svelte');
 const on = new Proxy({}, { get: () => () => {} });
 const drawn = ({ state, held, picture, hand, settings, network, ki, costs, canGuess, part, saved, note }) => render(Screen, { props: { state, held, picture, hand, settings, network, ki, costs, canGuess, part, saved, note, on } }).body;
 const each = (html, pattern) => [...html.matchAll(pattern)].map(([, found]) => found);
@@ -26,6 +28,43 @@ test('every picture of the gallery is drawn, with its sentence, its words and it
     const html = drawn(shown), text = plain(html), { bar, line, large, seats, left, right } = shown.picture;
     for (const words of [bar, line, large, ...seats.flatMap(seat => [seat.total, seat.tag, seat.words]), left?.words, right?.words]) if (words) assert.ok(text.includes(words), `${name}: ${words}`);
   }
+});
+
+test('at the side table a cross stands in place of the menu, a deal once more is called an exercise, and what one presses while the KI plays is always there', () => {
+  const buttons = html => each(html, /<button([^>]*>(?:(?!<\/button>).)*)/gs).map(button => [plain(`<${button}`).trim().replace(/\s+/g, ' '), button.includes('aria-disabled="true"')]);
+  for (const [name, { side, settings, network, ki }] of Object.entries(SIDE)) {
+    const html = render(SideScreen, { props: { side, settings, network, ki, on, ondone() {} } }).body, { then, watch } = side, head = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    assert.deepEqual([head.includes('Einstellungen'), head.includes(`aria-label="${then ? 'Übung' : 'Zuschauen'} beenden"`), plain(head).endsWith('Übung')], [false, true, then !== null], name);
+    const [, controls = ''] = html.split('class="controls'), three = controls ? buttons(controls).slice(0, 3) : null;
+    if (!watch) { assert.equal(three, null, name); continue; }
+    const { isAuto, isReady, ki: its } = watch, isLost = its.state === 'failed' || side.held.tip?.missing === 'late', { last } = side.held, hasMore = side.held.tip?.state === 'there' && !last, isPassed = name === 'watch-passed', isOther = name === 'watch-lifted-other';
+    assert.deepEqual(three, [[isAuto ? 'Halt' : 'Von selbst', !isReady || !isAuto && (last || isPassed)], ['Genauer', !hasMore], [isLost ? 'Nochmal versuchen' : 'Nächster Zug', !isLost && (!isReady || last || isPassed || isOther)]], name);
+  }
+  const billOf = name => { const { side, settings } = SIDE[name], html = render(SideScreen, { props: { side, settings, on, ondone() {} } }).body, sheet = html.slice(html.indexOf('<dialog')); return [plain(sheet), buttons(sheet).map(([words]) => words).filter(words => !/^(Rufspiel|Kontra|Schneider|3 Laufende)/.test(words))]; };
+  const [exercise, ways] = billOf('again-bill'), [watched, on_] = billOf('watch-bill');
+  assert.match(exercise, /^\s*Übung: gewonnen\s*\+40\s*Damals −40 mit 52 Augen/);
+  assert.deepEqual([ways, exercise.includes('Stand'), watched.includes('Stand'), on_], [['Alle Stiche', 'Nochmal', 'Fertig'], false, true, ['Alle Stiche', 'Fertig', 'Nächstes Spiel']]);
+});
+
+test('whoever counts at the side table sees there what he would see at his own: the fields, all that is out, and the KI that guesses where it is here', () => {
+  const at = (name, more = {}) => render(SideScreen, { props: { ...sideOf(name, { Deal }), ...more, on, ondone() {} } }).body, own = name => drawn(counts(name, { Deal }));
+  const fields = html => each(html, /aria-label="([^"]*)"[^>]*class="tally|class="tally[^>]*aria-label="([^"]*)"/g).length, sheet = html => plain(html.slice(html.indexOf('<dialog')));
+  for (const [there, here] of [['again-tally', 'tally'], ['watch-tally', 'tally-tips'], ['watch-tally-full', 'tally-full']]) {
+    assert.ok(fields(own(here)) > 0, here);
+    assert.equal(fields(at(there)), fields(own(here)), there);
+  }
+  assert.equal(sheet(at('watch-out')), sheet(own('out')));
+  assert.ok(sheet(at('watch-out')).includes(GUESS));
+  assert.ok(!sheet(at('watch-out', { canGuess: false })).includes(GUESS));
+  assert.equal(sheet(at('watch-out', { guess: counts('out-guess', { Deal }).held.guess })), sheet(own('out-guess')));
+});
+
+test('the bill of an exercise has the Augen of then as the review has them that leads there', () => {
+  const reviews = Object.values(pictures).filter(({ held }) => held.review).map(({ held: { review } }) => [pointsOf(review), Number(/mit (\d+)/.exec(pastOf(review, null, { state: 'off', part: 0 }).count)?.[1] ?? NaN)]);
+  assert.ok(reviews.length > 5);
+  for (const [points, told] of reviews) assert.equal(points ?? NaN, told);
+  const { state } = pictures['bill-tout'], over = state.view;
+  assert.deepEqual([pointsOf({ over, bill: state.bill }), pointsOf({ over: { ...over, game: { ...over.game, tout: false } }, bill: state.bill }), pointsOf({ over, bill: null })], [null, 109, null]);
 });
 
 test('your cards are buttons that are read out by name, and one that may not go says so', () => {
@@ -136,21 +175,40 @@ test('the button for a tip is in the foot while cards are played and as you name
   assert.deepEqual(['tip-ask', 'tip-turn', 'tip', 'offer'].map(name => { const own = button(pictures[name]); return [own.includes('aria-disabled="true"'), own.includes('aria-haspopup="dialog"')]; }), [[false, false], [true, false], [false, true], [false, true]]);
 });
 
+test('at the right of the foot there is never more than one thing, and the place of a button for a tip is kept only where one may still come, which is nowhere while the KI plays for you', () => {
+  const rights = html => { const foot = html.slice(html.indexOf('<footer'), html.indexOf('</footer>')); return each(foot, /<div class="(right[^"]*)"/g).map(classes => classes.split(' ').find(name => name === 'room' || name === 'ask') ?? 'right'); };
+  const own = Object.fromEntries(Object.entries(pictures).map(([name, shown]) => [name, rights(drawn(shown))]));
+  const there = Object.fromEntries(SIDES.map(name => [name, rights(render(SideScreen, { props: { ...sideOf(name, { Deal }), on, ondone() {} } }).body)]));
+  for (const [name, all] of Object.entries({ ...own, ...there })) assert.ok(all.length < 2, `${name}: ${all}`);
+  assert.deepEqual(['warn', 'warn-costs', 'tip-thrown', 'warn-thrown', 'thrown', 'warn-kontra'].map(name => own[name]), [['room'], ['ask'], ['right'], ['right'], ['right'], ['right']]);
+  assert.deepEqual([there['again-thrown-warn'], SIDES.filter(name => name.startsWith('watch') && there[name].some(one => one !== 'right'))], [['right'], []]);
+});
+
+test('with a mouse a card takes two clicks where you are to be warned between them, and while the KI plays for you nobody is', async () => {
+  const Warns = await svelteModule('<script>let { warns } = $props();</script><u data-warns={warns}></u>'), There = await componentLoader({ 'faces.js': moduleUrl(`export { default as Shapes, default as Face, default as Back, default as Sign, default as Token } from ${JSON.stringify(face)};`), 'Hand.svelte': Warns })('SideScreen.svelte');
+  const warns = (name, tips) => { const { side, settings, network, ki } = SIDE[name]; return /data-warns="(\w+)"/.exec(render(There, { props: { side, settings: { ...settings, tips }, network, ki, on, ondone() {} } }).body)[1]; };
+  assert.deepEqual(['aus', 'warnen', 'wunsch', 'immer'].map(tips => [warns('again', tips), warns('watch', tips)]), [['false', 'false'], ['true', 'false'], ['false', 'false'], ['false', 'false']]);
+});
+
 test('the menu says that help is on, and the settings lead to it', () => {
   const menu = shown => /<button class="menu[^>]*aria-label="([^"]*)"[^>]*>((?:(?!<\/button>).)*)/s.exec(drawn(shown)).slice(1).map(part => plain(part));
   assert.deepEqual([menu(pictures.turn), menu(pictures.tip)], [['Einstellungen', ''], ['Einstellungen, Hilfe an', 'Hilfe']]);
   for (const [name, isOn] of [['settings', false], ['settings-help', true]]) assert.ok(plain(sheet(drawn(pictures[name]))).includes(HELP_IS(isOn)), name);
 });
 
-test('the sheet for help has one of three choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
+test('the sheet for help has one of four choices for the tips, says what they cost and then how it stands with the KI, and has no shares without tips', () => {
   const look = name => {
     const html = sheet(drawn(pictures[name])), [, shares, twice] = each(html, /(<input[^>]*type="checkbox"[^>]*>)/g);
     return { when: each(html, /<button[^>]*aria-pressed="(true|false)"/g).indexOf('true'), line: /<p class="stands[^>]*>([^<]*)</.exec(html)[1], shares: [isChecked(shares), isDisabled(shares)], twice: [isChecked(twice), isDisabled(twice)] };
   };
-  const [AUS, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
+  const [AUS, WARNEN, WUNSCH, IMMER] = Object.keys(TIPS_WHEN).keys(), twice = [true, false], costs = KI.costs(FILES.large.bytes);
   assert.deepEqual(look('help'), { when: AUS, line: costs, shares: [false, true], twice });
   assert.deepEqual(look('help-strong'), { when: AUS, line: '', shares: [false, true], twice }, 'the strong opponents have it already');
   assert.deepEqual(look('help-on'), { when: WUNSCH, line: '', shares: [true, false], twice });
+  // You are warned between two taps, so there have to be two, whatever was set before.
+  assert.deepEqual([look('help-warns'), pictures['help-warns'].settings.twice], [{ when: WARNEN, line: '', shares: [false, false], twice: [true, true] }, false]);
+  const isNeeded = name => plain(sheet(drawn(pictures[name]))).includes(TWICE_TO_WARN);
+  assert.deepEqual(['help', 'help-on', 'help-warns'].map(isNeeded), [false, false, true]);
   assert.deepEqual(look('help-loading'), { when: IMMER, line: KI.loading(.41), shares: [false, false], twice });
   assert.deepEqual(look('help-failed'), { when: IMMER, line: KI.failed(), shares: [true, false], twice });
   assert.deepEqual(look('help-given-up'), { when: IMMER, line: KI.givenUp(), shares: [false, false], twice });
@@ -160,15 +218,17 @@ test('the sheet for help has one of three choices for the tips, says what they c
   for (const network of [{ state: 'loading', part: .7 }, { state: 'failed', part: 0 }]) assert.deepEqual([line('aus', { state: 'off', part: 0 }, network), line('immer', { state: 'loading', part: 0 }, network), line('immer', { state: 'ready', part: 1 }, network)], [costs, KI.loading(0), '']);
 });
 
-test('behind a tip stands all that is said of it, and a bar for each share', () => {
+test('behind a tip stands all that is said of it, a bar for each share, and what each card brings less', () => {
   for (const [name, shown] of Object.entries(pictures).filter(([, { held }]) => held.sheet === 'more')) {
-    const html = sheet(drawn(shown)), text = plain(html), { title, says, rows } = moreOf(shown.state, shown.held.tip);
+    const html = sheet(drawn(shown)), text = plain(html), { title, says, rows, costs } = moreOf(shown.state, shown.held.tip), hasShares = rows.length > 0 && rows[0].part !== null;
     for (const words of [title, ...says]) assert.ok(text.includes(words), `${name}: ${words}`);
-    assert.deepEqual(each(html, /<li[^>]*><span class="visually-hidden">([^<]*)</g), rows.map(({ words, part }) => `${words}, ${percentSpoken(part)}`), name);
-    assert.deepEqual(each(html, /style="width: ?([^;"]*)/g), rows.map(({ part }) => `${100 * part}%`), name);
+    assert.deepEqual(each(html, /<li[^>]*><span class="visually-hidden">([^<]*)</g), rows.map(({ words, part, isTip, less }) => [words, ...part === null ? [] : [percentSpoken(part)], ...isTip || less === null ? [] : [lessSpoken(less)]].join(', ')), name);
+    assert.deepEqual(each(html, /style="width: ?([^;"]*)/g), rows.filter(({ part }) => part !== null && percent(part) !== percent(0)).map(({ part }) => `${100 * part}%`), name);
+    assert.deepEqual(each(html, /<span class="less[^"]*" aria-hidden="true">([^<]*)</g), costs ? rows.map(({ isTip, less }) => (isTip ? TIP : costs === 'asked' ? '…' : costs === 'lost' ? '' : lessThanTip(less))) : [], name);
+    assert.deepEqual([LESS, LESS_LOST].map(words => text.includes(words)), [costs === 'asked' || costs === 'there', costs === 'lost'], name);
     assert.deepEqual(each(html, /<li class="([^"]*)"/g).map(classes => classes.includes('tip')), rows.map(({ isTip }) => isTip), name);
-    assert.equal(text.includes(SURE), rows.length > 0, name);
-    if (rows.length) assert.ok(text.includes(percent(rows[0].part)), name);
+    assert.equal(text.includes(SURE), hasShares, name);
+    if (hasShares) assert.ok(text.includes(percent(rows[0].part)), name);
   }
 });
 
@@ -272,7 +332,7 @@ test('from the bill one looks back at the deal, but not after a Sie, and between
 });
 
 test('the review says what was played, how it stood and what became of it, and every sentence', () => {
-  assert.equal(reviews.length, 32);
+  assert.equal(reviews.length, 36);
   for (const [name, { title, played, stake, count, had, took, says }, html] of reviews) {
     const inOneLine = words => words.replace(/\s+/g, ' ').trim(), text = inOneLine(plain(html));
     assert.equal(labelsOf(html)[0], title, name);
@@ -288,8 +348,8 @@ test('the strip is one control that says where it stands, with a column for each
     assert.deepEqual(['role', 'tabindex', 'aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map(what => new RegExp(` ${what}="([^"]*)"`).exec(strip)[1]), ['slider', '0', String(at + 1), String(columns.length), spoken], name);
     assert.equal(all.length, columns.length, name);
     all.forEach((column, nth) => {
-      const { words, mark, won } = columns[nth], end = column.indexOf('<div'), own = end < 0 ? column : column.slice(0, end);
-      assert.deepEqual([/^[^"]*\bchosen\b/.test(own), plain(own.split('<ul')[0]).includes(words), /<path|<circle/.test(own.split('<svg').at(-1))], [nth === at, true, mark !== null], `${name}, ${nth}`);
+      const { words, mark, less, won } = columns[nth], end = column.indexOf('<div'), own = end < 0 ? column : column.slice(0, end);
+      assert.deepEqual([/^[^"]*\bchosen\b/.test(own), plain(own.split('<ul')[0]).replace(/\s/g, '').includes(`${words}${less ? costMark(less) : ''}`), /<path|<circle/.test(own.split('<svg').at(-1)) && !less], [nth === at, true, mark !== null && !less], `${name}, ${nth}`);
       assert.deepEqual(each(own, /<i class="([^"]*)"/g).map(classes => (/\bwon\b/.test(classes) ? true : /\blost\b/.test(classes) ? false : null)), won ?? [], `${name}, ${nth}`);
     });
   }
@@ -328,11 +388,12 @@ test('the answers to a question stand below, with yours marked and the KI\'s fla
   assert.ok(count > 10, `${count} answers`);
 });
 
-test('at the foot stand back, what the marks mean, and a step to either side, faint where there is none', () => {
-  const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim().replace(/\s+/g, ' ')}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`), marks = `${GUIDE} ?`;
-  assert.deepEqual(['review', 'review-say', 'review-thrown'].map(buttons), [['Zurück', marks, STEPS.back, STEPS.on], ['Zurück', marks, `${STEPS.back} (faint)`, STEPS.on], ['Zurück', marks, STEPS.back, `${STEPS.on} (faint)`]]);
+test('at the foot stand back, the way to play on from here, what the marks mean, and a step to either side, faint where there is none', () => {
+  const buttons = name => buttonsOf(reviewOf(name)[1]).map(button => `${plain(button).trim().replace(/\s+/g, ' ')}${/aria-disabled="true"/.test(button) ? ' (faint)' : ''}`), ways = ['Zurück', 'Ab hier nochmal', `${GUIDE} ?`];
+  assert.deepEqual(['review', 'review-say', 'review-thrown'].map(buttons), [[...ways, STEPS.back, STEPS.on], [...ways, `${STEPS.back} (faint)`, STEPS.on], [...ways, STEPS.back, `${STEPS.on} (faint)`]]);
+  assert.equal(buttons('review-opening')[1], 'Ab hier nochmal (faint)', 'as long as no step is on show');
   // The sign is only seen, and the name of the list is heard.
-  const [, asks] = buttonsOf(reviewOf('review')[1]);
+  const [, , asks] = buttonsOf(reviewOf('review')[1]);
   assert.match(asks, /aria-haspopup="dialog".*visually-hidden[^>]*>.*Zeichen.*<span aria-hidden="true">\?<\/span>/s);
 });
 

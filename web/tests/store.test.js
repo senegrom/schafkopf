@@ -190,9 +190,9 @@ test('the settings begin at a normal pace with two taps, the first set of cards,
   for (const opponent of ['gross', 'klein', 'einfach']) assert.deepEqual(read(JSON.stringify({ opponent })), { ...normal, opponent });
   // What earlier versions called strong is the small network, and nobody is sent the large one who has not chosen it.
   for (const opponent of ['stark', 'mittel', 'large', true, null]) assert.deepEqual(read(JSON.stringify({ opponent })), normal, opponent);
-  for (const tips of ['wunsch', 'immer', 'aus']) assert.deepEqual(read(JSON.stringify({ tips })), { ...normal, tips });
+  for (const tips of ['warnen', 'wunsch', 'immer', 'aus']) assert.deepEqual(read(JSON.stringify({ tips })), { ...normal, tips });
   // A choice that only a later version has is none here.
-  for (const text of ['{"tips":"warnen"}', '{"tips":true}', '{"shares":"true"}', '{"shares":1}', '{"tally":"an"}', '{"tally":1}', '{"offered":-1}', '{"offered":1.5}', '{"offered":"2"}', '{"offered":null}', '{"offered":1e99}', '{"realTips":"an"}', '{"offeredIn":"2"}', '{"offeredIn":2.5}']) assert.deepEqual(read(text), normal, text);
+  for (const text of ['{"tips":"warn"}', '{"tips":true}', '{"shares":"true"}', '{"shares":1}', '{"tally":"an"}', '{"tally":1}', '{"offered":-1}', '{"offered":1.5}', '{"offered":"2"}', '{"offered":null}', '{"offered":1e99}', '{"realTips":"an"}', '{"offeredIn":"2"}', '{"offeredIn":2.5}']) assert.deepEqual(read(text), normal, text);
   assert.deepEqual(read('{"shares":true,"tips":"immer","offered":3}'), { ...normal, tips: 'immer', shares: true, offered: 3 });
   for (const realTips of [true, false]) assert.deepEqual(read(JSON.stringify({ realTips })), { ...normal, realTips }, 'those at the real table are chosen for there alone');
   assert.deepEqual(read('{"offered":1,"offeredIn":12}'), { ...normal, offered: 1, offeredIn: 12 });

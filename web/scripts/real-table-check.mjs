@@ -2,7 +2,7 @@
  * says what its tips load, and the deal at the other table waits. On two phones, on one on its side, where the page is enlarged by half and in large text four deals are told one after
  * another, with one that nobody plays, a Sie, Kontra and a Tout among them. After every tap the browser keeps what it should, the line asks what comes next, every card that can be told is
  * in sight under the finger and nothing else has moved; the bills are the engine's, and the dealer moves on. Each tip in one deal is what the strong opponent does there. "Zurück" goes
- * back to the first card, wrong cards and words are put right in two taps, a deal that ends early goes to the bill with what is known of it, and all of it is there again after the page was loaded anew, without a connection too. Two windows, a
+ * back to the first card, wrong cards and words are put right in two taps, a deal that ends early goes to the bill with what is known of it, every deal that is over is looked back at from its bill and from the menu, with the same words as at the other table, and all of it is there again after the page was loaded anew, without a connection too. Two windows, a
  * browser that keeps nothing or has no room, a broken record and one of a newer version cost nobody his game. On a laptop the keys are enough. The pictures are written to
  * test-results/real-table. */
 import assert from 'node:assert/strict';
@@ -10,14 +10,17 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { FILES } from '../network/files.js';
 import { adviceFrom } from '../src/lib/advise.js';
+import { REAL_DEALS_KEY } from '../src/lib/deals.js';
+import { pastOf } from '../src/lib/past.js';
 import { TABLE_KEY } from '../src/lib/real-table.js';
-import { REAL_KEY } from '../src/lib/real.js';
+import { REAL_KEY, toldOf } from '../src/lib/real.js';
 import { showReal } from '../src/lib/real-screen.js';
 import { RULES } from '../src/lib/settings.js';
-import { augenSoFar, BACK, cardName, CLOSE, EARLY, HELP, KINDS, LEAVE, LOADS_ONCE, NOT_SAVED, playerThere, PRICE, REAL_TABLE, realLine, saidThere, SEATS, stepOf, SWITCHES, times, TIPS_THERE, WHOLE, WRITE, WRONG } from '../src/lib/words.de.js';
+import { augenSoFar, BACK, cardName, CLOSE, closedCards, EARLY, HELP, KINDS, LEAVE, LOADS_ONCE, NOT_SAVED, NONE_OVER, playerThere, PRICE, REAL_TABLE, realLine, REVIEW, REVIEW_MARKS_THERE, reviewOf, saidThere, SEATS, stepOf, SWITCHES, times, TIPS_THERE, WHOLE, WRITE, WRONG } from '../src/lib/words.de.js';
 import { Real } from '../src/wasm/schafkopf.js';
 import { cards } from '../tests/fixtures/cards.js';
 import { Deal } from '../tests/fixtures/engine.js';
+import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { deals, isSame, sitDownAt, tellAll } from '../tests/fixtures/real-game.js';
 import { reckonerInNode } from '../tests/fixtures/reckoner-in-node.js';
@@ -48,13 +51,14 @@ const SHORTER = [first(3, deal => isLong(deal) && gameOf(deal) === NAME + 3), fi
 
 // ---- The page.
 /** Runs in the page ahead of the game, once: puts the other table's evening, the settings and what this one has kept where the page looks for them. */
-function prepare({ evening, settings, record, refuses, isFull, keys: [table, choices, own] }) {
+function prepare({ evening, settings, record, over, refuses, isFull, keys: [table, choices, own, deals] }) {
   if (location.protocol === 'about:') return;
   if (!sessionStorage.getItem('begun')) {
     sessionStorage.setItem('begun', 'yes');
     localStorage.setItem(choices, JSON.stringify({ pace: 'normal', opponent: 'einfach', tips: 'aus', offered: 3, ...settings }));
     if (evening) localStorage.setItem(table, JSON.stringify(evening));
     if (record) localStorage.setItem(own, record);
+    if (over) localStorage.setItem(deals, over);
   }
   if (isFull) Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
   if (refuses) Object.defineProperty(globalThis, 'localStorage', { get() { throw new DOMException('refused', 'SecurityError'); } });
@@ -80,14 +84,14 @@ async function press(page, words) {
 const settle = () => wait(450);
 
 /** Opens the page, and goes to the real table unless it comes there by itself. */
-async function open({ context = null, device = PHONE, evening = WAITS, realTips = false, record = null, refuses = false, isFull = false, text = 16, goes = true, hash = '' } = {}) {
+async function open({ context = null, device = PHONE, evening = WAITS, realTips = false, record = null, over = null, refuses = false, isFull = false, text = 16, goes = true, hash = '' } = {}) {
   const page = await (context ?? await openContext(browser, device)).newPage();
   Object.assign(page, { wrong: [], device, count: 0, table: sitDownAt(storageOf().window()) });
   page.on('pageerror', error => page.wrong.push(error.message));
   page.on('console', message => { if (message.type() === 'error') page.wrong.push(message.text()); });
   // All that moves does so here, or a card that flies over what the next finger wants would not be found.
   if (!WEBKIT) await page.setViewport(device);
-  await beforeLoad(page, prepare, { evening, settings: { realTips }, record, refuses, isFull, keys: ['schafkopf.table.v1', 'schafkopf.settings.v1', TABLE_KEY] });
+  await beforeLoad(page, prepare, { evening, settings: { realTips }, record, over, refuses, isFull, keys: ['schafkopf.table.v1', 'schafkopf.settings.v1', TABLE_KEY, REAL_DEALS_KEY] });
   await page.goto(site.url + hash);
   await page.waitForSelector('main');
   if (text !== 16) await enlarge(page, text);
@@ -132,9 +136,9 @@ const layout = page => page.evaluate(() => {
 
 /** Until the page has kept what the table here has, and its line asks the same. Then nothing has moved, and what can be told is in sight. */
 async function follows(page, where) {
-  // The name of a deal has the time in it, which is another one here.
-  const dealt = { ...page.table.kept.dealt, name: undefined }, picture = pictureOf(page);
-  await until(page, ([key, dealt, line]) => JSON.stringify({ ...JSON.parse(localStorage.getItem(key))?.dealt, name: undefined }) === dealt && document.querySelector('main > .line').textContent === line, [TABLE_KEY, JSON.stringify(dealt), picture.line], 8000)
+  // The name of a deal has the time in it, which is another one here, and nobody has a tip here.
+  const dealt = { ...page.table.kept.dealt, name: undefined, tipped: undefined }, picture = pictureOf(page);
+  await until(page, ([key, dealt, line]) => JSON.stringify({ ...JSON.parse(localStorage.getItem(key))?.dealt, name: undefined, tipped: undefined }) === dealt && document.querySelector('main > .line').textContent === line, [TABLE_KEY, JSON.stringify(dealt), picture.line], 8000)
     .catch(async () => assert.fail(`${where}: ${JSON.stringify([await keptBy(page, TABLE_KEY), await lineOf(page)])} is not ${JSON.stringify([dealt, picture.line])}`));
   const { places, hidden, count } = await layout(page);
   page.places ??= places;
@@ -190,6 +194,34 @@ function paidIn({ seat, cards, moves }) {
   const deal = Deal.restore(RULES, seat, cards, moves), paid = deal.bill()?.paid ?? null;
   deal.free();
   return paid;
+}
+/** Tells on the sheet what is still missing there of a deal that ended early, as those would who have played it. */
+function tellTruth({ evening }, { seat, cards, moves }) {
+  const deal = Deal.restore(RULES, seat, cards, moves), truth = toldOf(deal.bill(), deal.view().game);
+  deal.free();
+  for (const part of ['partner', 'points', 'schwarz', 'all', 'runs', 'kontra', 're']) if (evening.state.told[part] !== truth[part]) evening.tell(part, truth[part]);
+}
+/** Tells a deal without a screen, until so many answers were given. */
+async function tellSome(here, deal, left) {
+  await tellAll(here, deal, () => { if (!left--) throw new Error('enough'); }).catch(error => { if (error.message !== 'enough') throw error; });
+}
+
+// ---- Looking back.
+const PAST = 'dialog[open] .past', LEFT = '.step.first button', FORTH = '.step:last-child button';
+/** Where the strip is, and all that is said of that step. */
+const saysThere = page => page.evaluate(() => [document.querySelector('.strip')?.getAttribute('aria-valuetext'), ...[...document.querySelectorAll('dialog[open] .says')].map(one => one.innerText.trim())]);
+async function says(page, wanted, what) {
+  for (const end = Date.now() + 90000; Date.now() < end && JSON.stringify(await saysThere(page)) !== JSON.stringify(wanted); await wait(50));
+  assert.deepEqual(await saysThere(page), wanted, what);
+}
+/** The same as the page's own parts draw it, for each step of the strip. */
+const drawnOf = review => pastOf(review, null, { state: 'ready', part: 1 }).columns.map(({ step }) => { const { spoken, says } = pastOf({ ...review, on: step }, null, { state: 'ready', part: 1 }); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim()).filter(Boolean)]; });
+/** The history is that of the real table alone again, with nothing left over it. */
+const isAtTable = page => until(page, () => !document.querySelector('.past') && document.querySelector('main.real') && location.hash === '#tisch' && !history.state?.fills, null, 8000);
+async function openMenu(page) {
+  await tap(page, 'header .menu');
+  await page.waitForSelector(`dialog[open][aria-label="${REAL_TABLE}"]`);
+  await settle();
 }
 const add = (totals, paid) => totals.map((total, place) => total + (paid?.[place] ?? 0));
 
@@ -409,12 +441,118 @@ try {
       await follows(page, 'the next deal');
       assert.deepEqual([table.state.stage, table.state.deal, (await keptBy(page, REAL_KEY)).totals], ['hand', 2, paid]);
       await settle();
+      // From the menu one looks back at it: what nobody has shown lies there face down, and nothing is said of open cards.
+      await openMenu(page);
+      await press(page, REVIEW);
+      await page.waitForSelector(PAST);
+      await until(page, () => document.querySelector('.column'), null, 8000);
+      await atRest(page);
+      await page.screenshot({ path: `${pictures}${name}-early-review.png` });
+      const kept = here.deals.all().at(-1), end = await page.$$eval('.other', rows => rows.map(row => [...row.querySelectorAll('[role="img"]')].at(-1).getAttribute('aria-label')));
+      assert.ok(end.every(label => [1, 2, 3, 4, 5, 6, 7, 8].map(closedCards).includes(label)), JSON.stringify(end));
+      assert.ok(kept.told && !/offenen? Karten|Resi|Sepp|Toni/.test(await page.$eval(PAST, past => past.textContent)));
+      await page.goBack();
+      await isAtTable(page);
+      await follows(page, 'after looking back');
+      await settle();
       await tap(page, 'footer > div:first-child button');
       table.back();
       await follows(page, 'back in the deal');
       assert.deepEqual([table.state.stage, (await keptBy(page, REAL_KEY)).totals, page.wrong], ['asks', [0, 0, 0, 0], []]);
     });
   }
+
+  await check('a deal that was told is looked back at from its bill, in the words of the other table; from there one pages into the one that nobody played and the one that ended early; and the way back stays at the real table', async () => {
+    // Three deals: one that ended early, one that was thrown in, and one of which the last cards are told by finger.
+    const here = sitDownAt(storageOf().window()), { table } = here, { answer } = await networkInNode('large'), early = first(0, deal => isLong(deal) && gameOf(deal) < NAME + 3), whole = first(2, deal => isLong(deal) && gameOf(deal) < NAME + 3);
+    table.open(true);
+    await tellSome(here, early, 14);
+    table.early(true);
+    tellTruth(here, early);
+    table.finish();
+    await tellAll(here, first(3, isThrown));
+    await tellSome(here, whole, 20);
+    assert.deepEqual([table.state.deal, table.state.stage, here.deals.all().map(({ deal }) => deal)], [3, 'asks', [1, 2]]);
+    const page = Object.assign(await open({ realTips: true, record: here.storage.getItem(TABLE_KEY), over: here.storage.getItem(REAL_DEALS_KEY) }), { table: here });
+    await page.waitForSelector('main[data-ki="ready"]', { timeout: 60000 });
+    let isShown = false;
+    await tellRest(page, whole, async () => {
+      if (isShown || !page.table.state.mine.some(({ about }) => about === 'card')) return;
+      await page.waitForSelector('.flag', { timeout: 20000 });
+      isShown = true;
+    });
+    await page.waitForSelector('dialog[open] .after');
+    await atRest(page);
+    await page.screenshot({ path: `${pictures}bill.png` });
+    const kept = await keptBy(page, REAL_DEALS_KEY), wanted = [], before = await page.evaluate(() => history.length);
+    assert.deepEqual(kept.map(({ deal, tipped, entries }) => [deal, tipped, entries]), here.deals.all().map(({ deal, entries }) => [deal, deal === 3 && isShown, entries]), 'and it is marked that there were tips');
+    for (const deal of here.deals.all()) wanted.push(drawnOf(await lookedBack(deal, answer)));
+    const isBill = async () => { await isAtTable(page); await page.waitForSelector('dialog[open] .after'); };
+    const lookBack = async () => { await settle(); await press(page, REVIEW); await page.waitForSelector(PAST); await settle(); }, title = deal => page.waitForSelector(`dialog[open][aria-label="${reviewOf(deal)}"]`, { timeout: 8000 });
+    await lookBack();
+    await title(3);
+    assert.equal(await page.evaluate(() => history.length), before + 1);
+    // Once all is found no column goes any more, and it is there at once as it is opened again.
+    await until(page, key => JSON.parse(localStorage.getItem(key)).at(-1).found?.steps.every(({ like, costs }) => like && costs), REAL_DEALS_KEY, 120000);
+    await tap(page, '.back button');
+    await isBill();
+    await lookBack();
+    await tap(page, '.column');
+    for (const [nth, words] of wanted[2].entries()) {
+      await says(page, words, `deal 3, step ${nth}`);
+      if (nth === 3) { await atRest(page); await page.screenshot({ path: `${pictures}review.png` }); }
+      if (nth < wanted[2].length - 1) await tap(page, FORTH);
+    }
+    assert.equal(await page.$eval(FORTH, one => one.getAttribute('aria-disabled')), 'true');
+    // Back over the first step into the deals before.
+    await tap(page, '.column');
+    for (const deal of [2, 1]) {
+      await settle();
+      await tap(page, LEFT);
+      await title(deal);
+      await says(page, wanted[deal - 1].at(-1), `deal ${deal}`);
+      await atRest(page);
+      await page.screenshot({ path: `${pictures}review-${deal === 2 ? 'thrown' : 'early'}.png` });
+    }
+    for (const words of wanted[0].slice(0, -1).toReversed()) { await tap(page, LEFT); await says(page, words, 'deal 1'); }
+    await until(page, left => document.querySelector(left).getAttribute('aria-disabled') === 'true', LEFT, 8000);
+    // What the marks mean lies over it, and the phone's own way back closes one after the other, and leaves the bill.
+    await wait(1700);
+    await tap(page, '.marks button');
+    await page.waitForSelector('[data-mark]');
+    assert.deepEqual(await page.$$eval('dialog[open] [data-mark]', all => all.map(one => one.dataset.mark)), REVIEW_MARKS_THERE.map(({ mark }) => mark));
+    await page.goBack();
+    await until(page, () => !document.querySelector('[data-mark]') && document.querySelector('.past'), null, 8000);
+    await page.goBack();
+    await isBill();
+    for (const close of [() => tap(page, '.back button'), () => page.keyboard.press('Escape'), () => page.reload()]) {
+      await lookBack();
+      await title(3);
+      await close();
+      await isBill();
+    }
+    assert.ok((await keptBy(page, REAL_DEALS_KEY)).every(({ found }) => found?.steps.length), 'what was found is kept');
+    // Written down, and with the next deal on the table, it is there from the menu.
+    await settle();
+    await tap(page, 'dialog[open] .after .main');
+    table.next(true);
+    page.zone = null;
+    await follows(page, 'the next deal');
+    await settle();
+    await openMenu(page);
+    await atRest(page);
+    await page.screenshot({ path: `${pictures}menu.png` });
+    await lookBack();
+    await title(3);
+    await settle();
+    await tap(page, '.back button');
+    await isAtTable(page);
+    await follows(page, 'after looking back from the menu');
+    assert.deepEqual([(await keptBy(page, REAL_DEALS_KEY)).map(({ deal }) => deal), await page.evaluate(() => localStorage.getItem('schafkopf.deals.v1')), page.wrong], [[1, 2, 3], null, []]);
+    // And from there the way back leads out of this table as ever.
+    await page.goBack();
+    await page.waitForSelector('main:not(.real)');
+  });
 
   if (!WEBKIT) await check('without a connection all of it goes on, and after every reload it stands as it stood', async () => {
     const page = await open(), deal = SHORTER[0];
@@ -458,7 +596,7 @@ try {
       await tap(page, 'header .menu');
       await page.waitForSelector(`dialog[open][aria-label="${REAL_TABLE}"]`);
       const words = await page.$eval('dialog[open] .content', sheet => sheet.textContent);
-      assert.deepEqual([words.includes(NOT_SAVED), words.includes(PRICE), page.wrong], [!isKept, true, []], what);
+      assert.deepEqual([words.includes(NOT_SAVED), words.includes(PRICE), words.includes(NONE_OVER), page.wrong], [!isKept, true, true, []], what);
       if (how.record === newer) assert.equal(await page.evaluate(key => localStorage.getItem(key), TABLE_KEY), newer);
     }
   });

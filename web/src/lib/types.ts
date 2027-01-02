@@ -120,6 +120,8 @@ export interface Position { rules: Rules; cards: number[]; moves: number[] }
 /** What counting makes of a card: the one to be played, and the network's second choice, null where another one is played or counting would not leave that one
  * either, had it come first. */
 export interface Counted { card: number; second: number | null }
+/** How much less a card brings on average than the KI's, by what counting makes of both, in points of the bill, and the error of that. */
+export interface Less { card: number; less: number; error: number }
 
 /** One deal. Moves: 0 to 31 a card, suit x 8 + rank (Eichel, Gras, Herz, Schellen; 7 8 9 U O K 10 A); 32 "Weiter" or "Nein"; 33 "Ich spiele"; 34 + n
  * the game n; 57 Kontra or Re; 58 Klopfen. Games n: 0 to 2 Rufspiel (Eichel, Gras, Schellen), 3 Wenz, 4 Geier, 5 to 8 Farbwenz, 9 to 12 Solo, n + 10 the
@@ -148,6 +150,8 @@ export declare class Deal {
   question(): Question;
   /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. */
   ifYes(): Question | null;
+  /** In a question for Kontra or Re the one that comes next if you say no and nobody else doubles: which card. null where you cannot pick one yet. */
+  ifNo(): Question | null;
   /** Whether that place is asked for a yes, nobody holds the game yet, and its hand is too thin for a Rufspiel. */
   isThin(): boolean;
   /** The question to which whoever names his game now has last said yes, as it was asked; null where no game is being named. */
@@ -167,8 +171,11 @@ export declare class Deal {
   counted(order: number[], hands?: Float32Array | null): number;
   /** What that worker needs to count a card out, from the second trick on; null before that, and where a single card may go. */
   position(): Position | null;
-  /** The same as `counted` in the worker, in such a position: over 64 deals, which may take a second or two. */
+  /** The same as `counted` in the worker, in such a position: over 64 deals in the second trick and 192 from the third on, which may take a second or two. */
   best(order: number[], hands: Float32Array | null): Counted;
+  /** How much less each of the others would bring than the first of `order` in such a position, behind a tip and for whoever looks back at a deal: over 128 deals, others than those of `best`. null where
+   * that takes too many positions. */
+  apart(order: number[], hands: Float32Array | null): Less[] | null;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
    * less or his own more, and of trumps that are thrown away the lowest that is worth as much. */
   corrected(move: number): number;
@@ -189,17 +196,28 @@ export declare class Review {
   private constructor();
   /** `seat`, `cards` and `moves` are those of `Deal.restore`. */
   static of(rules: Rules, seat: number, cards: number[], moves: number[]): Review;
+  /** Of a deal with real cards, by what `Real.restore` takes. The page says that nobody plays on, for people lay their cards down before the last one, so one that goes on is taken
+   * too. Unless all cards are known, those of the others that nobody has seen stay `closed`, and nothing that is told hangs on where they are. */
+  static real(rules: Rules, seat: number, hand: number[], entries: Entry[]): Review;
+  /** Whether all four hands are known. */
+  isOpen(): boolean;
+  /** The deal as it stood in the end; and its bill, null if it was thrown in or ended before its last card. */
+  view(): View;
+  bill(): Bill | null;
+  /** The places of all who can be the partner in a Rufspiel, by what is known in the end: one if that is certain, and none in any other game. */
+  partners(): Place[];
   /** Your decisions in the order of play, [] after a Sie. Below, `step` is the place in this list, from 0. */
   steps(): Step[];
   /** The deal as it stood just before your move, to be asked for all that it told you then, and to be freed by whoever asks for it. */
   at(step: number): Deal;
-  /** What each place held just before your move, sorted as in `View.hand`. */
+  /** What each place held just before your move, sorted as in `View.hand`, but for what stays closed; and how many cards that is. */
   hands(step: number): number[][];
+  closed(step: number): number[];
   /** The Augen that each place had taken by then. */
   points(step: number): number[];
-  /** The trick to which you played this card as it ended, null for a word. */
+  /** The trick to which you played this card as it ended, or as far as it came, null for a word. */
   after(step: number): (Trick & { points: number }) | null;
-  /** What each open card comes to, in any order; null for a word, and where counting it out takes more than `most` positions. */
+  /** What each open card comes to, in any order; null for a word, where not all cards are known, and where counting it out takes more than `most` positions. */
   reached(step: number, most: number): Reached[] | null;
   free(): void;
 }
@@ -249,11 +267,11 @@ export interface Real extends Pick<Deal, 'view' | 'choices' | 'why' | 'sorted' |
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
- * never, on request or with every question, and `shares` go with them; `tally`: what you can keep count of is on show, here and at the real table; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
+ * never, only to warn you of a card that you lift, on request or with every question, and `shares` go with them; `tally`: what you can keep count of is on show, here and at the real table; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
  * of these by its number, null before the first. `realTips`: whether there are tips at the real table, null until somebody has come there, who is told what they cost first. */
 export interface Settings {
   pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
-  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; tally: boolean; offered: number; offeredIn: number | null; realTips: boolean | null; rules: Rules;
+  tips: 'aus' | 'warnen' | 'wunsch' | 'immer'; shares: boolean; tally: boolean; offered: number; offeredIn: number | null; realTips: boolean | null; rules: Rules;
 }
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
@@ -266,9 +284,8 @@ export type Missing = 'off' | 'loading' | 'failed' | 'late' | 'dropped';
 /** Why there is no tip: for one of these reasons; a single card may go; it is not your turn; you have to name a game with a hand on which the KI hardly ever
  * says yes, which it has not learned; or something is wrong with the page itself. */
 export type Without = Missing | 'single' | 'turn' | 'passed' | 'broken';
-/** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. `own` is the move that was made
- * there, for whoever looks back at it. */
-export interface How { rank: 0 | 1 | 2; signal: AbortSignal; own?: number }
+/** Whose question goes first: 0 the table's, 1 a tip's, 2 one about a deal that is over. `signal` says that nobody needs the answer any more. */
+export interface How { rank: 0 | 1 | 2; signal: AbortSignal }
 /** What a network says: a number for each of the 59 moves, the best the highest; and, for the large one alone, who of the other three has each card, as
  * `Deal.best` wants it. */
 export interface Answer { ratings: Float32Array; hands: Float32Array | null }
@@ -293,14 +310,16 @@ export declare class Reckoner {
   wake(): void;
   /** `Deal.best` in this position. For a while after the worker has failed that is an Error at once, and then it is tried again. */
   best(position: Position, order: number[], hands: Float32Array | null, how: How): Promise<Counted>;
+  /** `Deal.apart` in this position, for a tip or a deal that is over. */
+  apart(position: Position, order: number[], hands: Float32Array | null, how: How): Promise<Less[] | null>;
   /** `Review.reached` of a deal that is over, null where it takes too many positions. */
-  reached(kept: { seat: number; cards: number[]; moves: number[] }, step: number, signal: AbortSignal): Promise<Reached[] | null>;
+  reached(kept: Kept | RealKept, step: number, signal: AbortSignal): Promise<Reached[] | null>;
   /** Lets the worker go. */
   stop(): void;
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
-export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'beforeLead' | 'position' | 'counted' | 'facts' | 'strength' | 'tally'>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'ifNo' | 'beforeYes' | 'beforeLead' | 'position' | 'counted' | 'facts' | 'strength' | 'tally'>;
 /** What of that the KI is asked by, and has counted. */
 export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'beforeLead' | 'position' | 'counted'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
@@ -318,15 +337,23 @@ export type Rule = 'draws' | 'helps' | 'stops' | 'seeks' | 'plain' | 'sau' | 'le
 export interface Reason { rule: Rule; who?: Place; card?: number; count?: number; class?: number }
 /** One function for the strong opponents, for your tip and for the review, so that neither names a card which they would not play themselves. `second` is the KI's second
  * choice if it is nearly as much for that, unless counting would play another card in its place; null where counting has put one in place of the first, and for the table,
- * which has no use for it. `isWorse`: a card was counted out, and would be in place of the `own` one of `How` too. */
-export type Advise = (seen: Asks, how: How) => Promise<Advice & { second: number | null; isWorse: boolean }>;
-/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
+ * which has no use for it. `apart` is for a tip and for the review, and null for the table and where nothing can be counted: it has counted how much less the other cards would bring
+ * than this one. Until it is called that takes no time. */
+export type Advise = (seen: Asks, how: How) => Promise<Advice & { second: number | null; apart: Apart | null }>;
+export type Apart = (signal: AbortSignal) => Promise<Less[] | null>;
+/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while. One that is `quiet` has come only
+ * to warn you: nothing of it is shown until you lift a card that costs something, or want it; and `isWarned` stays from the first such card on.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
  * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is as in `Advise`, and `reason` the rule of thumb by which the tip can be
- * explained, if there is one. */
+ * explained, if there is one.
+ *
+ * `costs` are the points of the bill that each other open card brings less than this one on average, by card, 0 where that is hardly any difference (cost.js). It is null until somebody looks
+ * behind the tip, or is to be warned, and as long as that is `weighing`; for a word, in the first trick, and where it did not come. `against` are the cards of the first trick that the KI
+ * is clearly against; while you are asked for Kontra and could play one already, by what it would say after a "Nein", and then only for whoever is to be warned. */
 export interface Tip {
-  at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
+  at: State['at']; state: 'none' | 'asked' | 'there' | 'quiet'; missing: Without | null;
   advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null; reason: Reason | null;
+  weighing: boolean; costs: Record<number, number> | null; against: number[]; isWarned: boolean;
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {
@@ -334,10 +361,13 @@ export declare class Adviser {
   constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; counts?: () => boolean; onChange(tip: Tip | null): void });
   /** To be called with every picture of the session, and when a setting or the network has changed. What was asked for another position is dropped, and the
    * same one is asked again only if there is no tip for it and none on its way. Of the session it reads what is yours to know, null while nothing is asked
-   * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one. */
-  look(state: State, session: { peek<T>(read: (seen: Seen) => T): T | null; hold(reason: 'tip', on: boolean): void; tipped(): void }): void;
+   * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one, or were warned. `lifted` is the card that you have lifted: whoever is to be
+   * warned has it called as he lifts one or puts it down, too. */
+  look(state: State, session: { peek<T>(read: (seen: Seen) => T): T | null; hold(reason: 'tip', on: boolean): void; tipped(): void }, lifted?: number | null): void;
   /** You ask for a tip. */
   want(): void;
+  /** You look behind the tip that is there: from the second trick on it is counted what the other cards cost beside it. */
+  weigh(): void;
   /** Nobody plays here any more. */
   drop(): void;
 }
@@ -345,34 +375,41 @@ export declare class Adviser {
 /** A deal that is over, as it is kept: its number and your place as in `Saved`, the cards as they were dealt, which tell one deal from another, and every move;
  * what it paid you; whether a tip was shown in it; and what a review has found. */
 export interface Kept { deal: number; seat: number; cards: number[]; moves: number[]; paid: number; tipped: boolean; found: Found | null }
+/** The same of a deal with real cards: `name` tells it from another, also once it was put right; your eight cards, and what was entered. `told` is the bill that somebody has told for it
+ * where it has ended early, else null; `paid` is what you got by that, or by the engine's own. */
+export interface RealKept { name: string; deal: number; seat: number; hand: number[]; entries: Entry[]; told: Told | null; paid: number; tipped: boolean; found: Found | null }
 /** What a review has found, so that it is there at once when the deal is opened again. `net` is the KI that was asked, by its network and by what is made of that
- * (advise.js): what another one says is asked anew, while what was counted with open cards stands. Of each step, in their order: the mark; what the KI would have done and by what,
+ * (advise.js): what another one says is asked anew, while what was counted with open cards stands. Of each step that the engine has, in their order, also of those that are left out (`Reviewed`): the mark; what the KI would have done and by what,
  * and which game it would have been, with its shares in thousandths by move; and what each open card comes to, `tricks` being 8 for all of them, 0 for none and
- * else 4. `reached` is null as long as it was not counted, and empty where that takes too long. Only review.js reads it. */
+ * else 4. `reached` is null as long as it was not counted, and empty where that takes too long. So are the `costs`, in points by card, which are empty wherever there are none. Only review.js reads it. */
 export interface Found {
   net: string;
   steps: {
     like: Like | null; move: number | null; by: Advice['by'] | null; shares: [move: number, thousandths: number][]; game: [move: number, thousandths: number][];
-    reached: [card: number, points: number, paid: number, tricks: number][] | null;
+    reached: [card: number, points: number, paid: number, tricks: number][] | null; costs: [card: number, points: number][] | null;
   }[];
 }
-/** The deals that are kept, the last 60 (deals.js). */
-export declare class Deals {
-  constructor(storage: Storage | null);
+/** The deals that are kept, the last 60 of each kind, those of the real table under a `key` of their own (deals.js). */
+export declare class Deals<Of extends Kept | RealKept = Kept> {
+  constructor(storage: Storage | null, key?: string);
   /** In the order in which they were played. */
-  all(): Kept[];
-  /** Keeps a deal that is over, each only once. */
-  add(kept: Kept): void;
-  /** Keeps what was found in it. */
-  found(kept: Kept, found: Found): void;
+  all(): Of[];
+  /** Keeps a deal that is over, each only once. One of the real table that was put right takes its own place. */
+  add(kept: Of): void;
+  /** Takes the one of this name out, since it goes on, or was none that leaves anything to look back at. */
+  drop(name: string): void;
+  /** The bill that was told for the one of this name is another one now. */
+  billed(name: string, told: Told, paid: number): void;
+  /** Keeps what was found in it, unless it was put right since. */
+  found(kept: Of, found: Found): void;
 }
 
-/** Your move beside the KI's: the same, or a card that makes no difference beside its own (alike.js); another one; or another one that is `far` off, as the KI gave it under 5
- * in 100 and its own 60 or more, or as counting finds a card that is surely paid more than yours. And where there is nothing to be compared, since the KI has never learned
+/** Your move beside the KI's: the same, or a card that makes no difference beside its own (alike.js); another one; or another one that is `far` off: from the second trick on as it has cost
+ * something, and before that, as of a word, as the KI gave it under 5 in 100 and its own 60 or more. And where there is nothing to be compared, since the KI has never learned
  * it: with a hand on which it would have `passed` it names no game, and it hardly ever names a game as a `tout`. */
 export type Like = 'same' | 'other' | 'far' | 'passed' | 'tout';
 /** One of your decisions, as far as the review has come with it. There from the start: the deal as you had it (`view`); every move that was an answer to the
- * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `points` and `after` as in `Review`. `lies` is your own
+ * question, without the cards that could be picked instead of a Kontra or a Re; what each open card does; and `hands`, `closed`, `points` and `after` as in `Review`. `unseen` are all the closed cards, of which nobody knows who had which. `lies` is your own
  * card where you had led already as you were asked for a word, else null.
  *
  * `asking`: the KI's answer is still to come. `like` is null until then, and where it does not come; `advice`, `game` and `reason` are those of a tip,
@@ -381,34 +418,42 @@ export type Like = 'same' | 'other' | 'far' | 'passed' | 'tout';
  * those by which is told how often you did as the KI, which such a word is not, shown or not. `hand` is what you held, for a word: in the game that is named; in the
  * auction in the one that you have named in the end, else in the one that the KI would name, and where that is not known in a Rufspiel.
  *
- * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long. */
+ * `counting`: what the cards come to is still to come. `reached` is null until then, for a word, and where it takes too long.
+ *
+ * `weighing`: the KI has answered, and what your card has cost is still to come: until then `like` is no more than 'other'. `costs` is null until then, for a word, in the first trick and where it
+ * takes too long: how many points of the bill each open card but the KI's brings less than that one on average, by card, 0 where that is hardly any difference. */
 export interface Judged extends Step {
-  view: View; open: number[]; facts: Record<number, Facts>; hands: number[][]; points: number[]; after: (Trick & { points: number }) | null;
+  view: View; open: number[]; facts: Record<number, Facts>; hands: number[][]; closed: number[]; unseen: number[]; points: number[]; after: (Trick & { points: number }) | null;
   lies: number | null; asking: boolean; like: Like | null; advice: Advice | null; game: Advice | null; reason: Reason | null; counts: boolean; tells: boolean; hand: { game: Game; strength: Strength } | null;
-  counting: boolean; reached: Reached[] | null;
+  counting: boolean; reached: Reached[] | null; weighing: boolean; costs: Record<number, number> | null;
 }
+/** What a review has to know of a bill. Of a deal with real cards that has ended early it is made of what was told: `side` is null where nobody knows who played together, and `points`
+ * where nobody has said that they were counted; of `paid` your own is told alone. */
+export interface Ended { side: Place[] | null; points: number[] | null; paid: number[] }
 /** What the review shows (review.js): a deal that is over, how it stood in the end, with its bill or null if it was thrown in, and all your decisions in the
- * order of play. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the last card with which you have lost the deal, else at
+ * order of play, but for a Kontra, Re or Tout where the bill of a deal that ended early says otherwise than was told at the table. `isOpen`: all four hands are known; otherwise nothing is told of what it would have come to with open cards. `on` is the one on show, and null for the first second at most, until it is known where to begin: at the last card with which you have lost the deal, else at
  * the first that is 'far', else at the first that counts, or that is a card as long as the KI has not said something of each. `earlier` and `later`: there is a step to go
  * to, in this deal or in one that was kept before or after it. */
-export interface Reviewed { kept: Kept; over: View; bill: Bill | null; steps: Judged[]; on: number | null; earlier: boolean; later: boolean }
-/** Goes through a deal that is over (review.js): asks the KI about every decision and has every card counted out, the step on show first, and tells of each
+export interface Reviewed { kept: Kept | RealKept; isOpen: boolean; over: View; bill: Ended | null; steps: Judged[]; on: number | null; earlier: boolean; later: boolean }
+/** Goes through a deal that is over (review.js): asks the KI about every decision, and has it counted what your cards have cost and what every card comes to, the step on show first, and tells of each
  * change; null once it is closed. */
 export declare class Reviewer {
-  /** `status` is that of the large network, and `net` its name as in `Found`; `needs` is told as a deal is opened of which that has not said everything yet. `Engine` is
+  /** `deals` are those that one can go on to from there: of the page's own table, or of the real one. `status` is that of the large network, and `net` its name as in `Found`; `needs` is told as a deal is opened of which that has not said everything yet. `Engine` is
    * another one than that of the page, for the tests. */
-  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; needs(): void; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals, 'all' | 'found'>;
+  constructor(parts: { advise: Advise; status: () => NetworkStatus; net: string; needs(): void; reckoner: Pick<Reckoner, 'reached'>; deals: Pick<Deals<Kept | RealKept>, 'all' | 'found'>;
     onChange(reviewed: Reviewed | null): void }, Engine?: typeof Review);
   /** Whether you had anything to decide in this deal. */
-  has(kept: Kept): boolean;
+  has(kept: Kept | RealKept): boolean;
   /** Looks at this deal, in place of the one that was open. */
-  open(kept: Kept): void;
+  open(kept: Kept | RealKept): void;
   /** Another step is looked at, by its place in `steps`. */
   show(step: number): void;
   /** To the step before or after, of those that count, and from the first or the last on into the deal before or after. */
   go(by: -1 | 1): void;
   /** To be called when it stands otherwise with the network. */
   look(): void;
+  /** Somebody plays on from here at the side table: the deal stays open at its step, but nothing is asked, counted or kept until he is back. */
+  rest(isResting: boolean): void;
   /** Nothing more is asked or counted, and what was found is kept. */
   close(): void;
 }
@@ -460,8 +505,8 @@ export interface Ledger {
   totals: number[]; last: { told: Told | null; paid: number[] } | null; asks: boolean | 'twice'; saved: boolean; newer: boolean; early: Early | null;
 }
 export declare class RealEvening {
-  /** `price` asks the engine by the rules of the page. */
-  constructor(parts: { price: (told: Told) => Priced; storage: Storage | null; onChange(real: Ledger): void });
+  /** `price` asks the engine by the rules of the page; `onBill` is told of each bill for a deal of the real table that was told by hand, and what it paid each place. */
+  constructor(parts: { price: (told: Told) => Priced; storage: Storage | null; onChange(real: Ledger): void; onBill(deal: string, told: Told, paid: number[]): void });
   readonly state: Ledger;
   /** Tells one part of the game. What does not go with it any more is asked anew, unless it is this that cannot be: then nothing changes, and `news` says why.
    * A Schwarz brings its Augen along, and takes them with it, unless somebody has counted them. */
@@ -526,8 +571,8 @@ export declare class RealTips {
   drop(): void;
 }
 export declare class RealTable {
-  /** `evening` has the totals; `Real` and `rules` are the engine's and the page's; `now` tells the time. */
-  constructor(parts: { Real: typeof Real; rules: Rules; storage: Storage | null; evening: Pick<RealEvening, 'add' | 'drop' | 'lay' | 'write'>; now: () => number; onChange(state: RealState): void });
+  /** `evening` has the totals, and `deals` whatever one can look back at; `Real` and `rules` are the engine's and the page's; `now` tells the time. */
+  constructor(parts: { Real: typeof Real; rules: Rules; storage: Storage | null; evening: Pick<RealEvening, 'add' | 'drop' | 'lay' | 'write' | 'state'>; deals: Pick<Deals<RealKept>, 'add' | 'drop'>; now: () => number; onChange(state: RealState): void });
   readonly state: RealState;
   /** Whether somebody was at this table when the page was closed, in this same evening. */
   readonly wasOpen: boolean;
@@ -553,6 +598,10 @@ export declare class RealTable {
   finish(): void;
   /** The next deal, for which the dealer has moved on; `writes`: the evening gets the bill of this one first. */
   next(writes: boolean): void;
+  /** The deal that is over here, as it is kept for whoever looks back at it; null as long as it goes on, and after a Sie. */
+  kept(): RealKept | null;
+  /** You have been shown a tip in this deal. */
+  tipped(): void;
   /** Reads what help may know of a decision of yours, by the number of its state. */
   peek<T>(at: State['at'], read: (seen: Seen) => T): T | null;
   /** What you can keep count of by now, by all that was told; null before the first card. */
@@ -604,44 +653,48 @@ export interface Slot { card: number; isOut: boolean }
 export interface Out {
   rows: { suit: number | null; words: string; spoken: string; cards: { card: number; with: string }[] }[]; augen: string[]; sau: string; names: string[]; who: { suit: number | null; words: string; has: Has[] }[];
 }
-/** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes. */
+/** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `room` is where the button for a tip is not, but may still come in this position, so that its place is kept. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes.
+ * `warns` is heard in place of the line where that warns of the card that you have lifted, and else empty: it has the name of the card too, or the same words for two of them would be heard once. */
 export interface Picture {
-  bar: string; stake: string; line: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
+  bar: string; stake: string; line: string; warns: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
-  help: boolean; flagged: boolean; ask: Ask | null; flags: Record<number, Flag>; tip: string; fields: Fields | null;
+  help: boolean; flagged: boolean; ask: Ask | null; room: Ask['place'] | null; flags: Record<number, Flag>; tip: string; fields: Fields | null;
 }
 /** What stands behind a tip: what is said of it, one paragraph after another, and how much the KI is for each move, but for those that it hardly thinks of;
- * no `rows` during the bidding, nor where the engine has decided. `card` is null for a word. */
-export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
+ * no `rows` during the bidding. `card` is null for a word. From the second trick on there is one for every open card, where the engine has decided without a `part`; and `costs` says how it
+ * stands with the points that each but the tip brings `less`: `asked` for, `there`, or `lost`; it is null where nobody can know them. */
+export interface More {
+  title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number | null; isTip: boolean; less: number | null }[]; costs: 'asked' | 'there' | 'lost' | null;
+}
 
 /** A column of the strip, for the decision at this place in `Reviewed.steps`. `words` stand over it, and where there are none a bubble does. `mark` is 'asked' while the KI's
  * answer is still to come, and null where there is none. `won`: with open cards your side would have won from before your card on, and from after it, null where that is
- * not known; for a word there is no such line at all. */
-export interface Column { step: number; words: string; mark: 'same' | 'other' | 'far' | 'asked' | null; won: [boolean | null, boolean | null] | null }
+ * not known; for a word there is no such line at all. `less` stands in place of the mark 'far' where it is known what your card has cost. */
+export interface Column { step: number; words: string; mark: 'same' | 'other' | 'far' | 'asked' | null; less: number | null; won: [boolean | null, boolean | null] | null }
 /** One of the other three just before your move: who he is and what he was in this deal, and his hand, `gap` of it before the gap. `lies` is his card in the trick,
- * which may have led it, have taken it in the end, or have come only after yours (`later`). */
-export interface Other { place: Place; name: string; tag: string; lies: number | null; led: boolean; takes: boolean; later: boolean; hand: number[]; gap: number }
+ * which may have led it, have taken it in the end, or have come only after yours (`later`). He held `closed` more cards that nobody has seen. */
+export interface Other { place: Place; name: string; tag: string; lies: number | null; led: boolean; takes: boolean; later: boolean; hand: number[]; gap: number; closed: number }
 /** A card of yours there. `open`: it might have gone, and so can be asked about; `closed`: it might not; for a word it is neither. `lies`: you had led it already as you were
  * asked for the word. `asked`: what is said is about this one. */
 export interface Own { card: number; open: boolean; closed: boolean; played: boolean; lies: boolean; asked: boolean; flag: Flag | null }
 /** An answer that there was to a question, in full and as short as beside the sign of its `suit`. */
 export interface Reply { move: number; words: string; short: string; suit: number | null; said: boolean; flag: Flag | null }
-/** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and in the line `count` how it ended and how often you did
- * what the KI would have done; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. `had`
+/** What is drawn of a review: of the whole deal its title, which is only heard, what was played and for what stake, and in the line `count` how it ended and what your cards have cost
+ * in all, or where that cannot be known how often you did what the KI would have done, with `ended` the first half of that by itself; and of the step on show, which is the column `at`, or -1 while there is none, how all four hands lay, and what there is to be said of it. `had`
  * is what both sides had before a card, or the question to which a word was the answer. Of what is said a card's name or the like comes first (`about`), what is not `known`
- * stands in place of something that is still to come, and `press` is on the button that `does` bring the KI, or stop it. */
+ * stands in place of something that is still to come, which may need `room` for that much more, and `press` is on the button that `does` bring the KI, or stop it. */
 export interface Past {
-  title: string; played: string; stake: string; count: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
+  title: string; played: string; stake: string; count: string; ended: string; columns: Column[]; at: number; spoken: string; earlier: boolean; later: boolean;
   trumps: number[]; had: string; took: string; others: Other[]; hand: Own[]; gap: number; answers: Reply[];
-  says: { about: string; words: string; known: boolean; press: { does: 'bring' | 'stop'; words: string } | null }[];
+  says: { about: string; words: string; known: boolean; room?: string; press: { does: 'bring' | 'stop'; words: string } | null }[];
 }
 
 /** What only the screen of the real table knows: the card that is lifted; the word of which it is asked who has said it; which sheet is open, and behind which of the tips `more` is; the
  * tips themselves, by your decisions; how it stands with whoever gives them; what you can keep count of, null while that is off or there is nothing yet; and the guess of the KI, once it was
- * asked for one. */
+ * asked for one. `canLook`: there is a deal to look back at, as the menu was opened; and `back` is that deal while somebody does, with what `Held` has of the same. */
 export interface RealHeld {
-  lifted: number | null; aside: Aside | null; sheet: null | 'menu' | 'change' | 'said' | 'more' | 'out' | 'price' | 'guide'; more: number; tips: (Tip | null)[]; ki: NetworkStatus;
-  tally: Tally | null; guess: Guess | null;
+  lifted: number | null; aside: Aside | null; sheet: null | 'menu' | 'change' | 'said' | 'more' | 'out' | 'price' | 'guide' | 'review'; more: number; tips: (Tip | null)[]; ki: NetworkStatus;
+  tally: Tally | null; guess: Guess | null; canLook: boolean; back: { review: Reviewed; asked: number | null; explains: boolean; ki: NetworkStatus } | null;
 }
 /** A button there: with an `entry` it tells just that. */
 export interface RealButton { id: string; words: string; entry: Entry | null; flag: Flag | null; faint?: boolean }
@@ -659,3 +712,45 @@ export interface RealPicture {
 
 /** The hand under a finger, a mouse or a key: the card lifted, the card touched, where, and in which turn that touch began. */
 export interface Press { lifted: number | null; down: number | null; x: number; y: number; turn: number }
+
+/** What a deal came to when it counted: what it paid you, whether it was thrown in, and the Augen of your side, null where none are counted. */
+export interface Then { paid: number; isThrown: boolean; points: number | null }
+/** The side table (aside.js), a second evening beside your own. `now`, `held` and `hand` are those of a table; `round` is another number each time the deal is begun again. `then`: this is a deal
+ * once more, and that is what it came to; or null where you `watch`, and the KI plays for you: by itself, as soon as the KI is there, with which it stands like that. */
+export interface SideState {
+  now: State; held: Held; hand: { hand: number[]; gap: number; trumps: number[] }; round: number;
+  then: Then | null; watch: { isAuto: boolean; isReady: boolean; ki: NetworkStatus } | null;
+}
+export declare class SideTable {
+  /** `opponent` plays for the other three, as at your own table; `status` is that of the large network; `bring` is told to load it once more, and `onDone` that you have seen enough. `from` is the
+   * deal, before which of its moves it is played on, by you, and what it came to beside its price; without one you watch. */
+  constructor(parts: { Deal: typeof Deal; opponent: Player; advise: Advise; status: () => NetworkStatus; settings: () => Settings; random: () => number; bring(): void; onDone(): void; onChange(state: SideState): void },
+    from: { kept: Pick<Kept, 'deal' | 'seat' | 'cards' | 'moves' | 'paid'>; at: number } & Omit<Then, 'paid'> | null);
+  readonly state: SideState;
+  press(id: string): void;
+  sheet(wanted: Open): void;
+  lift(card: number | null): void;
+  play(card: number): void;
+  closed(move: number | null): void;
+  pick(game: number): void;
+  tout(isTout: boolean): void;
+  part(line: number | null): void;
+  hurry(): void;
+  /** Watching: from the bill to the next deal; the move that waits; and whether they are made by themselves. */
+  nextDeal(): void;
+  nextMove(): void;
+  auto(isAuto: boolean): void;
+  /** The KI is asked once more, or loaded once more. */
+  retry(): void;
+  /** It stands otherwise with the KI, or with what is set. */
+  look(): void;
+  /** Counting was switched on or off in another window. */
+  recount(): void;
+  /** Reads what may be known of the position on the screen, as at your own table. */
+  peek<T>(read: (seen: Seen) => T): T | null;
+  /** Whether anybody sees the page. */
+  seen(isSeen: boolean): void;
+  dispose(): void;
+}
+/** What stands under the foot while the KI plays for you. */
+export interface Controls { isAuto: boolean; canRun: boolean; canStep: boolean; hasMore: boolean; isLost: boolean }

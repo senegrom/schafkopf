@@ -6,6 +6,7 @@ import { adviceFrom } from '../src/lib/advise.js';
 import { areAlike } from '../src/lib/alike.js';
 import { Deals } from '../src/lib/deals.js';
 import { NetworkClient } from '../src/lib/network-client.js';
+import { pastOf } from '../src/lib/past.js';
 import { Reviewer } from '../src/lib/review.js';
 import { card, cards } from './fixtures/cards.js';
 import { clockFor, settled } from './fixtures/clock.js';
@@ -24,12 +25,16 @@ const REACHED = TWELVE.steps.map(({ reached }) => reached), CARDS_OF_TWELVE = [2
 /** The KI, and the one that a later version of the game may have: another network, or another way to count. */
 const LARGE = '904600c3960f 1', NEXT = '0123456789ab 1', COUNTS_ANEW = '904600c3960f 2';
 
-/** What counting makes of the card that the KI likes best at such a step of the gallery: there it says which one is played in its place, and whether also in place of yours. */
-const asCounted = ({ advice, like, move } = {}, first) => (advice?.by !== 'counted' || first === move && like !== 'far' ? first : advice.move);
+/** What counting makes of the card that the KI likes best at such a step of the gallery: there it says which one is played in its place. */
+const asCounted = ({ advice } = {}, first) => (advice?.by === 'counted' ? advice.move : first);
+/** And what it says there that each other card costs beside that one. */
+const asWeighed = ({ costs } = {}) => costs ?? {};
+/** So much less it has to bring for that, as only a part of it is told, in the later tricks more than before. */
+const lessFor = ({ trick }, points) => points / [0, .7, .7, .7, .85, .85, 1][trick];
 
 /** A page that looks back at deals that are over. `now` is what it was told last, `asked` are the steps that the KI was asked about, and `counted` those of which the
- * reckoner was asked what their cards come to. A card of the KI's it `counts` out at once. */
-function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), net = LARGE, Engine = Review, counts = asCounted, onChange = () => {} } = {}) {
+ * reckoner was asked what their cards come to. A card of the KI's it `counts` out at once, and what other ones cost beside that, as `weighs` has it, unless `weigher` is another one that does. */
+function lookBack(t, { deals = new Deals(browser().window()), network = new MadeUpNetwork(), net = LARGE, Engine = Review, counts = asCounted, weighs = asWeighed, weigher = null, onChange = () => {} } = {}) {
   const clock = clockFor(t), ats = [], page = {
     clock, deals, network, needs: 0, reckoner: new MadeUpReckoner(), told: [], reviewer: null,
     /** The steps of which the KI has been asked what it would have said before the lead. */
@@ -43,13 +48,17 @@ function lookBack(t, { deals = new Deals(browser().window()), network = new Made
     get questions() { return [network.asked.length, page.reckoner.asked.length]; },
     stand(...how) { network.stand(...how); },
   };
-  const cards = new MadeUpReckoner(({ order: [first] }) => ({ card: counts(Object.values(reviews).find(({ kept }) => kept.cards.join() === page.now.kept.cards.join())?.steps[page.next], first), second: null }));
-  const advise = adviceFrom({ network, reckoner: cards });
+  /** The step of the gallery before which this position stands. */
+  const stepOf = ({ moves }) => Object.values(reviews).find(({ kept: { moves } }) => moves.join() === page.now.kept.moves.join())?.steps.find(({ at }) => at === moves.length);
+  const cards = new MadeUpReckoner(({ position, order: [first] }) => ({ card: counts(stepOf(position), first), second: null }), ({ position, order: [, ...others] }) => {
+    const step = stepOf(position), costs = weighs(step);
+    return others.map(card => ({ card, less: lessFor(step, costs[card] ?? 0), error: 0 }));
+  });
+  const advise = adviceFrom({ network, reckoner: { wake() {}, best: (...asked) => cards.best(...asked), apart: (...asked) => (weigher ?? cards).apart(...asked) } });
   page.reviewer = new Reviewer({
     // Asked for the game that it would be, or for what it would have said before the lead, the KI is not given the deal itself.
     advise(seen, how) {
-      const { on, steps } = page.now;
-      if (how.signal !== page.signal) Object.assign(page, { signal: how.signal, next: [on, ...steps.keys()].find(nth => nth !== null && steps[nth].asking && !steps[nth].like) });
+      if (how.signal !== page.signal) { const { length } = seen.record().moves; Object.assign(page, { signal: how.signal, next: page.now.steps.findIndex(({ at }) => at === length) }); }
       if (seen.record) ats.push(seen.record().moves.length);
       return advise(seen, how);
     },
@@ -140,13 +149,15 @@ test('the KI is asked about one step after the other; as soon as one is on show 
   assert.deepEqual([page.asked, page.now.on], [[0], null]);
   for (let answers = 0; answers < 3; answers += 1) await sayAsIn(TWELVE, page);
   assert.deepEqual([page.asked, page.now.on], [[0, 1, 2, 3], null]);
+  for (let answers = 0; answers < 2; answers += 1) await sayAsIn(TWELVE, page);
+  assert.deepEqual([page.asked.at(-1), page.now.on], [5, null], 'the Gras-Zehn has cost nothing, however clear the KI was for the Herz-Acht');
   await sayAsIn(TWELVE, page);
-  assert.deepEqual([page.asked.at(-1), page.now.on], [4, 3], 'it begins at the Gras-Zehn, where the KI was clear for the Herz-Acht');
-  reviewer.show(7);
-  assert.deepEqual([page.asked.at(-1), page.network.left[0].signal.aborted, page.now.on], [4, false, 7], 'what is under way comes to its end');
+  assert.deepEqual([page.asked.at(-1), page.now.on], [6, 5], 'it begins at the Schellen-Neun, which has');
+  reviewer.show(8);
+  assert.deepEqual([page.asked.at(-1), page.network.left[0].signal.aborted, page.now.on], [6, false, 8], 'what is under way comes to its end');
   await sayAsIn(TWELVE, page);
   await sayAsIn(TWELVE, page);
-  assert.deepEqual(page.asked, [0, 1, 2, 3, 4, 7, 5]);
+  assert.deepEqual(page.asked, [0, 1, 2, 3, 4, 5, 6, 8, 7]);
   reviewer.close();
   // Where it says yes it is asked for the word first, and then for the game that it would be.
   const thrown = openAt(t, THROWN);
@@ -192,7 +203,7 @@ test('it begins at the first step that is far off, whatever comes later, else at
   await agree(page);
   assert.deepEqual([marks(page), page.now.on], [['-same', ...Array(8).fill('same')], 1], 'the "Weiter" is none of the strip');
   page.reviewer.close();
-  const other = openAt(t, TWELVE);
+  const other = openAt(t, TWELVE, { weighs: step => ({ [step.move]: { 6: 7, 8: 3 }[TWELVE.steps.indexOf(step)] }) });
   await agree(other, { 4: { [card('GU')]: .5, [card('H10')]: .5 }, 6: { [card('SU')]: .9, [card('H8')]: .01, [card('GU')]: .09 }, 8: { [card('GU')]: 1 } });
   assert.deepEqual([marks(other), other.now.on], [['-same', 'same', 'same', 'same', 'other', 'same', 'far', 'same', 'far'], 6]);
   other.reviewer.close();
@@ -241,13 +252,13 @@ test('if that takes more than a second it begins at the first card, and from the
   assert.deepEqual([page.now.on, page.told.length, clock.timers], [2, 2, 0]);
   reviewer.show(0);
   await answerAll(page, TWELVE);
-  assert.deepEqual([page.now.on, marks(page).slice(0, 4)], [0, ['same', 'same', 'same', 'far']], 'and a "Weiter" that goes without saying stays while the deal is open, once it stood there');
+  assert.deepEqual([page.now.on, marks(page).slice(0, 4)], [0, ['same', 'same', 'same', 'other']], 'and a "Weiter" that goes without saying stays while the deal is open, once it stood there');
   assert.deepEqual(page.now.steps.map(({ tells }) => tells), [false, ...Array(8).fill(true)], 'but it does not count among those in which you did as the KI');
   reviewer.go(1);
   assert.deepEqual([page.now.on, page.now.steps[0].counts, page.now.earlier], [1, true, true]);
   reviewer.close();
   reviewer.open(TWELVE.kept);
-  assert.deepEqual([page.now.on, page.now.steps[0].counts, page.now.steps[0].tells], [3, false, false]);
+  assert.deepEqual([page.now.on, page.now.steps[0].counts, page.now.steps[0].tells], [5, false, false]);
   // Whoever does not wait goes on from where it would begin by then.
   const quick = openAt(t, TWELVE);
   await sayAsIn(TWELVE, quick);
@@ -286,7 +297,7 @@ test('without the KI everything else is there at once, also while it is on its w
     assert.equal(page.told.length, length, 'how much of it has come is not told here');
     page.stand('ready');
     await answerAll(page, TWELVE);
-    assert.deepEqual([page.now.on, marks(page)], [2, ['-same', 'same', 'same', 'far', 'other', 'far', 'same', 'same', 'same']]);
+    assert.deepEqual([page.now.on, marks(page)], [2, ['-same', 'same', 'same', 'other', 'other', 'far', 'same', 'same', 'same']]);
     page.reviewer.close();
   }
   // It takes longer than a second to get ready, so nobody waits for that.
@@ -309,7 +320,7 @@ test('where it has no answer to a step it goes on with the next, and is asked ag
   assert.deepEqual([page.asked, page.now.steps[0].asking, page.now.steps[0].like], [[0, 1], false, null]);
   await fail(page, new Error('something else'));
   await answerAll(page, TWELVE);
-  assert.deepEqual([page.now.on, marks(page).slice(0, 3), page.asked.length], [3, ['null', 'null', 'same'], 9], 'where to begin does not wait for them');
+  assert.deepEqual([page.now.on, marks(page).slice(0, 3), page.asked.length], [5, ['null', 'null', 'same'], 9], 'where to begin does not wait for them');
   reviewer.show(1);
   assert.deepEqual([page.asked.at(-1), page.now.steps[1].asking, page.now.steps[0].asking], [1, true, false]);
   await answerAll(page, TWELVE);
@@ -347,6 +358,7 @@ test('what another network has said, or the same with another way to count, is a
   for (const [answers, net] of [[0, COUNTS_ANEW], [0, NEXT], [1, NEXT]]) {
     const next = version(net);
     assert.deepEqual([likes(next), next.now.steps.map(({ reached }) => reached), next.questions, next.needs], [none, REACHED, [1, 0], 1]);
+    assert.ok(next.now.steps.every(({ costs, weighing }) => costs === null && !weighing), 'nor is any of it told that was counted for the first');
     assert.deepEqual([next.asked, next.now.steps[0].hand.game.kind], [[0], 'ruf']);
     for (let answer = 0; answer < answers; answer += 1) await say(next, { [WEITER]: 1 });
     next.reviewer.close();
@@ -449,7 +461,7 @@ test('where nothing can be kept a deal is looked at all the same, and what was f
   for (const storage of [null, { getItem: refuse, setItem: refuse }]) {
     const page = openAt(t, TWELVE, { deals: new Deals(storage) });
     await answerAll(page, TWELVE);
-    assert.deepEqual([page.now.on, page.now.steps[3].like, page.now.earlier, page.now.later], [3, 'far', true, true]);
+    assert.deepEqual([page.now.on, page.now.steps[5].like, page.now.earlier, page.now.later], [5, 'far', true, true]);
     page.reviewer.close();
     page.reviewer.open(TWELVE.kept);
     assert.deepEqual(marks(page), Array(9).fill('null'));
@@ -542,7 +554,7 @@ test('with the KI, too, they go into the next deal at its first step, wherever i
   await sayAsIn(TWELVE, page);
   assert.deepEqual(where(), [12, 1, true, true]);
   await answerAll(page, TWELVE);
-  assert.deepEqual([page.now.on, page.now.steps[3].like], [1, 'far']);
+  assert.deepEqual([page.now.on, page.now.steps[5].like], [1, 'far']);
   reviewer.go(-1);
   assert.deepEqual(where(), [13, 0, false, true], 'over the "Weiter" into the deal before');
   reviewer.go(1);
@@ -567,29 +579,33 @@ test('with the KI, too, they go into the next deal at its first step, wherever i
 
 // ---- The marks.
 
-test('another move is far off if the KI gave it less than 5 in 100 and its own at least 60, or if counting finds a card that is surely better', async t => {
-  const [own, its, rest] = [card('G10'), card('H8'), card('S9')];
+test('another move is far off if the KI gave it less than 5 in 100 and its own at least 60, and from the second trick on if it has cost something, whatever the shares are', async t => {
+  const [own, its, rest] = [card('EO'), card('H8'), card('HO')];
   for (const [parts, wanted] of [[[.0499, .6001], 'far'], [[.0501, .6001], 'other'], [[.0499, .5999], 'other'], [[.0001, .9], 'far'], [[.4, .5999], 'other'], [[.6, .39], 'same']]) {
     const page = openAt(t, TWELVE), [part, clear] = parts;
-    page.reviewer.show(3);
+    page.reviewer.show(2);
     await say(page, { [WEITER]: 1 });
     await say(page, { [own]: part, [its]: clear, [rest]: Math.max(0, 1 - part - clear) });
-    assert.deepEqual([page.asked.at(-1), page.now.steps[3].like], [1, wanted], `${parts}`);
+    assert.deepEqual([page.asked.at(-1), page.now.steps[2].like, page.now.steps[2].costs], [1, wanted, null], `${parts}`);
     page.reviewer.close();
   }
-  // In the sixth trick a card is counted out: the Eichel-Unter takes the place of the Herz-König, and you have played the Gras-Zehn. As it would take the place of that one as
-  // well yours is far off, however much the KI alone was for it, and where it would not yours is only another card.
+  // In the second trick you have played the Gras-Zehn, and the KI the Herz-Acht.
+  for (const [parts, points, wanted] of [[[.0001, .9], 0, 'other'], [[.0001, .9], 2, 'far'], [[.45, .5], 2, 'far'], [[.45, .5], 0, 'other']]) {
+    const page = openAt(t, TWELVE, { weighs: step => ({ [step.move]: points }) });
+    page.reviewer.show(3);
+    await say(page, { [WEITER]: 1 });
+    await say(page, { [card('G10')]: parts[0], [card('H8')]: parts[1] });
+    assert.deepEqual([page.now.steps[3].like, page.now.steps[3].costs[card('G10')]], [wanted, points], `${parts}, ${points}`);
+    page.reviewer.close();
+  }
+  // In the sixth a card is counted out: the Eichel-Unter takes the place of the Herz-König, and you have played the Gras-Zehn. What that has cost is counted beside the one that is played.
   const says = { 6: { [card('HK')]: .6, [card('G10')]: .3, [card('EU')]: .1 } };
-  for (const [leaves, wanted] of [[card('EU'), 'far'], [card('G10'), 'other']]) {
-    const asked = [], page = openAt(t, RECKONED, { counts({ at }, first) {
-      if (at !== RECKONED.steps[6].at) return first;
-      asked.push(first);
-      return first === card('G10') ? leaves : card('EU');
-    } });
+  for (const [points, wanted] of [[7, 'far'], [0, 'other']]) {
+    const weigher = new MadeUpReckoner(null, ({ order: [, ...others] }) => others.map(card => ({ card, less: points, error: 0 }))), page = openAt(t, RECKONED, { weigher, counts: ({ at }, first) => (at === RECKONED.steps[6].at ? card('EU') : first) });
     await agree(page, says);
-    const { like, advice } = page.now.steps[6];
-    assert.deepEqual([like, advice.move, advice.by, advice.alone], [wanted, card('EU'), 'counted', card('HK')]);
-    assert.deepEqual(asked, [card('HK'), card('G10')], 'the KI\'s first choice, and then yours');
+    const { like, advice, costs } = page.now.steps[6], [asked] = weigher.asked;
+    assert.deepEqual([like, advice.move, advice.by, advice.alone, costs], [wanted, card('EU'), 'counted', card('HK'), { [card('HK')]: Math.round(points * .85), [card('G10')]: Math.round(points * .85) }]);
+    assert.deepEqual([asked.order, asked.position.moves.length], [cards('EU HK G10'), RECKONED.steps[6].at], 'the card that it would play, then the others as the network has them');
     page.reviewer.close();
   }
 });
@@ -617,6 +633,9 @@ test('two cards are alike if they are of one kind and worth the same, and nobody
   const alike = (one, other, theirs = '', { trumps } = RUF, trick = null) => areAlike({ view: { trumps, trick: trick && { cards: [null, ...cards(trick)] } }, hands: [cards(`${one} ${other}`), theirs ? cards(theirs) : [], [], []] }, card(one), card(other));
   assert.deepEqual([alike('EO', 'SO'), alike('SO', 'EO'), alike('EO', 'SO', 'HO'), alike('EO', 'SO', 'EU SU HA'), alike('EO', 'SO', '', RUF, 'HO EU E7')], [true, true, false, true, false], 'trumps');
   assert.deepEqual([alike('E7', 'E9'), alike('E7', 'E9', 'E8'), alike('E7', 'E9', 'E10 EA H8'), alike('E7', 'E9', '', RUF, 'E10 E8 EA'), alike('E7', 'E9', '', RUF, 'E10 EK EA')], [true, false, true, false, true], 'plain cards');
+  // One that nobody has seen to the end was with somebody, whoever it was.
+  const unseen = theirs => areAlike({ view: { trumps: RUF.trumps, trick: null }, hands: [cards('E7 E9'), [], [], []], unseen: cards(theirs) }, card('E7'), card('E9'));
+  assert.deepEqual([unseen('E8'), unseen('EK H8')], [false, true]);
   // Worth something else, of another suit, and one of them trump.
   assert.deepEqual([alike('EA', 'E10'), alike('SO', 'EU'), alike('E8', 'G8'), alike('H8', 'E8'), alike('E8', 'E8')], [false, false, false, false, true]);
   // Which of them are trumps says the game: in a Wenz the Ober stands between König and Neun, and no Herz is one.
@@ -700,7 +719,7 @@ test('where nothing but such words was to be decided they all stand there', asyn
   /** A deal as if there had been but these two of its decisions, the "Nein" to a Tout and to a Re. */
   const Words = { of(...deal) {
     const review = Review.of(...deal), ask = what => step => review[what](step + 3);
-    return { steps: () => review.steps().slice(3, 5), at: ask('at'), hands: ask('hands'), points: ask('points'), after: ask('after'), free: () => review.free() };
+    return { steps: () => review.steps().slice(3, 5), at: ask('at'), hands: ask('hands'), points: ask('points'), after: ask('after'), closed: ask('closed'), isOpen: () => review.isOpen(), view: () => review.view(), bill: () => review.bill(), free: () => review.free() };
   } };
   const page = openAt(t, LONG, { Engine: Words });
   await agree(page);
@@ -717,7 +736,7 @@ test('of a game that you name with a hand on which it would have passed the KI s
   assert.deepEqual([like, advice, game, counts, asking, hand.game], ['passed', null, null, true, false, SAVED.over.game]);
   assert.deepEqual([page.asked, network.asked.length], [[0, 1, 2], 3], 'and it is on with the next');
   reviewer.close();
-  assert.deepEqual(Object.values(deals.all()[0].found.steps[1]), ['passed', null, null, [], [], null]);
+  assert.deepEqual(Object.values(deals.all()[0].found.steps[1]), ['passed', null, null, [], [], null, []]);
   reviewer.open(SAVED.kept);
   assert.deepEqual([page.now.steps[1].like, page.asked.at(-1)], ['passed', 2], 'nor is it asked again');
   reviewer.close();
@@ -771,6 +790,13 @@ test('whatever stands in the storage in place of what was found is found anew, a
     const { now, counts } = open(damaged(wrong));
     assert.deepEqual([counts, now.steps.filter(({ reached }) => reached).length], [1, CARDS_OF_TWELVE.length - 1], JSON.stringify(wrong));
   }
+  // What the others cost beside the card of the KI: each of them once, and no number that could not be.
+  const [dear, ...cheap] = entry.costs;
+  assert.deepEqual([entry.costs.length, entry.costs.some(([card]) => card === entry.move)], [entry.reached.length - 1, false]);
+  for (const wrong of [{ costs: null }, { costs: 'x' }, { costs: cheap }, { costs: [dear, dear, ...cheap.slice(1)] }, { costs: [[EA, 1], ...cheap] }, { costs: [[dear[0], -1], ...cheap] }, { costs: [[dear[0], 1.5], ...cheap] }, { costs: [dear[0], ...cheap] }, { costs: [...entry.costs, [entry.move, 0]] }]) {
+    const { now, asks } = open(damaged(wrong));
+    assert.deepEqual([asks, now.steps.map(({ like, costs }) => [like !== null, costs !== null]), now.steps[step].like], [1, TWELVE.steps.map(({ trick }, nth) => [true, trick > 0 && nth !== step]), 'other'], JSON.stringify(wrong));
+  }
   assert.ok(page.questions[0] > all[0] && page.questions[1] > all[1]);
 });
 
@@ -780,9 +806,9 @@ test('whoever is told of it may close it, or go on, at once', async t => {
   const later = openAt(t, TWELVE, { onChange(reviewed, { reviewer }) { if (reviewed?.steps[1].like) reviewer.close(); } });
   await answerAll(later, TWELVE);
   assert.deepEqual([later.now, later.clock.timers, later.network.left.length, later.reckoner.left.length], [null, 0, 0, 0]);
-  const goes = openAt(t, TWELVE, { onChange(reviewed, { reviewer }) { if (reviewed?.on === 3) reviewer.go(1); } });
+  const goes = openAt(t, TWELVE, { onChange(reviewed, { reviewer }) { if (reviewed?.on === 5) reviewer.go(1); } });
   await answerAll(goes, TWELVE);
-  assert.deepEqual([goes.now.on, goes.now.steps.every(({ asking, counting }) => !asking && !counting)], [4, true]);
+  assert.deepEqual([goes.now.on, goes.now.steps.every(({ asking, weighing, counting }) => !asking && !weighing && !counting)], [6, true]);
   goes.reviewer.close();
 });
 
@@ -813,4 +839,185 @@ test('no module but the review and the reckoner\'s worker names the engine\'s re
   const saying = what => modules.filter(name => name !== 'lib/reckoner.worker.js' && what.test(readFileSync(new URL(name, src), 'utf8'))).toSorted();
   assert.deepEqual(saying(/\bReview\b/), ['lib/review.js', 'lib/types.ts']);
   assert.deepEqual(saying(/wasm\/schafkopf/), ['App.svelte', 'lib/review.js']);
+});
+
+test('while somebody plays on from it at the side table the deal stays open at its step, and nothing is asked, counted or kept; then it goes on', async t => {
+  const page = openAt(t, TWELVE), { reviewer, deals, network, reckoner } = page, kept = () => JSON.stringify(deals.all());
+  await sayAsIn(TWELVE, page);
+  await count(page);
+  reviewer.show(4);
+  const { now, questions } = page, before = kept();
+  assert.ok(network.left.length > 0 && reckoner.left.length > 0);
+  reviewer.rest(true);
+  await settled();
+  assert.deepEqual([network.left.length, reckoner.left.length], [0, 0], 'the table has both for itself');
+  network.stand('loading');
+  network.stand('ready');
+  reviewer.look();
+  page.clock.pass(60_000);
+  await settled();
+  assert.deepEqual([page.now, page.questions, kept()], [now, questions, before]);
+  reviewer.rest(false);
+  assert.equal(page.now.on, 4);
+  await answerAll(page, TWELVE);
+  assertAlike({ ...page.now, on: TWELVE.on }, TWELVE, 'nothing is lost');
+  // Back at once, before the questions that were called off have come to their end.
+  const other = openAt(t, LOST);
+  other.reviewer.rest(true);
+  other.reviewer.rest(false);
+  await settled();
+  await answerAll(other, LOST);
+  assert.ok(other.now.steps.every(({ asking, counting }) => !asking && !counting));
+});
+
+// ---- What your cards have cost.
+
+/** What of it is known of each step: to come, or the points that your own card has cost. */
+const costsOf = ({ now }) => now.steps.map(({ weighing, costs, move, like }) => (weighing ? '…' : costs && like !== 'same' ? costs[move] : costs ? 'others' : null));
+/** Counted so that every card but the first of this question is this much less than that one. */
+const byOf = ({ order: [, ...others] }, less = 20) => others.map(card => ({ card, less, error: 1 }));
+async function weigh(weigher, less) { const [one] = weigher.left; one.say(less === null ? null : byOf(one, less)); await settled(); }
+
+test('what your card has cost is counted as soon as the KI has answered with another one, before it is asked about the next step; what the others would have where you played as it would comes after all the rest, and the first trick is counted out with open hands after that', async t => {
+  const weigher = new MadeUpReckoner(), page = openAt(t, TWELVE, { weigher }), { reviewer, network } = page, [, , , G10] = TWELVE.steps;
+  for (let answers = 0; answers < 4; answers += 1) await sayAsIn(TWELVE, page);
+  assert.deepEqual([page.asked, network.left.length, weigher.asked.length], [[0, 1, 2, 3], 0, 1]);
+  const [{ position, order, signal }] = weigher.asked, step = () => page.now.steps[3];
+  assert.deepEqual([position.moves.length, order[0], order.toSorted((a, b) => a - b), signal.aborted], [G10.at, card('H8'), G10.open.toSorted((a, b) => a - b), false]);
+  assert.deepEqual([step().asking, step().weighing, step().like, step().costs, step().advice.move, page.now.on], [false, true, 'other', null, card('H8'), null], 'what the KI would have done is there, and where to begin is not known yet');
+  await weigh(weigher, 20);
+  assert.deepEqual([step().weighing, step().like, step().costs, page.now.on, page.asked.at(-1)], [false, 'far', Object.fromEntries(order.slice(1).map(one => [one, 14])), 3, 4]);
+  // The cards that are counted out with open hands meanwhile leave the first trick for the end.
+  while (page.reckoner.left.length) await count(page);
+  assert.deepEqual([page.counted.toSorted(), page.now.steps[2].counting, page.now.steps.slice(3).some(({ counting }) => counting)], [[3, 4, 5, 6, 7, 8], true, false]);
+  while (network.left.length || weigher.left.length && page.now.steps.some(({ asking }) => asking)) { if (network.left.length) await sayAsIn(TWELVE, page); else await weigh(weigher, 0); }
+  assert.deepEqual([marks(page), costsOf(page), page.now.steps.filter(({ weighing }) => weighing).every(({ like }) => like === 'same')], [['-same', 'same', 'same', 'far', 'other', 'other', 'same', 'same', 'same'], [null, null, null, 14, 0, 0, '…', '…', '…'], true]);
+  // One on show goes first among these as well.
+  reviewer.show(8);
+  for (let answers = 0; answers < 3; answers += 1) await weigh(weigher, 20);
+  assert.deepEqual([weigher.asked.slice(-3).map(({ position }) => TWELVE.steps.findIndex(({ at }) => at === position.moves.length)), costsOf(page).slice(6)], [[6, 8, 7], ['others', 'others', 'others']]);
+  assert.deepEqual([page.counted.at(-1), page.reckoner.left.length], [2, 1], 'and now the first trick');
+  await count(page);
+  assert.deepEqual([page.reckoner.left.length, network.left.length, weigher.left.length], [0, 0, 0]);
+  reviewer.close();
+});
+
+test('what was found of it is kept, and nothing of that is asked anew; where a deal was closed before the end only the rest is, and until then it says what it knew', async t => {
+  const weigher = new MadeUpReckoner(), page = openAt(t, TWELVE, { weigher }), { reviewer, network, deals } = page;
+  for (let answers = 0; answers < 4; answers += 1) await sayAsIn(TWELVE, page);
+  await weigh(weigher, 20);
+  await sayAsIn(TWELVE, page);
+  assert.equal(weigher.left.length, 1);
+  const [late] = weigher.left, { length } = page.told;
+  reviewer.close();
+  assert.equal(late.signal.aborted, true, 'it is called off');
+  late.say(byOf(late, 500));
+  await settled();
+  assert.deepEqual([page.told.length, page.now], [length + 1, null], 'and nothing of a deal that is closed comes later');
+  const { steps } = deals.all()[0].found;
+  assert.deepEqual(steps.slice(0, 5).map(({ like, costs }) => [like, costs?.length ?? null]), [['same', 0], ['same', 0], ['same', 0], ['far', 6], ['other', null]]);
+  const before = network.asked.length, needs = page.needs;
+  reviewer.open(TWELVE.kept);
+  assert.deepEqual([marks(page), costsOf(page).slice(0, 5), page.now.steps[4].advice.move, page.needs], [['-same', 'same', 'same', 'far', 'other', ...Array(4).fill('null')], [null, null, null, 14, '…'], card('SU'), needs + 1]);
+  // It has to say once more what it thinks of the other hands, and of that step it is asked nothing else.
+  assert.deepEqual([page.asked.at(-1), network.asked.length], [4, before + 1]);
+  await sayAsIn(TWELVE, page);
+  assert.deepEqual([weigher.left.length, network.left.length], [1, 0]);
+  await weigh(weigher, 20);
+  while (network.left.length || weigher.left.length || page.reckoner.left.length) {
+    if (network.left.length) await sayAsIn(TWELVE, page);
+    if (weigher.left.length) await weigh(weigher, 0);
+    if (page.reckoner.left.length) await count(page);
+  }
+  const all = page.now, asked = [...page.questions, weigher.asked.length];
+  reviewer.close();
+  reviewer.open(TWELVE.kept);
+  assert.deepEqual([[...page.questions, weigher.asked.length], page.needs], [asked, needs + 1], 'nobody is asked, and the KI is not wanted');
+  assert.deepEqual([page.now.steps.map(({ costs, like, weighing }) => [costs, like, weighing]), page.now.on], [all.steps.map(({ costs, like }) => [costs, like, false]), 3]);
+  reviewer.close();
+});
+
+/** What each card costs at a step, if all of them cost as much. */
+const allFor = points => ({ open }) => Object.fromEntries(open.map(card => [card, points]));
+
+test('once another network has said all there is nothing left of what was counted for the one before: the cards, the strip and the sum are those of a deal that is looked at for the first time, and so they are kept', async t => {
+  const told = ({ now }) => { const { columns, count } = pastOf({ ...now, on: 0 }, null, { state: 'ready', part: 1 }); return { costs: now.steps.map(({ costs }) => costs), strip: columns.map(({ mark, less }) => [mark, less]), sum: count.split(' · ').at(-1) }; };
+  const site = browser(), version = (net, points, storage) => openAt(t, NEITHER, { net, weighs: allFor(points), deals: new Deals(storage.window()) }), found = storage => new Deals(storage.window()).all()[0].found;
+  const first = version(LARGE, 50, site), others = NEITHER.steps.filter(({ trick, like }) => trick && like !== 'same').length;
+  await answerAll(first, NEITHER);
+  assert.ok(others > 1);
+  assert.equal(told(first).sum, `${others * 50}\u00a0Punkte verschenkt`);
+  first.reviewer.close();
+  const afresh = browser(), pages = [version(NEXT, 3, site), version(NEXT, 3, afresh)];
+  for (const page of pages) await answerAll(page, NEITHER);
+  const [next, fresh] = pages.map(told);
+  assert.deepEqual([next, next.sum], [fresh, `${others * 3}\u00a0Punkte verschenkt`]);
+  for (const { reviewer } of pages) reviewer.close();
+  assert.deepEqual(found(site), found(afresh));
+});
+
+test('a deal in which the KI has answered everything, and only a card is still to be counted, wants the KI all the same, and asks it about that step alone', async t => {
+  const first = openAt(t, TWELVE);
+  await answerAll(first, TWELVE);
+  first.reviewer.close();
+  const { found } = first.deals.all()[0], weighed = TWELVE.steps.flatMap(({ trick }, nth) => (trick ? [nth] : []));
+  assert.ok(found.steps.every(({ like }) => like));
+  for (const lacks of [null, ...weighed]) {
+    const page = lookBack(t, { deals: first.deals });
+    first.deals.found(TWELVE.kept, { ...found, steps: found.steps.map((step, nth) => (nth === lacks ? { ...step, costs: null } : step)) });
+    page.reviewer.open(first.deals.all()[0]);
+    assert.deepEqual([page.needs, page.asked, page.reckoner.asked.length], lacks === null ? [0, [], 0] : [1, [lacks], 0], `step ${lacks}`);
+    page.reviewer.close();
+  }
+});
+
+test('where nobody can count it, or not to the end, nothing is told of it, and only what has failed is tried again the next time', async t => {
+  const weigher = new MadeUpReckoner(), page = openAt(t, TWELVE, { weigher }), { reviewer, deals } = page, rest = async () => {
+    while (page.network.left.length || weigher.left.length || page.reckoner.left.length) {
+      if (page.network.left.length) await sayAsIn(TWELVE, page);
+      if (page.reckoner.left.length) await count(page);
+      if (weigher.left.length) await weigh(weigher, 20);
+    }
+  };
+  for (let answers = 0; answers < 4; answers += 1) await sayAsIn(TWELVE, page);
+  await weigh(weigher, null);
+  await sayAsIn(TWELVE, page);
+  weigher.left[0].fail('failed');
+  await settled();
+  assert.deepEqual([marks(page).slice(3, 5), costsOf(page).slice(3, 5), page.asked.at(-1)], [['other', 'other'], [null, null], 5], 'and it is on with the next');
+  await rest();
+  const { length } = weigher.asked;
+  reviewer.show(4);
+  reviewer.look();
+  assert.deepEqual([weigher.asked.length, weigher.left.length], [length, 0], 'in no circle');
+  reviewer.close();
+  assert.deepEqual(deals.all()[0].found.steps.slice(3, 5).map(({ costs }) => costs), [[], null]);
+  reviewer.open(TWELVE.kept);
+  assert.deepEqual([page.asked.at(-1), costsOf(page).slice(3, 5)], [4, [null, '…']]);
+  await rest();
+  assert.deepEqual([costsOf(page)[4], weigher.asked.length], [14, length + 1]);
+  reviewer.close();
+});
+
+test('while somebody plays at the side table it is called off, and counted after that, also where the KI has gone meanwhile', async t => {
+  const weigher = new MadeUpReckoner(), page = openAt(t, TWELVE, { weigher }), { reviewer, network } = page;
+  for (let answers = 0; answers < 4; answers += 1) await sayAsIn(TWELVE, page);
+  reviewer.rest(true);
+  await settled();
+  assert.deepEqual([weigher.left.length, page.now.steps[3].weighing], [0, true]);
+  page.stand('failed');
+  reviewer.rest(false);
+  await settled();
+  assert.deepEqual([weigher.left.length, weigher.asked.length, network.left.length, page.now.steps[3].weighing], [1, 2, 0, true], 'the KI has said all that it takes');
+  await weigh(weigher, 20);
+  assert.deepEqual([page.now.steps[3].like, page.now.steps.slice(4).some(({ asking, weighing }) => asking || weighing)], ['far', false]);
+  reviewer.close();
+  // Opened again without the KI, what was not counted is not to come either.
+  const site = openAt(t, TWELVE, { weigher: new MadeUpReckoner() });
+  for (let answers = 0; answers < 4; answers += 1) await sayAsIn(TWELVE, site);
+  site.reviewer.close();
+  site.network.stand('failed');
+  site.reviewer.open(TWELVE.kept);
+  assert.deepEqual([site.now.steps[3].like, site.now.steps[3].weighing], ['other', false]);
+  site.reviewer.close();
 });

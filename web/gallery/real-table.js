@@ -2,7 +2,8 @@ import { RealEvening } from '../src/lib/real.js';
 import { RealTable } from '../src/lib/real-table.js';
 import { RULES } from '../src/lib/settings.js';
 import { PAGE } from '../src/lib/words.de.js';
-import { c, cards, facts, ki, noTip, tip } from './pictures.js';
+import { c, cards, endsAt, facts, ki, noTip, tip } from './pictures.js';
+import { THROWN, TWELVE } from './reviews.js';
 
 /** Pictures of the real table, each told tap by tap, so that no state stands here that the page would not come to: the built engine says what is asked. What the KI says to it is made up.
  * It is the deal of the other pictures: you deal, Links plays with the Gras-Sau, which Drüben has, and you win with Rechts. */
@@ -37,8 +38,14 @@ const WHOLE = [...START, FIRST[0], say(ICH, KONTRA), ...FIRST.slice(1), ...SECON
 
 /** Somebody lays his cards down; and what is tapped on the sheet for the bill, there or by hand. */
 const EARLY = { early: true }, on = (...tap) => ({ on: tap }), tells = told => Object.entries(told).map(([part, value]) => on('tell', part, value));
+const FINISH = { finish: true };
 /** A Solo of the one on the left, of which you have seen the three highest trumps. */
 const LOW = cards('S9 S8 S7 E9 E8 G9 G8 H7'), LINKS_SOLO = [say(LINKS, YES), game(LINKS, 12), c('EO'), say(RECHTS, KONTRA), say(LINKS, KONTRA), ...lay('SK S10 S7 GO SU HU S8 HO')];
+
+/** A deal that is over, looked back at in this trick, or at the first question. What the KI says of each decision is what it says in the other review of the same deal, and `known` goes over it. */
+const back = (of, trick = null, known = () => ({}), more = {}) => ({ sheet: 'review', of, trick, known, ...more });
+/** Drüben has a Schellen-Solo as a Tout, doubled twice, and you lay your cards down after the first trick. */
+const LONG_ONE = { like: 'other', counts: true, tells: true, advice: ki([c('S9'), 48], [c('SK'), 27], [c('S10'), 14], [c('SA'), 11]), reason: { rule: 'little' } };
 
 export const THERE = {
   'there-first': there({ dealer: null, hand: [], totals: [0, 0, 0, 0] }),
@@ -86,7 +93,7 @@ export const THERE = {
   'there-said': there({ taps: [...START, FIRST[0], say(ICH, KONTRA)], held: { sheet: 'said' } }),
   'there-more': there({ taps: START, tips: [SAYS_KONTRA], held: { sheet: 'more' } }),
   'there-menu': there({ taps: START, held: { sheet: 'menu' } }),
-  'there-menu-early': there({ taps: [...START, ...FIRST], held: { sheet: 'menu' } }),
+  'there-menu-early': there({ taps: [...START, ...FIRST], held: { sheet: 'menu', canLook: true } }),
   'there-menu-off': there({ taps: START, held: { sheet: 'menu' }, settings: OFF }),
   'there-menu-tally': there({ taps: START, held: { sheet: 'menu' }, settings: COUNT }),
   'there-tally': there({ taps: [...START, ...FIRST, ...SECOND, ...THIRD.slice(0, 2)], settings: COUNT_ALONE }),
@@ -98,26 +105,52 @@ export const THERE = {
   'there-menu-loading': there({ taps: START, held: { sheet: 'menu' }, ki: LOADING }),
   'there-menu-failed': there({ held: { sheet: 'menu' }, ki: { state: 'failed', part: 0, isGivenUp: true }, isKept: false }),
   'there-menu-update': there({ held: { sheet: 'menu' }, waits: true, note: PAGE.otherWindows }),
+  'there-review': there({ taps: WHOLE, held: back(TWELVE, 2) }),
+  'there-review-kontra': there({ taps: WHOLE, held: back(TWELVE) }),
+  'there-review-early': there({ taps: [...WHOLE.slice(0, 19), EARLY, on('tell', 'points', 48), FINISH], held: back(TWELVE, 3) }),
+  'there-review-cut': there({ taps: [...WHOLE.slice(0, 14), EARLY, on('tell', 'partner', DRUEBEN), on('tell', 'points', false), FINISH], held: back(TWELVE, 3) }),
+  'there-review-nobody-knows': there({ taps: [...START, ...FIRST, EARLY, on('tell', 'declarer', RECHTS), on('tell', 'kind', 'wenz'), on('tell', 'points', 71), FINISH], held: back(TWELVE, 1) }),
+  'there-review-thrown': there({ dealer: LINKS, taps: [nobody], held: back(THROWN) }),
+  'there-review-guide': there({ taps: [...WHOLE.slice(0, 19), EARLY, on('tell', 'points', 48), FINISH], held: back(TWELVE, 3, undefined, { explains: true }) }),
+  'longest-there-review': there({ dealer: DRUEBEN, hand: cards('SA S10 SK S9 HA H10 EA GA'), taps: [...DRUEBENS, ...lay('HU SK E8 EO'), EARLY, on('tell', 'all', false), FINISH], held: back(null, 1, () => LONG_ONE) }),
   'longest-there': there({ dealer: DRUEBEN, hand: cards('SA S10 SK S9 HA H10 EA GA'), taps: [...DRUEBENS, c('EO')] }),
   'longest-there-own': there({ hand: SOLO, taps: DOUBLED.slice(0, 3), tips: [tip(ki([NO, 64], [KONTRA, 36]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } }), tip(ki([NO, 91], [56, 9]), { hand: { trumps: 7, ober: 4, unter: 1, saus: 1, free: [0, 1] } })] }),
 };
 
-/** What the page would hand to its screen: `engine` is the built one. */
-export function laid(name, { Real, price }) {
+/** What the page would hold of the look back at this deal: what follows from the cards comes from the page's own `Reviewer` and the engine, and the rest is made up. */
+function lookedAt(Reviewer, kept, { of, trick, known, explains = false }) {
+  const never = () => new Promise(() => {});
+  let review = null;
+  const reviewer = new Reviewer({ advise: never, status: () => ({ state: 'off', part: 0 }), net: '', needs() {}, reckoner: { reached: never }, deals: { all: () => [kept], found() {} }, onChange: now => { review = now ?? review; } });
+  reviewer.open(kept);
+  reviewer.close();
+  const steps = review.steps.map((step, nth) => {
+    const { like, advice, game, reason, counts, tells, hand, reached, costs } = { ...step, ...of?.steps.find(({ kind, trick }) => kind === step.kind && trick === step.trick), ...known(nth) };
+    return { ...step, asking: false, counting: false, like, advice, game, reason, counts, tells, hand, reached: review.isOpen ? reached : null, weighing: false, costs };
+  });
+  const on = steps.findIndex(step => step.counts && (trick === null || step.trick === trick - 1));
+  return { review: { ...review, steps, on, ...endsAt(steps, on) }, asked: null, explains, ki: READY };
+}
+
+/** What the page would hand to its screen: `engine` is the built one, and the `Reviewer` that asks it. */
+export function laid(name, { Real, price, Reviewer }) {
   const { dealer, hand, taps, held, tips, ki: stands, settings, totals, isKept = true, waits = false, note = '', canGuess = false } = THERE[name];
-  const evening = new RealEvening({ price: told => price(RULES, told), storage: null, onChange: () => {} });
-  const table = new RealTable({ Real, rules: RULES, storage: null, evening, now: () => 0, onChange: () => {} });
+  const evening = new RealEvening({ price: told => price(RULES, told), storage: null, onChange: () => {}, onBill: () => {} });
+  /** The deal that ended last, as it is kept. */
+  let kept = null;
+  const table = new RealTable({ Real, rules: RULES, storage: null, evening, deals: { add(deal) { kept = deal; }, drop() { kept = null; } }, now: () => 0, onChange: () => {} });
   if (dealer !== null) table.deals(dealer);
   for (const card of hand) table.tap(card);
   for (const tap of taps) {
     if (typeof tap === 'number') table.tap(tap);
     else if (tap.on) evening[tap.on[0]](...tap.on.slice(1));
     else if (tap.early) table.open(true), table.early(true);
+    else if (tap.finish) table.finish();
     else if (tap === nobody) table.nobody();
     else if (tap.change !== undefined) table.change(table.state[tap.change]?.at ?? tap.change);
     else if (tap.own !== undefined) table.changeOwn(tap.own);
     else table.tell(tap);
   }
-  const state = { ...table.state, isKept };
-  return { state, held: { lifted: null, aside: null, sheet: null, more: 0, ki: stands, tally: settings.tally ? table.tally() : null, guess: null, ...held, tips: tips.map((tip, index) => ({ ...tip, at: state.mine[index].state.at })) }, settings, ledger: { ...evening.state, totals, saved: isKept }, isPaid: false, canGuess, waits, note };
+  const state = { ...table.state, isKept }, { of, trick, known, explains, ...rest } = held, looked = held.sheet === 'review' ? lookedAt(Reviewer, kept, { of, trick, known, explains }) : null;
+  return { state, held: { lifted: null, aside: null, sheet: null, more: 0, ki: stands, tally: settings.tally ? table.tally() : null, guess: null, canLook: false, back: looked, ...rest, tips: tips.map((tip, index) => ({ ...tip, at: state.mine[index].state.at })) }, settings, ledger: { ...evening.state, totals, saved: isKept }, isPaid: false, canGuess, waits, note };
 }

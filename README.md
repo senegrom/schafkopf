@@ -40,7 +40,7 @@ layers and one of its own, and a few layers that weigh what both say of every mo
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
 is surely with whom. The large network sees all of them, the small one the first 205. Both learned from nothing, by playing at all four seats, the small one
-820,000 deals and the large one 7.0 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
+820,000 deals and the large one 41.0 million, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
 theirs wins a deal, of the large one as it was after 5.5 million, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have
 in the page:
 
@@ -53,10 +53,12 @@ in the page:
 Neither of them counts, so in the page the engine does: it draws deals that fit what the player knows, plays each to its end with all hands open, and takes
 another card where that is paid better by two points on average. For the small one it begins with the fifth trick, and any 16 deals that fit will do
 (`engine/schafkopf-core/src/endgame.rs`). The large one has learned to say who it thinks holds each card. So for it the engine begins with the second trick,
-and draws 64 deals by how likely the network finds them (`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance:
-one and a half times its own error over these deals. Held against 1,200 deals each, 2 of 248 cards that so took the place of the network's own were worse than
-it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing else ever takes the place of what the large one rates highest
-(`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
+and draws 64 deals by how likely the network finds them, and 192 from the third on, where each is counted out much faster
+(`engine/schafkopf-core/src/count.rs`). There the lead of another card also has to be more than chance: one and a half times its own error over these deals. Of
+the cards from the third trick on that so took the place of the network's own over 64 deals, 2 of 248 were worse than it, held against 1,200 other deals each,
+where it was 11 of 293 without that, and what they win is 3 % less. In the second trick it is oftener wrong: 149 of
+1,819 were worse, over 1,024 other deals each, but what these lose is less than 3 % of what the rest win. Nothing else ever takes the place of what the large
+one rates highest (`web/src/lib/advise.js`). This is what each step has brought it, in points a seat and deal, with two seats of either at one table:
 
 | | against | | give or take |
 |---|---|---|---|
@@ -66,18 +68,21 @@ it, where it was 11 of 293 without that, and what they win is 3 % less. Nothing 
 | from the third trick on, over 64 deals | from the fourth over 64 | 0.43 | 0.05 |
 | both of these together | from the fourth over 16 | 0.76 | 0.06 |
 | from the second trick on, over 64 deals | from the third over 64 | 0.14 | 0.02 |
+| the same, but over 192 deals from the third trick on | over 64 in all of them | 0.17 | 0.04 |
 | the network after 5.5 million deals | after 3.7 million, both counted out from the fourth trick on over 16 | 0.68 | 0.20 |
 | the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
+| the network after 16.4 million deals | after 7.0 million, both counted out from the second trick on over 64 | 0.26 | 0.08 |
+| the network after 28.7 million deals | after 16.4 million, counted out in the same way | 0.18 | 0.05 |
+| the network after 41.0 million deals | after 28.7 million, both over 192 deals from the third trick on | 0.05 | 0.04 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
-next to nothing. The sixth is from 36,327 deals of the same kind, with that rule on both sides.
+next to nothing. The sixth and the seventh are from 36,327 and 13,311 deals of the same kind, with that rule on both sides.
 
-From the third trick on most cards are counted out in a hundredth of a second at a desk and in a tenth of one on a slow phone. One of the second takes three
-times as long, a few hundredths of a second and a quarter of one, and on such a phone the slowest of either trick take more than a second. So the engine that
-counts them has a worker of its own (`web/src/lib/reckoner.js`), and the strong opponents mostly think within the pause that they make anyway. The effort is a
-number of deals, and of positions for whatever would take too long, but never a time: the same position has the same answer on every device. One card in a
-hundred of the third trick comes to that end and is counted over fewer deals, and three in ten of the second. It is the same end for both, so nobody waits
-longer for a card of the second trick than for the slowest of the third. By what the cards are worth over a thousand other deals each, four fifths of what
+Most cards are counted out in a few hundredths of a second at a desk and in a quarter of one on a slow phone, and the later ones sooner; but on such a phone the
+slowest of the second and the third trick take more than a second. So the engine that counts them has a worker of its own (`web/src/lib/reckoner.js`), and the
+strong opponents mostly think within the pause that they make anyway. The effort is a number of deals, and of positions for whatever would take too long, but
+never a time: the same position has the same answer on every device. Three cards in ten of the second trick come to that end and are counted over fewer deals,
+and two in ten of the third. It is the same end for all, so nobody waits longer for a card of a later trick than for the slowest of the second. By what the cards are worth over a thousand other deals each, four fifths of what
 counting the second trick would bring without any end are left with it. Where the worker does not come, the engine on the page counts from the fourth trick on,
 over 16 deals, and over 64 where another card leads in these.
 
@@ -131,8 +136,19 @@ there for as long as tips are on (`web/src/lib/networks.js`). Without it there i
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come; what is being counted out for you is given up at once. Your own time for Kontra waits for a tip.
 
+There are tips on request, with every question, or only as a warning ("nur warnen", `web/src/lib/warn.js`). Then the network is asked as soon as you have a card to
+play, and nothing is seen of it until you lift one that costs something: the line over the hand says how much, and a second tap plays it all the same. Which
+card the network would play it does not say; "Tipp" stands there from then on and does. In the first trick, where nobody knows what a card costs, it only says
+that the KI advises against it, where that gives it less than 5 in 100 and its own 60 or more. You are warned of just those cards of which the look back would tell
+you later that they have cost something, and by the same number. At a word you are not warned, and no time of yours waits for it. Only where you are asked for
+Kontra or Re and could play a card instead, which says no, you are warned of that card as well: the network is asked what it would play if you said no and nobody
+else doubled either, and "Tipp" there is about the word. Since the warning comes between two taps, a card takes two of them as long as you have chosen that, with a
+mouse too. A deal counts as one with tips once you have been warned in it.
+
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
-is. Beside that stands how much the network is for each move, and where a card was counted out.
+is. Beside that stands how much the network is for each move, and where a card was counted out. From the second trick on there is a row for every card that may
+go, and at its end how many points it brings less than the tip on average, or that it makes hardly a difference, counted as for the look back (below). That is
+counted only once you look there, or are to be warned, after the tip and after the cards of the table. It changes no tip, which is the move of the network as before.
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
 network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Whoever looks back at another card than that of the KI
@@ -199,22 +215,55 @@ measured it: there it is held back the most, as against `einfach`, the Ober too,
 ## Looking back
 
 After each deal, also one that was thrown in, one can go through one's own decisions once more with all hands open: "Rückblick", on the bill, or on
-the table where nobody has played. Of each it says what the card did, or how strong the hand was; what the strong opponents would have done in that place, how clearly,
-and by which rule of thumb, if there is one; and with how many Augen the deal would have ended with open cards. What a card does is found as for a tip, from what the player could know then, but told so that it holds by the open hands too: of somebody
-who might have gone over it, that he was still to come.
+the table where nobody has played. Of each it says what the card did, or how strong the hand was; what the strong opponents would have done in that place, and
+by which rule of thumb, if there is one; how many points their card brings more on average; and with how many Augen the deal would have ended with open cards.
+On top stands what one's own cards have given away from the second trick on, or, if that is nothing but a word or the first card was another than theirs, how
+often one did as they would have. What a card does is found as for a tip, from what the player could know then, but told so
+that it holds by the open hands too: of somebody who might have gone over it, that he was still to come.
 
 What they would have done comes from the function that gives the tips (`web/src/lib/advise.js`): it is asked by what the player knew then, and whoever his opponents
 were it asks the large network. So it is the move that this one rates highest, and from the second trick on what counting makes of it. No rule of thumb has a part in
-that here either: one stands there only as behind a tip, for what the network itself has done by it, and never about what the player did. A mark for something quite
-else is no reproach: that the network was sure does not say that it was right. A card that is worth the same as its own, with nobody else's between them, counts as
+that here either: one stands there only as behind a tip, for what the network itself has done by it, and never about what the player did. Of a word and of the first
+card it is told how clearly the network was for something else, which is no reproach: that it was sure does not say that it was right. A card that is worth the same as its own, with nobody else's between them, counts as
 that one. Of a game that somebody names with a hand on which it would have passed it says nothing, as there is no tip, and it is no measure for a Tout, which it hardly
 ever names. Where it is not on the device all the rest stands there without it, and a button says what it costs to load it, once 55 MB, which can be called off. It is let go as the review is closed, unless tips or opponents need it.
+
+From the second trick on it is counted what a card has cost: 128 deals are drawn that fit what the player knew, the likelier ones oftener by what the network
+says of the other hands, and every open card is counted out to the end in each of them. What the network's own card is paid more on average is what another one
+has cost beside it (`Deal.apart` in the engine). These are not the deals by which its own card was chosen, or the lead of that one would be told too large.
+Counting sees all hands, and so it punishes a mistake harder than play does. How much harder was tried with 97,000 cards that were played otherwise, each in a
+deal that the network then played to its end: of a point that is counted 0.7 are paid in the second to the fourth trick, 0.85 in the fifth and the sixth, and
+all of it in the seventh, and that much the page tells (`web/src/lib/cost.js`). Under two points, and where the counting is not sure of it, it says that there
+is hardly a difference. That a card would have been better than the network's own it never says: where the counting found one it was not so. Of a word and of
+the first trick nobody knows any of this, and nothing is said. The strong opponents do not ask for it, and neither they nor a tip take a moment longer for it.
+What stands on top in all was tried with 11,173 deals, each played twice by the page's own code: by four strong opponents, and with a weaker player in the first
+place from the second trick on. It told him that he had given away 6.8 points a deal, and he was paid 7.5 less, give or take 0.5.
 
 What a card comes to if from there on all four see everything and play their best the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its
 own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which happens with one first card in some 250 and with none of the later tricks.
 
-All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and in the page only `web/src/lib/review.js` and that worker
-may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal opened again is there at once.
+All hands are told of a deal that is over, and of no other: the engine makes a `Review` of nothing else, and of one with real cards it tells no card that nobody has seen.
+In the page only `web/src/lib/review.js` and that worker may ask for one. The last sixty deals are kept in the browser, with what was found in them, so that a deal
+opened again is there at once.
+
+## The side table
+
+A second table beside one's own, which stands still behind it. From any step of the look back "Ab hier nochmal" deals the same cards again, with all that was said and
+played before that step, and one plays on oneself, against the opponents that are set and with all the time for one's own Kontra. The bill says that it was an exercise, and
+what the deal came to when it counted, with the points of one's own side, since another card often changes these alone. From there it goes once more from the same step, or
+back to it.
+
+"Zuschauen", under "Hilfe", gives one's own seat to the KI. It stops before each move there and shows it with its shares, as a tip does, or goes on by itself, and then the phone does not go dark. The move is that
+of a tip, by the same function that moves the strong opponents, so it is what one of those would do in that seat, and with it the large network has to be there.
+Where that has no answer the table waits, and nobody else's move passes for one of its own. Whoever lifts a card, also while the others play, or picks a game stops what goes by
+itself, and as long as it is another than that of the KI the next move is one's own.
+
+Whoever keeps count of the cards does so there too: the same fields, the same words in the line, "Noch draußen", and "Die KI schätzt", which is asked by the deal on that table. "Ab hier nochmal" is
+offered for one's own deals; one with real cards is looked back at without it.
+
+Nothing of it is kept, counted into the evening or put among the deals that can be looked back at: the session of the side table (`web/src/lib/aside.js`) is given a store that
+only has the deal to begin with. The tests hold whole deals of every kind to the strong opponent, move for move; play deals on from each of their steps with the moves of then,
+which have to end as they did; and in the built page (`web/scripts/side-check.mjs`) compare all that the browser keeps before and after.
 
 ## An evening with real cards
 
@@ -242,8 +291,26 @@ recorded deals to it, from each of the four seats: every question has an answer,
 network itself and the rest with one that answers by chance, the tip is what the strong opponent does who sits there. In the built page whole evenings are told by finger
 (`web/scripts/real-table-check.mjs`).
 
+### Looking back at real cards
+
+A deal that was told there is looked back at as one against the computer is: from its bill, or later, at home, from the menu of that table, where one pages through the
+last sixty of them. It is the same sheet, with the same network asked in the same way, but the others are called "Links", "Drüben" and "Rechts". Every deal that has
+ended is kept, also one that was thrown in, or whose bill nobody has written down; one that is put right later takes its own place. They lie apart from the deals
+against the computer, in the browser as well.
+
+Often not all cards are known in the end, as people lay them down before the last trick. What the network would have done is there all the same, for it hangs on nothing
+but what the player knew, and so is what his cards have cost. Of the other hands one sees the cards that were played, and the backs of the rest, and nothing is said of open cards: who would have won with
+them, nobody can know. How such a deal ended is what was told for its bill, and the Augen stand there only if somebody has counted them. If the bill has a Kontra, Re or
+Tout that was not entered at the table, nobody knows who said it and when, and so nothing is said of what the player answered there. Where all cards can be concluded
+all of it is there.
+
+The tests enter the same deals by hand that were played at the page's own table, of every kind and from every seat, and the look back has to be the same, step for step,
+share for share and word for word but for the names. Of deals that are cut off at any place everything that is told has to hold for the cards as they really lay
+(`web/tests/real-look-back.test.js`, and `review.rs` in the engine).
+
 ## Licence
 
 GNU Affero General Public License, version 3 or later; see [LICENSE](LICENSE). The layers of Mortal's network are Equim-chan's, under the
 same licence; ONNX Runtime is Microsoft's, under the MIT licence. What else is in the page is named in
-[web/public/LICENSE.txt](web/public/LICENSE.txt), which it hands out.
+[web/public/LICENSE.txt](web/public/LICENSE.txt), which it hands out. The card pictures are scans of old
+cards and not under the AGPL: where each pack comes from and on what terms stands in its `SOURCE.md` under [web/src/cards](web/src/cards).

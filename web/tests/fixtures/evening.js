@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { adviceFrom } from '../../src/lib/advise.js';
 import { Adviser } from '../../src/lib/adviser.js';
 import { Deals } from '../../src/lib/deals.js';
+import { stillLifted } from '../../src/lib/press.js';
 import { Reviewer } from '../../src/lib/review.js';
 import { show } from '../../src/lib/screen.js';
 import { TableSession } from '../../src/lib/session.js';
@@ -40,7 +41,7 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
   if (saved) site.records.set(SAVE_KEY, JSON.stringify(saved));
   const page = {
     site, shown, records, told, tips, tip: null, settings: { pace, twice: true, tips: when, rules }, session: null, adviser: null, network, reckoner, Deal,
-    deals: new Deals(storage), reviewer: null, review: null, asks: [],
+    deals: new Deals(storage), reviewer: null, review: null, asks: [], lifted: null,
     /** The record as this window read it or wrote it last, and so whether the game is still its own. */
     knows: null,
     get isOwner() { return page.knows === (site.records.get(SAVE_KEY) ?? null); },
@@ -50,11 +51,14 @@ export async function sitDown(clock, { site = browser(), saved = null, players =
     stages: (from = 0) => shown.map(({ at, state }) => `${at - from} ${state.stage}`),
     /** Another choice in the settings holds at once. */
     set(part) { Object.assign(page.settings, part); page.look(); },
-    look() { page.adviser.look(page.state, page.session); page.reviewer.look(); },
+    look() { page.adviser.look(page.state, page.session, page.lifted); page.reviewer.look(); },
+    /** You lift a card, or with null put it down. */
+    lift(card) { page.lifted = card; page.adviser.look(page.state, page.session, card); },
     /** With every picture: a deal that is over is kept. */
     update() {
       const kept = page.session.kept();
       if (kept) page.deals.add(kept);
+      page.lifted = stillLifted(page.lifted, { cards: page.state.view.hand, open: page.state.choices.filter(move => move < 32) });
       page.look();
     },
     /** "Rückblick", from the bill or where a deal was thrown in, holds the table until one is back. */

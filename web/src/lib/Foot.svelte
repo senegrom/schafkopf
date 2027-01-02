@@ -5,13 +5,14 @@
   import Counts from './Counts.svelte';
   import Tricks from './Tricks.svelte';
   import { cameTooSoon } from './press.js';
+  import { TIP } from './words.de.js';
 
   // Under the hand: the buttons when something is to be said, the harmless one left and the costly one right and red, and else you, between
   // the buttons of the play. A gold line over them runs down while a question waits only `window` milliseconds; it stands while the game does.
   // `question` is another one with every question, also where the buttons are the same, and `deal` counts the deals. `ask` is the button for a tip where it
-  // stands here, `fields` are what you can keep count of, for which there is room here alone on a phone on its side, and `flags` are what the KI thinks of the other two. One that is right of you asks nothing, and opens a sheet.
-  let { left = null, right = null, ask = null, flags = [null, null], wide = false, window: time = null, paused = false, question = '', deal = 0, fields = null, you, onpress, onout }:
-    { left?: Choice | null; right?: Choice | null; ask?: Ask | null; flags?: [Flag | null, Flag | null]; wide?: boolean; window?: number | null; paused?: boolean; question?: string; deal?: number; fields?: Fields | null; you: SeatView; onpress: (id: string) => void; onout?: (event: MouseEvent) => void } = $props();
+  // stands here, for which the place is kept where it may still come (`hasRoom`), so that nothing moves for it; `fields` are what you can keep count of, for which there is room here alone on a phone on its side, and `flags` are what the KI thinks of the other two. One that is right of you asks nothing, and opens a sheet.
+  let { left = null, right = null, ask = null, hasRoom = false, flags = [null, null], wide = false, window: time = null, paused = false, question = '', deal = 0, fields = null, you, onpress, onout }:
+    { left?: Choice | null; right?: Choice | null; ask?: Ask | null; hasRoom?: boolean; flags?: [Flag | null, Flag | null]; wide?: boolean; window?: number | null; paused?: boolean; question?: string; deal?: number; fields?: Fields | null; you: SeatView; onpress: (id: string) => void; onout?: (event: MouseEvent) => void } = $props();
 
   // The second half of a double tap would answer a question nobody has read. A button whose words change with the game you pick is not new.
   let shown = $derived(`${question} ${left?.id} ${right?.id}`);
@@ -51,8 +52,8 @@
       {#if you.tag || you.won}<p class="more">{#if you.tag}<b>{you.tag}</b>{/if}<Tricks won={you.won} /></p>{/if}
     </section>
   {/if}
-  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} opens={!wide} onpress={chosen(right)} /></div>{/if}
-  {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{/if}
+  {#if right}<div class="right"><Button words={right.words} small={right.small} faint={right.faint} flag={flags[1]} costs={wide} opens={right.id === 'review'} onpress={chosen(right)} /></div>{/if}
+  {#if ask?.place === 'right'}<div class="right ask">{@render tip(ask)}</div>{:else if hasRoom}<div class="right room"><Button words={TIP} onpress={() => {}} /></div>{/if}
   {#if fields && onout}<div class="counts"><Counts {fields} small onopen={onout} /></div>{/if}
 </footer>
 
@@ -73,6 +74,7 @@
   .more { display: flex; align-items: center; justify-content: center; gap: 8px; }
   b { color: var(--gold-words); font-size: var(--size-tag); }
   .counts { display: none; }
+  .room { visibility: hidden; }
   .time { position: absolute; top: 1px; left: max(8px, (100% - 560px) / 2); right: max(8px, (100% - 560px) / 2); height: 3px; border-radius: 2px; background: var(--gold-words); transform-origin: left;
     animation: run var(--left) linear forwards; animation-duration: var(--left) !important; }
   .paused { animation-play-state: paused; }
@@ -87,9 +89,9 @@
   @media (max-height: 500.98px) and (orientation: landscape) {
     footer, .wide { --under-flag: calc(var(--flags) + 2px); display: flex; flex-direction: column; align-items: stretch; justify-content: end; gap: 6px; min-height: 0; width: calc(var(--buttons) + 16px); padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: none; }
     footer:not(.wide) { --button-inner: 6px; }
-    .ask { order: -2; }
+    .ask, .room { order: -2; }
     .counts { display: block; order: -1; }
-    :is(.counts, .ask:not(:has(~ .counts))) { margin-bottom: auto; }
+    :is(.counts, :is(.ask, .room):not(:has(~ .counts))) { margin-bottom: auto; }
     .you { display: none; }
     .time { position: static; flex: none; }
   }

@@ -13,9 +13,10 @@
   // Your cards. What a touch, a click or a key on them means is press.js's to say; here is only where the finger is and which card is under it.
   // `open` holds the cards that may be played now, none while it is not your turn; `turn` changes with every turn and every card, so that a
   // touch from before it plays nothing; `played` is your card on the table, whose place stays empty. `deal` counts the deals, and `dealt` says
-  // that this one has just been dealt. `asleep` while a sheet lies over the cards, and `still` where none may fly in over what a finger is about to press. `flags` are what the KI thinks of them, by card.
-  let { cards, gap, trumps, open, lifted, played = null, flags = {}, twice = true, turn = 0, deal = 0, dealt = false, asleep = false, still = false, onlift, onplay, onclosed }:
-    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; flags?: Record<number, Mark>; twice?: boolean; turn?: number; deal?: number; dealt?: boolean; asleep?: boolean; still?: boolean;
+  // that this one has just been dealt. `asleep` while a sheet lies over the cards, and `still` where none may fly in over what a finger is about to press. `flags` are what the KI thinks of them, by card; and where it `warns` you
+  // of one that you lift, a card is always lifted first.
+  let { cards, gap, trumps, open, lifted, played = null, flags = {}, twice = true, warns = false, turn = 0, deal = 0, dealt = false, asleep = false, still = false, onlift, onplay, onclosed }:
+    { cards: number[]; gap: number; trumps: number[]; open: number[]; lifted: number | null; played?: number | null; flags?: Record<number, Mark>; twice?: boolean; warns?: boolean; turn?: number; deal?: number; dealt?: boolean; asleep?: boolean; still?: boolean;
       onlift: (card: number | null) => void; onplay: (card: number) => void; onclosed: (card: number) => void } = $props();
 
   type Touch = { type: 'down' | 'move' | 'up' | 'cancel' | 'key'; card?: number; x: number; y: number; mouse: boolean; key?: string };
@@ -53,7 +54,7 @@
   }
 
   function means(event: Touch) {
-    const { now, play, closed } = press({ ...touch, lifted: marked }, event, { cards, open, twice, turn });
+    const { now, play, closed } = press({ ...touch, lifted: marked }, event, { cards, open, twice, warns, turn });
     touch = now;
     raised = now.down === null ? 0 : Math.max(0, Math.min(56, now.y - event.y));
     if (now.lifted !== marked) onlift(now.lifted);

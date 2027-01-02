@@ -26,6 +26,8 @@ networks.stop();
 reckoner.stop();
 adviser.look(now, session);
 adviser.want();
+adviser.weigh();
+adviser.look(now, session, held.lifted);
 adviser.drop();
 /** Who the KI thinks has which card is asked by nothing but what you know, and fitted to what you can keep count of. */
 const guesser = new Guesser({ network: networks.large, status: () => networks.review, onChange: guess => { held = { ...held, guess }; } }), tally = session.tally();

@@ -12,10 +12,14 @@ use schafkopf_core::{self as engine, *};
 use serde::{Deserialize, Serialize};
 
 /// What the strong opponents and the tips have counted out in the engine's worker: their cards from the second trick on, each over 64 deals, or over fewer
-/// where these take more than so many positions, as with three in ten cards of the second trick and one in a hundred of the third. All of these are numbers
-/// and no time, so that the same position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow
-/// as on a desk.
+/// where these take more than so many positions, as with three in ten cards of the second trick. All of these are numbers and no time, so that the same
+/// position has the same answer on every device; and with these no card takes two seconds where everything is six times as slow as on a desk.
 const EFFORT: Effort = Effort { from: 1, deals: 64, positions: 2_500_000, sure: true };
+/// From the third trick on a deal is counted out so much faster that there is time for three times as many, with the same end.
+const LATER: Effort = Effort { deals: 192, ..EFFORT };
+/// The same for what each open card would have brought on average, for whoever looks back: with more time, as nobody waits for that at the table and as
+/// every card is counted to its end, and over as many deals in every trick.
+const TO_LOOK_BACK: Effort = Effort { deals: 128, positions: 8_000_000, ..EFFORT };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -211,6 +215,14 @@ pub struct Position {
 pub struct Best {
     card: Card,
     second: Option<Card>,
+}
+
+/// How much less a card brings on average than another, and the error of that.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct Less {
+    card: Card,
+    less: f32,
+    error: f32,
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
@@ -569,6 +581,11 @@ impl Deal {
         facts::if_yes(&self.game).as_ref().map(asked)
     }
 
+    /// What the person would be asked next if he said no to Kontra or Re and nobody else doubles either: which card. None where he cannot pick one yet.
+    pub fn if_no(&self) -> Option<Question> {
+        self.after_no().as_ref().map(asked)
+    }
+
     /// Whether nobody at a table would say that he plays with the hand of whoever is asked: it is too thin for a Ruf, and nobody has the game yet.
     pub fn is_thin(&self) -> bool {
         self.game.phase == Phase::Say && self.game.auction.holder.is_none() && bot::is_too_thin(self.game.hands[self.game.turn])
@@ -631,14 +648,28 @@ impl Deal {
     /// What counting makes of a card in such a position. `order` are the open cards in the order in which a network likes them, and `hands` what it says of
     /// the other hands: a number for each of the three and each card, the larger, the likelier. Without them all deals that fit are as likely.
     pub fn best(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Best, String> {
+        let (order, odds) = self.to_count(order, hands)?;
+        let effort = if self.game.trick > EFFORT.from { LATER } else { EFFORT };
+        let (card, second) = count::best_and_second(&self.game, &order, effort, odds.as_deref());
+        Ok(Best { card, second })
+    }
+
+    /// How much less each of the others would bring than the first of `order` in such a position, on average over other deals than those over which `best`
+    /// counts. None where that is not counted, or takes too long.
+    pub fn apart(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Option<Vec<Less>>, String> {
+        let (order, odds) = self.to_count(order, hands)?;
+        let apart = count::apart(&self.game, &order, TO_LOOK_BACK, odds.as_deref());
+        Ok(apart.map(|apart| order[1..].iter().zip(apart).map(|(card, apart)| Less { card: *card, less: apart.less, error: apart.error }).collect()))
+    }
+
+    /// The open cards in this order, and what a network says of the other hands, as the engine takes them.
+    fn to_count(&self, order: &[usize], hands: Option<&[f32]>) -> Result<(Vec<Card>, Option<Vec<f32>>), String> {
         let open: Vec<usize> = (0..PASS).filter(|card| self.game.phase == Phase::Play && self.game.legal() >> card & 1 == 1).collect();
         if order.is_empty() || order.len() != open.len() || !open.iter().all(|card| order.contains(card)) {
             return Err("these are not the open cards".into());
         }
         let odds = hands.map(|hands| count::odds(hands).ok_or(NO_HANDS)).transpose()?;
-        let order: Vec<Card> = order.iter().map(|card| *card as Card).collect();
-        let (card, second) = count::best_and_second(&self.game, &order, EFFORT, odds.as_deref());
-        Ok(Best { card, second })
+        Ok((order.iter().map(|card| *card as Card).collect(), odds))
     }
 
     /// The same for a network that needs the rules of thumb beside it: as the last to play also a card that gives the other side less or his own more,
@@ -660,9 +691,19 @@ impl Deal {
 
     /// The tricks that are whole, each with who took it and what it is worth.
     pub(super) fn tricks(&self) -> Vec<Counted> {
-        let worth = |trick: &engine::Trick| trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
         let whole = self.game.tricks.iter().zip(&self.takers);
-        whole.map(|(trick, taker)| Counted { trick: self.seen(trick, *taker), points: worth(trick) }).collect()
+        whole.map(|(trick, taker)| self.counted_up(trick, *taker)).collect()
+    }
+
+    /// The one that lies on the table, with whoever has it so far.
+    pub(super) fn begun(&self) -> Option<Counted> {
+        let (best, _) = self.game.best()?;
+        Some(self.counted_up(&self.game.tricks[self.game.trick], best))
+    }
+
+    fn counted_up(&self, trick: &engine::Trick, best: usize) -> Counted {
+        let points = trick.cards.iter().flatten().map(|card| u32::from(engine::points(*card))).sum();
+        Counted { trick: self.seen(trick, best), points }
     }
 }
 
@@ -811,7 +852,7 @@ pub(super) mod tests {
                 // Nor would another player at that seat, who is asked and corrected as here.
                 if deal.is_asked() {
                     assert_eq!((world.question(), world.if_yes(), world.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()));
-                    assert_eq!(world.before_lead(), deal.before_lead());
+                    assert_eq!((world.before_lead(), world.if_no()), (deal.before_lead(), deal.if_no()));
                     assert_eq!((world.is_thin(), world.position()), (deal.is_thin(), deal.position()));
                     assert!((0..ACTIONS).all(|action| world.corrected(action) == deal.corrected(action)));
                     let order = deal.choices();
@@ -1277,6 +1318,7 @@ pub(super) mod tests {
     /// for Re, + is yes.
     #[test]
     fn kontra_and_re_are_asked_and_heard_from_every_seat_as_in_the_example() {
+        let mut picked = 0;
         let dealt = table(["GA G10 G8 EU HA S7 S8 S9", "", "GO HO SO GU HU H10 HK G9", ""]);
         for (lead, second, stake) in [
             ("K1- K2- K3- K4-", "K1- K2+ R1- R2- R3- R4-", 2),
@@ -1291,6 +1333,7 @@ pub(super) mod tests {
                 let mut before = HashMap::new();
                 assert_eq!(heard.len(), 5, "four words and the game");
                 for (leads, questions) in [(0, lead), (1, second)] {
+                    let mut if_no = None;
                     for question in questions.split_whitespace() {
                         let (asked, is_kontra) = (question[1..2].parse::<usize>().unwrap() - 1, question.starts_with('K'));
                         let may = if is_kontra { [1, 3] } else { [0, 2] }.contains(&asked);
@@ -1314,7 +1357,9 @@ pub(super) mod tests {
                         };
                         assert_eq!(answers, expected, "{question} from seat {}", seat + 1);
                         assert_eq!(choices.len() > answers.len(), asked == seat && leads == seat, "whoever plays the next card may pick it");
+                        assert_eq!(deal.if_no().is_some(), asked == seat && leads == seat, "and the network can be asked for it then");
                         let yes = question.ends_with('+');
+                        if_no = deal.if_no().or(if_no).filter(|_| !yes);
                         deal.play(if yes { KONTRA } else { PASS }).unwrap();
                         if yes {
                             let word = if is_kontra { Word::Kontra } else { Word::Re };
@@ -1323,6 +1368,10 @@ pub(super) mod tests {
                     }
                     let view = deal.view();
                     assert_eq!((view.phase.as_str(), view.turn, view.repeats), ("play", Some(place(leads)), false), "nothing more is asked");
+                    if let Some(if_no) = if_no {
+                        assert_eq!(if_no, deal.question().unwrap(), "where nobody has doubled since, it is that very question: {lead} | {second}");
+                        picked += 1;
+                    }
                     // Seat 1 holds the called Sau, and by its Re everybody sees it (R40).
                     let shown = seat == 0 || view.said.contains(&Said { place: place(0), word: Word::Re, class: 0, game: None });
                     assert_eq!((view.declarer, view.partner), (Some(place(2)), shown.then_some(place(0))));
@@ -1333,6 +1382,7 @@ pub(super) mod tests {
                 assert_eq!(deal.view().stake, stake, "{lead} | {second}");
             }
         }
+        assert_eq!(picked, 5);
     }
 
     /// R23.

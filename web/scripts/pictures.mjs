@@ -1,7 +1,7 @@
 /** Photographs every picture of the gallery in four windows, a small phone, a common one, a laptop and a phone on its side, into
  * test-results/pictures, with the first set of cards, and some of them with each other set, in a folder of its own. In each it checks that nothing scrolls, leaves the window, is covered or cut, that every button is large enough for a
  * finger and that the words can be read, and that a list or a sheet which goes on beyond its edge shows it; and with text twice as large that every button is still there. Nor may anything move in the settings, whoever is
- * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; nor at the real table from one answer to the next. On a
+ * chosen there to play against you and however it stands with them, or in the bill for real cards, whatever is told there; nor at the real table from one answer to the next, nor what one presses while the KI plays, nor anything as one is warned of a card, or as a deal is thrown in. On a
  * phone all of that bill is in sight, in large text too, and so are all the cards that one can tap on at the real table. All cards of each set lie on pages of their own,
  * one for each size, where every card has to be whole, a trump seen without colour, and every veil and ring; and a hand and a trick are photographed as
  * finer and coarser screens show them. Phones draw and write in their own ways, so GitHub runs it in Chrome with Android's font, and on a Mac in
@@ -13,6 +13,7 @@ import { createServer } from 'vite';
 import { COUNTED } from '../gallery/counts.js';
 import { pictures, REAL, SIZES } from '../gallery/pictures.js';
 import { THERE } from '../gallery/real-table.js';
+import { SIDES } from '../gallery/side.js';
 import { SETS } from '../src/cards/sets.js';
 import { atRest, FONT, openWindow, WEBKIT, WINDOWS, wordsContrast } from './browser-harness.mjs';
 import { look, lookAtCards, lookAtEdges, lookAtPictures } from './look.mjs';
@@ -22,7 +23,7 @@ const web = fileURLToPath(new URL('../', import.meta.url)), out = `${web}test-re
 // do. Safari knows no broken ones.
 const RATIOS = WEBKIT ? { 390: [3], 1280: [1] } : { 390: [3, 2.625], 1280: [1, 1.5] };
 const chosen = process.argv.slice(2);
-const names = [...Object.keys(pictures), ...Object.keys(COUNTED), ...Object.keys(THERE)].filter(name => !chosen.length || chosen.includes(name));
+const names = [...Object.keys(pictures), ...Object.keys(COUNTED), ...Object.keys(THERE), ...SIDES].filter(name => !chosen.length || chosen.includes(name));
 
 // What shows cards in the hand, in a trick, in all tricks, in the settings, among the trumps, as small as they get, in the review, and in a line of words: that is enough
 // to see that another set is at home everywhere.
@@ -32,12 +33,16 @@ const WITH_EACH_SET = ['speak', 'full', 'tricks', 'settings', 'said', 'review', 
 const sizesOf = id => (id === SETS[0].id ? SIZES : [24, 28, 36, 44, 59, 60, 96]);
 
 /** Pictures in which each of these parts has the same place, in one window and one size of the words: whatever can be pressed in the settings, with each of the opponents;
- * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side, and where the page is enlarged, the hand comes and goes there. */
+ * the rows of the bill for real cards, whatever is told of the game; and at the real table all but what is asked, with tips and without them. On its side, and where the page is enlarged, the hand comes and goes there. While the KI plays for you all but the table itself stays. */
 const isOff = name => !THERE[name].settings.realTips;
 const STILL = [
   { names: ['settings', 'settings-large', 'settings-loading', 'settings-failed', 'settings-given-up', 'settings-simple'], parts: 'dialog[open] :is(button, a, label)' },
   { names: Object.keys(REAL), parts: 'dialog[open] :is(.anew, .four, .all, .stepper, .result, .result li, .pair)' },
   ...[false, true].map(isWithout => ({ names: Object.keys(THERE).filter(name => isOff(name) === isWithout), parts: 'main > :is(header, .line, .zone, .mine), .places > li, main > footer > div', onItsSide: 'main > header, .places > li, main > footer > div' })),
+  { names: SIDES.filter(name => /^(longest-)?watch/.test(name)), parts: 'main > :is(header, .line, .hand, footer, .controls), .controls button', onItsSide: 'main > header, .controls, .controls button' },
+  ...[['tip-turn', 'tip-thrown', 'warn-thrown'], ['again-warn', 'again-thrown-warn']].map(names => ({ names, parts: 'main > :is(header, .line, .table, .hand, footer)' })),
+  { names: ['warn-kontra', 'warn-kontra-card'], parts: 'main > :is(header, .line, .table, .hand, footer), .hand .slot, .large > *, footer > div' },
+  ...[['warn', 'warn-costs', 'warn-again', 'warn-tip'], ['tally-quiet', 'tally-warn']].map(names => ({ names, parts: 'main > :is(header, .line, .table, .hand, footer), .hand .slot, footer :is(.left, .you, .counts), .table .tally' })),
 ], places = new Map();
 async function moved(page, name, where) {
   const still = STILL.find(({ names }) => names.includes(name)), place = `${still?.names[0]} ${where}`;

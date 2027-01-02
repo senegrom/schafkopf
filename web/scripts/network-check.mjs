@@ -574,7 +574,7 @@ try {
       await tap(next, 'dialog[open] .help button');
       await ownPress();
       assert.equal(await next.$eval('dialog[open] .stands', line => line.textContent), KI.givenUp());
-      await tap(next, 'dialog[open] .when button:nth-child(2)');
+      await tap(next, 'dialog[open] .when button:nth-child(3)');
     } else await pick(next, 'gross');
     await standsSo('ready');
     await says(next, '');

@@ -9,7 +9,7 @@ declare let held: Held;
 
 const price: typeof Price = built, answer: Priced = price(rules, UNTOLD);
 const Built: typeof RealEvening = Evening;
-const evening: RealEvening = new Built({ price: told => price(rules, told), storage, onChange: real => { held = { ...held, real }; } });
+const evening: RealEvening = new Built({ price: told => price(rules, told), storage, onChange: real => { held = { ...held, real }; }, onBill: (deal: string, its: Told, paid: number[]) => { void [deal, its, paid]; } });
 const now: Ledger = evening.state, told: Told = now.told, line: string = realLine(now), key: string = REAL_KEY;
 evening.tell('declarer', 2);
 evening.tell('points', null);

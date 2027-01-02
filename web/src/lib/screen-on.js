@@ -1,4 +1,5 @@
-/** Keeps the phone's screen on while somebody tells a game with real cards. Between two taps there may be a minute, and a phone that has gone dark asks for more of them than the whole trick.
+/** Keeps the phone's screen on while somebody tells a game with real cards, or the KI plays on by itself. Between two taps there may be a minute, and a phone that has gone dark asks for more of
+ * them than the whole trick.
  * A while after the last one it may go dark all the same. Where the browser cannot do this, or does not want to, nothing happens. */
 const LASTS = 5 * 60_000;
 
@@ -18,7 +19,10 @@ export class ScreenOn {
   touch() {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => this.stop(), LASTS);
-    this.#lock ??= this.#ask();
+    if (this.#lock) return;
+    const lock = this.#lock = this.#ask(), isOver = () => { if (this.#lock === lock) this.#lock = null; };
+    // It hears that one was given back only after another may have been asked for, and that one is not over.
+    lock.then(given => { if (given) given.addEventListener('release', isOver, { once: true }); else isOver(); });
   }
 
   stop() {
@@ -30,11 +34,8 @@ export class ScreenOn {
 
   async #ask() {
     try {
-      const given = await this.#device?.wakeLock.request('screen') ?? null;
-      given?.addEventListener('release', () => { this.#lock = null; }, { once: true });
-      return given;
+      return await this.#device?.wakeLock.request('screen') ?? null;
     } catch {
-      this.#lock = null;
       return null;
     }
   }

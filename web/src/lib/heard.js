@@ -10,7 +10,8 @@ export function heard(before, now, trumps = []) {
     return [words && words !== was(place).words ? `${name}: ${words}.` : '', card !== null && card !== was(place).card ? `${name}: ${cardName(card, trumps.includes(card))}.` : ''];
   });
   const news = [...seats, now.large !== before?.large ? now.large : ''].filter(Boolean), isAsked = now.wide && news.length > 0;
-  return [...news, now.line !== before?.line || isAsked ? now.line : ''].filter(Boolean).join(' ');
+  const lineOf = picture => picture?.warns || picture?.line;
+  return [...news, lineOf(now) !== lineOf(before) || isAsked ? lineOf(now) : ''].filter(Boolean).join(' ');
 }
 
 /** The same of a review: the deal, if it is another one, and the step that is looked at now, with all that is known of it; and of a step that stays only what has come
