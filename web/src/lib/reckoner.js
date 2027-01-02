@@ -9,9 +9,9 @@ import { RULES } from './settings.js';
 /** @typedef {import('./types.ts').Counted} Counted
  * @typedef {import('./types.ts').Reached} Reached
  * @typedef {'off' | 'failed' | 'late' | 'dropped'} Missing why there is no answer, as the network says it (types.ts)
- * What is asked, whose question it is (`How.rank`), how long the worker may be silent over it and how many workers try it, one after the other; and whoever waits
- * for the answer.
- * @typedef {{ asked: object, rank: number, patience: number, tries: number, id: number, take: (answer: any) => void, fail: (missing: Missing, why: string) => void }} Asking */
+ * What is asked, whose question it is (`How.rank`), how long the worker may be silent over it and how many workers try it, one after the other; `isExtra`: no card hangs on
+ * it; and whoever waits for the answer.
+ * @typedef {{ asked: object, rank: number, patience: number, tries: number, isExtra?: boolean, id: number, take: (answer: any) => void, fail: (missing: Missing, why: string) => void }} Asking */
 
 /** Whose question goes first is `How.rank`, and of a deal that is over what the KI would have played goes before all else that is counted there. */
 const TIP = 1, LOOKS_BACK = 3;
@@ -64,11 +64,12 @@ export class Reckoner {
     return this.#ask({ what: 'best', ...position, order, hands }, { rank, signal, patience: PATIENCE, tries: 1 });
   }
 
-  /** How much less each of the others would bring than the first of `order` (`Deal.apart`), for whoever looks back at a deal that is over, null where that takes too many positions.
-   * Without an answer it is an Error with `missing`.
-   * @param {import('./types.ts').Position} position @param {number[]} order @param {Float32Array | null} hands @param {AbortSignal} signal @returns {Promise<import('./types.ts').Less[] | null>} */
-  apart(position, order, hands, signal) {
-    return this.#ask({ what: 'apart', ...position, order, hands }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });
+  /** How much less each of the others would bring than the first of `order` (`Deal.apart`), for your tip or for whoever looks back at a deal that is over, null where that takes too many
+   * positions. Without an answer it is an Error with `missing`. Where it fails for a tip, the cards of the table are counted out all the same.
+   * @param {import('./types.ts').Position} position @param {number[]} order @param {Float32Array | null} hands @param {import('./types.ts').How} how @returns {Promise<import('./types.ts').Less[] | null>} */
+  apart(position, order, hands, { rank, signal }) {
+    const isTip = rank <= TIP;
+    return this.#ask({ what: 'apart', ...position, order, hands }, { rank: isTip ? TIP : LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES, isExtra: isTip });
   }
 
   /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Without an answer it is an Error with `missing`.
@@ -91,7 +92,7 @@ export class Reckoner {
     return this.#failures > 0 && Date.now() - this.#failedAt < Math.min(AGAIN * 2 ** (this.#failures - 1), LONGEST);
   }
 
-  /** @param {object} asked @param {{ rank: number, signal: AbortSignal, patience: number, tries: number }} how @returns {Promise<any>} */
+  /** @param {object} asked @param {{ rank: number, signal: AbortSignal, patience: number, tries: number, isExtra?: boolean }} how @returns {Promise<any>} */
   #ask(asked, { signal, ...how }) {
     if (signal.aborted) return Promise.reject(none('dropped', 'Nobody needs the answer'));
     return new Promise((resolve, reject) => {
@@ -164,8 +165,10 @@ export class Reckoner {
    * @param {string} why @param {Missing} missing */
   #fail(why, missing = 'failed') {
     const one = this.#running;
-    this.#failures++;
-    this.#failedAt = Date.now();
+    if (!one?.isExtra) {
+      this.#failures++;
+      this.#failedAt = Date.now();
+    }
     this.#letGo();
     const cannotWait = this.#waiting.filter(({ rank }) => rank < LOOKS_BACK);
     this.#waiting = this.#waiting.filter(({ rank }) => rank === LOOKS_BACK);

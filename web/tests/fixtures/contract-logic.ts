@@ -19,7 +19,7 @@ const player: Player = opponents(() => settings.opponent, { gross: strong(advise
 
 const Tips: typeof Adviser = Asking;
 const adviser: Adviser = new Tips({ advise, status: () => network.status, when: () => settings.tips, onChange: (tip: Tip | null) => { void tip; } });
-const session = new TableSession(Engine, { players: [null, player, player, player], store, settings: () => settings, onChange: (state: State) => adviser.look(state, session), random: Math.random });
+const session = new TableSession(Engine, { players: [null, player, player, player], store, settings: () => settings, onChange: (state: State) => adviser.look(state, session, state.view.hand[0] ?? null), random: Math.random });
 /** Which position it is, and whether the line of time stands still. */
 const now: { at: number; stands: boolean } = session.state;
 const read: { mask: Uint8Array } | null = session.peek(seen => seen.question()), known: Position | null = session.peek(seen => seen.position());
@@ -35,5 +35,6 @@ session.peek(seen => seen.corrected(0));
 session.peek(seen => seen.isThin());
 // @ts-expect-error The careful player's word is none for a tip either.
 session.peek(seen => seen.plain(0));
-// @ts-expect-error There are three ways to have tips, and to be warned is none of them yet.
 writeSettings(storage, { tips: 'warnen' });
+// @ts-expect-error There are four ways to have tips, and none has another name.
+writeSettings(storage, { tips: 'warn' });

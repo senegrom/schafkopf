@@ -168,7 +168,7 @@ export class SideTable {
       this.#isReady = true;
       this.#holdAway();
     }
-    this.#adviser.look(this.#now, this.#session);
+    this.#adviser.look(this.#now, this.#session, this.#held.lifted);
     if (!this.#from) this.#show();
     this.#watch();
   }
@@ -226,6 +226,7 @@ export class SideTable {
   sheet(wanted) {
     const sheet = wanted ?? (this.#now.bill ? 'bill' : null);
     this.#change({ sheet });
+    if (sheet === 'more') this.#adviser.weigh();
     this.#session.hold('sheet', sheet !== null && sheet !== 'bill' && sheet !== 'tricks');
   }
 
@@ -234,6 +235,7 @@ export class SideTable {
     if (lifted !== null) this.#halt();
     this.#change({ lifted, does: this.#doesNow(lifted), why: null });
     this.#teller.drop();
+    this.#adviser.look(this.#now, this.#session, lifted);
   }
 
   /** @param {number} card */

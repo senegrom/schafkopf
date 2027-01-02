@@ -58,7 +58,7 @@ test('one thing is asked at a time, in one line, and the same four buttons stand
     'there-turn-asked': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern', 'Tipp …'],
     'there-turn-late': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus | Tipp | Karte ändern', 'Kein Tipp: dauert zu lange'],
     'there-turn-off': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern'],
-    'there-turn-counted': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern', 'Tipp: Schellen-Unter Sticht nicht. Kostet am wenigsten Augen. Die KI allein hätte Gras-Unter gespielt. Durchgerechnet bringt Schellen-Unter mehr.'],
+    'there-turn-counted': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus |  | Karte ändern', 'Tipp: Schellen-Unter Sticht nicht. Kostet am wenigsten Augen. Die KI allein hätte Gras-Unter gespielt. Durchgerechnet liegt Schellen-Unter vorn.'],
     'there-own-lead': ['Drüben: Gras-Sau', 'Du kommst raus', 'tip', 'Zurück | Kontra (Tipp 71 %) | Genauer | Karte ändern',
       'Tipp: Herz-Acht 7 höhere sind noch draußen. Zieht Trumpf. Warum Trumpf: Wer mitspielt, zieht auch, sonst wird euch die Farbe gestochen. Fast genauso gern: Schellen-Unter.'],
     'there-tally': ['Links: Gras-Sau', 'Du bist dran', 'tip', 'Zurück | Schon aus | Noch draußen | Karte ändern'],

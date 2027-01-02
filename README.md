@@ -40,7 +40,7 @@ layers and one of its own, and a few layers that weigh what both say of every mo
 move it rates highest: in the bidding, for Kontra and Re, and for every card. There are 238 of them by now; the last 33 add up the points and the tricks of
 both sides, what is missing to 61 and to Schneider, and what is still out, and say with whom every card may still be, by all that can be concluded, and who
 is surely with whom. The large network sees all of them, the small one the first 205. Both learned from nothing, by playing at all four seats, the small one
-820,000 deals and the large one 28.7 million so far, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
+820,000 deals and the large one 41.0 million, with a judge beside them that saw every hand and said what each move was worth. This is what one seat of
 theirs wins a deal, of the large one as it was after 5.5 million, where a Rufspiel costs 20 and a Solo 50, all of it without the engine's help that they have
 in the page:
 
@@ -73,6 +73,7 @@ one rates highest (`web/src/lib/advise.js`). This is what each step has brought 
 | the network after 7.0 million deals | after 5.5 million, counted out in the same way | 0.30 | 0.08 |
 | the network after 16.4 million deals | after 7.0 million, both counted out from the second trick on over 64 | 0.26 | 0.08 |
 | the network after 28.7 million deals | after 16.4 million, counted out in the same way | 0.18 | 0.05 |
+| the network after 41.0 million deals | after 28.7 million, both over 192 deals from the third trick on | 0.05 | 0.04 |
 
 The third, fourth and fifth are from 17,869 deals that the page's own code played against itself, all before the lead had to be more than chance, which costs
 next to nothing. The sixth and the seventh are from 36,327 and 13,311 deals of the same kind, with that rule on both sides.
@@ -135,8 +136,19 @@ there for as long as tips are on (`web/src/lib/networks.js`). Without it there i
 has a worker of its own. The strong opponents are asked before you, and wait at most for an answer that their network has begun, on a slow phone half a second
 or more, where you play before your tip has come; what is being counted out for you is given up at once. Your own time for Kontra waits for a tip.
 
+There are tips on request, with every question, or only as a warning ("nur warnen", `web/src/lib/warn.js`). Then the network is asked as soon as you have a card to
+play, and nothing is seen of it until you lift one that costs something: the line over the hand says how much, and a second tap plays it all the same. Which
+card the network would play it does not say; "Tipp" stands there from then on and does. In the first trick, where nobody knows what a card costs, it only says
+that the KI advises against it, where that gives it less than 5 in 100 and its own 60 or more. You are warned of just those cards of which the look back would tell
+you later that they have cost something, and by the same number. At a word you are not warned, and no time of yours waits for it. Only where you are asked for
+Kontra or Re and could play a card instead, which says no, you are warned of that card as well: the network is asked what it would play if you said no and nobody
+else doubled either, and "Tipp" there is about the word. Since the warning comes between two taps, a card takes two of them as long as you have chosen that, with a
+mouse too. A deal counts as one with tips once you have been warned in it.
+
 What stands behind it the engine finds (`engine/schafkopf-core/src/facts.rs`): what the card is sure to do, however the other cards lie, or how strong your hand
-is. Beside that stands how much the network is for each move, and where a card was counted out.
+is. Beside that stands how much the network is for each move, and where a card was counted out. From the second trick on there is a row for every card that may
+go, and at its end how many points it brings less than the tip on average, or that it makes hardly a difference, counted as for the look back (below). That is
+counted only once you look there, or are to be warned, after the tip and after the cards of the table. It changes no tip, which is the move of the network as before.
 
 Why it does so stands there as a rule of thumb that everybody knows who plays, where there is one (`web/src/lib/reasons.js`): only if at least nine tenths of what the
 network gives to the moves that the rule is about are for those that keep it, and never one that the tip breaks. Whoever looks back at another card than that of the KI
@@ -223,7 +235,9 @@ Counting sees all hands, and so it punishes a mistake harder than play does. How
 deal that the network then played to its end: of a point that is counted 0.7 are paid in the second to the fourth trick, 0.85 in the fifth and the sixth, and
 all of it in the seventh, and that much the page tells (`web/src/lib/cost.js`). Under two points, and where the counting is not sure of it, it says that there
 is hardly a difference. That a card would have been better than the network's own it never says: where the counting found one it was not so. Of a word and of
-the first trick nobody knows any of this, and nothing is said. The strong opponents and the tips do not ask for it, and take no moment longer.
+the first trick nobody knows any of this, and nothing is said. The strong opponents do not ask for it, and neither they nor a tip take a moment longer for it.
+What stands on top in all was tried with 11,173 deals, each played twice by the page's own code: by four strong opponents, and with a weaker player in the first
+place from the second trick on. It told him that he had given away 6.8 points a deal, and he was paid 7.5 less, give or take 0.5.
 
 What a card comes to if from there on all four see everything and play their best the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its
 own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which happens with one first card in some 250 and with none of the later tricks.

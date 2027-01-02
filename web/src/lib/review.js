@@ -9,6 +9,7 @@ import { isReal, isSame } from './deals.js';
 import { reasonFor } from './reasons.js';
 import { gameOf } from './screen.js';
 import { RULES } from './settings.js';
+import { isFarOff, partOf } from './shares.js';
 
 /** @typedef {import('./types.ts').Kept | import('./types.ts').RealKept} Kept
  * @typedef {import('./types.ts').Found} Found
@@ -33,8 +34,6 @@ import { RULES } from './settings.js';
 
 // The engine's moves: 0 to 31 a card, then "Weiter" or "Nein", "Ich spiele", from 34 on the games, from 47 on each of them as a Tout, and Kontra or Re.
 const NO = 32, NAME = 34, TOUT = 47, KONTRA = 57;
-/** Another move is far off if the KI gives it less than the one, and its own at least the other. */
-const FAR = .05, CLEAR = .6;
 /** A move that the KI is less for than this it hardly ever makes, and so has not learned what comes of it. */
 const HARDLY = .01;
 /** Of a "Weiter" or "Nein" of which the KI is as sure as this there is nothing to be said. */
@@ -392,15 +391,12 @@ function handOf({ review, decisions, over }, nth, game) {
   return { game: named, strength };
 }
 
-/** @param {Share[]} shares @param {number} move */
-const partOf = (shares, move) => shares.find(share => share.move === move)?.part ?? 0;
-
 /** Your move beside what the KI would have done. Whether a card that can be weighed is far off its shares do not say, but only what it has cost. And as the KI hardly ever
  * names a game as a Tout it has not learned what that is worth, and is no measure for a Tout of yours.
  * @param {Decision['step']} step @param {Awaited<ReturnType<typeof chosen>>} its @returns {Said} */
 function saidOf(step, { advice, game }) {
   const { move, kind, trick } = step, { move: its, shares } = advice, part = partOf(shares, move);
-  const isFar = !isWeighed(trick) && part < FAR && partOf(shares, its) >= CLEAR;
+  const isFar = !isWeighed(trick) && isFarOff(shares, move, its);
   const like = move === its || kind === 'card' && areAlike(step, move, its) ? 'same' : kind === 'name' && move >= TOUT && part < HARDLY ? 'tout' : isFar ? 'far' : 'other';
   return { ...NOTHING, like, advice, game: game && { move: game.move, shares: game.shares, by: game.by, alone: game.alone } };
 }

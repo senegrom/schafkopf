@@ -150,6 +150,8 @@ export declare class Deal {
   question(): Question;
   /** The question which game that place would name, as it comes if it says yes and all others pass; null where a yes is not open. */
   ifYes(): Question | null;
+  /** In a question for Kontra or Re the one that comes next if you say no and nobody else doubles: which card. null where you cannot pick one yet. */
+  ifNo(): Question | null;
   /** Whether that place is asked for a yes, nobody holds the game yet, and its hand is too thin for a Rufspiel. */
   isThin(): boolean;
   /** The question to which whoever names his game now has last said yes, as it was asked; null where no game is being named. */
@@ -171,7 +173,7 @@ export declare class Deal {
   position(): Position | null;
   /** The same as `counted` in the worker, in such a position: over 64 deals in the second trick and 192 from the third on, which may take a second or two. */
   best(order: number[], hands: Float32Array | null): Counted;
-  /** How much less each of the others would bring than the first of `order` in such a position, for whoever looks back at a deal: over 128 deals, others than those of `best`. null where
+  /** How much less each of the others would bring than the first of `order` in such a position, behind a tip and for whoever looks back at a deal: over 128 deals, others than those of `best`. null where
    * that takes too many positions. */
   apart(order: number[], hands: Float32Array | null): Less[] | null;
   /** The same in place of this move alone, for a network that needs rules of thumb beside the counting: as the last to play also a card that gives the other side
@@ -265,11 +267,11 @@ export interface Real extends Pick<Deal, 'view' | 'choices' | 'why' | 'sorted' |
 
 export type Player = (deal: Deal, signal: AbortSignal) => number | Promise<number>;
 /** `cards` is the id of a set of cards; `opponent` is who plays for the other three: the large network, the small one, or the engine's own player. `tips` come
- * never, on request or with every question, and `shares` go with them; `tally`: what you can keep count of is on show, here and at the real table; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
+ * never, only to warn you of a card that you lift, on request or with every question, and `shares` go with them; `tally`: what you can keep count of is on show, here and at the real table; `offered` is in how many deals the page has offered its help, and `offeredIn` the last
  * of these by its number, null before the first. `realTips`: whether there are tips at the real table, null until somebody has come there, who is told what they cost first. */
 export interface Settings {
   pace: 'ruhig' | 'normal' | 'flott'; twice: boolean; cards: string; opponent: 'gross' | 'klein' | 'einfach';
-  tips: 'aus' | 'wunsch' | 'immer'; shares: boolean; tally: boolean; offered: number; offeredIn: number | null; realTips: boolean | null; rules: Rules;
+  tips: 'aus' | 'warnen' | 'wunsch' | 'immer'; shares: boolean; tally: boolean; offered: number; offeredIn: number | null; realTips: boolean | null; rules: Rules;
 }
 /** Which network, as network/files.js calls the small one and the large one. */
 export type NetworkName = 'network' | 'large';
@@ -308,8 +310,8 @@ export declare class Reckoner {
   wake(): void;
   /** `Deal.best` in this position. For a while after the worker has failed that is an Error at once, and then it is tried again. */
   best(position: Position, order: number[], hands: Float32Array | null, how: How): Promise<Counted>;
-  /** `Deal.apart` in this position, for a deal that is over. */
-  apart(position: Position, order: number[], hands: Float32Array | null, signal: AbortSignal): Promise<Less[] | null>;
+  /** `Deal.apart` in this position, for a tip or a deal that is over. */
+  apart(position: Position, order: number[], hands: Float32Array | null, how: How): Promise<Less[] | null>;
   /** `Review.reached` of a deal that is over, null where it takes too many positions. */
   reached(kept: Kept | RealKept, step: number, signal: AbortSignal): Promise<Reached[] | null>;
   /** Lets the worker go. */
@@ -317,7 +319,7 @@ export declare class Reckoner {
 }
 
 /** All of a deal that help is ever given. Nothing in it hangs on how the cards lie that you cannot see, and none of it is a rule of thumb. */
-export type Seen = Pick<Deal, 'question' | 'ifYes' | 'beforeYes' | 'beforeLead' | 'position' | 'counted' | 'facts' | 'strength' | 'tally'>;
+export type Seen = Pick<Deal, 'question' | 'ifYes' | 'ifNo' | 'beforeYes' | 'beforeLead' | 'position' | 'counted' | 'facts' | 'strength' | 'tally'>;
 /** What of that the KI is asked by, and has counted. */
 export type Asks = Pick<Seen, 'question' | 'beforeYes' | 'beforeLead' | 'position' | 'counted'>;
 /** How much the network is for a move: the parts of all open moves add up to 1, and the largest comes first. */
@@ -335,17 +337,23 @@ export type Rule = 'draws' | 'helps' | 'stops' | 'seeks' | 'plain' | 'sau' | 'le
 export interface Reason { rule: Rule; who?: Place; card?: number; count?: number; class?: number }
 /** One function for the strong opponents, for your tip and for the review, so that neither names a card which they would not play themselves. `second` is the KI's second
  * choice if it is nearly as much for that, unless counting would play another card in its place; null where counting has put one in place of the first, and for the table,
- * which has no use for it. `apart` is for the review alone, and null for everybody else and where nothing can be counted: it has counted how much less the other cards would have brought
+ * which has no use for it. `apart` is for a tip and for the review, and null for the table and where nothing can be counted: it has counted how much less the other cards would bring
  * than this one. Until it is called that takes no time. */
 export type Advise = (seen: Asks, how: How) => Promise<Advice & { second: number | null; apart: Apart | null }>;
 export type Apart = (signal: AbortSignal) => Promise<Less[] | null>;
-/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while.
+/** The tip for the position `at`. There is `none` until it is asked for, or for the reason that `missing` gives. `asked` means that the answer takes a while. One that is `quiet` has come only
+ * to warn you: nothing of it is shown until you lift a card that costs something, or want it; and `isWarned` stays from the first such card on.
  * As you are asked whether you play, `game` is the advice which game it would be. With a card come its `facts`, and with everything that is said your `hand` in
  * the game that is named, or would be, and with a "Weiter" as in a Rufspiel. `second` is as in `Advise`, and `reason` the rule of thumb by which the tip can be
- * explained, if there is one. */
+ * explained, if there is one.
+ *
+ * `costs` are the points of the bill that each other open card brings less than this one on average, by card, 0 where that is hardly any difference (cost.js). It is null until somebody looks
+ * behind the tip, or is to be warned, and as long as that is `weighing`; for a word, in the first trick, and where it did not come. `against` are the cards of the first trick that the KI
+ * is clearly against; while you are asked for Kontra and could play one already, by what it would say after a "Nein", and then only for whoever is to be warned. */
 export interface Tip {
-  at: State['at']; state: 'none' | 'asked' | 'there'; missing: Without | null;
+  at: State['at']; state: 'none' | 'asked' | 'there' | 'quiet'; missing: Without | null;
   advice: Advice | null; game: Advice | null; facts: Facts | null; hand: Strength | null; second: number | null; reason: Reason | null;
+  weighing: boolean; costs: Record<number, number> | null; against: number[]; isWarned: boolean;
 }
 /** Asks for your tips (adviser.js), and tells of each change; null while they are off. */
 export declare class Adviser {
@@ -353,10 +361,13 @@ export declare class Adviser {
   constructor(parts: { advise: Advise; status: () => NetworkStatus; when: () => Settings['tips']; counts?: () => boolean; onChange(tip: Tip | null): void });
   /** To be called with every picture of the session, and when a setting or the network has changed. What was asked for another position is dropped, and the
    * same one is asked again only if there is no tip for it and none on its way. Of the session it reads what is yours to know, null while nothing is asked
-   * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one. */
-  look(state: State, session: { peek<T>(read: (seen: Seen) => T): T | null; hold(reason: 'tip', on: boolean): void; tipped(): void }): void;
+   * of you; it stops the time for Kontra while you look at a tip; and it says when you have been shown one, or were warned. `lifted` is the card that you have lifted: whoever is to be
+   * warned has it called as he lifts one or puts it down, too. */
+  look(state: State, session: { peek<T>(read: (seen: Seen) => T): T | null; hold(reason: 'tip', on: boolean): void; tipped(): void }, lifted?: number | null): void;
   /** You ask for a tip. */
   want(): void;
+  /** You look behind the tip that is there: from the second trick on it is counted what the other cards cost beside it. */
+  weigh(): void;
   /** Nobody plays here any more. */
   drop(): void;
 }
@@ -642,15 +653,19 @@ export interface Slot { card: number; isOut: boolean }
 export interface Out {
   rows: { suit: number | null; words: string; spoken: string; cards: { card: number; with: string }[] }[]; augen: string[]; sau: string; names: string[]; who: { suit: number | null; words: string; has: Has[] }[];
 }
-/** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes. */
+/** What is drawn. `seats` begins with you. `help`: some of it is on; `flagged`: tips are, and the hand has room for their flags. `fields` are null while you do not keep count. `room` is where the button for a tip is not, but may still come in this position, so that its place is kept. `flags` are by move; that of a Tout is for its switch. `tip` is heard as the tip comes.
+ * `warns` is heard in place of the line where that warns of the card that you have lifted, and else empty: it has the name of the card too, or the same words for two of them would be heard once. */
 export interface Picture {
-  bar: string; stake: string; line: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
+  bar: string; stake: string; line: string; warns: string; large: string; largeCard: number | null; largeSign: number | null; seats: SeatView[];
   outline: boolean; left: Button | null; right: Button | null; wide: boolean; dot: boolean;
-  help: boolean; flagged: boolean; ask: Ask | null; flags: Record<number, Flag>; tip: string; fields: Fields | null;
+  help: boolean; flagged: boolean; ask: Ask | null; room: Ask['place'] | null; flags: Record<number, Flag>; tip: string; fields: Fields | null;
 }
 /** What stands behind a tip: what is said of it, one paragraph after another, and how much the KI is for each move, but for those that it hardly thinks of;
- * no `rows` during the bidding, nor where the engine has decided. `card` is null for a word. */
-export interface More { title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number; isTip: boolean }[] }
+ * no `rows` during the bidding. `card` is null for a word. From the second trick on there is one for every open card, where the engine has decided without a `part`; and `costs` says how it
+ * stands with the points that each but the tip brings `less`: `asked` for, `there`, or `lost`; it is null where nobody can know them. */
+export interface More {
+  title: string; says: string[]; rows: { move: number; card: number | null; words: string; part: number | null; isTip: boolean; less: number | null }[]; costs: 'asked' | 'there' | 'lost' | null;
+}
 
 /** A column of the strip, for the decision at this place in `Reviewed.steps`. `words` stand over it, and where there are none a bubble does. `mark` is 'asked' while the KI's
  * answer is still to come, and null where there is none. `won`: with open cards your side would have won from before your card on, and from after it, null where that is

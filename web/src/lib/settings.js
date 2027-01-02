@@ -28,7 +28,7 @@ export function readSettings(storage) {
     pace: pace === 'ruhig' || pace === 'flott' ? pace : 'normal', twice: twice !== false, cards: setOf(cards).id,
     opponent: opponent === 'gross' || opponent === 'einfach' ? opponent : 'klein',
     // All help is off until it is chosen.
-    tips: tips === 'wunsch' || tips === 'immer' ? tips : 'aus', shares: shares === true, tally: tally === true,
+    tips: tips === 'warnen' || tips === 'wunsch' || tips === 'immer' ? tips : 'aus', shares: shares === true, tally: tally === true,
     offered: Number.isSafeInteger(offered) ? Math.max(0, Number(offered)) : 0, offeredIn: Number.isSafeInteger(offeredIn) ? Number(offeredIn) : null,
     realTips: typeof realTips === 'boolean' ? realTips : null,
     rules: RULES,

@@ -308,7 +308,7 @@ pub(crate) mod tests {
                     }
                     let mine = real.mine().unwrap();
                     assert_eq!((mine.question(), mine.if_yes(), mine.before_yes()), (deal.question(), deal.if_yes(), deal.before_yes()), "{}", how());
-                    assert_eq!(mine.before_lead(), deal.before_lead(), "{}", how());
+                    assert_eq!((mine.before_lead(), mine.if_no()), (deal.before_lead(), deal.if_no()), "{}", how());
                     assert_eq!(mine.choices(), deal.choices(), "{}", how());
                     for action in 0..ACTIONS {
                         assert_eq!(

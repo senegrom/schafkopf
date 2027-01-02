@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { upTo } from '../src/lib/aside.js';
 import { strong } from '../src/lib/players.js';
+import { moreOf } from '../src/lib/screen.js';
 import { askedBy, controlsOf, goesOn, pictureOf } from '../src/lib/side-screen.js';
 import { RULES } from '../src/lib/settings.js';
 import { clockFor, settled } from './fixtures/clock.js';
@@ -396,6 +397,43 @@ test('the opponents that are set move there, your Kontra has all the time, and t
     deal.play(move);
   }
   page.side.dispose();
+});
+
+test('there too you are warned of a card that you lift, and behind a tip it is counted what each card costs; and the others play the same with any help', async t => {
+  const [{ kept }, step] = deals(40, 6).flatMap(one => stepsOf(one.kept).filter(({ kind }) => kind === 'card').map(step => [one, step]))[0], isKnown = ({ held: { tip } }) => tip && tip.state !== 'none' && tip.state !== 'asked' && !tip.weighing, played = [];
+  const seen = { warned: 0, quiet: 0, rows: 0 };
+  // Of each card that may go another one of those that lie there is played.
+  for (const nth of [0, 1, 2, 3]) for (const tips of ['aus', 'warnen', 'immer']) {
+    const clock = clockFor(t), page = atSide({ from: { kept, at: step.at, isThrown: false, points: 71 }, settings: { tips, pace: 'flott' } }), { side } = page, picture = () => pictureOf(page.state, page.settings);
+    while (!isBill(page.state)) {
+      await until(clock, page, state => isBill(state) || state.now.choices.some(move => move < NO) && state.now.view.phase === 'play');
+      const { now } = page.state, { choices } = now;
+      if (isBill(page.state)) break;
+      if (choices.length > 1 && tips !== 'aus') {
+        await until(clock, page, isKnown);
+        if (tips === 'immer') {
+          side.press('more');
+          await until(clock, page, isKnown);
+          const { costs, rows } = moreOf(page.state.now, page.state.held.tip), isLate = now.view.won.some(Boolean);
+          assert.deepEqual([costs, !isLate || rows.length === choices.length], [isLate ? 'there' : null, true]);
+          seen.rows += rows.filter(({ less }) => less).length;
+          side.sheet(null);
+        } else for (const card of choices) {
+          side.lift(card);
+          const { line, ask } = picture(), { costs, against } = page.state.held.tip, isWarned = Boolean(costs?.[card]) || against.includes(card);
+          assert.equal(/^(Kostet im Schnitt|Die KI rät ab)/.test(line), isWarned, line);
+          if (isWarned) { assert.equal(ask.words, 'Tipp'); seen.warned += 1; } else seen.quiet += 1;
+        }
+      }
+      side.play(choices[(now.at + nth) % choices.length]);
+      await settled();
+    }
+    played.push(page.deals[0].over.moves);
+    side.dispose();
+    t.mock.restoreAll();
+  }
+  for (let nth = 0; nth < played.length; nth += 3) assert.deepEqual([played[nth + 1], played[nth + 2]], [played[nth], played[nth]]);
+  assert.ok(seen.warned > 3 && seen.quiet > 3 && seen.rows > 3, JSON.stringify(seen));
 });
 
 test('a deal that is thrown in this time has its ways on at the table, and says what it was then', async t => {

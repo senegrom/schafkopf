@@ -72,6 +72,11 @@ impl Deal {
         js(&self.0.if_yes())
     }
 
+    #[wasm_bindgen(js_name = ifNo)]
+    pub fn if_no(&self) -> Result<JsValue, JsError> {
+        js(&self.0.if_no())
+    }
+
     #[wasm_bindgen(js_name = isThin)]
     pub fn is_thin(&self) -> bool {
         self.0.is_thin()
@@ -202,6 +207,11 @@ impl Real {
     #[wasm_bindgen(js_name = ifYes)]
     pub fn if_yes(&self) -> Result<JsValue, JsError> {
         js(&self.0.mine().ok().and_then(deal::Deal::if_yes))
+    }
+
+    #[wasm_bindgen(js_name = ifNo)]
+    pub fn if_no(&self) -> Result<JsValue, JsError> {
+        js(&self.0.mine().ok().and_then(deal::Deal::if_no))
     }
 
     #[wasm_bindgen(js_name = beforeYes)]

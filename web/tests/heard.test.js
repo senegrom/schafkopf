@@ -29,6 +29,13 @@ test('the words across the table are heard, and a line that goes is not', () => 
   assert.equal(heard(picture({}, { line: 'Du bist dran' }), picture({}, { large: 'Zusammengeworfen' })), 'Zusammengeworfen');
 });
 
+test('a card of which you are warned is heard by its name, which the line has no room for, or the same words for two of them would be heard once', () => {
+  const lifted = (line, warns = '') => picture({}, { line, warns }), seven = card => lifted('Kostet im Schnitt 7 Punkte', `${card}: Kostet im Schnitt 7 Punkte.`);
+  assert.equal(heard(lifted('Nochmal tippen: Herz-Ober'), seven('Herz-Ober')), 'Herz-Ober: Kostet im Schnitt 7 Punkte.');
+  assert.deepEqual([heard(seven('Herz-Ober'), seven('Herz-Neun')), heard(seven('Herz-Neun'), seven('Herz-Neun'))], ['Herz-Neun: Kostet im Schnitt 7 Punkte.', '']);
+  assert.equal(heard(seven('Herz-Neun'), lifted('Nochmal tippen: Gras-Sau')), 'Nochmal tippen: Gras-Sau');
+});
+
 /** The review of a deal at one of its steps, with what is said there; in brackets what only stands in place of something. */
 const back = (step, says, { deal = 12, before = 0 } = {}) => ({
   title: `Rückblick, Spiel ${deal}`, columns: [...Array.from({ length: before }, (_, nth) => ({ step: nth })), { step }], at: before, spoken: `${step}. Stich`,

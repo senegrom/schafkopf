@@ -64,7 +64,7 @@ export function look(large) {
 
   const walker = document.createTreeWalker(over, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    const parent = text.parentElement, held = parent.closest('.flag, .yours b, button, a, .seat, .bubble, .you, .line, .what, .other > p, .aside li, header, .sheet') ?? parent;
+    const parent = text.parentElement, held = parent.closest('.flag, .yours b, button, a, .seat, .bubble, .you, .line, .what, li > .part, li > .less, .other > p, .aside li, header, .sheet') ?? parent;
     const holder = getComputedStyle(held).display === 'contents' ? held.parentElement : held;
     if (!text.textContent.trim() || !shown(parent) || large && !parent.closest('button, a, label')) continue;
     const range = document.createRange();

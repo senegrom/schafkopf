@@ -1,6 +1,6 @@
 /** The engine once more, off the page's thread, for whoever has something counted out that may take longer than a picture (reckoner.js). It answers one question
- * after another: what counting makes of a card at the table; or of a deal that is over how much less each other card would have brought than the KI's, and what each open card comes to at
- * one step of it. */
+ * after another: what counting makes of a card at the table; how much less each other card brings than the KI's, for a tip or of a deal that is over; and of such a deal what each open card
+ * comes to at one step of it. */
 import init, { Deal, Review } from '../wasm/schafkopf.js';
 
 /** After so many positions a step is given up, and there is no answer to it. That happens with one of some 350 cards of the first trick, and with none later. */
