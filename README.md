@@ -216,7 +216,7 @@ measured it: there it is held back the most, as against `einfach`, the Ober too,
 
 After each deal, also one that was thrown in, one can go through one's own decisions once more with all hands open: "Rückblick", on the bill, or on
 the table where nobody has played. Of each it says what the card did, or how strong the hand was; what the strong opponents would have done in that place, and
-by which rule of thumb, if there is one; how many points their card brings more on average; and with how many Augen the deal would have ended with open cards.
+by which rule of thumb, if there is one; how many points their card brings more on average, and in how many of the possible deals it is the better one; and with how many Augen the deal would have ended with open cards.
 On top stands what one's own cards have given away from the second trick on, or, if that is nothing but a word or the first card was another than theirs, how
 often one did as they would have. What a card does is found as for a tip, from what the player could know then, but told so
 that it holds by the open hands too: of somebody who might have gone over it, that he was still to come.
@@ -236,6 +236,14 @@ deal that the network then played to its end: of a point that is counted 0.7 are
 all of it in the seventh, and that much the page tells (`web/src/lib/cost.js`). Under two points, and where the counting is not sure of it, it says that there
 is hardly a difference. That a card would have been better than the network's own it never says: where the counting found one it was not so. Of a word and of
 the first trick nobody knows any of this, and nothing is said. The strong opponents do not ask for it, and neither they nor a tip take a moment longer for it.
+Such an average says little of where it comes from: of 1,188 cards that had cost something the network's own was better in 32 of 100 deals, and in 65 it made no difference. So the
+look back says that too, by the same 128 deals and in tenths of them: "besser in 3 von 10 Verteilungen, sonst gleich". And where a card of one's own has cost something, the engine looks for
+a case in which it would have been the better one (`Deal.onlyIf`): that one of the others has a certain Sau, a Zehn or one of the three highest trumps that are out, or none of a suit or of the
+trumps. It draws 200 deals, takes the case that shows most clearly in them, and tells it only if it shows again in 200 others: "Deine nur, wenn Toni die Eichel-Sau hat." There is one for
+about one such card in fourteen, and of 76 that were told all 76 were so in a thousand further deals. That is asked last, when everything else of the deal is there, and only by who looks at it:
+neither the list of earlier deals nor a tip asks for it. Its sentence has its room from the start, so that nothing moves as it comes. Both are kept with the deal; what an older version has kept
+stands as it was, and only this is counted for it once the deal is opened.
+
 What stands on top in all was tried with 11,173 deals, each played twice by the page's own code: by four strong opponents, and with a weaker player in the first
 place from the second trick on. It told him that he had given away 6.8 points a deal, and he was paid 7.5 less, give or take 0.5.
 

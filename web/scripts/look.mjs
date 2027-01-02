@@ -1,9 +1,10 @@
 /** What is wrong with the picture on the screen, as sentences. Runs in the page. With `large` text only the buttons, their flags and the width of a sheet are asked about.
  * What is scrolled out of sight is not looked at: a list may scroll everywhere, and a whole sheet in a low window, as on a phone on its side, or in large text; and
- * what is said in the review where the window is not much higher than the smallest phone. */
+ * what is said in the review where the window is not much higher than the smallest phone, or a little higher and there is as much to be said as there can be: then also when one's own card would have been the better one. */
 export function look(large) {
-  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501, mayWords = large || innerHeight < 600;
+  const wrong = new Set(), all = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, mayScroll = large || innerHeight < 501;
   const over = document.querySelector('.notice') ?? [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.querySelector('main');
+  const mayWords = large || innerHeight < 600 || innerHeight < 700 && Boolean(over.querySelector('.says :is(.more, .room)'));
   const called = element => `"${(element.getAttribute('aria-label') || element.textContent.trim() || element.getAttribute('class') || element.tagName).slice(0, 40)}"`;
   const within = (inner, outer, beside, above = beside) => inner.left >= outer.left - beside && inner.right <= outer.right + beside && inner.top >= outer.top - above && inner.bottom <= outer.bottom + above;
   const shown = element => element.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !element.closest('.visually-hidden, .hurry');

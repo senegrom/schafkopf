@@ -24,6 +24,7 @@ import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
 import { deals, isSame, sitDownAt, tellAll } from '../tests/fixtures/real-game.js';
 import { reckonerInNode } from '../tests/fixtures/reckoner-in-node.js';
+import { sentencesOf } from '../tests/fixtures/sentences.js';
 import { browser as storageOf } from '../tests/fixtures/storage.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, until, WEBKIT } from './browser-harness.mjs';
 import { cardButton, gameButton, isCard, KONTRA, NAME, NO, TOUT, YES } from './game-page.mjs';
@@ -215,7 +216,7 @@ async function says(page, wanted, what) {
   assert.deepEqual(await saysThere(page), wanted, what);
 }
 /** The same as the page's own parts draw it, for each step of the strip. */
-const drawnOf = review => pastOf(review, null, { state: 'ready', part: 1 }).columns.map(({ step }) => { const { spoken, says } = pastOf({ ...review, on: step }, null, { state: 'ready', part: 1 }); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim()).filter(Boolean)]; });
+const drawnOf = review => pastOf(review, null, { state: 'ready', part: 1 }).columns.map(({ step }) => { const past = pastOf({ ...review, on: step }, null, { state: 'ready', part: 1 }); return [past.spoken, ...sentencesOf(past).filter(Boolean)]; });
 /** The history is that of the real table alone again, with nothing left over it. */
 const isAtTable = page => until(page, () => !document.querySelector('.past') && document.querySelector('main.real') && location.hash === '#tisch' && !history.state?.fills, null, 8000);
 async function openMenu(page) {

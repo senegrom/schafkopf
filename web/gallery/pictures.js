@@ -387,6 +387,8 @@ export const LOOKED_BACK = {
     'review-uncounted': lookBack(TWELVE, inTrick(1), { known: (n, on) => (n === on ? UNCOUNTED : {}) }),
     'review-weighing': lookBack(TWELVE, inTrick(4), { known: (n, on) => ({ ...(n > on && ASKED), ...(n === on && TO_WEIGH(TWELVE.steps[n])) }) }),
     'review-seeking': lookBack(TWELVE, inTrick(4), { known: (n, on) => (n === on ? { seeking: true, room: 'only' } : {}) }),
+    'review-found': lookBack(TWELVE, inTrick(4), { known: (n, on) => (n === on ? { only: { place: 2, card: c('GA'), suit: null }, room: 'only' } : {}) }),
+    'review-weighed': lookBack(TWELVE, inTrick(4), { known: (n, on) => (n === on ? { ...FOR_NOTHING(TWELVE.steps[n]), room: 'costs' } : {}) }),
     'review-only': lookBack(LOST, inTrick(4), { known: (n, on) => (n === on ? WITH_A_CASE(LOST.steps[n]) : {}) }),
     'review-only-suit': lookBack(NEITHER, inTrick(4), { known: (n, on) => (n === on ? { only: { place: 1, card: null, suit: 3 } } : {}) }),
     'review-both-ways': lookBack(NEITHER, inTrick(5), { asked: c('HA') }),

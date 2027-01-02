@@ -1,17 +1,18 @@
 /** A deal that is over, looked back at in the built game, in Chrome or, with ENGINE=webkit, in Safari's engine: step by step in every phone, with what the same parts say
- * of it here in Node, also of what each card has cost; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; on a page
+ * of it here in Node, also of what each card has cost, where that comes from and when one's own would have been the better one, for which nothing moves; from the table on which a deal was thrown in; closed by the phone's own way back, and loaded again in the middle; on a page
  * that was opened by the address of the real table; with what its marks mean over it; with the large network on offer, refused, on its way, called off and closed over; and once
  * more from what is kept, without any network. The pictures are written to test-results/review. */
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { SAVED, THROWN, TWELVE } from '../gallery/reviews.js';
+import { LOST, SAVED, THROWN, TWELVE } from '../gallery/reviews.js';
 import { FILES } from '../network/files.js';
 import { pastOf } from '../src/lib/past.js';
 import { RULES } from '../src/lib/settings.js';
 import { CANCEL, HELP, kiLoads, loadKi, REVIEW, REVIEW_MARKS, TRY_AGAIN, WITHOUT_KI } from '../src/lib/words.de.js';
 import { lookedBack } from '../tests/fixtures/looked-back.js';
 import { networkInNode } from '../tests/fixtures/network-in-node.js';
+import { sentencesOf } from '../tests/fixtures/sentences.js';
 import { atRest, beforeLoad, browserChecks, launchBrowser, ownPress, until, WEBKIT } from './browser-harness.mjs';
 import { LEFT, middle, record, RIGHT } from './game-page.mjs';
 import { look } from './look.mjs';
@@ -36,18 +37,19 @@ const browser = await launchBrowser(), { answer } = await networkInNode('large')
 // ---- What the page has to say, as the same parts say it here.
 const READY = { state: 'ready', part: 1 }, OFFER = { state: 'off', part: 0, size: FILES.large.bytes };
 /** All that a review draws of one of its steps in words: where the strip stands, and every sentence. */
-const drawn = (review, on, ki) => { const { spoken, says } = pastOf({ ...review, on }, null, ki); return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim()).filter(Boolean)]; };
+const drawn = (review, on, ki) => { const past = pastOf({ ...review, on }, null, ki); return [past.spoken, ...sentencesOf(past).filter(Boolean)]; };
 /** Of this deal each step of the strip, that at which the review begins once all of it is known, and the line on top with what your cards have cost; `without` the KI all of its steps; `asks` what it says of each other card that one can ask about, where there are most of them that cost something;
- * and its number with the mark of each step and what the cards cost there, as they are kept. */
+ * the steps at which your card would have been the better one in some case, with how that is heard by itself; and its number with the mark of each step, what the cards cost there, and where that comes from, as they are kept. */
 async function wantedOf({ kept }) {
   const review = await lookedBack(kept, answer), { steps } = review, { columns, count: same } = pastOf(review, null, READY);
-  const bare = { ...review, steps: steps.map(step => ({ ...step, counts: true, like: null, advice: null, game: null, reason: null, costs: null })) };
-  const dear = ({ costs }) => Object.values(costs ?? {}).filter(Boolean).length, [at] = [...steps.keys()].toSorted((one, other) => dear(steps[other]) - dear(steps[one])), ofCard = asked => pastOf({ ...review, on: at }, asked, READY).says.map(({ about, words }) => `${about} ${words}`.trim());
-  return { same, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
+  const bare = { ...review, steps: steps.map(step => ({ ...step, counts: true, like: null, advice: null, game: null, reason: null, costs: null, often: null, only: null })) };
+  const dear = ({ costs }) => Object.values(costs ?? {}).filter(Boolean).length, [at] = [...steps.keys()].toSorted((one, other) => dear(steps[other]) - dear(steps[one])), ofCard = asked => sentencesOf(pastOf({ ...review, on: at }, asked, READY));
+  const cases = columns.flatMap(({ step }, nth) => pastOf({ ...review, on: step }, null, READY).says.flatMap(({ more }) => (more ? [{ nth, ...more }] : [])));
+  return { same, cases, begins: columns.findIndex(({ step }) => step === review.on), steps: columns.map(({ step }) => drawn(review, step, READY)),
     asks: { nth: columns.findIndex(({ step }) => step === at), cards: pastOf({ ...review, on: at }, null, READY).hand.map(({ card, open }) => open && ofCard(card)) },
-    without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like, costs }) => [like, Object.entries(costs ?? {}).map(([card, points]) => [Number(card), points])])] };
+    without: steps.map((_, on) => drawn(bare, on, OFFER)), marks: [kept.deal, steps.map(({ like, costs, often, only }) => [like, Object.entries(costs ?? {}).map(([card, points]) => [Number(card), points]), often && Object.entries(often).map(([card, both]) => [Number(card), ...both]), only ? [only.place, only.card, only.suit] : like === 'far' && costs ? [] : null])] };
 }
-const [twelve, thrown, saved] = await Promise.all([TWELVE, THROWN, SAVED].map(wantedOf));
+const [twelve, thrown, saved, lost_] = await Promise.all([TWELVE, THROWN, SAVED, LOST].map(wantedOf));
 
 // ---- The page.
 const PHONE = [390, 664], SIZES = [[320, 568], [360, 560], [375, 553], [375, 629], PHONE, [393, 659], [568, 268]], LOOKED_AT = ['320x568', '390x664', '568x268'];
@@ -60,7 +62,16 @@ function prepare({ evening, settings, deals }) {
   sessionStorage.setItem('begun', 'yes');
   for (const [key, value] of Object.entries({ table: evening, settings, deals })) localStorage.setItem(`schafkopf.${key}.v1`, JSON.stringify(value));
 }
-async function open(evening, { settings = {}, deals = [], size = PHONE, context = null, hash = '' } = {}) {
+/** Runs there too: what the reckoner's worker is asked of this kind waits in `held` until the test lets it go. */
+function holdBack(what) {
+  const { postMessage } = Worker.prototype;
+  Object.assign(window, { held: [], isFree: false, letGo: () => { for (const post of window.held.splice(0)) post(); } });
+  Worker.prototype.postMessage = function post(data, ...rest) {
+    if (data.what === what && !window.isFree) window.held.push(() => postMessage.call(this, data, ...rest));
+    else postMessage.call(this, data, ...rest);
+  };
+}
+async function open(evening, { settings = {}, deals = [], size = PHONE, context = null, hash = '', holds = null } = {}) {
   const device = deviceOf(size), page = await (context ?? await openContext(browser, { ...device, ...(WEBKIT && { reducedMotion: 'reduce' }) })).newPage();
   page.wrong = [];
   page.on('pageerror', error => page.wrong.push(error.message));
@@ -72,6 +83,7 @@ async function open(evening, { settings = {}, deals = [], size = PHONE, context 
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   }
   await beforeLoad(page, prepare, { evening, settings: { pace: 'flott', twice: true, opponent: 'einfach', tips: 'aus', offered: 3, offeredIn: null, ...settings }, deals });
+  if (holds) await beforeLoad(page, holdBack, holds);
   await page.goto(site.url + hash, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('main', { timeout: 60000 });
   return page;
@@ -100,10 +112,10 @@ async function says(page, wanted, what, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end && JSON.stringify(await shown(page)) !== JSON.stringify(wanted); await wait(50));
   assert.deepEqual(await shown(page), wanted, what);
 }
-/** What is kept of the deals that are over, as their numbers and of each step its mark and what the cards cost there. */
-const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).map(({ deal, found }) => [deal, found?.steps.map(({ like, costs }) => [like, costs]) ?? null]));
-/** Until the KI has said something of every step of the deal with this number, and that, what the cards cost beside its own and what they come to is kept. */
-const isFound = (page, number) => until(page, number => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).find(({ deal }) => deal === number)?.found?.steps.every(({ like, costs }) => like && costs), number, 120000);
+/** What is kept of the deals that are over, as their numbers and of each step its mark, what the cards cost there and where that comes from. */
+const kept = page => page.evaluate(() => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).map(({ deal, found }) => [deal, found?.steps.map(({ like, costs, often, only }) => [like, costs, often, only]) ?? null]));
+/** Until the KI has said something of every step of the deal with this number, and that, what the cards cost beside its own, when yours would have been better and what they come to is kept. */
+const isFound = (page, number) => until(page, number => JSON.parse(localStorage.getItem('schafkopf.deals.v1')).find(({ deal }) => deal === number)?.found?.steps.every(({ like, costs, only }) => like && costs && (only || like !== 'far' || !costs.length)), number, 120000);
 /** How it stands with the KI. */
 const stands = (page, state) => page.waitForSelector(`main[data-ki="${state}"]`, { timeout: 60000 });
 /** Until the page has no worker any more: what the review has needed is free again. */
@@ -163,6 +175,26 @@ try {
       await page.screenshot({ path: `${pictures}asked-${at}.png` });
     }
     assert.deepEqual(page.wrong, []);
+  });
+
+  for (const size of [[320, 568], PHONE, [568, 268]]) await check(`when one's own card would have been the better one comes after everything else of the deal, by itself to whoever hears it, and nothing moves for it, at ${size.join(' x ')}`, async () => {
+    const [{ nth, words: last, spoken }] = lost_.cases, wanted = lost_.steps[nth], before = wanted.map(said => said.replace(` ${last}`, '')), page = await open(eveningOf(LOST), { settings: { tips: 'wunsch' }, size, holds: 'onlyIf' });
+    await lookBack(page);
+    await press(page, `.column:nth-child(${nth + 1})`);
+    await until(page, () => window.held.length === 1, null, 120000);
+    await says(page, before, 'all else is there by then, and its own sentence too');
+    await atRest(page);
+    const places = () => page.evaluate(() => [...document.querySelectorAll('dialog[open] :is(.past > :not(.visually-hidden), .aside > *)')].map(one => { const { x, y, width, height } = one.getBoundingClientRect(); return [x, y, width, height].map(Math.round); })), stood = await places();
+    await page.screenshot({ path: `${pictures}case-to-come-${size.join('x')}.png` });
+    await page.evaluate(() => { const line = document.querySelector('dialog[open] [role="status"]'); window.heard = []; new MutationObserver(() => window.heard.push(line.textContent)).observe(line, { characterData: true, childList: true, subtree: true }); });
+    // One of them may be about another step, which had its turn first. Each that is let go may bring the next.
+    for (const end = Date.now() + 60000; Date.now() < end && JSON.stringify(await shown(page)) !== JSON.stringify(wanted); await wait(50)) await page.evaluate(() => window.letGo());
+    assert.deepEqual([await shown(page), await places(), await page.evaluate(() => window.heard)], [wanted, stood, [spoken]]);
+    assert.deepEqual(await page.evaluate(look, false), []);
+    await page.screenshot({ path: `${pictures}case-${size.join('x')}.png` });
+    await page.evaluate(() => { window.isFree = true; window.letGo(); });
+    await isFound(page, LOST.kept.deal);
+    assert.deepEqual([await places(), (await kept(page))[0], page.wrong], [stood, lost_.marks, []]);
   });
 
   await check('the phone\'s own way back closes the review and not the game, and so do its button and Escape; a page that is loaded again in the middle stands at the bill; and after that the way back leads out of the game as ever', async () => {

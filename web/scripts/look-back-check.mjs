@@ -8,6 +8,7 @@ import { pictures } from '../gallery/pictures.js';
 import { pastOf } from '../src/lib/past.js';
 import { partMeans, STEPS } from '../src/lib/words.de.js';
 import { cards } from '../tests/fixtures/cards.js';
+import { sentencesOf } from '../tests/fixtures/sentences.js';
 import { atRest, browserChecks, launchBrowser, ownPress, until } from './browser-harness.mjs';
 
 const web = fileURLToPath(new URL('../', import.meta.url)), results = `${web}test-results/`;
@@ -39,8 +40,8 @@ const shown = page => page.evaluate(() => [document.querySelector('.strip').getA
 const { held: { review }, ki } = pictures.review, columns = pastOf(review, null, ki).columns;
 /** The same of this column, and of a card that is asked about there, as the page has to draw it. */
 function of(nth, asked = null) {
-  const { spoken, says } = pastOf({ ...review, on: columns[nth].step }, asked, ki);
-  return [spoken, ...says.map(({ about, words }) => `${about} ${words}`.trim())];
+  const past = pastOf({ ...review, on: columns[nth].step }, asked, ki);
+  return [past.spoken, ...sentencesOf(past)];
 }
 
 try {

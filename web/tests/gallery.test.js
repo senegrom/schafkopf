@@ -301,6 +301,11 @@ test('the review says of every state what it is, in the words of the table', () 
     // Whether your card would have been the better one in some case is looked for last of all, and has its room there by then. Mostly there is no such case.
     'review-seeking': twelve('×2✓ 1.✓ 2.· 3.· *4.−6 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.', 'Die KI hätte Herz-Acht gespielt. Im Schnitt 6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich. ( )',
       'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'),
+    'review-found': twelve('×2✓ 1.✓ 2.· 3.· *4.−6 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.',
+      'Die KI hätte Herz-Acht gespielt. Im Schnitt 6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich. Deine nur, wenn Sepp die Gras-Sau hat.', 'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'),
+    // And where it was still being counted what the card costs as the step came on show, that room stays too.
+    'review-weighed': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · gewonnen mit 71 · nichts verschenkt', '×2✓ 1.✓ 2.· 3.· *4.· 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.',
+      'Die KI hätte Herz-Acht gespielt. Im Schnitt kaum ein Unterschied. ( )', 'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'],
     // For a word the question stands where the Augen of both sides are, and its hand is told in the game that is named.
     'review-kontra': twelve('*×2✓ 1.✓ 2.· 3.· 4.−6 5.✓ 6.✓ 7.✓', 'Kontra?', six, 'Wie die KI. Warum: Deine hohen Trümpfe fehlen Resi.'),
     'review-card': twelve('×2✓ 1.✓ 2.· *3.· 4.−6 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Gras-Unter: sticht, Resi kommt noch. Schellen-Unter auch.', 'Die KI hätte Schellen-Unter gespielt. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären beide gleich: 66 Augen, gewonnen.'),
