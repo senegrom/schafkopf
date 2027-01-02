@@ -309,4 +309,5 @@ share for share and word for word but for the names. Of deals that are cut off a
 
 GNU Affero General Public License, version 3 or later; see [LICENSE](LICENSE). The layers of Mortal's network are Equim-chan's, under the
 same licence; ONNX Runtime is Microsoft's, under the MIT licence. What else is in the page is named in
-[web/public/LICENSE.txt](web/public/LICENSE.txt), which it hands out.
+[web/public/LICENSE.txt](web/public/LICENSE.txt), which it hands out. The card pictures are scans of old
+cards and not under the AGPL: where each pack comes from and on what terms stands in its `SOURCE.md` under [web/src/cards](web/src/cards).
