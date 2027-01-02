@@ -235,6 +235,8 @@ deal that the network then played to its end: of a point that is counted 0.7 are
 all of it in the seventh, and that much the page tells (`web/src/lib/cost.js`). Under two points, and where the counting is not sure of it, it says that there
 is hardly a difference. That a card would have been better than the network's own it never says: where the counting found one it was not so. Of a word and of
 the first trick nobody knows any of this, and nothing is said. The strong opponents do not ask for it, and neither they nor a tip take a moment longer for it.
+What stands on top in all was tried with 11,173 deals, each played twice by the page's own code: by four strong opponents, and with a weaker player in the first
+place from the second trick on. It told him that he had given away 6.8 points a deal, and he was paid 7.5 less, give or take 0.5.
 
 What a card comes to if from there on all four see everything and play their best the engine counts out (`engine/schafkopf-core/src/open.rs`), in a worker of its
 own (`web/src/lib/reckoner.js`). After 20 million positions it gives up, which happens with one first card in some 250 and with none of the later tricks.
