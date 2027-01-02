@@ -124,7 +124,7 @@ pub enum Case {
 
 impl Case {
     fn is_so(self, game: &Game, deal: &Game) -> bool {
-        let trumps = game.contract.map_or(0, Contract::trumps);
+        let trumps = game.contract.map_or(0, |contract| contract.trumps());
         match self {
             Case::Has(seat, card) => deal.hands[seat] & bit(card) != 0,
             Case::Lacks(seat, None) => deal.hands[seat] & trumps == 0,
