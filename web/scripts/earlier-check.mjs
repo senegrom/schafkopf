@@ -195,7 +195,8 @@ try {
   // On these two the button has two lines or three by turns.
   for (const size of [[320, 568], [568, 268]]) await check(`at ${size.join(' x ')} the foot stays as it is while the button says something else, and that the KI did not come is no longer said once a deal was opened`, async () => {
     const page = await open(THREE, { device: deviceOf(size) }), where = size.join('x'), line = words => until(page, words => document.querySelector('dialog[open] .line span').textContent === words, words, 20000);
-    const places = () => page.$$eval('dialog[open] .buttons button', all => all.map(one => { const { x, y, width, height } = one.getBoundingClientRect(); return [x, y, width, height].map(Math.round); }));
+    // Once the sheet has come up.
+    const places = async () => { await atRest(page); return page.$$eval('dialog[open] .buttons button', all => all.map(one => { const { x, y, width, height } = one.getBoundingClientRect(); return [x, y, width, height].map(Math.round); })); };
     await openList(page);
     const before = await places();
     hold();
