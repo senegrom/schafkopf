@@ -533,10 +533,29 @@ export const kiSays = (like, by, move, isCard = true, isAlike = false) => {
   }
   return by === 'counted' ? `Die KI hat durchgerechnet: ${what}.` : `Die KI hätte ${what} ${isCard ? 'gespielt' : 'gesagt'}.`;
 };
-/** The longest that can stand behind "Im Schnitt", but for numbers that there hardly are: so much room is kept as long as it is being counted. */
-export const AVERAGE_ROOM = 'kaum ein Unterschied.';
-/** Behind that, what the KI's card brings beside the one that is spoken of, over all the deals that were possible for you; 0 where it makes hardly any difference. @param {number} points */
-export const onAverage = points => (points ? `Im Schnitt ${ofTheBill(points)} mehr.` : `Im Schnitt ${AVERAGE_ROOM}`);
+/** From so many of a thousand deals on a card is told to be better in them, and worse; and from so many on in nearly all. */
+const SOME = 50, NEARLY_ALL = 950;
+/** So many of ten, but never none. @param {number} thousandths @param {number} most */
+const inTen = (thousandths, most = 9) => Math.min(most, Math.max(1, Math.round(thousandths / 100)));
+/** In how many of the deals the KI's card is better than the one that is spoken of, which is `worse` in so many of a thousand and `better` in so many: ": besser in 3 von 10 Verteilungen, sonst gleich". @param {number} worse @param {number} better */
+const inHowMany = (worse, better) => {
+  if (worse >= NEARLY_ALL) return 'besser in fast allen Verteilungen';
+  const isFew = worse < SOME, tenths = inTen(worse), less = `schlechter in\u00a0${inTen(better, isFew ? 9 : 10 - tenths)}`;
+  return `besser in ${isFew ? 'wenigen' : `${tenths}\u00a0von\u00a010`} Verteilungen, ${better < SOME ? 'sonst gleich' : isFew ? `${less}\u00a0von\u00a010` : less}`;
+};
+/** Behind what the KI would have done, what its card brings beside the one that is spoken of, over all the deals that were possible for you; 0 where it makes hardly any difference. And where these points come from, if that is known. @param {number} points
+ * @param {[worse: number, better: number]} [often] */
+export const onAverage = (points, often) => `Im Schnitt ${points ? `${ofTheBill(points)} mehr${often ? `: ${inHowMany(...often)}` : ''}` : 'kaum ein Unterschied'}.`;
+/** The longest that this can be, but for numbers that there hardly are: so much room is kept as long as it is being counted. */
+export const AVERAGE_ROOM = onAverage(120, [SOME - 1, SOME]);
+/** What somebody would have to have, or none of: "Toni die Eichel-Sau hat", "Resi keine Schellen mehr hat". @param {import('./types.ts').Only} only @param {string[]} four */
+const hasIt = ({ place, card, suit }, four) => `${four[place]} ${card !== null ? `${[3, 4, 5].includes(card & 7) ? 'den' : 'die'} ${cardName(card)}` : `${suit === null ? 'keinen Trumpf' : NONE_OF[suit]} mehr`} hat`;
+/** And when your card would have been the better one after all, behind in how many deals the other one is. @param {import('./types.ts').Only} only */
+export const onlyIf = (only, four = NAMES) => `Deine nur, wenn ${hasIt(only, four)}.`;
+/** The same as it is heard by itself, when it has come. @param {import('./types.ts').Only} only */
+export const onlyIfSpoken = (only, four = NAMES) => `Deine Karte ist nur besser, wenn ${hasIt(only, four)}.`;
+/** The longest of these. */
+export const onlyIfRoom = (four = NAMES) => onlyIf({ place: 2, card: 24, suit: null }, four);
 /** What a card would have come to with all hands open: beside the KI's, `other`, or if that is the same one, or the KI says nothing, beside the best of all, which has its name
  * there. That one is named too where both of them would have lost, and it would not. The deal may have ended otherwise, as nobody saw all of that: so it says what would have
  * been, and where two cards end on the same side of the game but at another price, what makes that. `isPlayed`: it is the card that you played, and not another that you ask

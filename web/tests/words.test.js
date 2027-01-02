@@ -53,11 +53,14 @@ const THERE = [
   ...['changed', 'only', 'thrown', 'back', 'eight'].map(what => words.newsThere({ what }, null)), ...PLACES.flatMap(place => [words.ASKED_THERE.game(place), words.newsThere({ what: 'deals', place }, null), words.playerThere(place), ...GAMES.map(game => words.playsThere(place, game))]), ...GAMES.slice(0, -1).map(words.gameThere), ...PLACES.slice(1).map(words.ASKED_THERE.card),
   ...Array.from({ length: 32 }, (_, card) => [words.newsThere({ what: 'swapped', cards: [0, card] }, null), words.ASKED_THERE.instead(card, false), words.ASKED_THERE.instead(card, true)]).flat(), ...[8, 1].map(words.ASKED_THERE.hand), words.LOADS_ONCE(55e6), words.wrongThere('Links', 9, true),
 ];
+/** In how many of a thousand deals the card of the KI is better, and the other one: on either side of what is told otherwise. And all cases in which yours would have been the better one. */
+const OFTEN = [1, 49, 50, 149, 150, 325, 949, 950, 1000].flatMap(worse => [0, 49, 50, 149, 150, 325, 450].filter(better => worse + better <= 1000).map(better => [worse, better]));
+const CASES = [1, 2, 3].flatMap(place => [...Array.from({ length: 32 }, (_, card) => ({ place, card, suit: null })), ...[...SUITS, null].map(suit => ({ place, card: null, suit }))]);
 /** Everything the functions can say. */
 const SAID = [
   ...REAL, ...THERE, ...[7, 'far'].flatMap(warning => [words.warnsOf(warning), words.warnsSpoken(warning, 20)]), ...[0, 7].flatMap(points => [words.lessThanTip(points), words.lessSpoken(points)]),
   ...codes('Part').flatMap(what => [true, false].flatMap(won => [[1, 2], [0]].map(side => words.partMeans(what, { side, won })))), words.cardNames([4, 12, 20]),
-  words.reviewOf(12), words.asTheKi(12), ...[true, false].flatMap(isWon => [null, 71].map(points => words.asTheKi(12, words.endedWith(isWon, points), 5, 8))), ...[0, 7].flatMap(points => [words.gaveAway(12, words.endedWith(true, 71), points), words.onAverage(points)]), words.costMark(7), ...['kontra', 're'].flatMap(kind => [false, true].map(repeats => words.column({ kind, trick: null, repeats }))), words.column({ kind: 'card', trick: 1 }),
+  words.reviewOf(12), words.asTheKi(12), ...[true, false].flatMap(isWon => [null, 71].map(points => words.asTheKi(12, words.endedWith(isWon, points), 5, 8))), ...[0, 7].flatMap(points => [words.gaveAway(12, words.endedWith(true, 71), points), words.onAverage(points)]), ...OFTEN.map(often => words.onAverage(7, often)), ...CASES.flatMap(only => [words.NAMES, words.NAMES_THERE].flatMap(four => [words.onlyIf(only, four), words.onlyIfSpoken(only, four)])), ...[words.NAMES, words.NAMES_THERE].map(words.onlyIfRoom), words.costMark(7), ...['kontra', 're'].flatMap(kind => [false, true].map(repeats => words.column({ kind, trick: null, repeats }))), words.column({ kind: 'card', trick: 1 }),
   ...[null, 1].flatMap(trick => [...LIKES, null].flatMap(like => [[null, null], [true, true], [true, false], [false, false]].map(([before, after]) => words.stepSpoken({ question: words.LINE.stillKontra, trick, move: 'Weiter', like, before, after, nth: 3, steps: 8 })))), words.stepSpoken({ question: '', trick: 1, move: 'Gras-Zehn', like: 'far', cost: 7, before: null, after: null, nth: 3, steps: 8 }),
   ...[false, true].flatMap(isTout => [0, 1, 2].map(count => words.bothHad([[0], [1, 2, 3]], [17, count], isTout))), ...PLACES.flatMap(place => [words.tookIt(place), words.tookIt(place, 21), words.cardsOf(place)]), words.kiSpoken(), words.kiSpoken(.57), ...GAMES.slice(0, -1).map(words.besideSign),
   ...[...codes('About'), null].flatMap(about => [[1], [1, 3]].flatMap(who => codes('Does').flatMap(what => [false, true].flatMap(isTout => {
@@ -215,7 +218,9 @@ test('nothing that is said of a tip judges a move or tells what one should do, n
   // What your cards have cost in all has the word that the table has for it, and is no more than a sum of what was counted.
   // So has the list of earlier deals, over the numbers and for which of them it shows.
   const SUMS = / · (nichts|[\d.]+\u00a0Punkte) verschenkt$|^verschenkt$|^Bisher nichts verschenkt\.$|im Schnitt (nichts|(weniger als )?[\d.]+\u00a0Punkte?) verschenkt|, (nichts|[\d.]+\u00a0Punkte) verschenkt$/;
-  for (const said of all.map(said => said.replace(SUMS, ''))) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
+  // And which of two cards is better in how many deals is what was counted, and told of a deal that is over alone.
+  const COUNTED_OVER = /: besser in (wenigen|fast allen|\d\u00a0von\u00a010) Verteilungen(, sonst gleich|, schlechter in\u00a0\d(\u00a0von\u00a010)?)?\.$|^Deine Karte ist nur besser, wenn /;
+  for (const said of all.map(said => said.replace(SUMS, '').replace(COUNTED_OVER, ''))) assert.doesNotMatch(said, /üblich|meistens|normalerweise|besser|schlechter als|falsch|richtig|Fehler|\bman\b|verschenk|zu schade|zu schwach|zu wenig|reicht es nicht|irrt/i, said);
 });
 
 test('a reason begins with "Warum:", or says that it is one for any trump or any plain card, says "du" to you, and is no more than a line or two', () => {
@@ -338,6 +343,15 @@ test('the review says what the KI would have done and how clearly, that it has c
     ['Wie die KI.', 'Die KI hätte Gras-Unter gespielt.', 'Die KI war klar für Herz-Acht.', 'Die KI hat durchgerechnet: Eichel-Unter.', 'Die KI hat durchgerechnet: Eichel-Unter.', 'Wie die KI.']);
   // And behind that what its card brings beside yours, where that can be known. No line ends between the number and its word.
   assert.deepEqual([words.onAverage(7), words.onAverage(1128), words.onAverage(0), words.AVERAGE, words.costMark(7), words.costMark(120)], ['Im Schnitt 7\u00a0Punkte mehr.', 'Im Schnitt 1.128\u00a0Punkte mehr.', 'Im Schnitt kaum ein Unterschied.', 'Im Schnitt …', '−7', '−120']);
+  // And where that comes from: in tenths of the deals, and at the ends in words. Where the other card is better in hardly any it is told as good as this one in all the rest.
+  const often = (...both) => loose(words.onAverage(7, both)).replace('Im Schnitt 7 Punkte mehr: ', '');
+  assert.deepEqual([[1, 0], [49, 0], [50, 0], [149, 0], [150, 0], [320, 26], [949, 0], [950, 0], [1000, 0]].map(both => often(...both)), ['besser in wenigen Verteilungen, sonst gleich.', 'besser in wenigen Verteilungen, sonst gleich.', 'besser in 1 von 10 Verteilungen, sonst gleich.',
+    'besser in 1 von 10 Verteilungen, sonst gleich.', 'besser in 2 von 10 Verteilungen, sonst gleich.', 'besser in 3 von 10 Verteilungen, sonst gleich.', 'besser in 9 von 10 Verteilungen, sonst gleich.', 'besser in fast allen Verteilungen.', 'besser in fast allen Verteilungen.']);
+  assert.deepEqual([[320, 49], [320, 50], [320, 149], [320, 250], [550, 450], [940, 60], [950, 50], [49, 50], [30, 150]].map(both => often(...both)), ['besser in 3 von 10 Verteilungen, sonst gleich.', 'besser in 3 von 10 Verteilungen, schlechter in 1.', 'besser in 3 von 10 Verteilungen, schlechter in 1.',
+    'besser in 3 von 10 Verteilungen, schlechter in 3.', 'besser in 6 von 10 Verteilungen, schlechter in 4.', 'besser in 9 von 10 Verteilungen, schlechter in 1.', 'besser in fast allen Verteilungen.', 'besser in wenigen Verteilungen, schlechter in 1 von 10.', 'besser in wenigen Verteilungen, schlechter in 2 von 10.']);
+  // Of ten there are never more than ten.
+  for (const [worse, better] of OFTEN) { const [is, not = 0] = [...often(worse, better).matchAll(/in (\d)(?! von 10\.)/g)].map(([, n]) => Number(n)); assert.ok(!is || is + not <= 10, `${worse}, ${better}`); }
+  assert.equal(loose(words.onAverage(0, [320, 50])), 'Im Schnitt kaum ein Unterschied.');
   assert.deepEqual([words.kiSays('other', 'ki', 'Ich spiele', false), words.kiSays('far', 'ki', 'Weiter', false)], ['Die KI hätte „Ich spiele“ gesagt.', 'Die KI war klar für „Weiter“.']);
   assert.equal(words.kiSays('same', 'ki', 'Gras-Ober', true, true), 'Wie die KI: Gras-Ober wäre hier dasselbe.');
   // Whoever has said yes with such a hand hears that it would have passed, and never which game it would have named.
@@ -389,6 +403,15 @@ test('nothing that is said of open cards can be taken for how the deal did end',
   // The deal may have been won all the same, or lost, as nobody saw all four hands.
   const all = OPEN.flatMap(([own, other]) => [false, true].flatMap(isTout => [other, null].flatMap(beside => [other, reached(80)].map(best => words.openCards(own, beside, best, { isTout })))));
   for (const said of [...all, ...[true, false].map(words.openTout)]) assert.match(said, /^Mit offenen Karten (wäre|wären|hätte|brächte) /, said);
+});
+
+test('when your card would have been the better one is told of a card that somebody has, or of a suit or the trumps that he has none of, as it is said at the table', () => {
+  const only = (place, name, suit = null, four) => words.onlyIf({ place, card: name && card(name), suit }, four);
+  assert.deepEqual(['ES', 'SZ', 'HO', 'EU', 'GK', 'H7', 'E8', 'S9'].map(name => only(3, { ES: 'EA', SZ: 'S10' }[name] ?? name)), ['die Eichel-Sau', 'die Schellen-Zehn', 'den Herz-Ober', 'den Eichel-Unter', 'den Gras-König', 'die Herz-Sieben', 'die Eichel-Acht', 'die Schellen-Neun'].map(what => `Deine nur, wenn Toni ${what} hat.`));
+  assert.deepEqual([0, 1, 2, 3, null].map(suit => only(1, null, suit)), ['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen', 'keinen Trumpf'].map(what => `Deine nur, wenn Resi ${what} mehr hat.`));
+  assert.deepEqual([1, 2, 3].map(place => only(place, 'GA', null, words.NAMES_THERE)), ['Links', 'Drüben', 'Rechts'].map(name => `Deine nur, wenn ${name} die Gras-Sau hat.`));
+  // It comes later than all else, and then is heard by itself.
+  assert.deepEqual([words.onlyIfSpoken({ place: 3, card: card('EA'), suit: null }), words.onlyIfSpoken({ place: 2, card: null, suit: null }, words.NAMES_THERE)], ['Deine Karte ist nur besser, wenn Toni die Eichel-Sau hat.', 'Deine Karte ist nur besser, wenn Drüben keinen Trumpf mehr hat.']);
 });
 
 test('in a Tout the review counts no Augen', () => {
@@ -458,6 +481,7 @@ test('whoever has other names is called by them wherever he is named', () => {
     ['Du, Links und Drüben', 'Spiel 3 · Drüben gibt', 'Links spielt, mindestens Wenz', 'Rechts spielt mit der Gras-Sau', 'Stich für Links', 'Drüben hat einen Sie!']);
   for (const about of codes('About')) for (const what of codes('Does')) for (const who of [[], [1], [2, 3]]) words.cardDoes(facts(about, { who, over: 7, does: [does(what, { suit: 1, points: 10 })] }), 14, 2, four).forEach(loud);
   for (const rule of codes('Rule')) for (const who of PLACES) loud(words.because({ rule, who, card: 14, count: 3, class: 4 }, four));
+  for (const only of CASES) [words.onlyIf(only, four), words.onlyIfSpoken(only, four)].forEach(loud);
 });
 
 test('what is needed to win is that of the game, and the prices are those of the rules', () => {

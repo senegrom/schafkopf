@@ -72,6 +72,12 @@ export class Reckoner {
     return this.#ask({ what: 'apart', ...position, order, hands }, { rank: isTip ? TIP : LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES, isExtra: isTip });
   }
 
+  /** When this card would have been better than `beside`, the one of the KI (`Deal.onlyIf`), for whoever looks back at a deal that is over, null where there is no such case. Without an answer it is an Error with `missing`.
+   * @param {import('./types.ts').Position} position @param {number} card @param {number} beside @param {Float32Array | null} hands @param {import('./types.ts').How} how @returns {Promise<import('./types.ts').Only | null>} */
+  onlyIf(position, card, beside, hands, { signal }) {
+    return this.#ask({ what: 'onlyIf', ...position, card, beside, hands }, { rank: LOOKS_BACK, signal, patience: FOR_LONG, tries: TRIES });
+  }
+
   /** What each open card comes to at this step of a deal that is over, null where that takes too many positions. Without an answer it is an Error with `missing`.
    * @param {import('./types.ts').Kept | import('./types.ts').RealKept} kept @param {number} step @param {AbortSignal} signal @returns {Promise<Reached[] | null>} */
   reached(kept, step, signal) {

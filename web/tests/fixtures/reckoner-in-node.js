@@ -11,4 +11,8 @@ export const reckonerInNode = {
     const deal = Deal.restore(rules, 0, cards, moves);
     try { return deal.apart(order, hands); } finally { deal.free(); }
   },
+  async onlyIf({ rules, cards, moves }, card, beside, hands) {
+    const deal = Deal.restore(rules, 0, cards, moves);
+    try { return deal.onlyIf(card, beside, hands); } finally { deal.free(); }
+  },
 };

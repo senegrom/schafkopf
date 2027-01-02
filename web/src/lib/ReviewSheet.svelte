@@ -85,10 +85,10 @@
         {/each}
       </ul>
     {/if}
-    {#each past.says as { about, words, known, room, press: button }, nth (nth)}
+    {#each past.says as { about, words, known, more, room, press: button }, nth (nth)}
       {#if button}
         <div class="offer" bind:this={sentences[nth]}>{#if words}<p class="says" class:waits={!known}><Words {words} /></p>{/if}<div class="press"><Button words={button.words} onpress={press(button.does)} /></div></div>
-      {:else}<p class="says" class:waits={!known} bind:this={sentences[nth]}>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} />{#if room}{' '}<span class="room" aria-hidden="true"><Words words={room} /></span>{/if}</p>{/if}
+      {:else}<p class="says" class:waits={!known} class:roomy={room} bind:this={sentences[nth]}><span>{#if about}<strong>{about}</strong>{' '}{/if}<Words {words} />{#if more}{' '}<span class="more"><Words words={more.words} /></span>{/if}</span>{#if room}<span class="room" aria-hidden="true"><Words words={room} /></span>{/if}</p>{/if}
     {/each}
   {/snippet}
   {#snippet buttons()}
@@ -139,6 +139,9 @@
   i { flex: none; width: 1.4em; height: 1.4em; }
   .says { padding-bottom: 3px; font-size: min(.9375rem, 1em); line-height: 1.3; }
   .waits { color: var(--faint); }
+  /* The sentence and the most that may come to stand there lie one over the other, so that it is as high as the higher of them from the start. */
+  .roomy { display: grid; }
+  .roomy > span { grid-area: 1 / 1; }
   .room { visibility: hidden; }
   .offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 2px 0 5px; }
   .offer .says { padding: 0; }

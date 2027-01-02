@@ -4,13 +4,14 @@ import { isNear, shares } from './shares.js';
 /** @typedef {import('./types.ts').Question} Question
  * @typedef {(asked: Question) => Promise<import('./types.ts').Answer>} Asked what a network says
  * What the page hands it: the large network, and the engine in its worker.
- * @typedef {{ network: Pick<import('./types.ts').NetworkClient, 'answer' | 'status'>, reckoner: Pick<import('./types.ts').Reckoner, 'wake' | 'best' | 'apart'> }} Parts */
+ * @typedef {{ network: Pick<import('./types.ts').NetworkClient, 'answer' | 'status'>, reckoner: Pick<import('./types.ts').Reckoner, 'wake' | 'best' | 'apart' | 'onlyIf'> }} Parts */
 
 // The engine's "Ich spiele", and the share of it below which the network has learned nothing of what comes after. It learned by playing, and played each move about
 // as often as it was for it.
 const NO = 32, PLAY = 33, HARDLY = .01;
 
-/** What is made of a network's numbers, by a number that goes up with every change of it: in this file, in what a card costs (cost.js), or in how the engine counts (count.rs, deal.rs). */
+/** What is made of a network's numbers, by a number that goes up with every change of it: in this file, in what a card costs (cost.js), or in how the engine counts (count.rs, deal.rs). Where more is told of the same numbers, and none of them is another one, it stays:
+ * a review finds out by itself what an older version has not kept. */
 const WAY = 4;
 /** The name under which the answers of the KI are kept for whoever looks back at a deal (review.js): of the network, and of what is made of its numbers. Else a review would go
  * on showing what an earlier version has said. @param {{ sha256: string }} file the network's in network/files.js */
@@ -36,6 +37,7 @@ export async function ranked(answer, asked) {
  * hand has no need of this. Whoever moves at the table (rank 0) has been asked that first question and has said no, or he would not be asked again: it would only take him time.
  *
  * After that it can be counted how much less each other card would bring than this one (`apart`): for your tip, and for whoever looks back at a deal. Whoever moves at the table is not given that.
+ * And for whoever looks back alone, when one card would have been better than another (`onlyIf`).
  * @param {Parts} parts @returns {import('./types.ts').Advise} */
 export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
   const answer = (/** @type {Question} */ asked) => network.answer(asked, how), before = seen.beforeYes(), lead = how.rank > 0 ? seen.beforeLead() : null, position = seen.position();
@@ -53,7 +55,8 @@ export const adviceFrom = ({ network, reckoner }) => async (seen, how) => {
   })) ?? onThePage(seen, order, hands, isWanted);
   const { card, second } = await counts();
   const apart = how.rank > 0 && position ? (/** @type {AbortSignal} */ signal) => reckoner.apart(position, [card, ...order.filter(move => move !== card)], hands, { rank: how.rank, signal }) : null;
-  return { move: card, shares: all, by: card === alone ? 'ki' : 'counted', alone, second: isWanted && card === alone ? second : null, apart };
+  const onlyIf = how.rank > 1 && position ? (/** @type {number} */ own, /** @type {number} */ beside, /** @type {AbortSignal} */ signal) => reckoner.onlyIf(position, own, beside, hands, { rank: how.rank, signal }) : null;
+  return { move: card, shares: all, by: card === alone ? 'ki' : 'counted', alone, second: isWanted && card === alone ? second : null, apart, onlyIf };
 };
 
 /** The same by the engine on the page: before the last tricks the first of the order, whatever it is. While it counts nothing on the screen moves, so the second

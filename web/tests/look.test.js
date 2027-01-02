@@ -333,11 +333,14 @@ test('from the bill one looks back at the deal, but not after a Sie, and between
 });
 
 test('the review says what was played, how it stood and what became of it, and every sentence', () => {
-  assert.equal(reviews.length, 36);
+  assert.equal(reviews.length, 42);
   for (const [name, { title, played, stake, count, had, took, says }, html] of reviews) {
     const inOneLine = words => words.replace(/\s+/g, ' ').trim(), text = inOneLine(plain(html));
     assert.equal(labelsOf(html)[0], title, name);
-    for (const words of [`${played} ${stake}`, count, had, took, ...says.map(({ about, words }) => `${about} ${words}`)]) assert.ok(text.includes(inOneLine(words)), `${name}: ${words}`);
+    for (const words of [`${played} ${stake}`, count, had, took, ...says.map(({ about, words, more }) => `${about} ${words}${more ? ` ${more.words}` : ''}`)]) assert.ok(text.includes(inOneLine(words)), `${name}: ${words}`);
+    // What only takes the room of something is neither seen nor read out.
+    assert.deepEqual(each(html, /<p class="says([^"]*)"/g).filter(classes => /roomy/.test(classes)).length, each(html, /(<span class="room[^"]*" aria-hidden="true">)/g).length, name);
+    assert.equal(each(html, /(<span class="room)/g).length, says.filter(({ room }) => room).length, name);
     assert.deepEqual(each(html, /<p class="says([^"]*)"/g).map(classes => !/waits/.test(classes)), says.filter(({ words }) => words).map(({ known }) => known), `${name}: what is still to come is fainter`);
   }
 });

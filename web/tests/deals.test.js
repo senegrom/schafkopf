@@ -129,6 +129,9 @@ test('what two windows find in the same deal is kept together: whoever stops ear
   const open = [[7, 61, 20, 4]];
   assert.deepEqual(meet(of(none, step('other', { costs: [[7, 0]] })), of({ ...none, reached: open }, step('other', { reached: open }))), of({ ...none, reached: open }, step('other', { costs: [[7, 0]], reached: open })));
   assert.deepEqual(meet(of(step('other', { reached: open })), of(step('far', { costs: [[7, 5]] }))), of(step('far', { costs: [[7, 5]], reached: open })));
+  // Where the points come from may have been looked for in either window, and is no reason to take the one for the other.
+  const dear = more => step('far', { costs: [[7, 12]], ...more }), often = [[7, 320, 0]];
+  for (const [before, now] of [[dear({ often, only: [] }), dear()], [dear(), dear({ often, only: [] })], [dear({ often, only: null }), dear({ often, only: [] })], [dear({ often, only: [] }), dear({ often: null, only: null })]]) assert.deepEqual(meet(of(before), of(now)), of(dear({ often, only: [] })));
   // What another KI has said, or what cannot be read, is no part of it.
   for (const before of [{ ...whole, net: 'y' }, of(none), { net: 'x' }, 5]) assert.deepEqual(meet(before, of(none, step('other'), none)), of(none, step('other'), none));
 });

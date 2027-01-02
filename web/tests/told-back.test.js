@@ -9,7 +9,7 @@ import { isSame, nameOf } from './fixtures/by-the-rules.js';
 import { Deal, Review } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { lookedBack, reckoner } from './fixtures/looked-back.js';
-import { assertSo } from './fixtures/so.js';
+import { assertOften, assertSo } from './fixtures/so.js';
 
 const DEALS = Number(process.env.DEALS ?? 200), AUGEN = [0, 0, 0, 2, 3, 4, 10, 11], OBER = 4, UNTER = 3, SAU = 7, HERZ = 2;
 const points = card => AUGEN[card & 7], byName = name => Array.from({ length: 32 }, (_, card) => card).find(card => cardName(card) === name), placeOf = name => NAMES.indexOf(name);
@@ -70,11 +70,13 @@ function known({ step: { view, hands, open, trick: nth, after }, over, bill, car
 const areSame = ({ view, hands }, one, other) => isSame(view.game, [...hands.slice(1).flat(), ...view.trick?.cards ?? []].filter(card => card !== null).map(nameOf), nameOf(one), nameOf(other));
 
 test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`, async t => {
-  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0, why: 0, all: 0, dear: 0, cost: 0, hardly: 0 };
+  const random = chance(41), word = () => Math.floor(random() * 2 ** 32), seen = new Map(), sums = { cards: 0, also: 0, open: 0, third: 0, ki: 0, same: 0, why: 0, all: 0, dear: 0, cost: 0, hardly: 0, cases: 0 };
   // One that likes any move, now and then is quite sure of it, and thinks anything of the other hands.
   const answer = async ({ mask }) => { const sharp = random() < .5 ? 9 : 2; return { ratings: Float32Array.from(mask, can => (can ? random() * sharp : -Infinity)), hands: Float32Array.from({ length: 96 }, () => 6 * random()) }; };
   // What a card costs is anything as well, as that is the engine's, and tests/looked-back.test.js holds it to that.
-  const counter = { ...reckoner, apart: async (_, [, ...others]) => (random() < .1 ? null : others.map(card => ({ card, less: 60 * random() - 30, error: 20 * random() }))) };
+  const counter = { ...reckoner, apart: async (_, [, ...others]) => (random() < .1 ? null : others.map(card => { const worse = random(); return { card, less: 60 * random() - 30, error: 20 * random(), worse, better: random() < .5 ? 0 : random() * (1 - worse) }; })),
+    // And when it would have been the better one: of any card, suit and place, and mostly there is no such case.
+    onlyIf: async () => (random() < .5 ? null : { place: 1 + Math.floor(random() * 3), ...(random() < .5 ? { card: Math.floor(random() * 32), suit: null } : { card: null, suit: [0, 1, 2, 3, null][Math.floor(random() * 5)] }) }) };
   for (let number = 0; number < DEALS; number += 1) {
     const seat = number % 4, deal = Deal.fresh(RULES, seat, word(), word());
     while (deal.turn() >= 0) {
@@ -88,7 +90,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     const review = await lookedBack({ deal: number + 1, seat, cards, moves, paid: 0, tipped: false, found: null }, answer, counter), { over, bill, steps } = review;
     for (const [on, step] of steps.entries()) {
       if (step.kind !== 'card') continue;
-      const { move, advice, like, reached, open, reason, trick, costs } = step;
+      const { move, advice, like, reached, open, reason, trick, costs, often, only } = step;
       // Why the KI would have done so stands behind all that is said of it, and is so. It is of the KI's card, whichever is asked about.
       let why = '';
       if (reason) {
@@ -99,7 +101,7 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
       }
       for (const asked of open) {
         const { says } = pastOf({ ...review, on }, asked, { state: 'ready', part: 1 }), where = `deal ${number}, step ${on}, about ${cardName(asked)}`, partOf = of => advice.shares.find(share => share.move === of).part, isIts = areSame(step, asked, advice.move);
-        const about = says.filter(({ about }) => about), [said, opened] = says.filter(({ about }) => !about).map(({ words }) => words.replaceAll('\u00a0', ' ')), [, ki, average = null] = /^(.*?)(?: (Im Schnitt .*))?$/.exec(said.slice(0, said.length - why.length)), comesTo = of => reached?.find(one => one.card === of);
+        const about = says.filter(({ about }) => about), [said, opened] = says.filter(({ about }) => !about).map(({ words }) => words.replaceAll('\u00a0', ' ')), [, its_, average = null] = /^(.*?)(?: (Im Schnitt .*))?$/.exec(said), ki = its_.slice(0, its_.length - why.length), comesTo = of => reached?.find(one => one.card === of);
         for (const { about: head, words } of about) {
           // What both cards do is said of yours, and that the other one does it too.
           const [, said, also = null] = new RegExp(`^(.*?)\\.(?: (${CARD}) auch\\.)?$`).exec(words.replaceAll('\u00a0', ' ')), both = [byName(head.slice(0, -1)), ...also ? [byName(also)] : []];
@@ -119,10 +121,20 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
         sums.cards += about.length;
         // What the KI would have done, and how clearly.
         const its = cardName(advice.move), isFar = trick === 0 && partOf(move) < .05 && partOf(advice.move) >= .6;
-        assert.ok(said.endsWith(why) && !/Warum/.test(ki), where);
+        assert.ok(its_.endsWith(why) && !/Warum/.test(ki), where);
         assert.equal(like === 'same', areSame(step, move, advice.move), where);
         // How much more its card brings beside one that is another, from the second trick on, and that only if it is known. That is never so little as one point, nor less than nothing.
-        assert.equal(average, !costs || isIts ? null : costs[asked] ? `Im Schnitt ${costs[asked]} Punkte mehr.` : 'Im Schnitt kaum ein Unterschied.', where);
+        if (!costs || isIts) assert.equal(average, null, where);
+        else assertOften(average, costs[asked], often[asked] ? { worse: often[asked][0] / 1000, better: often[asked][1] / 1000 } : null, where);
+        // And when that one would have been better is told of the card that you have played alone, where it has cost something.
+        const last = says.find(({ more }) => more)?.more ?? null, isTold = asked === move && !isIts && Boolean(costs?.[move]) && only !== null;
+        assert.ok(!only || costs[move] && like === 'far', where);
+        assert.equal(last !== null, isTold, where);
+        if (last) {
+          const [, who, what, none] = new RegExp(`^Deine nur, wenn (${WHO}) (?:(?:die|den) (${CARD})|(kein.*) mehr) hat\\.$`).exec(last.words) ?? assert.fail(`${where}: ${last.words}`);
+          assert.deepEqual([placeOf(who), what ? byName(what) : null, none ?? null], [only.place, only.card, only.card === null ? only.suit === null ? 'keinen Trumpf' : ['keine Eichel', 'kein Gras', 'kein Herz', 'keine Schellen'][only.suit] : null], where);
+          sums.cases += 1;
+        }
         assert.ok((trick > 0 || !costs) && Object.values(costs ?? {}).every(points => points === 0 || points > 1), where);
         if (trick > 0 && !areSame(step, move, advice.move)) assert.equal(like, costs?.[move] ? 'far' : 'other', where);
         sums[costs?.[asked] ? 'cost' : 'hardly'] += Number(average !== null);
@@ -172,5 +184,5 @@ test(`in ${DEALS} deals every sentence on a card is true of the deal as it lay`,
     }
   }
   t.diagnostic(`${JSON.stringify(sums)}, ${seen.size} kinds of pieces`);
-  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 10 && sums.all > 300 && sums.dear > 100 && sums.cost > 300 && sums.hardly > 300 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
+  if (DEALS >= 200) assert.ok(sums.cards > 3000 && sums.open > 3000 && sums.also > 100 && sums.third > 30 && sums.same > 100 && sums.why > 10 && sums.all > 300 && sums.dear > 100 && sums.cost > 300 && sums.cases > 30 && sums.hardly > 300 && seen.size > 23, `${JSON.stringify(sums)}, ${seen.size} kinds: ${[...seen.values()]}`);
 });

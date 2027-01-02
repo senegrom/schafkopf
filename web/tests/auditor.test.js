@@ -152,22 +152,23 @@ test('no card is weighed where you played as the KI, as the sum does not hang on
   assert.equal(count.left, 0);
 });
 
-test('where only the sum is wanted nobody is asked to count with open cards, nor what the others cost beside a card that the KI would have played too', async () => {
+test('where only the sum is wanted nobody is asked to count with open cards, nor what the others cost beside a card that the KI would have played too, nor when yours would have been the better one', async () => {
   const asked = [], [kept] = SOME.filter(({ moves }) => moves.length > 30), judge = async isBrief => {
-    let now = null, weighed = 0;
-    const weigher = { ...counter, apart(...how) { weighed += 1; return counter.apart(...how); } };
+    let now = null, weighed = 0, sought = 0;
+    const weigher = { ...counter, apart(...how) { weighed += 1; return counter.apart(...how); }, async onlyIf() { sought += 1; return null; } };
     const reviewer = new Reviewer({ advise: adviceFrom({ network: { answer, status: READY }, reckoner: weigher }), status: () => READY, net: KI, needs() {}, deals: new Deals(null), isBrief, reckoner: { async reached() { asked.push(isBrief); return null; } }, onChange(reviewed) { now = reviewed ?? now; } }, Review);
     reviewer.open(kept);
     while (now.steps.some(({ asking, weighing, like }) => asking || weighing && like !== 'same')) await settled();
     for (let turns = 0; turns < 20; turns += 1) await settled();
     reviewer.close();
     const cards = now.steps.filter(({ trick }) => isWeighed(trick));
-    return [weighed, cards.filter(({ like }) => like !== 'same').length, cards.length];
+    return [weighed, cards.filter(({ like }) => like !== 'same').length, cards.length, sought, cards.filter(({ like }) => like === 'far').length];
   };
-  const [brief, others, all] = await judge(true);
-  assert.deepEqual([asked, brief, others < all], [[], others, true]);
-  const [whole] = await judge(false);
+  const [brief, others, all, sought, far] = await judge(true);
+  assert.deepEqual([asked, brief, others < all, sought], [[], others, true, 0]);
+  const [whole, , , wholeSought] = await judge(false);
   assert.ok(asked.length > 0 && whole > brief, `${whole} and ${brief}`);
+  assert.ok(far > 0 && wholeSought === far, `when a card would have been the better one is asked only by who looks at the deal, and once for each of the ${far}: ${wholeSought}`);
 });
 
 test('where the browser has no room for all that is found the newest deals stay judged, and the next time there is less to do', { timeout: 280_000 }, async () => {

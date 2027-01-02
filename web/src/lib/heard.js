@@ -15,12 +15,12 @@ export function heard(before, now, trumps = []) {
 }
 
 /** The same of a review: the deal, if it is another one, and the step that is looked at now, with all that is known of it; and of a step that stays only what has come
- * to be known. The strip says by itself where it stands while the keys are on it.
+ * to be known, also of a sentence to which something came. The strip says by itself where it stands while the keys are on it.
  * @param {import('./types.ts').Past | null} before @param {import('./types.ts').Past} now */
 export function heardBack(before, now, isOnStrip = false) {
-  const said = (/** @type {import('./types.ts').Past | null} */ past) => (past?.says ?? []).filter(({ known }) => known).map(({ about, words }) => `${about} ${words}`.trim());
+  const said = (/** @type {import('./types.ts').Past | null} */ past, /** @type {'words' | 'spoken'} */ as = 'spoken') => (past?.says ?? []).filter(({ known }) => known).flatMap(({ about, words, more }) => [`${about} ${words}`.trim(), ...more ? [more[as]] : []]);
   const stepOf = (/** @type {import('./types.ts').Past | null} */ past) => past?.columns[past.at]?.step, isOther = before?.title !== now.title, isNew = isOther || stepOf(before) !== stepOf(now);
-  const news = isNew ? said(now) : said(now).filter(words => !said(before).includes(words));
+  const news = isNew ? said(now, 'words') : said(now).filter(words => !said(before).includes(words));
   return [before && isOther ? `${now.title}.` : '', isNew && now.spoken && !isOnStrip ? `${now.spoken}.` : '', ...news].filter(Boolean).join(' ');
 }
 

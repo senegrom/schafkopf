@@ -23,7 +23,7 @@ export async function lookedBack(kept, answer, counter = reckoner, { deals = new
   let now = null, hasAll = () => {};
   const all = new Promise(done => { hasAll = done; }), reviewer = new Reviewer({
     advise: adviceFrom({ network: { answer, status: READY }, reckoner: counter }), status: () => status, net: kiName(FILES.large), needs() {}, reckoner: counter, deals,
-    onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, weighing, counting }) => !asking && !weighing && !counting)) hasAll(); },
+    onChange(reviewed) { now = reviewed ?? now; if (now?.steps.every(({ asking, weighing, counting, seeking }) => !asking && !weighing && !counting && !seeking)) hasAll(); },
   }, Review);
   reviewer.open(kept);
   await all;

@@ -7,7 +7,7 @@ import { adviceFrom, kiName } from '../src/lib/advise.js';
 import { helped, strong } from '../src/lib/players.js';
 import { Reckoner } from '../src/lib/reckoner.js';
 import { RULES } from '../src/lib/settings.js';
-import { cards } from './fixtures/cards.js';
+import { card, cards } from './fixtures/cards.js';
 import { Deal } from './fixtures/engine.js';
 import { chance } from './fixtures/evening.js';
 import { MadeUpNetwork, rated } from './fixtures/made-up-network.js';
@@ -149,8 +149,8 @@ test('the engine on the page counts once for the table, and for a tip once more 
 test('the KI has another name with every change of how it comes to a card, or a review would go on showing what it has said before', () => {
   // How the engine counts, and how much of it, and what a card costs by that, without the comments and the tests.
   const read = name => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8').split('#[cfg(test)]')[0].replace(/\/\/.*$/gm, '').replace(/\s+/g, ' ');
-  const efforts = read('engine/schafkopf-wasm/src/deal.rs').match(/const (EFFORT|LATER|TO_LOOK_BACK)[^;]*;/g), sum = createHash('sha256').update(read('engine/schafkopf-core/src/count.rs') + efforts.join() + read('web/src/lib/cost.js')).digest('hex').slice(0, 12);
-  assert.deepEqual([kiName(FILES.large), efforts.length, sum], [`${FILES.large.sha256.slice(0, 12)} 4`, 3, '7a305975bb37'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum');
+  const efforts = read('engine/schafkopf-wasm/src/deal.rs').match(/const (EFFORT|LATER|TO_LOOK_BACK|TO_FIND_OUT_WHEN)[^;]*;/g), sum = createHash('sha256').update(read('engine/schafkopf-core/src/count.rs') + efforts.join() + read('web/src/lib/cost.js')).digest('hex').slice(0, 12);
+  assert.deepEqual([kiName(FILES.large), efforts.length, sum], [`${FILES.large.sha256.slice(0, 12)} 4`, 4, '5832865081dd'], 'if it counts otherwise now, WAY in advise.js gets the next number, which stands here with the new sum; if it only tells more of the same numbers, the new sum alone');
 });
 
 test('for a tip and for whoever looks back at a deal it can be counted how much less the other cards bring than the one that the KI would play; whoever moves at the table is not given that, and nobody waits a moment for it', async () => {
@@ -174,11 +174,28 @@ test('for a tip and for whoever looks back at a deal it can be counted how much 
   }
 });
 
+test('for whoever looks back at a deal alone it can be looked for when one card would have been better than another, and nobody else is given that or waits for it', async () => {
+  const [unter, ten, seven] = cards('EU G10 G7'), says = { [ten]: .5, [unter]: .3, [seven]: .2 }, sixth = wenz(20), hands = new Float32Array(96).fill(.5), answer = async ({ mask }) => ({ ratings: rated(mask, says), hands }), only = { place: 3, card: card('GA'), suit: null };
+  for (const rank of [0, 1, 2]) {
+    const reckoner = new MadeUpReckoner(() => ({ card: unter, second: null }), () => [], () => only), advice = await advise(answer, sixth, reckoner, { rank, signal }), abort = new AbortController();
+    assert.deepEqual([Boolean(advice.onlyIf), reckoner.asked.length], [rank > 1, 1]);
+    if (rank < 2) continue;
+    assert.equal(await advice.onlyIf(seven, ten, abort.signal), only);
+    const { isCase, hands: read, signal: whose, ...asked } = reckoner.asked[1];
+    assert.deepEqual([isCase, asked.card, asked.beside, asked.rank, asked.position, read === hands, whose === abort.signal], [true, seven, ten, 2, sixth.position(), true, true]);
+  }
+  sixth.free();
+  const early = Deal.restore(RULES, 0, WENZ_HANDS, WENZ_MOVES.slice(0, 9));
+  assert.equal((await advise(answer, early, undefined, { rank: 2, signal })).onlyIf, null, 'before the second trick there is nothing to be counted');
+  early.free();
+});
+
 test('what is counted for it is what the engine says of that very position, in the worker as on this thread', async t => {
   const hands = Float32Array.from({ length: 96 }, (_, at) => at * 7 % 13 / 4), answer = async ({ mask }) => ({ ratings: Float32Array.from(mask, (isOpen, move) => (isOpen ? move % 5 : -Infinity)), hands });
   for (const played of [8, 20]) for (const reckoner of [inItsWorker(t), reckonerInNode]) {
-    const deal = wenz(played), { move, shares, apart } = await advise(answer, deal, reckoner, { rank: 2, signal }), order = [move, ...shares.map(({ move }) => move).filter(other => other !== move)];
+    const deal = wenz(played), { move, shares, apart, onlyIf } = await advise(answer, deal, reckoner, { rank: 2, signal }), order = [move, ...shares.map(({ move }) => move).filter(other => other !== move)];
     assert.deepEqual(await apart(signal), deal.apart(order, hands), `after ${played} cards`);
+    assert.deepEqual(await onlyIf(order[1], move, signal), deal.onlyIf(order[1], move, hands), `after ${played} cards`);
     deal.free();
   }
 });

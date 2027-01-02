@@ -52,6 +52,13 @@ test('of a review the step that is looked at is told with all that is known of i
   assert.equal(heardBack(back(2, ['(Lädt noch, 41 %)']), back(2, ['(Lädt noch, 42 %)'])), '', 'not every percent on the way');
 });
 
+test('what comes to a sentence later than all else is heard by itself, in words that stand alone, and with the sentence as the step is told anew', () => {
+  const ki = 'Die KI hätte Herz-Acht gespielt.', more = { words: 'Deine nur, wenn Toni die Eichel-Sau hat.', spoken: 'Deine Karte ist nur besser, wenn Toni die Eichel-Sau hat.' }, known = back(2, [ki]), whole = { ...known, says: [{ ...known.says[0], more }] };
+  assert.equal(heardBack(known, whole), more.spoken);
+  assert.equal(heardBack(whole, whole), '');
+  assert.equal(heardBack(back(3, [ki]), whole), `2. Stich. ${ki} ${more.words}`);
+});
+
 test('another step and another deal are told anew, but not a step that has only another place in the strip', () => {
   const second = back(2, ['Wie die KI.']), third = back(3, ['Wie die KI.']);
   assert.equal(heardBack(second, third), '3. Stich. Wie die KI.', 'also where the same is said of both');

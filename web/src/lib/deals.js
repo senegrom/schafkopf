@@ -83,7 +83,9 @@ function together(kept, found) {
   if (!Array.isArray(kept?.steps) || !Array.isArray(found?.steps) || kept.net !== found.net || kept.steps.length !== found.steps.length) return found;
   return { ...found, steps: found.steps.map((step, nth) => {
     const other = kept.steps[nth], hasMore = other?.like && (!step?.like || other.costs && !step.costs), reached = step?.reached ?? other?.reached;
-    return hasMore ? { ...other, reached } : step && { ...step, reached };
+    // Where a card's points come from hangs on nothing but these, and may have been looked for in either window.
+    const one = hasMore ? other : step, often = step?.often ?? other?.often ?? null, only = step?.only ?? other?.only ?? null;
+    return one && { ...one, reached, ...(often && { often }), ...(only && { only }) };
   }) };
 }
 

@@ -85,3 +85,18 @@ export function assertSo(reason, move, deal, named = null) {
   assert.ok(isSo(tableOf(deal, move), parts[0], parts[1], named && gameOf(named - NAME)), `"${words}" is not so for ${move} in ${JSON.stringify(deal.view())}`);
   return words;
 }
+
+/** Whether what stands behind "Im Schnitt" is so: the KI's card brings so many `points` more than another, which is worse in `worse` of all deals and better in `better` of them, parts of 1, or null where nobody knows that.
+ * @param {string} average @param {number} points @param {{ worse: number, better: number } | null} often @param {string} where */
+export function assertOften(average, points, often, where) {
+  if (!points || !often) return assert.equal(average, points ? `Im Schnitt ${points} Punkte mehr.` : 'Im Schnitt kaum ein Unterschied.', where);
+  const [, told, nearly = null, tenths = null, rest = ''] = /^Im Schnitt (\d+) Punkte mehr: besser in (?:(wenigen|fast allen)|(\d) von 10) Verteilungen(.*)\.$/.exec(average) ?? assert.fail(`${where}: ${average}`), { worse, better } = often, HAIR = .0006;
+  assert.equal(Number(told), points, `${where}: ${average}`);
+  if (tenths) assert.ok(worse > .05 - HAIR && worse < .95 + HAIR && Math.abs(worse - Number(tenths) / 10) < .05 + HAIR, `${where}, ${worse}: ${average}`);
+  else assert.ok(nearly === 'wenigen' ? worse < .05 + HAIR : worse > .95 - HAIR, `${where}, ${worse}: ${average}`);
+  if (nearly === 'fast allen') return assert.equal(rest, '', where);
+  if (rest === ', sonst gleich') return assert.ok(better < .05 + HAIR, `${where}, ${better}: ${average}`);
+  const [, less, whole = ''] = /^, schlechter in (\d)( von 10)?$/.exec(rest) ?? assert.fail(`${where}: ${average}`), most = tenths ? 10 - Number(tenths) : 9;
+  // Of ten there are only ten, so where both have been rounded up this one is a whole tenth too low at most.
+  return assert.ok(better > .05 - HAIR && (Math.abs(better - Number(less) / 10) < .05 + HAIR || Number(less) === most && better > most / 10) && Boolean(whole) === !tenths && Number(less) <= most, `${where}, ${better}: ${average}`);
+}

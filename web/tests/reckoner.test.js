@@ -19,7 +19,7 @@ const comes = (n, step) => [{ card: step, points: n, all: false, none: false, pa
  * of it by itself. */
 class MadeUpWorker {
   hasEnded = false; asked = [];
-  constructor({ ms = 100, says = ({ what, moves: [n], step }) => ({ best: { card: n, second: null }, apart: [{ card: 31, less: n, error: 0 }], reached: comes(n, step) })[what], breaks = () => {} } = {}) { Object.assign(this, { ms, says, breaks }); }
+  constructor({ ms = 100, says = ({ what, moves: [n], step }) => ({ best: { card: n, second: null }, apart: [{ card: 31, less: n, error: 0, worse: 1, better: 0 }], onlyIf: { place: 1, card: n, suit: null }, reached: comes(n, step) })[what], breaks = () => {} } = {}) { Object.assign(this, { ms, says, breaks }); }
   postMessage(message) {
     const asked = structuredClone(message), said = this.says(asked);
     this.asked.push(asked);
@@ -247,6 +247,16 @@ test('what other cards would have cost is asked like all else of a deal that is 
   const hands = new Float32Array(96), { signal } = new AbortController(), asks = sit(t);
   asks.reckoner.apart(position(5), [5, 31], hands, { rank: 2, signal });
   assert.deepEqual(asks.made[0].asked, [{ id: 1, what: 'apart', ...position(5), order: [5, 31], hands }]);
+  // And so is when one of them would have been the better one.
+  asks.made[0].onmessage({ data: { id: 1, answer: [] } });
+  const only = { place: 3, card: 7, suit: null }, when = asks.reckoner.onlyIf(position(5), 31, 5, hands, { rank: 2, signal });
+  assert.deepEqual(asks.made[0].asked[1], { id: 2, what: 'onlyIf', ...position(5), card: 31, beside: 5, hands });
+  asks.made[0].onmessage({ data: { id: 2, answer: only } });
+  assert.equal(await when, only);
+  const off = new AbortController(), gone = asks.reckoner.onlyIf(position(6), 31, 6, hands, { rank: 2, signal: off.signal });
+  off.abort();
+  await assert.rejects(gone, { missing: 'dropped' });
+  assert.equal(asks.made[0].hasEnded, true, 'called off it ends with its worker');
   // In the order in which they came, beside what the cards come to.
   t.mock.restoreAll();
   const page = sit(t);
@@ -390,6 +400,7 @@ test('the real worker finds the card that the engine on this thread finds, for a
       const [forTheTable, forATip] = await Promise.all([0, 1].map(rank => reckoner.best(position, order, hands, { rank, signal })));
       assert.deepEqual([forTheTable, forATip], [table.best(order, hands), forTheTable]);
       if (counted % 3 === 0) assert.deepEqual(await reckoner.apart(position, order, hands, { rank: 1 + counted % 2, signal }), table.apart(order, hands), 'and for a tip, and a deal that is over, what the others cost beside the first');
+      if (counted % 3 === 0) assert.deepEqual(await reckoner.onlyIf(position, order[1], order[0], hands, { rank: 2, signal }), table.onlyIf(order[1], order[0], hands), 'and when one of them would have been the better one');
       counted++;
     }
     table.play(table.plain(.5));

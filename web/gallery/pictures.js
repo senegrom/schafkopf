@@ -345,18 +345,20 @@ const lookBack = (deal, where = at('say'), { known = () => ({}), asked = null, e
   const { over, bill, kept } = deal, on = where(deal), steps = deal.steps.map((step, n) => ({ ...step, ...known(n, on), ...(step.kind !== 'card' && UNCOUNTED) }));
   return made({ stage: bill ? 'bill' : 'thrown', view: over, bill, deal: kept.deal, held: { sheet: 'review', decided: true, asked, explains, review: { ...deal, on, steps, ...endsAt(steps, on), ...ends } }, ki: { state: 'ready', part: 1 }, ...rest });
 };
-/** What is not known of a step, and will not be, or is still to come; and where the KI has answered, but what your card has cost is still being counted. */
-const NO_ANSWER = { like: null, advice: null, game: null, reason: null, costs: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, TO_WEIGH = ({ like, trick }) => (trick ? { like: like === 'same' ? like : 'other', costs: null, weighing: true } : {}), UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
+/** What is not known of a step, and will not be, or is still to come; and where the KI has answered, but what your card has cost is still being counted, which has its room there as long as the step is on show. */
+const NO_ANSWER = { like: null, advice: null, game: null, reason: null, costs: null, often: null, counts: true }, ASKED = { ...NO_ANSWER, asking: true }, TO_WEIGH = ({ like, trick }) => (trick ? { like: like === 'same' ? like : 'other', costs: null, often: null, weighing: true, room: 'costs' } : {}), UNCOUNTED = { reached: null, counting: false }, TO_COUNT = { reached: null, counting: true };
 /** As if no card made more than hardly any difference. */
-const FOR_NOTHING = ({ like, trick, costs }) => (trick ? { like: like === 'same' ? like : 'other', costs: Object.fromEntries(Object.keys(costs).map(card => [card, 0])) } : {});
+const FOR_NOTHING = ({ like, trick, costs }) => (trick ? { like: like === 'same' ? like : 'other', costs: Object.fromEntries(Object.keys(costs).map(card => [card, 0])), often: {} } : {});
+/** As a later KI has counted it: your Eichel-Sau costs something here too, and would have been the better card if Toni had the Gras-Ober. */
+const WITH_A_CASE = ({ costs, often }) => ({ like: 'far', costs: { ...costs, [c('EA')]: 21 }, often: { ...often, [c('EA')]: [164, 63] }, only: { place: 3, card: c('GO'), suit: null } });
 /** As many decisions as fit into the strip, and in every place the longest words that it has to take, though they do not come together. */
 function longest() {
   const [say] = LONG.steps, shown = LONG.steps[inTrick(4)(LONG)], [own, its] = cards('SO EU'), ends = { [own]: { points: 66, paid: 600 }, [its]: { points: 58, paid: -600 } };
   const step = {
-    ...shown, move: own, like: 'far', costs: { ...shown.costs, [own]: 120 }, advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reason: { rule: 'takes', count: 14 }, reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
+    ...shown, move: own, like: 'far', costs: { ...shown.costs, [own]: 120 }, often: { ...shown.often, [own]: [49, 50] }, only: { place: 2, card: c('S7'), suit: null }, advice: ki([its, 56], [own, 24], [c('HU'), 10], [c('EA'), 5], [c('E8'), 5]), reason: { rule: 'takes', count: 14 }, reached: shown.reached.map(one => ({ ...one, ...ends[one.card] })),
     facts: { ...shown.facts, [own]: facts('ruffed', 3, { who: [1, 2, 3], does: [does('frees', 0, 3)] }), [its]: facts('takes', 2, { does: [does('lowest')] }) },
   };
-  const dear = { 1: 528, 2: 480 }, steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : dear[other.trick] ? { ...other, like: 'far', costs: { ...other.costs, [other.move]: dear[other.trick] } } : other))];
+  const dear = { 1: 528, 2: 480 }, steps = [say, say, say, ...LONG.steps.map(other => (other === shown ? step : dear[other.trick] ? { ...other, like: 'far', costs: { ...other.costs, [other.move]: dear[other.trick] }, often: { ...other.often, [other.move]: [600, 0] } } : other))];
   return lookBack({ ...LONG, kept: { ...LONG.kept, deal: 1128 }, over: { ...LONG.over, declarer: 3, stake: 4 }, steps }, () => steps.indexOf(step));
 }
 
@@ -384,6 +386,12 @@ export const LOOKED_BACK = {
     'review-counting': lookBack(TWELVE, inTrick(2), { known: () => TO_COUNT }),
     'review-uncounted': lookBack(TWELVE, inTrick(1), { known: (n, on) => (n === on ? UNCOUNTED : {}) }),
     'review-weighing': lookBack(TWELVE, inTrick(4), { known: (n, on) => ({ ...(n > on && ASKED), ...(n === on && TO_WEIGH(TWELVE.steps[n])) }) }),
+    'review-seeking': lookBack(TWELVE, inTrick(4), { known: (n, on) => (n === on ? { seeking: true, room: 'only' } : {}) }),
+    'review-only': lookBack(LOST, inTrick(4), { known: (n, on) => (n === on ? WITH_A_CASE(LOST.steps[n]) : {}) }),
+    'review-only-suit': lookBack(NEITHER, inTrick(4), { known: (n, on) => (n === on ? { only: { place: 1, card: null, suit: 3 } } : {}) }),
+    'review-both-ways': lookBack(NEITHER, inTrick(5), { asked: c('HA') }),
+    'review-few': lookBack(LOST, inTrick(5), { asked: c('E8') }),
+    'review-nearly-all': lookBack(SAVED, inTrick(3), { asked: c('E9'), known: (n, on) => (n === on ? { often: { ...SAVED.steps[n].often, [c('E9')]: [961, 0] } } : {}) }),
     'review-first': lookBack(LED, inTrick(1)),
     'review-nothing': lookBack(TWELVE, inTrick(4), { known: n => FOR_NOTHING(TWELVE.steps[n]) }),
     'review-card-costs': lookBack(TWELVE, inTrick(5), { asked: c('H10') }),

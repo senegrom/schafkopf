@@ -68,8 +68,8 @@ test('at every decision of yours the real table asks what the deal itself asks, 
     assert.deepEqual([real.question(), real.ifYes(), real.beforeYes(), real.beforeLead(), real.position(), real.choices()], [deal.question(), deal.ifYes(), deal.beforeYes(), deal.beforeLead(), deal.position(), deal.choices()]);
     for (const move of MOVES) assert.deepEqual([real.why(move), real.facts(move)], [deal.why(move), deal.facts(move)]);
     for (let game = 0; game < 23; game++) assert.deepEqual([real.strength(game), real.sorted(game)], [deal.strength(game), deal.sorted(game)]);
-    const [{ apart, ...advice }, { apart: its, ...same }] = [await advised(real), await advised(deal)];
-    assert.deepEqual([advice, Boolean(apart)], [same, Boolean(its)]);
+    const [{ apart, onlyIf, ...advice }, { apart: its, onlyIf: when, ...same }] = [await advised(real), await advised(deal)];
+    assert.deepEqual([advice, Boolean(apart), Boolean(onlyIf)], [same, Boolean(its), Boolean(when)]);
     // And what the other cards cost beside it, from the third trick on and in some of the deals, as that takes its time.
     if (its && number % 20 === 0 && deal.view().won.reduce((sum, won) => sum + won, 0) > 1) { assert.deepEqual(await apart(signal), await its(signal)); count('costs'); }
     count(phase);

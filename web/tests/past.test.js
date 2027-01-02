@@ -171,7 +171,7 @@ test('of a word one sees the question to which it was the answer, as it stood at
 const line = (picture, nth = -2) => picture.says.at(nth).words.replaceAll('\u00a0', ' '), sumOf = picture => picture.count.replaceAll('\u00a0', ' ').split(' · ').slice(picture.ended.split(' · ').length).join();
 test('behind what the KI would have done stands how much more its card brings than yours or another one that you ask about, and in the strip and the line on top what yours have cost', () => {
   const fourth = more => look(TWELVE, inTrick(4), more), [S9, H8, H10, GU] = cards('S9 H8 H10 GU');
-  assert.deepEqual([null, S9, H10, GU, H8].map(asked => line(fourth({ asked }))), ['Im Schnitt 6 Punkte mehr.', 'Im Schnitt 6 Punkte mehr.', 'Im Schnitt 18 Punkte mehr.', 'Im Schnitt kaum ein Unterschied.', ''].map(words => `Die KI hätte Herz-Acht gespielt. ${words}`.trim()), 'always beside the card of the KI');
+  assert.deepEqual([null, S9, H10, GU, H8].map(asked => line(fourth({ asked }))), ['6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich.', '6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich.', '18 Punkte mehr: besser in 2 von 10 Verteilungen, sonst gleich.', 'kaum ein Unterschied.', null].map(words => (words ? `Im Schnitt ${words}` : '')).map(words => `Die KI hätte Herz-Acht gespielt. ${words}`.trim()), 'always beside the card of the KI');
   const { columns, spoken } = fourth();
   assert.deepEqual([columns.map(({ mark, less }) => less ?? mark), spoken], [['same', 'same', 'other', 'other', 6, 'same', 'same', 'same'], '4. Stich, Schellen-Neun, im Schnitt 6\u00a0Punkte weniger, zu gewinnen vorher und nachher, 5 von 8']);
   // Where you played as the KI would have, or a card that is as good as the same, there is no such thing for yours, but for any other.
@@ -192,11 +192,23 @@ test('nothing of it is said of a word, of the first trick, and where it was not 
   assert.equal(line(look(LED, inTrick(1))), 'Die KI war klar für Herz-König.');
 });
 
-test('as long as it is being counted the sentence about the KI has begun, with the room that the rest may need, and is not known yet; and where there is nothing to be counted for it, it is there', () => {
-  const weighing = { like: 'other', costs: null, weighing: true }, reason = { rule: 'little' }, told = known => { const { words, known: isKnown, room } = look(TWELVE, inTrick(4), { known }).says.at(-2); return [words, isKnown, room]; };
-  assert.deepEqual(told(weighing), ['Die KI hätte Herz-Acht gespielt. Im Schnitt …', false, 'kaum ein Unterschied.']);
-  assert.deepEqual(told({ ...weighing, reason }), ['Die KI hätte Herz-Acht gespielt. Im Schnitt …', false, 'kaum ein Unterschied. Warum: Der Stich ist den Gegnern sicher, also keine Augen dazu.']);
-  assert.deepEqual(told({}), ['Die KI hätte Herz-Acht gespielt. Im Schnitt 6\u00a0Punkte mehr.', true, undefined]);
+test('as long as it is being counted the sentence about the KI has begun, with the room for the most that it may say, and is not known yet; and where there is nothing to be counted for it, it is there', () => {
+  const weighing = { like: 'other', costs: null, often: null, weighing: true, room: 'costs' }, reason = { rule: 'little' }, its = 'Die KI hätte Herz-Acht gespielt.', why = 'Warum: Der Stich ist den Gegnern sicher, also keine Augen dazu.', whole = 'Im Schnitt 6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich.';
+  const told = (known, asked = null) => { const { words, known: isKnown, room, more } = look(TWELVE, inTrick(4), { known, asked }).says.at(-2); return [words, isKnown, room, more?.words].map(words => (typeof words === 'string' ? words.replaceAll('\u00a0', ' ') : words)); };
+  const MOST = 'Im Schnitt 120 Punkte mehr: besser in wenigen Verteilungen, schlechter in 1 von 10.', CASE = 'Deine nur, wenn Sepp die Schellen-Sieben hat.';
+  assert.deepEqual(told(weighing), [`${its} Im Schnitt …`, false, `${its} ${MOST} ${CASE}`, undefined]);
+  assert.deepEqual(told({ ...weighing, reason }), [`${its} ${why} Im Schnitt …`, false, `${its} ${why} ${MOST} ${CASE}`, undefined], 'why it would have done so is known by then, and stands before that');
+  assert.deepEqual(told(weighing, card('H10')), [`${its} Im Schnitt …`, false, `${its} ${MOST}`, undefined], 'of a card that you have not played there will be no case');
+  assert.deepEqual(told({}), [`${its} ${whole}`, true, undefined, undefined]);
+  // The room stays as long as the step is on show, whatever has come of it: for all of that, or where it was known what the card costs, for the case alone.
+  const only = { place: 1, card: null, suit: null };
+  assert.deepEqual(told({ room: 'costs' }), [`${its} ${whole}`, true, `${its} ${MOST} ${CASE}`, undefined]);
+  assert.deepEqual(told({ room: 'only', seeking: true }), [`${its} ${whole}`, true, `${its} ${whole} ${CASE}`, undefined]);
+  assert.deepEqual(told({ room: 'only', only }), [`${its} ${whole}`, true, `${its} ${whole} ${CASE}`, 'Deine nur, wenn Resi keinen Trumpf mehr hat.']);
+  assert.deepEqual(told({ only, reason }), [`${its} ${why} ${whole}`, true, undefined, 'Deine nur, wenn Resi keinen Trumpf mehr hat.']);
+  assert.deepEqual(told({ room: 'only', only }, card('H10')), [`${its} Im Schnitt 18 Punkte mehr: besser in 2 von 10 Verteilungen, sonst gleich.`, true, undefined, undefined], 'and it is told of your own card alone');
+  // What an older version has kept does not say where the points come from.
+  assert.deepEqual(told({ often: null }), [`${its} Im Schnitt 6 Punkte mehr.`, true, undefined, undefined]);
   const same = { costs: null, weighing: true };
   assert.deepEqual([null, card('H10')].map(asked => look(TWELVE, inTrick(5), { asked, known: same }).says.at(-2).known), [true, false], 'of the card that you played as the KI would have all is known');
   assert.deepEqual(look(TWELVE, inTrick(4), { known: weighing }).columns.map(({ mark }) => mark).slice(3, 6), ['other', 'asked', 'same']);
@@ -241,11 +253,34 @@ test('nothing was given away only where the words and the first card were the KI
   assert.deepEqual([SAVED, EARLIER, LED, LONG].map(deal => /^\d+ von \d+ wie die KI$/.test(sumOf(look(deal, inTrick(2))))), [true, true, true, true]);
 });
 
+// How wide the letters of Helvetica, Arial and, but for a hair, Roboto are, in thousandths of their height.
+const WIDE = { ' ': 278, '\u00a0': 278, '.': 278, ',': 278, ':': 278, '-': 333, '·': 333, S: 667, P: 667, K: 667, E: 667, V: 667, A: 667, B: 667, D: 722, R: 722, N: 722, H: 722, U: 722, G: 778, O: 778, Z: 611, T: 611, W: 944, I: 278, i: 222, j: 222, l: 222, t: 278, f: 278, r: 333, c: 500, k: 500, s: 500, v: 500, z: 500, w: 722, m: 833, '−': 584 };
+const wide = (words, size = 1) => [...words].reduce((sum, letter) => sum + (WIDE[letter] ?? 556), 0) / 1000 * size;
+/** So many lines they take in this width, as a browser breaks them: never inside a word, and so neither in a name such as Gras-Sau. */
+const linesOf = (words, across, size) => words.split(' ').reduce(({ lines, left }, word) => { const own = wide(word, size); return left < own ? { lines: lines + 1, left: across - own - wide(' ', size) } : { lines, left: left - own - wide(' ', size) }; }, { lines: 0, left: 0 }).lines;
+
+test('whatever comes to stand behind what the KI would have done takes no more lines than were kept for it, in every window, and on the smallest phone all of it is in sight at once', () => {
+  const css = readFileSync(new URL('../src/lib/ReviewSheet.svelte', import.meta.url), 'utf8');
+  assert.match(css, /\.roomy \{ display: grid; \}\s*\.roomy > span \{ grid-area: 1 \/ 1; \}/, 'the sentence lies over its room, and does not stand behind it');
+  const EA = card('EA'), { costs: were, often: was } = LOST.steps[inTrick(4)(LOST)], cases = [1, 2, 3].flatMap(place => [...Array.from({ length: 32 }, (_, card) => ({ place, card, suit: null })), ...[0, 1, 2, 3, null].map(suit => ({ place, card: null, suit }))]);
+  const saying = (known, reason) => { const { words, more, room } = look(LOST, inTrick(4), { known: { like: 'far', reason, ...known } }).says.at(-2); return { says: [words, more?.words].filter(Boolean).join(' '), room }; };
+  let most = 0;
+  // 15 points high in 304 on the smallest phone, 16 in the others, and beside the cards on one that lies on its side.
+  for (const [across, size, high] of [[304, 15, 151], [344, 15, 139], [359, 16, 165], [374, 16, 197], [203, 14, Infinity]]) for (const reason of [null, { rule: 'draws' }, { rule: 'takes', count: 14 }, { rule: 'little' }]) {
+    const { room } = saying({ costs: null, often: null, weighing: true, room: 'costs' }, reason), kept = linesOf(room, across, size);
+    for (const points of [0, 7, 99]) for (const often of points ? [[20, 0], [300, 0], [300, 200], [30, 100], [970, 0]] : [[0, 0]]) for (const only of points ? [null, ...cases] : [null]) {
+      const known = { costs: { ...were, [EA]: points }, often: { ...was, [EA]: often }, only }, { says } = saying(known, reason), its = linesOf(says, across, size);
+      assert.ok(its <= kept, `${across} wide, ${its} lines for ${kept}: ${says}`);
+      if (only) { const own = saying({ ...known, room: 'only' }, reason); assert.ok(its <= linesOf(own.room, across, size), `${across} wide: ${says} for ${own.room}`); }
+    }
+    assert.ok(kept * size * 1.3 < high, `${kept} lines in ${high}: ${room}`);
+    most = Math.max(most, kept);
+  }
+  assert.ok(most > 5, `and that is not nothing: ${most} lines`);
+});
+
 test('the longest line on top and the fullest strip have their room on a small phone', () => {
   const css = name => readFileSync(new URL(`../src/lib/${name}.svelte`, import.meta.url), 'utf8'), [, across] = /\.count \{ font-size: min\([^;]*\/ ([\d.]+)\);/.exec(css('ReviewSheet'));
-  // How wide the letters of Helvetica, Arial and, but for a hair, Roboto are, in thousandths of their height.
-  const WIDE = { ' ': 278, '\u00a0': 278, '.': 278, '·': 333, S: 667, P: 667, K: 667, I: 278, i: 222, j: 222, l: 222, t: 278, f: 278, r: 333, c: 500, k: 500, s: 500, v: 500, z: 500, w: 722, m: 833, '−': 584 };
-  const wide = (words, size = 1) => [...words].reduce((sum, letter) => sum + (WIDE[letter] ?? 556), 0) / 1000 * size;
   const lines = [gaveAway(1128, endedWith(true, 120), 1128), gaveAway(1128, endedWith(true, 120), 0), asTheKi(1128, endedWith(true, 120), 10, 14)];
   for (const words of lines) assert.ok(wide(words) < Number(across), `${words}: ${wide(words)}`);
   assert.ok(wide(lines[0]) > 24, 'and it is as long as it can be');

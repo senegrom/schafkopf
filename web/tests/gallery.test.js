@@ -194,17 +194,24 @@ test('after every deal but a Sie there is a review, and of each kind of line one
   assert.deepEqual(open, ['Der Grundpreis.', 'Die Spieler haben keine 31 Augen.', 'Die höchsten Trümpfe ohne Lücke auf einer Seite:3', 'Die Gegenspieler haben keine 30 Augen und keinen Stich.', 'Die höchsten Trümpfe ohne Lücke auf einer Seite:14']);
 });
 
+/** Where the points come from that the card costs which is spoken of, and whether there is room for when yours would have been the better one, or that stands there. */
+function oftenTold({ costs, often, only, room }, card) {
+  if (room) return [`room for ${room}`];
+  if (!costs?.[card]) return [];
+  const [worse, better] = often[card];
+  return [worse < 50 ? 'better in few' : worse < 950 ? 'better in some' : 'better in nearly all', better < 50 ? 'else the same' : 'worse in some', only ? `yours with ${only.card === null ? 'none of a suit' : 'a card'}` : ''];
+}
 test('every state of the review has a picture', () => {
   const kinds = backs.flatMap(([, { ki, held }]) => {
     const { review: { over, bill, steps, on, earlier, later }, asked, explains } = held, like = ({ like }) => like, step = steps[on], isCard = step?.kind === 'card';
     return [`KI ${ki.state}`, ki.size ? 'KI on offer' : ki.isAsked ? 'KI on its way as you wished' : '', explains ? 'its marks explained' : '', bill ? (bill.won === bill.side.includes(0) ? 'won' : 'lost') : 'thrown in', over.game?.tout ? 'a Tout' : '', asked === null ? '' : 'another card', earlier ? '' : 'the first', later ? '' : 'the last',
       ...(step ? [step.kind, `like ${step.like}`, step.advice ? `by ${step.advice.by}` : '', step.view.repeats ? 'asked again' : '', step.lies === null ? '' : 'after your own lead', step.asking ? 'asked' : '', isCard && step.counting ? 'being counted' : '', isCard && !step.counting && !step.reached ? 'not counted' : '',
-        isUnjudged(step) && !step.asking ? 'being weighed' : '', step.costs && like(step) === 'far' ? 'it has cost something' : '', step.costs && like(step) === 'other' ? 'hardly a difference' : '', step.costs?.[asked] ? 'another card that costs something' : '', !step.trick && isCard && like(step) === 'far' ? 'far off in the first trick' : ''] : ['not begun']),
+        isUnjudged(step) && !step.asking ? 'being weighed' : '', step.costs && like(step) === 'far' ? 'it has cost something' : '', step.costs && like(step) === 'other' ? 'hardly a difference' : '', step.costs?.[asked] ? 'another card that costs something' : '', ...oftenTold(step, asked ?? step.move), !step.trick && isCard && like(step) === 'far' ? 'far off in the first trick' : ''] : ['not begun']),
       ...(steps.some(isUnjudged) ? ['no sum yet'] : [/nichts verschenkt$/, /Punkte verschenkt$/, /wie die KI$/].filter(words => words.test(pastOf(held.review, null, ki).count)).map(String))];
   });
   const wanted = [...['ready', 'loading', 'failed', 'off', 'on offer', 'on its way as you wished'].map(state => `KI ${state}`), 'its marks explained', 'asked again', 'after your own lead', 'won', 'lost', 'thrown in', 'a Tout', 'another card', 'the first', 'the last', 'not begun', 'say', 'name', 'kontra', 're', 'card',
     ...['same', 'other', 'far', 'passed', 'tout', 'null'].map(like => `like ${like}`), 'by ki', 'by counted', 'asked', 'being counted', 'not counted',
-    'being weighed', 'it has cost something', 'hardly a difference', 'another card that costs something', 'far off in the first trick', 'no sum yet', '/nichts verschenkt$/', '/Punkte verschenkt$/', '/wie die KI$/'];
+    'being weighed', 'it has cost something', 'hardly a difference', 'another card that costs something', 'better in few', 'better in some', 'better in nearly all', 'else the same', 'worse in some', 'room for costs', 'room for only', 'yours with a card', 'yours with none of a suit', 'far off in the first trick', 'no sum yet', '/nichts verschenkt$/', '/Punkte verschenkt$/', '/wie die KI$/'];
   assert.deepEqual(wanted.filter(kind => !kinds.includes(kind)), []);
   assert.ok(backs.some(([, { held: { review: { steps } } }]) => steps.some(({ kind, counts }) => kind === 'tout' && counts)), 'a column for the question whether it shall be a Tout');
   assert.ok(Math.max(...backs.map(([, { held: { review: { steps } } }]) => steps.filter(({ counts }) => counts).length)) === 14, 'and as many as fit into the strip');
@@ -245,7 +252,7 @@ test('the deals of the review are such as the engine gives, at every decision', 
 
 test('what the KI says there and what was counted fit together', () => {
   for (const [name, { state, held: { review: { steps } } }] of backs) for (const step of steps) {
-    const { kind, move, open, asking, like, advice, game, reason, counts, tells, counting, reached, trick, weighing, costs } = step, part = of => advice.shares.find(share => share.move === of).part, isWord = kind !== 'card';
+    const { kind, move, open, asking, like, advice, game, reason, counts, tells, counting, reached, trick, weighing, costs, often, only, room } = step, part = of => advice.shares.find(share => share.move === of).part, isWord = kind !== 'card';
     // Where it has not learned to answer the KI says nothing.
     assert.deepEqual([Boolean(advice), asking && like !== null, counting && reached !== null], [like !== null && like !== 'passed', false, false], name);
     if (like === 'passed') assert.equal(kind, 'name', name);
@@ -263,6 +270,10 @@ test('what the KI says there and what was counted fit together', () => {
     else if (!weighing) assert.equal(like, move === advice.move ? 'same' : (trick ? costs[move] > 0 : part(move) < .05 && part(advice.move) >= .6) ? 'far' : 'other', name);
     // What the others cost beside the KI's card is known from the second trick on, or still to come.
     assert.deepEqual([costs && Object.keys(costs).map(Number), weighing && costs !== null], [trick && !weighing ? open.filter(card => card !== advice.move).toSorted((a, b) => a - b) : null, false], name);
+    // And of each that costs something in how many deals it is worse, which it is in some, and better; and only of your own, where that costs something, when it would have been the better one.
+    assert.deepEqual(Object.keys(often ?? {}), Object.keys(costs ?? {}).filter(card => costs[card]), name);
+    assert.ok(Object.values(often ?? {}).every(([worse, better]) => worse > 0 && better >= 0 && worse + better <= 1000), name);
+    if (only || room === 'only') assert.ok(like === 'far' && [1, 2, 3].includes(only?.place ?? 1), name);
     assert.deepEqual([counts, tells], Array(2).fill(!(move === NO && like === 'same' && part(NO) >= .99) || steps.length === 1), `${name}: only a word that nobody gets wrong is left out`);
     assert.equal(Boolean(game), advice.move === YES, name);
   }
@@ -270,12 +281,12 @@ test('what the KI says there and what was counted fit together', () => {
 
 /** What the page draws of this picture of a review. */
 const past = ({ ki, held: { review, asked } }) => pastOf(review, asked, ki);
-/** The words of it: top, strip, with a star at the step on show, and sentences, those in brackets that only stand in place of one. */
+/** The words of it: top, strip, with a star at the step on show, and sentences, those in brackets that only stand in place of one; and behind one what came to it last, or in brackets that there is room for it. */
 function saidBack(picture) {
   const { played, stake, count, columns, at, had, took, says } = past(picture);
   return [
     `${played}${stake && ` ${stake}`}`, count.replaceAll('\u00a0', ' '), columns.map(({ words, mark, less }, nth) => `${nth === at ? '*' : ''}${words || 'o'}${mark === 'asked' ? '…' : less ? costMark(less) : LIKES[mark] ?? ''}`).join(' '),
-    ...(had ? [[had, took].filter(Boolean).join(', ')] : []), ...says.map(({ about, words, known, press }) => { const said = `${about} ${words}`.trim().replaceAll('\u00a0', ' '); return `${known ? said : `(${said})`}${press ? ` [${press.words}]` : ''}`.trim().replaceAll('\u00a0', ' '); }),
+    ...(had ? [[had, took].filter(Boolean).join(', ')] : []), ...says.map(({ about, words, known, more, room, press }) => { const said = `${about} ${words}${more ? ` ${more.words}` : room && known ? ' ( )' : ''}`.trim().replaceAll('\u00a0', ' '); return `${known ? said : `(${said})`}${press ? ` [${press.words}]` : ''}`.trim().replaceAll('\u00a0', ' '); }),
   ];
 }
 test('the review says of every state what it is, in the words of the table', () => {
@@ -286,7 +297,10 @@ test('the review says of every state what it is, in the words of the table', () 
     review: twelve('×2✓ 1.✓ *2.· 3.· 4.−6 5.✓ 6.✓ 7.✓', ...second, 'Herz-Acht: 5 höhere draußen, zieht Trumpf.', 'Die KI hätte Herz-Acht gespielt. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären es 67 statt 61 Augen: gewonnen so oder so.'),
     'review-other': twelve('×2✓ 1.✓ 2.· *3.· 4.−6 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Herz-Ober: Stich sicher.', 'Schellen-Unter: sticht, Resi kommt noch.', 'Die KI hätte Schellen-Unter gespielt. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären es 69 statt 66 Augen: gewonnen so oder so.'),
     'review-same': twelve('×2✓ *1.✓ 2.· 3.· 4.−6 5.✓ 6.✓ 7.✓', 'Ihr 0, sie 0 Augen, Dein Stich: 17', 'Eichel-Ober: Stich sicher.', 'Wie die KI. Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', BEST),
-    'review-equal': twelve('×2✓ 1.✓ 2.· 3.· *4.−6 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.', 'Die KI hätte Herz-Acht gespielt. Im Schnitt 6 Punkte mehr.', 'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'),
+    'review-equal': twelve('×2✓ 1.✓ 2.· 3.· *4.−6 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.', 'Die KI hätte Herz-Acht gespielt. Im Schnitt 6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich.', 'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'),
+    // Whether your card would have been the better one in some case is looked for last of all, and has its room there by then. Mostly there is no such case.
+    'review-seeking': twelve('×2✓ 1.✓ 2.· 3.· *4.−6 5.✓ 6.✓ 7.✓', 'Ihr 34, sie 21 Augen, Stich für Resi: 6', 'Schellen-Neun: macht dich in Schellen frei.', 'Herz-Acht: 3 höhere draußen, zieht Trumpf.', 'Die KI hätte Herz-Acht gespielt. Im Schnitt 6 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich. ( )',
+      'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'),
     // For a word the question stands where the Augen of both sides are, and its hand is told in the game that is named.
     'review-kontra': twelve('*×2✓ 1.✓ 2.· 3.· 4.−6 5.✓ 6.✓ 7.✓', 'Kontra?', six, 'Wie die KI. Warum: Deine hohen Trümpfe fehlen Resi.'),
     'review-card': twelve('×2✓ 1.✓ 2.· *3.· 4.−6 5.✓ 6.✓ 7.✓', 'Ihr 17, sie 21 Augen, Dein Stich: 17', 'Gras-Unter: sticht, Resi kommt noch. Schellen-Unter auch.', 'Die KI hätte Schellen-Unter gespielt. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären beide gleich: 66 Augen, gewonnen.'),
@@ -305,7 +319,7 @@ test('the review says of every state what it is, in the words of the table', () 
       'Die KI hätte Herz-Acht gespielt. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären beide gleich: 69 Augen, gewonnen.'],
     // Where you played as the KI would have, another card that you ask about still has its number.
     'review-card-costs': twelve('×2✓ 1.✓ 2.· 3.· 4.−6 *5.✓ 6.✓ 7.✓', 'Ihr 34, sie 27 Augen, Stich für Resi: 13', 'Herz-Zehn: gibt Resi 10 Augen.', 'Herz-Acht: kostet am wenigsten Augen.',
-      'Die KI hätte Herz-Acht gespielt. Im Schnitt 37 Punkte mehr. Warum: Der Stich ist den Gegnern sicher, also keine Augen dazu.', 'Mit offenen Karten wären es 63 statt 71 Augen: gewonnen so oder so.'),
+      'Die KI hätte Herz-Acht gespielt. Warum: Der Stich ist den Gegnern sicher, also keine Augen dazu. Im Schnitt 37 Punkte mehr: besser in 5 von 10 Verteilungen, sonst gleich.', 'Mit offenen Karten wären es 63 statt 71 Augen: gewonnen so oder so.'),
     'review-loading': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · gewonnen mit 71', 'o… ×2… 1.… *2.… 3.… 4.… 5.… 6.… 7.…', ...second, '(Lädt noch: 41 %) [Abbrechen]', BEST],
     'review-failed': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · gewonnen mit 71', 'o ×2 1. *2. 3. 4. 5. 6. 7.', ...second, 'Ohne KI. [Nochmal versuchen]', BEST],
     'review-off': ['Resi spielt mit der Gras-Sau ×2', 'Spiel 12 · gewonnen mit 71', 'o ×2 1. *2. 3. 4. 5. 6. 7.', ...second, '[KI laden, 55 MB]', BEST],
@@ -313,17 +327,28 @@ test('the review says of every state what it is, in the words of the table', () 
     // Whoever has said yes against it all the same names his game alone: there is no mark, and nothing is counted.
     'review-passed': wenz('o≠ *o 1.✓ 2.· 3.✓ 4.✓ 5.✓ 6.· 7.·', 'Was spielst du?', one, 'Die KI hätte „Weiter“ gesagt und nennt darum kein Spiel.'),
     'review-name': lost('o✓ *o✓ 1.✓ 2.−31 3.−82 4.· 5.· 7.✓', 'Was spielst du?', `Dein Blatt für ein Schellen-Solo: ${solo}`, 'Wie die KI.'),
-    'review-lost': lost('o✓ o✓ 1.✓ 2.−31 *3.−82 4.· 5.· 7.✓', 'Du 21, sie 17 Augen, Dein Stich: 13', 'Herz-Unter: die kleinste, die sicher reicht.', 'Die KI hätte Herz-Unter gespielt. Im Schnitt 82 Punkte mehr.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet: 51 statt 77 Augen.'),
-    'review-worse': lost('o✓ o✓ 1.✓ 2.−31 3.−82 *4.· 5.· 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23', 'Eichel-Sau: höchste Eichel, neue Farbe.', 'Eichel-Unter: 2 höhere draußen, zieht Trumpf.', 'Die KI hätte Eichel-Unter gespielt. Im Schnitt kaum ein Unterschied. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.',
+    'review-lost': lost('o✓ o✓ 1.✓ 2.−31 *3.−82 4.· 5.· 7.✓', 'Du 21, sie 17 Augen, Dein Stich: 13', 'Herz-Unter: die kleinste, die sicher reicht.', 'Die KI hätte Herz-Unter gespielt. Im Schnitt 82 Punkte mehr: besser in 5 von 10 Verteilungen, sonst gleich.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet: 51 statt 77 Augen.'),
+    'review-worse': lost('o✓ o✓ 1.✓ 2.−31 3.−82 *4.· 5.· 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23', 'Eichel-Sau: höchste Eichel, neue Farbe.', 'Eichel-Unter: 2 höhere draußen, zieht Trumpf.', 'Die KI hätte Eichel-Unter gespielt. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen. Im Schnitt kaum ein Unterschied.',
       'Mit offenen Karten wären es 37 statt 51 Augen: verloren so oder so.'),
+    // Another card of his, or a suit that somebody has no more: that is when yours would have been the better one.
+    'review-only': ['Du spielst ein Schellen-Solo', 'Spiel 16 · verloren mit 50 · 134 Punkte verschenkt', 'o✓ o✓ 1.✓ 2.−31 3.−82 *4.−21 5.· 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23', 'Eichel-Sau: höchste Eichel, neue Farbe.', 'Eichel-Unter: 2 höhere draußen, zieht Trumpf.',
+      'Die KI hätte Eichel-Unter gespielt. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen. Im Schnitt 21 Punkte mehr: besser in 2 von 10 Verteilungen, schlechter in 1. Deine nur, wenn Toni den Gras-Ober hat.', 'Mit offenen Karten wären es 37 statt 51 Augen: verloren so oder so.'],
+    'review-only-suit': ['Du spielst mit der Gras-Sau', 'Spiel 24 · verloren mit 54 · 5 Punkte verschenkt', 'o✓ o· 1.≠ 2.−3 3.· *4.−2 5.· 7.✓', 'Ihr 19, sie 11 Augen, Dein Stich: 10', 'Herz-Neun: sticht, Resi und Sepp kommen noch. Herz-Sau auch.',
+      'Die KI hätte Herz-Sau gespielt. Im Schnitt 2 Punkte mehr: besser in 2 von 10 Verteilungen, sonst gleich. Deine nur, wenn Resi keine Schellen mehr hat.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet: 54 statt 65 Augen.'],
+    'review-both-ways': ['Du spielst mit der Gras-Sau', 'Spiel 24 · verloren mit 54 · 5 Punkte verschenkt', 'o✓ o· 1.≠ 2.−3 3.· 4.−2 *5.· 7.✓', 'Ihr 29, sie 11 Augen, Stich für Sepp: 13', 'Herz-Sau: 2 höhere draußen, zieht Trumpf.', 'Gras-König: die Sau muss kommen.',
+      'Die KI hätte Gras-König gespielt. Im Schnitt 7 Punkte mehr: besser in 3 von 10 Verteilungen, schlechter in 1.', 'Mit offenen Karten wären es 29 statt 54 Augen: verloren, und mit Schneider.'],
+    'review-few': lost('o✓ o✓ 1.✓ 2.−31 3.−82 4.· *5.· 7.✓', 'Du 34, sie 40 Augen, Stich für Resi: 21', 'Eichel-Acht: sticht nicht, kostet am wenigsten Augen, macht dich in Eichel frei.', 'Herz-Unter: sticht, Resi und Sepp kommen noch.',
+      'Die KI hätte Herz-Unter gespielt. Im Schnitt 18 Punkte mehr: besser in wenigen Verteilungen, sonst gleich.', 'Mit offenen Karten wären beide gleich: 37 Augen, verloren.'),
+    'review-nearly-all': wenz('o≠ o 1.✓ 2.· *3.✓ 4.✓ 5.✓ 6.· 7.·', 'Du 14, sie 14 Augen, Dein Stich: 8', 'Eichel-Neun: neue Farbe.', 'Eichel-Unter: kein Gegner kann drüber, zieht Trumpf.',
+      'Die KI hätte Eichel-Unter gespielt. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen. Im Schnitt 76 Punkte mehr: besser in fast allen Verteilungen.', 'Mit offenen Karten hätte diese Karte das Spiel gekostet: 28 statt 69 Augen.'),
     'review-not-best': wenz('o≠ o 1.✓ 2.· *3.✓ 4.✓ 5.✓ 6.· 7.·', 'Du 14, sie 14 Augen, Dein Stich: 8', 'Eichel-Unter: kein Gegner kann drüber, zieht Trumpf.', 'Wie die KI. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten brächte Eichel-Sau 71 statt 69 Augen: gewonnen so oder so.'),
     'review-saved': wenz('o≠ o 1.✓ *2.· 3.✓ 4.✓ 5.✓ 6.· 7.·', 'Du 0, sie 14 Augen, Dein Stich: 14', 'Schellen-Sau: Stich sicher.', 'Schellen-Sieben: sticht nicht, kostet am wenigsten Augen.', 'Die KI hätte Schellen-Sieben gespielt. Im Schnitt kaum ein Unterschied.',
       'Mit offenen Karten hätte deine Karte das Spiel gerettet: 71 statt 48 Augen.'),
     'review-counted': ['Du spielst mit der Gras-Sau', 'Spiel 14 · gewonnen mit 71 · 7 Punkte verschenkt', 'o✓ o✓ 1.· 2.✓ 4.· 5.✓ *6.−7 7.✓', 'Ihr 24, sie 49 Augen, Dein Stich: 24', 'Gras-Zehn: Resi hat kein Gras, macht dich in Gras frei.', 'Eichel-Unter: 1 höherer draußen, zieht Trumpf.',
-      'Die KI hat durchgerechnet: Eichel-Unter. Im Schnitt 7 Punkte mehr.', 'Mit offenen Karten wären alle gleich: 71 Augen, gewonnen.'],
+      'Die KI hat durchgerechnet: Eichel-Unter. Im Schnitt 7 Punkte mehr: besser in 1 von 10 Verteilungen, sonst gleich.', 'Mit offenen Karten wären alle gleich: 71 Augen, gewonnen.'],
     // Of all four Ober in one hand it is the same which one goes.
     'review-alike': tout('o✓ o *1.✓ 2.−295 3.· 4.✓ 5.✓ 6.✓ 7.·', 'Du 0, sie 0 Stiche, Dein Stich', 'Eichel-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Wie die KI: Schellen-Ober wäre hier dasselbe. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten wäre es gewonnen.'),
-    'review-tout': tout('o✓ o 1.✓ *2.−295 3.· 4.✓ 5.✓ 6.✓ 7.·', 'Du 1, sie 0 Stiche, Stich für Sepp', 'Schellen-Sau: höchste Schellen, neue Farbe.', 'Herz-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Die KI hätte Herz-Ober gespielt. Im Schnitt 295 Punkte mehr. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet.'),
+    'review-tout': tout('o✓ o 1.✓ *2.−295 3.· 4.✓ 5.✓ 6.✓ 7.·', 'Du 1, sie 0 Stiche, Stich für Sepp', 'Schellen-Sau: höchste Schellen, neue Farbe.', 'Herz-Ober: kein Gegner kann drüber, zieht Trumpf.', 'Die KI hätte Herz-Ober gespielt. Warum Trumpf: Wer spielt, zieht ihn, sonst wird ihm die Farbe gestochen. Im Schnitt 295 Punkte mehr: besser in 4 von 10 Verteilungen, sonst gleich.', 'Mit offenen Karten hätte deine Karte das Spiel gekostet.'),
     'review-tout-named': tout('o✓ *o 1.✓ 2.−295 3.· 4.✓ 5.✓ 6.✓ 7.·', 'Was spielst du?', 'Dein Blatt für ein Herz-Solo-Tout: 6 Trümpfe, davon 4 Ober, dazu 1 Sau, in Eichel und Gras frei.', 'Die KI hätte „Herz-Solo“ gesagt, an einen Tout denkt sie nicht.', 'Mit offenen Karten wäre er gewonnen.'),
     'review-thrown': ['Zusammengeworfen', 'Spiel 13 · 0 von 1 wie die KI', '*o≠', 'Spielst du?', six, 'Die KI war klar für „Ich spiele“. Am liebsten mit der Gras-Sau. Warum: Das ist Trumpf genug für ein Rufspiel.'],
     'review-agreed': ['Zusammengeworfen', 'Spiel 21 · 1 von 1 wie die KI', '*o✓', 'Spielst du?', 'Dein Blatt: 4 Trümpfe, davon 1 Ober und 2 Unter, dazu 1 Sau.', 'Wie die KI.'],
@@ -331,11 +356,11 @@ test('the review says of every state what it is, in the words of the table', () 
     'review-re': ['Du spielst ein Schellen-Solo ×2', 'Spiel 20 · verloren mit 50 · 5 von 11 wie die KI', 'o✓ o✓ *×4≠ o✓ 1.×4≠ 1.✓ 2.· 3.· 4.· 5.· 7.✓', 'Re?', `Dein Blatt: ${solo}`, 'Die KI war klar für „Re“.'],
     'review-earlier': ['Sepp spielt ein Eichel-Solo ×2', 'Spiel 22 · gewonnen mit 65 · 5 von 10 wie die KI', 'o≠ ×2≠ *1.×2✓ 1.≠ 2.✓ 3.· 4.✓ 5.✓ 6.✓ 7.·', 'Doch Kontra?', 'Dein Blatt: 5 Trümpfe, 2 Ober und 3 Unter, in Schellen frei.', 'Wie die KI. Warum: Deine hohen Trümpfe fehlen Sepp.'],
     'review-led': ['Du spielst mit der Gras-Sau ×2', 'Spiel 23 · verloren mit 46 · 6 von 9 wie die KI', 'o✓ o✓ ×4✓ 1.≠ *1.×4✓ 2.· 3.✓ 4.· 6.✓', 'Doch Re?', 'Dein Blatt: 5 Trümpfe, davon 1 Ober und 2 Unter, dazu 1 Sau, in Eichel frei.', 'Wie die KI.'],
-    'review-neither': ['Du spielst mit der Gras-Sau', 'Spiel 24 · verloren mit 54 · 5 Punkte verschenkt', 'o✓ o· 1.≠ *2.−3 3.· 4.−2 5.· 7.✓', 'Ihr 14, sie 0 Augen, Dein Stich: 5', 'Herz-Ober: 1 höherer draußen.', 'Herz-Neun: 7 höhere draußen.', 'Die KI hätte Herz-Neun gespielt. Im Schnitt 3 Punkte mehr.',
+    'review-neither': ['Du spielst mit der Gras-Sau', 'Spiel 24 · verloren mit 54 · 5 Punkte verschenkt', 'o✓ o· 1.≠ *2.−3 3.· 4.−2 5.· 7.✓', 'Ihr 14, sie 0 Augen, Dein Stich: 5', 'Herz-Ober: 1 höherer draußen.', 'Herz-Neun: 7 höhere draußen.', 'Die KI hätte Herz-Neun gespielt. Im Schnitt 3 Punkte mehr: besser in 2 von 10 Verteilungen, sonst gleich.',
       'Mit offenen Karten wäre es mit beiden verloren: 54 und 60 Augen. Gewonnen hätte Gras-König: 73.'],
     'review-guide': twelve('×2✓ 1.✓ *2.· 3.· 4.−6 5.✓ 6.✓ 7.✓', ...second, 'Herz-Acht: 5 höhere draußen, zieht Trumpf.', 'Die KI hätte Herz-Acht gespielt. Im Schnitt kaum ein Unterschied.', 'Mit offenen Karten wären es 67 statt 61 Augen: gewonnen so oder so.'),
     'longest-review': ['Toni spielt ein Schellen-Solo ×4', 'Spiel 1.128 · verloren mit 50 · 1.128 Punkte verschenkt', 'o✓ o✓ o✓ o✓ o✓ ×4≠ o✓ 1.×4≠ 1.✓ 2.−528 3.−480 *4.−120 5.· 7.✓', 'Du 34, sie 17 Augen, Stich für Toni: 23',
-      'Schellen-Ober: Resi, Sepp und Toni haben keine Schellen, macht dich in Schellen frei.', 'Eichel-Unter: Stich sicher, die kleinste, die sicher reicht.', 'Die KI hätte Eichel-Unter gespielt. Im Schnitt 120 Punkte mehr. Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr.', 'Mit offenen Karten hätte deine Karte das Spiel gerettet: 66 statt 58 Augen.'],
+      'Schellen-Ober: Resi, Sepp und Toni haben keine Schellen, macht dich in Schellen frei.', 'Eichel-Unter: Stich sicher, die kleinste, die sicher reicht.', 'Die KI hätte Eichel-Unter gespielt. Warum: 14 Augen liegen schon da, und nach dir kommt keiner mehr. Im Schnitt 120 Punkte mehr: besser in wenigen Verteilungen, schlechter in 1 von 10. Deine nur, wenn Sepp die Schellen-Sieben hat.', 'Mit offenen Karten hätte deine Karte das Spiel gerettet: 66 statt 58 Augen.'],
   });
 });
 

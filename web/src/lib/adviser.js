@@ -253,12 +253,12 @@ function needless({ choices, view: { phase } }) {
  * @param {any} error @returns {Tip['missing']} */
 const reasonOf = error => (error?.missing === 'dropped' ? null : error?.missing ?? 'broken');
 
-/** What the KI would do in your place, and with "Ich spiele" also which game that would be: for your tip, and for whoever looks back at a deal (review.js). `second` and
- * `apart` are what `Advise` gives beside its advice (types.ts).
+/** What the KI would do in your place, and with "Ich spiele" also which game that would be: for your tip, and for whoever looks back at a deal (review.js). `second`,
+ * `apart` and `onlyIf` are what `Advise` gives beside its advice (types.ts).
  * @param {import('./types.ts').Seen} seen @param {Pick<Parts, 'advise'>} parts @param {import('./types.ts').How} how */
 export async function chosen(seen, { advise }, how) {
-  const { second, apart, ...advice } = await advise(seen, how), after = advice.move === PLAY ? seen.ifYes() : null;
-  return { advice, game: after && await advise(asks(after), how), second, apart };
+  const { second, apart, onlyIf, ...advice } = await advise(seen, how), after = advice.move === PLAY ? seen.ifYes() : null;
+  return { advice, game: after && await advise(asks(after), how), second, apart, onlyIf };
 }
 
 /** A question that will only come, by what the KI is asked. Nothing is counted for it. @param {import('./types.ts').Question} question @returns {import('./types.ts').Asks} */

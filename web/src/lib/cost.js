@@ -16,6 +16,10 @@ export const costsIn = (trick, apart) => Object.fromEntries(apart.map(({ card, l
   return [card, points >= LEAST && less >= SURE * error ? points : 0];
 }));
 
+/** In how many of a thousand deals each card that costs something brings less than the KI's, and in how many more: in the same deals that say what it costs.
+ * @param {import('./types.ts').Less[]} apart @param {Record<number, number>} costs @returns {Record<number, [worse: number, better: number]>} */
+export const oftenIn = (apart, costs) => Object.fromEntries(apart.filter(({ card }) => costs[card]).map(({ card, worse, better }) => [card, [Math.round(worse * 1000), Math.round(better * 1000)]]));
+
 /** Whether something is still to come that may change what is told of your own move at this step: what the KI would have done, or what yours has cost beside that.
  * @param {Pick<import('./types.ts').Judged, 'asking' | 'weighing' | 'like'>} step */
 export const isUnjudged = ({ asking, weighing, like }) => asking || weighing && like !== 'same';

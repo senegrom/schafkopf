@@ -7,7 +7,7 @@ import { places } from './hand.js';
 import { gameOf, questionOf, tagOf, wordsOf } from './screen.js';
 import { costOf, MARKS, sumOf } from './sum.js';
 import {
-  asTheKi, AVERAGE, AVERAGE_ROOM, because, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, gaveAway, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, NAMES_THERE, onAverage, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
+  asTheKi, AVERAGE, AVERAGE_ROOM, because, besideSign, bothHad, CANCEL, cardsDo, column, endedWith, gaveAway, KI_ASKED, KI_FLAG, kiLoads, kiSays, kiSpoken, likes, loadKi, NAMES, NAMES_THERE, onAverage, onlyIf, onlyIfRoom, onlyIfSpoken, openCards, OPENING, openTout, percent, percentSpoken, plays, reviewOf,
   stepSpoken, THROWN, times, tookIt, TRY_AGAIN, WITHOUT_KI, yourHand,
 } from './words.de.js';
 
@@ -143,18 +143,20 @@ const known = (words, press = null) => ({ about: '', words, known: true, press }
 /** What stands in place of something that is still to come. @param {string} words @param {Sentence['press']} press @returns {Sentence} */
 const waits = (words, press = null) => ({ about: '', words, known: false, press });
 
-/** What the KI would have done, what its card brings beside the one that is spoken of, and why it would have done so, as behind a tip; or how it stands with it. Where it is not on the device it is on offer there for what it costs, it can be called off as long as it comes on that
+/** What the KI would have done and why, as behind a tip, and what its card brings beside the one that is spoken of: in how many deals it is better, and when yours would have been, which comes last of all and has to find its place there. Or how it stands with it. Where it is not on the device it is on offer there for what it costs, it can be called off as long as it comes on that
  * word, and tried again if it did not come.
  * @param {Judged} step @param {number} card @param {NetworkStatus} network @param {boolean} isAlike @param {string[]} four @returns {Sentence} */
 function kiOf(step, card, { state, part, size, isAsked }, isAlike, four) {
-  const { kind, move, like, advice, reason, asking, trick, weighing, costs } = step, isCard = kind === 'card';
+  const { kind, move, like, advice, reason, asking, trick, weighing, costs, often, only, room } = step, isCard = kind === 'card';
   if (like) {
     const its = wordsOf(advice?.move ?? move, step), isAnother = isAlike && card !== advice?.move, of = card === move ? like : isAnother ? 'same' : 'other';
     // How sure it was of a card is of no interest where it is known, or could be, what the other one costs.
-    const says = kiSays(of === 'far' && isWeighed(trick) ? 'other' : of, advice?.by ?? 'ki', its, isCard, isAnother), average = costs && !isAlike ? onAverage(costs[card]) : '', why = reason ? because(reason, four) : '';
-    // As long as that is to come its beginning stands there, with the room for the rest, or the sentence below would go down a line as it comes; and all of it is heard once.
-    if (weighing && !isAlike) return { ...waits(`${says} ${AVERAGE}`), room: [AVERAGE_ROOM, why].filter(Boolean).join(' ') };
-    return known([says, average, likedBy(step), why].filter(Boolean).join(' '));
+    const says = [kiSays(of === 'far' && isWeighed(trick) ? 'other' : of, advice?.by ?? 'ki', its, isCard, isAnother), likedBy(step), reason ? because(reason, four) : ''], average = costs && !isAlike ? onAverage(costs[card], often?.[card]) : '';
+    const inOne = (/** @type {string[]} */ ...words) => words.filter(Boolean).join(' '), isOwn = card === move && !isAlike, more = isOwn && only ? { words: onlyIf(only, four), spoken: onlyIfSpoken(only, four) } : null;
+    // As long as that is to come its beginning stands there, and all of it is heard once. It has the room for the most that it may say, or the sentence below would go down a line as it comes, or up.
+    const keeps = room && !isAlike && (room === 'costs' || isOwn) ? { room: inOne(...says, room === 'costs' ? AVERAGE_ROOM : average, isOwn ? onlyIfRoom(four) : '') } : null;
+    if (weighing && !isAlike) return { ...waits(inOne(...says, AVERAGE)), ...keeps };
+    return { ...known(inOne(...says, average)), ...(more && { more }), ...keeps };
   }
   if (state === 'loading') return waits(part < 1 ? kiLoads(part) : KI_ASKED, isAsked ? { does: 'stop', words: CANCEL } : null);
   if (asking) return waits(KI_ASKED);

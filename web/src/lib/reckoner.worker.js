@@ -1,5 +1,5 @@
 /** The engine once more, off the page's thread, for whoever has something counted out that may take longer than a picture (reckoner.js). It answers one question
- * after another: what counting makes of a card at the table; how much less each other card brings than the KI's, for a tip or of a deal that is over; and of such a deal what each open card
+ * after another: what counting makes of a card at the table; how much less each other card brings than the KI's, for a tip or of a deal that is over; and of such a deal when a card would have been better than the KI's, and what each open card
  * comes to at one step of it. */
 import init, { Deal, Review } from '../wasm/schafkopf.js';
 
@@ -17,6 +17,11 @@ const COUNTS = {
   apart({ rules, cards, moves, order, hands }) {
     const deal = Deal.restore(rules, 0, cards, moves);
     try { return deal.apart(order, hands); } finally { deal.free(); }
+  },
+  /** @param {import('./types.ts').Position & { card: number, beside: number, hands: Float32Array | null }} asked */
+  onlyIf({ rules, cards, moves, card, beside, hands }) {
+    const deal = Deal.restore(rules, 0, cards, moves);
+    try { return deal.onlyIf(card, beside, hands); } finally { deal.free(); }
   },
   /** Of a deal of the real table it gets what was told there.
    * @param {{ rules: import('./types.ts').Rules, seat: number, cards: number[], moves: number[], hand?: number[], entries?: import('./types.ts').Entry[], step: number }} asked */
