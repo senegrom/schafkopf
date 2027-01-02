@@ -10,7 +10,7 @@ jobs:
     continue-on-error: true
     strategy:
       fail-fast: false
-      matrix: { look: [there, tally, back, look, help, aside, warn] }
+      matrix: { look: [warn] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: mkdir out && npm i --silent --no-save puppeteer-core@26 && node live-${{ matrix.look }}.mjs

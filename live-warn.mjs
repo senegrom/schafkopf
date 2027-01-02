@@ -47,25 +47,26 @@ await pressed('^Fertig$');
 
 const noted = { turns: 0, lifted: 0, costs: 0, against: 0, tipsBefore: 0 };
 let isShown = false;
-for (let deals = 0; deals < 3 && noted.costs + noted.against < 4; deals++) {
-  for (const end = Date.now() + 200000; !(await isBill()) && Date.now() < end;) {
+for (let deals = 0; deals < 6 && !isShown; deals++) {
+  for (const end = Date.now() + 150000; !(await isBill()) && Date.now() < end;) {
     if (await pressed('^(Weiter|Nein)( |$)')) { await wait(400); continue; }
     if (!/Du bist dran|Du kommst raus|ist gesucht/.test(await words('main'))) { await wait(250); continue; }
     noted.turns += 1;
     // The KI has its moment, as with somebody who looks at his cards first.
-    await wait(1500);
+    await wait(2500);
     if (/^Tipp$/m.test(await page.evaluate(() => document.querySelector('footer')?.innerText ?? ''))) noted.tipsBefore += 1;
-    const all = await cards(), dear = [];
+    const all = await cards(), dear = [], before = noted.costs;
     for (const card of all) {
       await card.tap().catch(() => {});
       await wait(250);
       const says = await line(), its = await label(card);
       noted.lifted += 1;
       if (/Kostet im Schnitt/.test(says)) { noted.costs += 1; dear.push(`${its}: ${says}`); } else if (/rät ab/.test(says)) { noted.against += 1; dear.push(`${its}: ${says}`); }
-      if (dear.length === 1 && number < 3) await shot(`warned: ${dear[0]}`);
+      if (noted.costs === 1 && !before && /Kostet/.test(says)) await shot(`warned: ${dear.at(-1)}`);
     }
     if (dear.length) console.log(name, 'turn', noted.turns, since(), dear.join(' | '));
-    if (dear.length && !isShown) {
+    // In the first trick nobody knows what a card costs, so the points are looked for from the second on.
+    if (noted.costs > before && !isShown) {
       console.log(name, 'asks for the tip', await pressed('^Tipp$'));
       await wait(600);
       await shot('the tip');
@@ -73,7 +74,8 @@ for (let deals = 0; deals < 3 && noted.costs + noted.against < 4; deals++) {
       for (let i = 0; i < 80 && /…/.test(await words('dialog[open]')); i++) await wait(150);
       console.log(name, 'behind it:', (await words('dialog[open]')).slice(0, 520));
       await shot('behind the tip');
-      isShown = /\d/.test(await words('dialog[open]'));
+      isShown = /[−≈]/.test(await words('dialog[open]'));
+      console.log(name, isShown ? 'the points stand there' : 'NO POINTS behind it');
       await pressed('^Fertig$');
     }
     // The first that may go is played, with a second tap.
@@ -90,6 +92,6 @@ for (let deals = 0; deals < 3 && noted.costs + noted.against < 4; deals++) {
   console.log(name, 'the bill says:', (await words('dialog[open]')).slice(0, 90));
   await pressed('N.chstes Spiel');
 }
-console.log(name, 'noted:', JSON.stringify(noted), noted.costs + noted.against ? '' : 'NOT WARNED');
+console.log(name, 'noted:', JSON.stringify(noted), noted.costs && isShown ? '' : 'NOT WARNED of what a card costs');
 console.log(name, 'errors:', JSON.stringify(said));
 await browser.close();
