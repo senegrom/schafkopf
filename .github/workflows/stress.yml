@@ -1,0 +1,43 @@
+name: the notice in Safari's engine
+on:
+  push:
+    branches: [stress-safari]
+permissions:
+  contents: read
+concurrency:
+  group: stress-safari
+  cancel-in-progress: true
+env:
+  PUPPETEER_SKIP_DOWNLOAD: "1"
+jobs:
+  load:
+    name: ${{ matrix.os }} ${{ matrix.part }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    # It only shows something, and is never red.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        part: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - run: command -v wasm-pack || cargo install wasm-pack --version 0.15.0 --locked
+      - run: |
+          cd web
+          npm ci --no-audit --silent
+          npm run wasm
+          npm run build
+          npm install --no-save --no-audit --silent playwright@1.66.1
+          npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} webkit
+      - run: cd web && node scripts/stress-load.mjs 25 3
