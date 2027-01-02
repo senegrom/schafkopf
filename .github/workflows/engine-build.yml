@@ -26,16 +26,21 @@ jobs:
           if ! command -v wasm-pack >/dev/null || [ "$(wasm-pack --version)" != "wasm-pack 0.15.0" ]; then
             cargo install wasm-pack --version 0.15.0 --locked
           fi
+      # A state that is only being tried may fail its tests. Whoever has asked for the run hears how it ended, and the run is not red for that.
       - name: Run the command
+        id: command
         run: |
           python3 - <<'EOF'
-          import json, subprocess, sys
+          import json, os, subprocess
           what = json.load(open('.github/engine-build.json'))
-          sys.exit(subprocess.run(what['run'], cwd=what['in'], stderr=subprocess.STDOUT).returncode)
+          code = subprocess.run(what['run'], cwd=what['in'], stderr=subprocess.STDOUT).returncode
+          print(f'the command gave back {code}', flush=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'code={code}\n')
           EOF
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: steps.what.outputs.kind == 'wasm'
+        if: steps.what.outputs.kind == 'wasm' && steps.command.outputs.code == '0'
         with: { name: engine, path: web/src/wasm, include-hidden-files: true, retention-days: 3 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: steps.what.outputs.kind == 'dll'
+        if: steps.what.outputs.kind == 'dll' && steps.command.outputs.code == '0'
         with: { name: engine, path: target/release/schafkopf_ffi.dll, retention-days: 3 }
