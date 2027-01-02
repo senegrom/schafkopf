@@ -4,7 +4,7 @@
 use std::cmp::Reverse;
 use std::fmt::Debug;
 
-use schafkopf_core::count::{self, Effort};
+use schafkopf_core::count::{self, Case, Effort};
 use schafkopf_core::facts::Does;
 use schafkopf_core::observe::{observe, CARDS, PLANES};
 use schafkopf_core::tally::{self, Known};
@@ -20,6 +20,8 @@ const LATER: Effort = Effort { deals: 192, ..EFFORT };
 /// The same for what each open card would have brought on average, for whoever looks back: with more time, as nobody waits for that at the table and as
 /// every card is counted to its end, and over as many deals in every trick.
 const TO_LOOK_BACK: Effort = Effort { deals: 128, positions: 8_000_000, ..EFFORT };
+/// And for the case in which a card of his would have been the better one: as many deals as can be told apart, twice, and only for two cards.
+const TO_FIND_OUT_WHEN: Effort = Effort { deals: count::MOST, positions: 12_000_000, ..EFFORT };
 /// What is wrong with other numbers than a network has for the other hands.
 const NO_HANDS: &str = "those are not three numbers for each card";
 
@@ -217,12 +219,23 @@ pub struct Best {
     second: Option<Card>,
 }
 
-/// How much less a card brings on average than another, and the error of that.
+/// How much less a card brings on average than another, and the error of that; and in how much of the deals it brings less, and more.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 pub struct Less {
     card: Card,
     less: f32,
     error: f32,
+    worse: f32,
+    better: f32,
+}
+
+/// When a card would have been the better one after all: if this place, counted from whoever had the turn, has this card; or, without one, if it has none of
+/// this suit, or of the trumps where there is no suit either.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct Only {
+    place: usize,
+    card: Option<Card>,
+    suit: Option<u8>,
 }
 
 /// Bytes that reach the page as one `Uint8Array`.
@@ -659,7 +672,30 @@ impl Deal {
     pub fn apart(&self, order: &[usize], hands: Option<&[f32]>) -> Result<Option<Vec<Less>>, String> {
         let (order, odds) = self.to_count(order, hands)?;
         let apart = count::apart(&self.game, &order, TO_LOOK_BACK, odds.as_deref());
-        Ok(apart.map(|apart| order[1..].iter().zip(apart).map(|(card, apart)| Less { card: *card, less: apart.less, error: apart.error }).collect()))
+        Ok(apart.map(|apart| {
+            order[1..]
+                .iter()
+                .zip(apart)
+                .map(|(card, apart)| Less { card: *card, less: apart.less, error: apart.error, worse: apart.worse, better: apart.better })
+                .collect()
+        }))
+    }
+
+    /// When this card would have been better than that of the KI, `beside`, which brings more on average. None where there is no such case, which is mostly so,
+    /// or where nothing is counted.
+    pub fn only_if(&self, card: usize, beside: usize, hands: Option<&[f32]>) -> Result<Option<Only>, String> {
+        let open = |card: usize| self.game.phase == Phase::Play && card < PASS && self.game.legal() >> card & 1 == 1;
+        if card == beside || !open(card) || !open(beside) {
+            return Err("these are not two open cards".into());
+        }
+        let odds = hands.map(|hands| count::odds(hands).ok_or(NO_HANDS)).transpose()?;
+        let case = count::only_if(&self.game, [card as Card, beside as Card], TO_FIND_OUT_WHEN, odds.as_deref());
+        // In a position that is counted elsewhere the seat is not told, but it is that of whoever has the turn.
+        let place = |seat: usize| (seat + 4 - self.game.turn) % 4;
+        Ok(case.map(|case| match case {
+            Case::Has(seat, card) => Only { place: place(seat), card: Some(card), suit: None },
+            Case::Lacks(seat, suit) => Only { place: place(seat), card: None, suit },
+        }))
     }
 
     /// The open cards in this order, and what a network says of the other hands, as the engine takes them.
@@ -873,7 +909,7 @@ pub(super) mod tests {
     /// The engine in the worker gets another deal than the one on the table, and finds the same card for it.
     #[test]
     fn a_position_is_counted_out_elsewhere_as_it_would_be_at_the_table() {
-        let (mut positions, mut other_hands, mut counted, mut changed, mut without) = (0, 0, 0, 0, 0);
+        let (mut positions, mut other_hands, mut counted, mut changed, mut without, mut when) = (0, 0, 0, 0, 0, 0);
         every_state(|deals, rng| {
             let deal = &deals[0];
             let open: Vec<usize> = (0..PASS).filter(|card| deal.game.phase == Phase::Play && deal.game.legal() >> card & 1 == 1).collect();
@@ -900,10 +936,25 @@ pub(super) mod tests {
                 counted += 1;
                 changed += usize::from(usize::from(best.card) != order[0]);
                 without += usize::from(best.second.is_none());
+                // So is what a card has cost, and when it would have been the better one. The seats are counted from whoever has the turn, wherever he sits.
+                let first = usize::from(best.card);
+                let order: Vec<usize> = [first].into_iter().chain(order.iter().copied().filter(|card| *card != first)).collect();
+                let apart = deal.apart(&order, hands).unwrap();
+                assert_eq!(known.apart(&order, hands), Ok(apart.clone()));
+                let Some(dearest) = apart.and_then(|all| all.into_iter().max_by(|one, other| one.less.total_cmp(&other.less))) else { continue };
+                assert!(dearest.worse + dearest.better <= 1.0001 && (dearest.less <= 0.0 || dearest.worse > 0.0), "{dearest:?}");
+                let only = deal.only_if(dearest.card.into(), first, hands).unwrap();
+                assert_eq!(known.only_if(dearest.card.into(), first, hands), Ok(only));
+                let Some(Only { place, card, suit }) = only else { continue };
+                let unseen = !deal.game.played & !deal.game.hands[deal.game.turn];
+                assert!((1..4).contains(&place) && card.is_none_or(|card| unseen & bit(card) != 0 && suit.is_none()), "{only:?}");
+                when += 1;
             }
+            assert!(deal.only_if(open[0], open[0], None).is_err() && deal.only_if(open[0], PASS, None).is_err(), "two open cards are needed");
         });
         assert!(positions > 5_000 && other_hands > 4_000, "{positions} positions, in {other_hands} of them the others hold other cards");
         assert!(counted > 200 && changed > 40 && without > changed, "{counted} counted, {changed} changed, {without} without a second choice");
+        assert!(when > 5, "{when} times it is told when another card would have been better");
     }
 
     #[test]

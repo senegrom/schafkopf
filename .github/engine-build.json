@@ -1,1 +1,1 @@
-{"in": ".", "run": ["cargo", "build", "--release", "-p", "schafkopf-core", "--example", "only"]}
+{"in": ".", "run": ["cargo", "test", "--release", "-p", "schafkopf-wasm", "a_position_is"]}

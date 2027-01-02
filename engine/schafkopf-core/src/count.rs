@@ -1,6 +1,8 @@
 //! A card counted out by nothing else than what is paid, from some trick on, with as much effort as one likes, and with a guess at who holds which card
 //! if one has it. So play the strong opponents of the page and its tips, and so does the training.
 
+use std::cmp::Reverse;
+
 use crate::cards::*;
 use crate::endgame::Unseen;
 use crate::game::*;
@@ -80,11 +82,13 @@ pub fn worths(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>)
     Some((order[best], (0..order.len()).map(|at| paid(at) as f32 / counted.deals as f32).collect()))
 }
 
-/// How much less a card is paid on average than another over so many deals, and the error of that.
+/// How much less a card is paid on average than another over so many deals, and the error of that; and in how much of them it is paid less, and more.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Apart {
     pub less: f32,
     pub error: f32,
+    pub worse: f32,
+    pub better: f32,
     pub deals: i32,
 }
 
@@ -95,27 +99,21 @@ pub fn apart(game: &Game, order: &[Card], effort: Effort, odds: Option<&[f32]>) 
     if !is_late(game, effort) {
         return None;
     }
-    let (mut table, mut leads, mut deals) = (Table::new(game.contract?, ROOM, effort.positions), vec![Lead::default(); order.len()], 0);
-    let (drawn, as_many) = Drawing::anew(game).drawn(effort.deals.clamp(TOO_FEW as usize, MOST), odds);
-    for (number, (deal, times)) in drawn.iter().enumerate() {
-        let start = table.lay(deal, number as u8 + 1);
-        let mut pays = |card: Card| {
-            let mut comes = table.unknown();
-            let steps = table.settle(start, card, &mut comes);
-            let (points, tricks) = table.at_least(steps);
-            deal.paid(game.turn, points, tricks)
+    let Paid { laid, as_many } = Paid::of(Drawing::anew(game), order, effort, odds)?;
+    let deals: i32 = laid.iter().map(|(_, times, _)| times).sum();
+    let apart = |at: usize| {
+        let mut lead = Lead::default();
+        laid.iter().for_each(|(_, times, paid)| lead.add(paid[0] - paid[at], *times));
+        let part = |is: fn(i32, i32) -> bool| {
+            laid.iter().filter(|(.., paid)| is(paid[at], paid[0])).map(|(_, times, _)| times).sum::<i32>() as f32 / deals as f32
         };
-        let paid: Vec<i32> = order.iter().map(|card| pays(*card)).collect();
-        if table.is_over() {
-            break;
-        }
-        leads.iter_mut().zip(&paid).for_each(|(lead, other)| lead.add(paid[0] - other, *times));
-        deals += times;
-    }
-    (deals >= TOO_FEW).then(|| leads[1..].iter().map(|lead| lead.on_average(deals, as_many)).collect())
+        Apart { worse: part(|own, first| own < first), better: part(|own, first| own > first), ..lead.on_average(deals, as_many) }
+    };
+    (deals >= TOO_FEW).then(|| (1..order.len()).map(apart).collect())
 }
 
-/// What may be so of the cards that somebody has not seen: one of the others has this card, or has none of a suit, or of the trumps.
+/// Something that may be so of the cards that a player has not seen: one of the others has this card; or he has none of this suit, or of the trumps, for which
+/// there is no suit.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Case {
     Has(usize, Card),
@@ -123,108 +121,110 @@ pub enum Case {
 }
 
 impl Case {
-    fn is_so(self, game: &Game, deal: &Game) -> bool {
-        let trumps = game.contract.map_or(0, |contract| contract.trumps());
+    fn is_so(self, deal: &Game) -> bool {
+        let trumps = deal.contract.map_or(0, |contract| contract.trumps());
         match self {
             Case::Has(seat, card) => deal.hands[seat] & bit(card) != 0,
             Case::Lacks(seat, None) => deal.hands[seat] & trumps == 0,
-            Case::Lacks(seat, Some(suit)) => deal.hands[seat] & !trumps & (0xff << (suit * 8)) == 0,
+            Case::Lacks(seat, Some(suit)) => deal.hands[seat] & !trumps & suit_of(suit) == 0,
         }
+    }
+
+    /// All that is worth asking here: who has one of the highest trumps that are out, a Sau or a Zehn, and who has none of what there is still out.
+    fn all(game: &Game) -> Vec<Case> {
+        let Some(contract) = game.contract else { return vec![] };
+        let (out, trumps) = (!game.played & !game.hands[game.turn], contract.trumps());
+        let mut high: Vec<Card> = cards(out & trumps).collect();
+        high.sort_by_key(|card| Reverse(contract.power(*card)));
+        let wanted: Vec<Card> = high.into_iter().take(HIGH).chain(cards(out & !trumps).filter(|card| points(*card) >= 10)).collect();
+        let suits = (0..4).filter(|suit| out & !trumps & suit_of(*suit) != 0).map(Some);
+        let sorts: Vec<Option<u8>> = suits.chain((out & trumps != 0).then_some(None)).collect();
+        let of = |seat: usize| wanted.iter().map(move |card| Case::Has(seat, *card)).chain(sorts.iter().map(move |sort| Case::Lacks(seat, *sort)));
+        (1..4).flat_map(|step| of((game.turn + step) % 4)).collect()
     }
 }
 
-/// What one card was paid more than another in each of some deals, and how often each counts.
-pub struct Told(Vec<(Game, i32, i32)>);
+/// So many of the highest trumps that are out may make a case.
+const HIGH: usize = 3;
+/// What a card has to be paid more in a case, in how many different deals, and in how much of all of them.
+const CLEARLY: f64 = 3.0;
+const SEEN: usize = 6;
+const PART: f64 = 0.04;
+/// How many times its own error that has to be where the case is looked for, and where it has to show again.
+const TO_BE_FOUND: f64 = 1.5;
+const TO_BE_TOLD: f64 = 1.0;
 
-/// In a case: what the card is paid more on average, the error of that, how much of all it is, and in how many different deals it is so.
-#[derive(Clone, Copy, PartialEq, Debug, Default)]
-pub struct In {
-    pub more: f64,
-    pub error: f64,
-    pub part: f64,
-    pub deals: usize,
+/// The case in which the first of two cards would be paid more on average, though the other one is over all deals: for whoever asks when a card of his would
+/// have been the better one after all. It is looked for in so many deals, where among dozens of cases some show by chance, and told only if it shows again in
+/// as many others. None before the time of counting, and mostly there is none.
+pub fn only_if(game: &Game, pair: [Card; 2], effort: Effort, odds: Option<&[f32]>) -> Option<Case> {
+    if !is_late(game, effort) {
+        return None;
+    }
+    let half = Effort { positions: effort.positions / 2, ..effort };
+    let drawn = |nth: u64| Paid::of(Drawing::once_more(game, nth), &pair, half, odds);
+    let shows = |lead: &(f64, f64), times: f64| lead.0 >= CLEARLY && lead.0 >= times * lead.1;
+    let found = drawn(1)?;
+    let leads = Case::all(game).into_iter().filter_map(|case| found.lead_if(case).map(|lead| (case, lead)));
+    // Of an error of nought in a few deals nothing is known, so it is none that makes a case clearer than another.
+    let clear = |lead: &(f64, f64)| lead.0 / lead.1.max(0.5);
+    let (case, _) = leads.filter(|(_, lead)| shows(lead, TO_BE_FOUND)).max_by(|(_, one), (_, other)| clear(one).total_cmp(&clear(other)))?;
+    drawn(2)?.lead_if(case).is_some_and(|lead| shows(&lead, TO_BE_TOLD)).then_some(case)
 }
 
-impl Told {
-    pub fn of(game: &Game, pair: [Card; 2], salt: u64, deals: usize, positions: u32, odds: Option<&[f32]>) -> Option<Told> {
-        let mut drawing = Drawing::new(game);
-        drawing.rng = Rng(drawing.rng.0 ^ (salt + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        let mut table = Table::new(game.contract?, ROOM, positions);
-        let mut told = vec![];
-        for (number, (deal, times)) in drawing.deals(deals.min(MOST), odds).into_iter().enumerate() {
+/// What each card of an order is paid in some deals that are drawn, each with how often it counts, and as many of them as come to an end; and how many that
+/// are all as likely would tell as much as all that were drawn.
+struct Paid {
+    laid: Vec<(Game, i32, Vec<i32>)>,
+    as_many: f64,
+}
+
+impl Paid {
+    fn of(drawing: Drawing, order: &[Card], effort: Effort, odds: Option<&[f32]>) -> Option<Paid> {
+        let game = drawing.game;
+        let mut table = Table::new(game.contract?, ROOM, effort.positions);
+        let (drawn, as_many) = drawing.drawn(effort.deals.clamp(TOO_FEW as usize, MOST), odds);
+        let mut laid = vec![];
+        for (number, (deal, times)) in drawn.into_iter().enumerate() {
             let start = table.lay(&deal, number as u8 + 1);
-            let paid = pair.map(|card| {
+            let mut pays = |card: Card| {
                 let mut comes = table.unknown();
                 let steps = table.settle(start, card, &mut comes);
                 let (points, tricks) = table.at_least(steps);
                 deal.paid(game.turn, points, tricks)
-            });
+            };
+            let paid = order.iter().map(|card| pays(*card)).collect();
             if table.is_over() {
                 break;
             }
-            told.push((deal, times, paid[0] - paid[1]));
+            laid.push((deal, times, paid));
         }
-        (told.len() > 1).then_some(Told(told))
+        Some(Paid { laid, as_many })
     }
 
-    pub fn and(mut self, other: Told) -> Told {
-        self.0.extend(other.0);
-        self
-    }
-
-    pub fn when(&self, is_so: impl Fn(&Game) -> bool) -> In {
-        let all: f64 = self.0.iter().map(|(_, times, _)| f64::from(*times)).sum();
-        let those: Vec<(f64, f64)> = self.0.iter().filter(|(deal, ..)| is_so(deal)).map(|(_, times, more)| (f64::from(*times), f64::from(*more))).collect();
+    /// What the first of two cards is paid more in this case, and the error of that. None where hardly any of the deals are of that kind.
+    fn lead_if(&self, case: Case) -> Option<(f64, f64)> {
+        let all: f64 = self.laid.iter().map(|(_, times, _)| f64::from(*times)).sum();
+        let those: Vec<(f64, f64)> = self
+            .laid
+            .iter()
+            .filter(|(deal, ..)| case.is_so(deal))
+            .map(|(_, times, paid)| (f64::from(*times), f64::from(paid[0] - paid[1])))
+            .collect();
         let weight: f64 = those.iter().map(|(times, _)| times).sum();
-        if those.len() < 2 {
-            return In::default();
+        if those.len() < SEEN || weight < PART * all {
+            return None;
         }
         let mean = those.iter().map(|(times, more)| times * more).sum::<f64>() / weight;
+        // A deal that counts three times is still only one that has been seen.
         let error = those.iter().map(|(times, more)| (times * (more - mean)).powi(2)).sum::<f64>().sqrt() / weight;
-        In { more: mean, error, part: weight / all, deals: those.len() }
-    }
-
-    /// How much of all it is paid less, the same, and more.
-    pub fn parts(&self) -> [f64; 3] {
-        let all: f64 = self.0.iter().map(|(_, times, _)| f64::from(*times)).sum();
-        let of = |is: fn(i32) -> bool| self.0.iter().filter(|(.., more)| is(*more)).map(|(_, times, _)| f64::from(*times)).sum::<f64>() / all;
-        [of(|more| more < 0), of(|more| more == 0), of(|more| more > 0)]
+        Some((mean, error))
     }
 }
 
-/// Everything that may be asked of the others' cards here: who has the called Sau, one of the highest trumps that are out, or a Sau or a Zehn; and who has none of what.
-pub fn cases(game: &Game) -> Vec<Case> {
-    let Some(contract) = game.contract else { return vec![] };
-    let (out, trumps) = (0xffff_ffffu32 & !game.played & !game.hands[game.turn], contract.trumps());
-    let mut high: Vec<Card> = cards(out & trumps).collect();
-    high.sort_by_key(|card| std::cmp::Reverse(contract.power(*card)));
-    let mut wanted: Vec<Card> = high.into_iter().take(3).collect();
-    wanted.extend(cards(out & !trumps).filter(|card| points(*card) >= 10));
-    let sorts: Vec<Option<u8>> = (0..4u8).filter(|suit| out & !trumps & (0xff << (suit * 8)) != 0).map(Some).chain((out & trumps != 0).then_some(None)).collect();
-    let others = (1..4).map(|step| (game.turn + step) % 4);
-    others.flat_map(|seat| wanted.iter().map(move |card| Case::Has(seat, *card)).chain(sorts.iter().map(move |sort| Case::Lacks(seat, *sort))).collect::<Vec<_>>()).collect()
-}
-
-/// The case in which the first of two cards would have been the better one after all, if there is one that shows in some deals and again in others.
-pub fn only_if(game: &Game, pair: [Card; 2], deals: usize, positions: u32, odds: Option<&[f32]>, least: f64, sure: [f64; 2]) -> Option<(Case, In)> {
-    let found = Told::of(game, pair, 1, deals, positions / 2, odds)?;
-    let clear = |it: &In, sure: f64| it.deals >= 6 && it.part > 0.04 && it.more >= least && it.more >= sure * it.error;
-    let (case, _) = cases(game)
-        .into_iter()
-        .map(|case| (case, found.when(|deal| case.is_so(game, deal))))
-        .filter(|(_, it)| clear(it, sure[0]))
-        .max_by(|(_, one), (_, other)| (one.more / one.error.max(0.5)).total_cmp(&(other.more / other.error.max(0.5))))?;
-    let again = Told::of(game, pair, 2, deals, positions / 2, odds)?;
-    clear(&again.when(|deal| case.is_so(game, deal)), sure[1]).then(|| (case, found.and(again).when(|deal| case.is_so(game, deal))))
-}
-
-/// The same in deals that nobody has looked at for it.
-pub fn held_to(game: &Game, pair: [Card; 2], case: Case, tables: u64, positions: u32, odds: Option<&[f32]>) -> (In, In) {
-    let mut all = Told::of(game, pair, 100, MOST, positions, odds).expect("so many deals fit");
-    for table in 1..tables {
-        all = all.and(Told::of(game, pair, 100 + table, MOST, positions, odds).expect("so many deals fit"));
-    }
-    (all.when(|deal| case.is_so(game, deal)), all.when(|deal| !case.is_so(game, deal)))
+/// The eight cards of a suit.
+fn suit_of(suit: u8) -> u32 {
+    0xff << (8 * suit)
 }
 
 /// The deal as the seat to move knows it, if its card is one that is counted out: the cards that it has not seen lie in one of the ways that fit, always
@@ -275,6 +275,12 @@ impl Drawing<'_> {
     fn anew(game: &Game) -> Drawing<'_> {
         let first = Drawing::new(game);
         Drawing { rng: Rng(!first.rng.0), ..first }
+    }
+
+    /// And others again, for each number.
+    fn once_more(game: &Game, nth: u64) -> Drawing<'_> {
+        let first = Drawing::new(game);
+        Drawing { rng: Rng(first.rng.0 ^ nth.wrapping_mul(0x9e37_79b9_7f4a_7c15)), ..first }
     }
 
     /// Those that fit among so many.
@@ -341,7 +347,13 @@ impl Lead {
     fn on_average(&self, deals: i32, as_many: f64) -> Apart {
         let of = f64::from(deals);
         let (mean, squares) = (self.sum as f64 / of, self.squares as f64 / of);
-        Apart { less: mean as f32, error: ((squares - mean * mean).max(0.0) / (as_many.min(of) - 1.0).max(1.0)).sqrt() as f32, deals }
+        Apart {
+            worse: 0.0,
+            better: 0.0,
+            less: mean as f32,
+            error: ((squares - mean * mean).max(0.0) / (as_many.min(of) - 1.0).max(1.0)).sqrt() as f32,
+            deals,
+        }
     }
 }
 
@@ -583,6 +595,12 @@ mod tests {
             let paid = paid(&drawn[..laid], order);
             few += i32::from(as_many < f64::from(count) / 2.0);
             for (told, paid_for_it) in told.iter().zip(&paid[1..]) {
+                let part =
+                    |is: fn(&i32, &i32) -> bool| paid_for_it.iter().zip(&paid[0]).filter(|(own, first)| is(own, first)).count() as f32 / count as f32;
+                assert!(
+                    (told.worse - part(|own, first| own < first)).abs() < 1e-5 && (told.better - part(|own, first| own > first)).abs() < 1e-5,
+                    "{told:?} in {game:?}"
+                );
                 let less: Vec<f64> = paid[0].iter().zip(paid_for_it).map(|(first, other)| f64::from(first - other)).collect();
                 let of = f64::from(count);
                 let mean = less.iter().sum::<f64>() / of;
@@ -598,6 +616,40 @@ mod tests {
             all > 300 && fewer > 50 && none > 20 && other_deals > 400 && few > 50,
             "{all} times over all deals, {fewer} times over fewer, {none} times not at all; {other_deals} times over others than the choice, and {few} times over few that are likely"
         );
+    }
+
+    /// Held to a thousand deals that nobody has looked at for it, a case that is told is one: there the card is paid more on average, and else less.
+    #[test]
+    fn a_case_in_which_the_other_card_would_be_better_is_one_in_other_deals_too() {
+        let (mut looked, mut told, mut wrong, mut lacks, mut has) = (0, 0, 0, 0, 0);
+        late(260, 2, |game, order, rng| {
+            let read = (rng.below(4) > 0).then(|| read(rng));
+            let effort = Effort { from: 2, deals: 200, positions: u32::MAX, sure: true };
+            let Some(apart) = apart(game, order, Effort { deals: 64, ..effort }, read.as_deref()) else { return };
+            // The card that costs least of those that cost something.
+            let dear = (0..apart.len()).filter(|at| apart[*at].less > 3.0 && apart[*at].less > 1.5 * apart[*at].error);
+            let Some(at) = dear.min_by(|one, other| apart[*one].less.total_cmp(&apart[*other].less)) else { return };
+            looked += 1;
+            let pair = [order[at + 1], order[0]];
+            let Some(case) = only_if(game, pair, effort, read.as_deref()) else { return };
+            assert!(Case::all(game).contains(&case), "{case:?} in {game:?}");
+            *if matches!(case, Case::Has(..)) { &mut has } else { &mut lacks } += 1;
+            let (mut so, mut else_) = (vec![], vec![]);
+            for nth in 10..15 {
+                let Paid { laid, .. } = Paid::of(Drawing::once_more(game, nth), &pair, effort, read.as_deref()).unwrap();
+                for (deal, times, paid) in laid {
+                    (if case.is_so(&deal) { &mut so } else { &mut else_ }).extend((0..times).map(|_| f64::from(paid[0] - paid[1])));
+                }
+            }
+            let mean = |of: &[f64]| of.iter().sum::<f64>() / of.len().max(1) as f64;
+            told += 1;
+            wrong += i32::from(mean(&so) <= 0.0 || mean(&else_) >= mean(&so));
+        });
+        assert!(
+            looked > 200 && told > 15 && has > 3 && lacks > 3,
+            "{told} cases for {looked} cards, {has} times who has a card, {lacks} times who has none of a suit"
+        );
+        assert!(20 * wrong <= told, "{wrong} of {told} cases are none in other deals");
     }
 
     /// The error that is told is the one that there is: what is told over other deals of the same kind lies about as far away as it says.
@@ -627,7 +679,13 @@ mod tests {
         late(130, 1, |game, order, rng| {
             let (effort, read) = (Effort { from: 1, deals: 8, positions: 100_000, sure: rng.below(2) > 0 }, read(rng));
             let counted = |game: &Game| {
-                (best_and_second(game, order, effort, Some(&read)), worths(game, order, effort, Some(&read)), apart(game, order, effort, Some(&read)))
+                let case = only_if(game, [order[1], order[0]], Effort { deals: 40, ..effort }, Some(&read));
+                (
+                    best_and_second(game, order, effort, Some(&read)),
+                    worths(game, order, effort, Some(&read)),
+                    apart(game, order, effort, Some(&read)),
+                    case,
+                )
             };
             let told = |game: &Game| (counted(game), as_known(game, effort));
             let (all, known) = told(game);
